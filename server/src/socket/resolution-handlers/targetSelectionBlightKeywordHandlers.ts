@@ -24,6 +24,7 @@ import {
 } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { emitPendingCastPaymentIfNeeded } from "./resolutionPendingCastPaymentPrompt.js";
+import { continueLockedSpellCastAfterCost, stampSpellCastCardUpdates } from "./spellCastLockedCostContinue.js";
 
 /** Stages of the Blight keyword this handler owns. */
 export const BLIGHT_TARGET_SELECTION_STAGES = ['select_target', 'ward_payment', 'cast_additional_cost', 'ability_activation_cost'];
@@ -48,6 +49,15 @@ export async function handleBlightKeywordTargetSelection(
   if (selections.length === 0) {
     // Some templates allow "up to one target". In that case, selecting no target is a valid no-op.
     debug(2, `[Resolution] Blight: no target selected (no-op)`);
+    // An optional cast blight declined after the targets were locked: go on to mana.
+    if (stage === 'cast_additional_cost' && (step as any)?.spellCostsAfterTargets === true) {
+      await continueLockedSpellCastAfterCost({
+        io, game, gameId, playerId: controllerId, effectId,
+        cardUpdates: { additionalCostPaid: true, additionalCostMethod: 'none' },
+        resolvedStepId: String(step.id || ''), resolvedStepType: String(step.type || ''),
+      });
+      broadcastGame(io, game, gameId);
+    }
     return;
   }
 
@@ -174,9 +184,23 @@ export async function handleBlightKeywordTargetSelection(
   broadcastGame(io, game, gameId);
 
   if (stage === 'cast_additional_cost') {
-    if (effectId && (game.state as any)?.pendingSpellCasts?.[effectId]) {
-      (game.state as any).pendingSpellCasts[effectId].additionalCostPaid = true;
-      (game.state as any).pendingSpellCasts[effectId].additionalCostMethod = 'blight';
+    // CR 601.2h: the blight is a cost; record it so a cancelled cast removes the counters (updateCounters replays them).
+    const blightCost = {
+      cardUpdates: { additionalCostPaid: true, additionalCostMethod: 'blight' },
+      rollback: { costType: 'blight', countersPlaced: [{ permanentId: String(targetId), counterType: '-1/-1', count: safeN }] },
+      resolvedStepId: String(step.id || ''),
+      resolvedStepType: String(step.type || ''),
+    };
+    if ((step as any)?.spellCostsAfterTargets === true) {
+      await continueLockedSpellCastAfterCost({ io, game, gameId, playerId: controllerId, effectId, ...blightCost });
+      broadcastGame(io, game, gameId);
+      return;
+    }
+    const pendingCast = effectId ? (game.state as any)?.pendingSpellCasts?.[effectId] : undefined;
+    if (pendingCast) {
+      pendingCast.additionalCostPaid = true;
+      pendingCast.additionalCostMethod = 'blight';
+      stampSpellCastCardUpdates({ game, gameId, playerId: controllerId, pendingCast, ...blightCost });
     }
     emitPendingCastPaymentIfNeeded(game, gameId, effectId, controllerId);
   }

@@ -1820,6 +1820,20 @@ describe('ability-activated copy triggers (integration)', () => {
       abilityId: 'catapult_1-ability-0',
     });
 
+    // CR 602.2b: the exile target is chosen before the "tap five untapped Soldiers" cost is paid.
+    expect(ResolutionQueueManager.getQueue(gameId).steps.some((queuedStep: any) => queuedStep.type === 'tap_untap_target')).toBe(false);
+    const targetStep = ResolutionQueueManager
+      .getQueue(gameId)
+      .steps.find((queuedStep: any) => queuedStep.type === 'target_selection' && String((queuedStep as any).permanentId || queuedStep.sourceId) === 'catapult_1');
+    expect(targetStep).toBeDefined();
+
+    await handlers['submitResolutionResponse']({
+      gameId,
+      stepId: String((targetStep as any).id),
+      selections: ['enemy_creature_1'],
+      cancelled: false,
+    });
+
     const tapCostStep = ResolutionQueueManager
       .getQueue(gameId)
       .steps.find((queuedStep: any) => queuedStep.type === 'tap_untap_target' && String((queuedStep as any).permanentId || queuedStep.sourceId) === 'catapult_1');
@@ -1829,18 +1843,6 @@ describe('ability-activated copy triggers (integration)', () => {
       gameId,
       stepId: String((tapCostStep as any).id),
       selections: ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5'],
-      cancelled: false,
-    });
-
-    const targetStep = ResolutionQueueManager
-      .getQueue(gameId)
-      .steps.find((queuedStep: any) => (queuedStep as any).battlefieldAbilityTargetSelection === true && String((queuedStep as any).permanentId || queuedStep.sourceId) === 'catapult_1');
-    expect(targetStep).toBeDefined();
-
-    await handlers['submitResolutionResponse']({
-      gameId,
-      stepId: String((targetStep as any).id),
-      selections: ['enemy_creature_1'],
       cancelled: false,
     });
 

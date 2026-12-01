@@ -340,15 +340,7 @@ describe('Summon the School loop replay persistence (integration)', () => {
       abilityId: 'drowner-ability-0',
     });
 
-    const tapStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
-    expect(tapStep?.type).toBe('tap_untap_target');
-
-    await handlers['submitResolutionResponse']({
-      gameId,
-      stepId: String(tapStep.id),
-      selections: { targetIds: [String(createdToken.id)], action: 'tap' },
-    });
-
+    // CR 602.2b: Drowner's target player is chosen before the tap-a-Merfolk cost is paid.
     const playerStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
     expect(playerStep?.type).toBe('target_selection');
 
@@ -356,6 +348,15 @@ describe('Summon the School loop replay persistence (integration)', () => {
       gameId,
       stepId: String(playerStep.id),
       selections: ['p2'],
+    });
+
+    const tapStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
+    expect(tapStep?.type).toBe('tap_untap_target');
+
+    await handlers['submitResolutionResponse']({
+      gameId,
+      stepId: String(tapStep.id),
+      selections: { targetIds: [String(createdToken.id)], action: 'tap' },
     });
 
     while ((((game.state as any).stack || []) as any[]).length > 0) {

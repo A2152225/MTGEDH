@@ -24,6 +24,8 @@
  * splitMultiTargetClause.
  */
 import { permanentMatchesTargetTypeEntry } from "../permanentTargetTypeFilter.js";
+import { parseAlternativeTypeTarget, permanentMatchesAlternativeTypeEntries } from "./castSpellTargetAlternativeTypes.js";
+import { parseCompoundTypeAlternative } from "./castSpellTargetCompoundTypeAlternatives.js";
 
 const CORE_TYPES = new Set(['creature', 'permanent', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle']);
 const NON_PERMANENT_NOUNS = new Set(['player', 'players', 'opponent', 'opponents', 'spell', 'spells', 'ability', 'abilities', 'card', 'cards', 'source', 'sources', 'mode', 'modes']);
@@ -196,7 +198,7 @@ function distributeCounterRange(text: string): [number, number] | null {
 
 /** "two target artifacts, creatures, and/or lands you control" -> types + controller. */
 function targetTypeList(text: string): { types: string[]; controller?: 'you' | 'opponent' } | null {
-  const m = text.match(new RegExp(String.raw`\btarget (${TARGET_LIST_TYPE}(?:,? (?:and\/or |or |and )?${TARGET_LIST_TYPE})+)((?: you control| you don't control| you do not control| an opponent controls)?)`));
+  const m = text.match(new RegExp(String.raw`\btarget (${TARGET_LIST_TYPE}(?:(?:,? (?:and\/or |or |and )|, )${TARGET_LIST_TYPE})+)((?: you control| you don't control| you do not control| an opponent controls)?)`));
   if (!m) return null;
   const types = Array.from(new Set(m[1].split(/,? (?:and\/or |or |and )?|, /).map((w) => w.trim().replace(/s$/, '')).filter((w) => CORE_TYPES.has(w))));
   if (types.length < 2) return null;
@@ -223,8 +225,12 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
   if (division && (!hasTargetsAlready(reqs) || Number(reqs.maxTargets) < Number(division.maxTargets))) {
     reqs = { ...(reqs || {}), ...division };
   } else if (!hasTargetsAlready(reqs)) {
-    const single = parseAdjectiveSingleTarget(text);
+    // "target spacecraft or planet" / "target blue or black noncreature permanent": either alternative.
+    const single = parseAdjectiveSingleTarget(text) ?? parseAlternativeTypeTarget(text) ?? parseCompoundTypeAlternative(text);
     if (single) reqs = { ...(reqs || {}), ...single };
+  } else if (Number(reqs.maxTargets) === 1 && !reqs.castTargetTypeEntryAny && parseCompoundTypeAlternative(text)) {
+    // "target artifact creature or black creature": the parser kept only one side.
+    reqs = { ...reqs, ...parseCompoundTypeAlternative(text) };
   } else if (hasTargetsAlready(reqs)) {
     const single = parseAdjectiveSingleTarget(text);
     // Parser kept the base type but dropped colour/subtype/controller words.
@@ -249,7 +255,7 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
   if (hasTargetsAlready(reqs)) {
     const list = targetTypeList(text);
     const current = reqs.targetTypes.map((entry: any) => String(entry || '').toLowerCase());
-    if (list && list.types.length > current.length && current.every((entry: string) => list.types.includes(entry))) {
+    if (list && !reqs.castTargetTypeEntryAny && list.types.length > current.length && current.every((entry: string) => list.types.includes(entry))) {
       reqs = { ...reqs, targetTypes: list.types };
       if (list.controller && (!reqs.targetControllerConstraint || reqs.targetControllerConstraint === 'any')) {
         reqs = { ...reqs, targetControllerConstraint: list.controller };
@@ -294,6 +300,7 @@ function readStat(permanent: any, stat: string): number {
 export function permanentMatchesCastTargetPatternExtras(permanent: any, targetReqs: any): boolean {
   if (!targetReqs) return true;
   if (targetReqs.castTargetTypeEntry && !permanentMatchesTargetTypeEntry(permanent, targetReqs.castTargetTypeEntry)) return false;
+  if (!permanentMatchesAlternativeTypeEntries(permanent, targetReqs.castTargetTypeEntryAny)) return false;
   const stat = targetReqs.castTargetCreatureStat;
   if (stat) {
     const typeLine = String(permanent?.card?.type_line || '').toLowerCase();

@@ -78,7 +78,8 @@ export function parseRound65LateTriggerSentence(text: string, reparse: Reparse):
     // Plural subject ("Demons", "creatures") reparsed in singular so the subtype matches type lines.
     const fields: Record<string, unknown> = { quantity: 'one_or_more', attackedTargetType: 'player' };
     const word = /^creatures?$/.test(typeAttackPlayer[3]) ? 'creature' : normalizeCreatureTypeWord(typeAttackPlayer[3]) || typeAttackPlayer[3];
-    const base = reparse('whenever a ' + (typeAttackPlayer[2] ? 'creature' : word) + ' you control attacks a player, ' + typeAttackPlayer[4]);
+    // The event-sentence parser has no subtype "attacks a player" form; attackedTargetType carries that part.
+    const base = reparse('whenever a ' + (typeAttackPlayer[2] ? 'creature' : word) + ' you control attacks, ' + typeAttackPlayer[4]);
     const stamped = typeAttackPlayer[2] ? stampSubject(base, { excludedWords: [word] }) : base;
     if (stamped) return withFields(stamped, fields as any);
   }

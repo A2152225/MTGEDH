@@ -10,6 +10,7 @@ import { ResolutionQueueManager, ResolutionStepType } from "../../state/resoluti
 import { getCastFromGraveyardResourceValidationError, getEligibleCreaturesForBeamMeUp } from "./interactionGraveyardCastCostAndTimingRules.js";
 import { movePermanentToHand } from "../../state/modules/zones-handlers/zonesMovePermanentToHand.js";
 import { persistQueuedGraveyardAbilityStepActivation } from "./interactionActivationEventPersistence.js";
+import { withoutLockedTargets } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 
 export function queueBeamMeUpReturnStep(params: {
   gameId: string; game: any; playerId: string; cardId: string; abilityId: string; card: any;
@@ -21,7 +22,8 @@ export function queueBeamMeUpReturnStep(params: {
   const cardName = String(params.card?.name || 'Spell');
   const resourceError = getCastFromGraveyardResourceValidationError(params.game, params.playerId, params.paymentManaCost || undefined, params.recordedLifeCost > 0 ? params.recordedLifeCost : undefined);
   if (resourceError) { params.emitError(resourceError); return 'error'; }
-  const eligible = getEligibleCreaturesForBeamMeUp(params.game.state, params.playerId);
+  // The spell's targets are already chosen (CR 601.2c); one of them can still be beamed up to pay (CR 601.2h).
+  const eligible = withoutLockedTargets(getEligibleCreaturesForBeamMeUp(params.game.state, params.playerId), params.targets.length > 0 ? params.targets : null, params.card?.oracle_text);
   if (eligible.length < 1) {
     params.emitError({ code: 'CANNOT_PAY_COST', message: `Cannot cast ${cardName} using beam me up: you need a creature you control that can be beamed up.` });
     return 'error';

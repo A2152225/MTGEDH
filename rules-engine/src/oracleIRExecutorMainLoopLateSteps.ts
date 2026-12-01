@@ -104,9 +104,18 @@ export function tryApplyMainLoopLateSteps(
     replayMutations = ctx.replayMutations;
   };
   const mergeNestedExecutionOutcome = (
-    nestedResult: Parameters<typeof ctx.mergeNestedExecutionOutcome>[0],
+    nestedResult: Parameters<typeof ctx.mergeNestedExecutionOutcome>[0] & {
+      readonly pendingContinuationSteps?: readonly OracleEffectStep[];
+    },
   ): void => {
     ctx.mergeNestedExecutionOutcome(nestedResult);
+    // A nested step that halted for a player choice (e.g. "if it's a nonland card, you may pay
+    // 2 life") halts this loop too, so the following "if you do, ..." resumes after the choice.
+    const nestedPending = nestedResult.pendingContinuationSteps;
+    if (!haltedForPlayerChoice && Array.isArray(nestedPending)) {
+      pendingContinuationSteps = [...nestedPending];
+      haltedForPlayerChoice = true;
+    }
     // Merge writes lastActionOutcome and antecedent ids onto ctx; flushLets()
     // would otherwise overwrite them with the stale locals.
     lastStepOutcome = ctx.lastStepOutcome;

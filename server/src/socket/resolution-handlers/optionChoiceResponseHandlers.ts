@@ -41,6 +41,7 @@ import { applyOptionalFirstDrawRevealChoice } from '../../state/modules/firstDra
 import { tryHandleOffspringCastChoice } from './offspringCastChoiceHandler.js';
 import { broadcastGame } from '../util.js';
 import { tryHandleBreathstealerPayOrDiscard } from "./breathstealerPayOrDiscardHandler.js";
+import { tryHandleSpellAdditionalCostOrPayChoice } from "../game-actions-handlers/spellAdditionalCostOrPayChoice.js";
 
 /** OPTION_CHOICE: dispatch the chosen prompt flag to the specialized handler. */
 /**
@@ -222,6 +223,8 @@ export async function handleOptionChoiceResponse(
     await getResolutionHandlerDeps().handleSpellAdditionalCostBlightOrPayChoice(io, game, gameId, step, response);
     return;
   }
+  // ===== SPELL CASTING: Additional cost — "<discard/sacrifice> ... or pay {N} / N life" =====
+  if (await tryHandleSpellAdditionalCostOrPayChoice(io, game, gameId, step, response)) return;
 
   // ===== COMBAT: ATTACK TAX (Ghostly Prison / Propaganda style) =====
   // Applied in processAttackCostPaymentBeforeStepComplete before the step is consumed.

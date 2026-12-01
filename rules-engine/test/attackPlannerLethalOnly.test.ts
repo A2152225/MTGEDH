@@ -7,6 +7,10 @@ import { GameStep } from '../../shared/src/types.js';
 import { planLethalAttacksOnly } from '../src/ai/attackPlannerLethalOnly.js';
 import { creature } from './fixtures/combatAiFixtures.js';
 
+// These cases check plan logic, not the 8 ms production wall: under a loaded full-suite run the
+// default wall expired before findLethal finished and the planner returned null.
+const LOGIC_WALL_MS = 1000;
+
 function stateFromCreatures(args: {
   life: Record<string, number>;
   mine: ReturnType<typeof creature>[];
@@ -51,6 +55,7 @@ describe('planLethalAttacksOnly', () => {
       playerId: 'ai-player',
       legalAttackerIds: ['beater'],
       goaded: [],
+      maxMs: LOGIC_WALL_MS,
     });
     expect(out).not.toBeNull();
     expect(out!.attackers).toEqual([
@@ -71,6 +76,7 @@ describe('planLethalAttacksOnly', () => {
       playerId: 'ai-player',
       legalAttackerIds: ['beater'],
       goaded: [],
+      maxMs: LOGIC_WALL_MS,
     });
     expect(out).toBeNull();
   });
@@ -96,6 +102,7 @@ describe('planLethalAttacksOnly', () => {
       playerId: 'ai-player',
       legalAttackerIds: ['beater'],
       goaded: [],
+      maxMs: LOGIC_WALL_MS,
     });
     expect(out).not.toBeNull();
     expect(out!.reason).toMatch(/unless-trick/);

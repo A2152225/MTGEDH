@@ -144,7 +144,7 @@ function recipientMatchesFilter(filter: string, recipient: any, grantor: any, st
   return typeLineOf(recipient).includes(typeWord);
 }
 
-type GrantScanScope = { battlefield: any[]; grantors: Array<{ grantor: any; oracle: string }>; loseAll: boolean };
+type GrantScanScope = { battlefield: any[]; grantors: Array<{ grantor: any; oracle: string }>; loseAll: boolean; ids?: Set<string> };
 let scopedGrantScan: GrantScanScope | null = null;
 
 /**
@@ -166,6 +166,12 @@ export function beginScopedGrantScan(state: any): () => void {
 
 function scopeFor(bf: any[]): GrantScanScope | null {
   return scopedGrantScan && scopedGrantScan.battlefield === bf ? scopedGrantScan : null;
+}
+
+/** Battlefield ids of the scoped scan, built once (the presence check ran O(board) per scanned permanent). */
+function scopeIds(scope: GrantScanScope): Set<string> {
+  if (!scope.ids) scope.ids = new Set(scope.battlefield.map(idOf));
+  return scope.ids;
 }
 
 function extractQuotedGrantsForRecipient(recipient: any, state: any): string[] {
@@ -222,7 +228,9 @@ export function withRecipientOnBattlefieldForGrantScan(state: any, permanent: an
   if (!state || typeof state !== 'object') return state;
   const bf: any[] = Array.isArray(state.battlefield) ? state.battlefield : [];
   const id = idOf(permanent);
-  if (!id || bf.some((perm) => idOf(perm) === id)) return state;
+  if (!id) return state;
+  const scope = scopeFor(bf);
+  if (scope ? scopeIds(scope).has(id) : bf.some((perm) => idOf(perm) === id)) return state;
   return { ...state, battlefield: [...bf, permanent] };
 }
 

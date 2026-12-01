@@ -31,6 +31,7 @@ import { appendCastSpellContinuationEvent } from "../resolutionSyntheticCastSock
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { emitPendingCastPaymentIfNeeded } from "./resolutionPendingCastPaymentPrompt.js";
 import { extractOptionChoiceSelectionId } from "./resolutionOptionChoiceSelectionIds.js";
+import { continueLockedSpellCastAfterCost, lockedSpellCostStepFields, stampSpellCastCardUpdates } from "./spellCastLockedCostContinue.js";
 
 /** Cast-time additional cost "Blight N or pay {X}": route to mana payment or to the blight prompt. */
 export async function handleSpellAdditionalCostBlightOrPayChoice(
@@ -60,9 +61,18 @@ export async function handleSpellAdditionalCostBlightOrPayChoice(
   }
 
   if (choiceId === 'pay_mana_cost') {
+    // The {N} is part of the spell's total cost (CR 601.2f): stamp it on the card so the cast charges it.
+    const cardUpdates = { additionalCostPaid: true, additionalCostMethod: 'pay_mana', additionalCostTax: orPay };
+    const stepRef = { resolvedStepId: String(stepData.id || ''), resolvedStepType: String(stepData.type || '') };
+    if (stepData?.spellCostsAfterTargets === true) {
+      await continueLockedSpellCastAfterCost({ io, game, gameId, playerId: String(playerId), effectId, cardUpdates, ...stepRef });
+      broadcastGame(io, game, gameId);
+      return;
+    }
     pendingCast.additionalCostPaid = true;
     pendingCast.additionalCostMethod = 'pay_mana';
     pendingCast.additionalCostTax = orPay;
+    stampSpellCastCardUpdates({ game, gameId, playerId: String(playerId), pendingCast, cardUpdates, ...stepRef });
     emitPendingCastPaymentIfNeeded(game, gameId, effectId, playerId);
     return;
   }
@@ -118,6 +128,8 @@ export async function handleSpellAdditionalCostBlightOrPayChoice(
     keywordBlightSourceName: `${pendingCast.cardName} — Additional Cost (Blight ${blightN})`,
     keywordBlightEffectId: effectId,
     keywordBlightOptional: false,
+    cardId: pendingCast.cardId,
+    ...lockedSpellCostStepFields(stepData),
   } as any);
 
   appendCastSpellContinuationEvent(gameId, game, {

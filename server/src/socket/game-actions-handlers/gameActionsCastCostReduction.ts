@@ -481,7 +481,7 @@ export function calculateCostReduction(
       const totalReduction = reductionPerCreature * creatureCount;
       if (totalReduction > 0) {
         reduction.generic += totalReduction;
-        reduction.messages.push(`${cardName}: -{${totalReduction}} (${creatureCount} creatures +� {${reductionPerCreature}})`);
+        reduction.messages.push(`${cardName}: -{${totalReduction}} (${creatureCount} creatures x {${reductionPerCreature}})`);
       }
     }
     
@@ -497,7 +497,7 @@ export function calculateCostReduction(
       const totalReduction = reductionPerArtifact * artifactCount;
       if (totalReduction > 0) {
         reduction.generic += totalReduction;
-        reduction.messages.push(`${cardName}: -{${totalReduction}} (${artifactCount} artifacts +� {${reductionPerArtifact}})`);
+        reduction.messages.push(`${cardName}: -{${totalReduction}} (${artifactCount} artifacts x {${reductionPerArtifact}})`);
       }
     }
     

@@ -471,7 +471,20 @@ describe('Tap-other-as-activation-cost via Resolution Queue (integration)', () =
 
     await handlers['activateBattlefieldAbility']({ gameId: opponentTargetGameId, permanentId: 'src_opponent_target_1', abilityId: 'src_opponent_target_1-ability-0' });
 
+    // CR 602.2b: the opponent-only target is chosen first; the tap-other cost is paid after it.
     let queue = ResolutionQueueManager.getQueue(opponentTargetGameId);
+    const targetStep = queue.steps[0] as any;
+    expect(targetStep.type).toBe('target_selection');
+    expect(String(targetStep.targetDescription || '').toLowerCase()).toContain('opponent controls');
+    expect((targetStep.validTargets || []).map((target: any) => String(target?.id))).toEqual(['opponent_target_1']);
+
+    await handlers['submitResolutionResponse']({
+      gameId: opponentTargetGameId,
+      stepId: targetStep.id,
+      selections: ['opponent_target_1'],
+    });
+
+    queue = ResolutionQueueManager.getQueue(opponentTargetGameId);
     const tapStep = queue.steps[0] as any;
     expect(tapStep.type).toBe('tap_untap_target');
 
@@ -481,11 +494,8 @@ describe('Tap-other-as-activation-cost via Resolution Queue (integration)', () =
       selections: { targetIds: ['cost_creature_1'], action: 'tap' },
     });
 
-    queue = ResolutionQueueManager.getQueue(opponentTargetGameId);
-    const targetStep = queue.steps[0] as any;
-    expect(targetStep.type).toBe('target_selection');
-    expect(String(targetStep.targetDescription || '').toLowerCase()).toContain('opponent controls');
-    expect((targetStep.validTargets || []).map((target: any) => String(target?.id))).toEqual(['opponent_target_1']);
+    expect(Boolean((game.state as any).battlefield.find((perm: any) => perm.id === 'cost_creature_1')?.tapped)).toBe(true);
+    expect(((game.state as any).stack || []).map((item: any) => [...(item?.targets || [])])).toEqual([['opponent_target_1']]);
   });
 
   it('supports tap-other costs that also pay life (deferred until target tap selection)', async () => {

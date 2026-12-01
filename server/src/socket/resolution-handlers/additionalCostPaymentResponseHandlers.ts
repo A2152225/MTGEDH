@@ -24,14 +24,15 @@ import {
   type ResolutionStep,
   type ResolutionStepResponse,
 } from "../../state/resolution/index.js";
-import { requestCastSpellForSocket } from "../game-actions.js";
 import { tryHandlePayLifeAdditionalCostPayment } from "./payLifeAdditionalCostPaymentHandler.js";
 import { appendQueuedResolutionPromptEvent } from "../resolutionCloneQueuedPromptUtils.js";
 import {
   appendCastSpellContinuationEvent,
-  createForwardingGameActionSocket,
   resumePlayerCastSpellFromHand,
 } from "../resolutionSyntheticCastSocketUtils.js";
+import { restartSpellCastAfterAdditionalCost } from "./spellCastRestartAfterAdditionalCost.js";
+import { recordAdditionalCostRollback } from "../../state/modules/spellCastAdditionalCostRollback.js";
+import { abandonSpellCastAdditionalCostsIfNotCast } from "./spellCastCancelRollback.js";
 import { broadcastGame, emitToPlayer, getEffectivePower, getPlayerName } from "../util.js";
 import { movePermanentToHand } from "../../state/modules/zones.js";
 import { typeLineMatchesAdditionalCostFilter } from "../additionalCostTypeFilter.js";
@@ -175,29 +176,7 @@ export async function handleAdditionalCostPaymentResponse(
         delete (game.state as any).pendingSpellCasts[requestCastEffectId];
       }
 
-      const { socket: restartCastSocket } = createForwardingGameActionSocket(io, gameId, String(pid));
-      await requestCastSpellForSocket(
-        io,
-        restartCastSocket as any,
-        {
-          gameId,
-          cardId,
-          faceIndex: Number.isFinite(castArgs?.faceIndex)
-            ? Number(castArgs.faceIndex)
-            : (Number.isFinite(requestCastPending?.faceIndex) ? Number(requestCastPending.faceIndex) : undefined),
-          fromZone: spellSourceZone as any,
-        },
-        {
-          xValue: Number.isFinite(castArgs?.xValue)
-            ? Number(castArgs.xValue)
-            : (Number.isFinite(requestCastPending?.xValue) ? Number(requestCastPending.xValue) : undefined),
-          forcedAlternateCostId: String(castArgs?.alternateCostId || requestCastPending?.forcedAlternateCostId || '').trim() || undefined,
-          castWithoutPayingManaCost: castArgs?.castWithoutPayingManaCost === true || requestCastPending?.castWithoutPayingManaCost === true,
-          bypassExilePermissionCheck: castArgs?.bypassExilePermissionCheck === true || requestCastPending?.bypassExilePermissionCheck === true,
-          ignoreTimingRestrictions: castArgs?.ignoreTimingRestrictions === true || requestCastPending?.ignoreTimingRestrictions === true,
-          skipPriorityCheck: true,
-        },
-      );
+      await restartSpellCastAfterAdditionalCost(io, gameId, String(pid), cardId, spellSourceZone, castArgs, requestCastPending);
       return;
     }
 
@@ -263,29 +242,7 @@ export async function handleAdditionalCostPaymentResponse(
       delete (game.state as any).pendingSpellCasts[requestCastEffectId];
     }
 
-    const { socket: restartCastSocket } = createForwardingGameActionSocket(io, gameId, String(pid));
-    await requestCastSpellForSocket(
-      io,
-      restartCastSocket as any,
-      {
-        gameId,
-        cardId,
-        faceIndex: Number.isFinite(castArgs?.faceIndex)
-          ? Number(castArgs.faceIndex)
-          : (Number.isFinite(requestCastPending?.faceIndex) ? Number(requestCastPending.faceIndex) : undefined),
-        fromZone: spellSourceZone as any,
-      },
-      {
-        xValue: Number.isFinite(castArgs?.xValue)
-          ? Number(castArgs.xValue)
-          : (Number.isFinite(requestCastPending?.xValue) ? Number(requestCastPending.xValue) : undefined),
-        forcedAlternateCostId: String(castArgs?.alternateCostId || requestCastPending?.forcedAlternateCostId || '').trim() || undefined,
-        castWithoutPayingManaCost: castArgs?.castWithoutPayingManaCost === true || requestCastPending?.castWithoutPayingManaCost === true,
-        bypassExilePermissionCheck: castArgs?.bypassExilePermissionCheck === true || requestCastPending?.bypassExilePermissionCheck === true,
-        ignoreTimingRestrictions: castArgs?.ignoreTimingRestrictions === true || requestCastPending?.ignoreTimingRestrictions === true,
-        skipPriorityCheck: true,
-      },
-    );
+    await restartSpellCastAfterAdditionalCost(io, gameId, String(pid), cardId, spellSourceZone, castArgs, requestCastPending);
     return;
   }
 
@@ -301,6 +258,7 @@ export async function handleAdditionalCostPaymentResponse(
   let removedCounterDescriptions: string[] = [];
   let revealedNames: string[] = [];
   const movedDiscardedCardsToGraveyard: any[] = [];
+  const returnedPermanentsForCost: Array<{ permanent: any; ownerId: string }> = [];
   const movedDiscardedCardsToExile: any[] = [];
   const deferredMadnessPrompts: any[] = [];
 
@@ -411,7 +369,9 @@ export async function handleAdditionalCostPaymentResponse(
       if (!perm) continue;
       if (String(perm?.controller || '') !== String(pid)) continue;
       if (filter && !typeLineMatchesAdditionalCostFilter(perm?.card?.type_line || perm?.type_line, filter)) continue;
+      const returnedSnapshot = JSON.parse(JSON.stringify(perm));
       if (!movePermanentToHand(game as any, String(permId))) continue;
+      returnedPermanentsForCost.push({ permanent: returnedSnapshot, ownerId: String(perm?.owner || perm?.controller || pid) });
       bouncedIds.push(String(permId));
       returnedNames.push(String(perm?.card?.name || 'Unknown'));
     }
@@ -721,6 +681,33 @@ export async function handleAdditionalCostPaymentResponse(
 
   appendCastSpellContinuationEvent(gameId, game, continuationPayload);
 
+  // CR 601.2 / 728: remember what was paid so cancelling at mana payment can undo it (any cast zone).
+  recordAdditionalCostRollback(spellCard, {
+    costType,
+    ...(costType === 'discard' ? {
+      discarded: [
+        ...movedDiscardedCardsToGraveyard.map((card: any) => ({ cardId: String(card?.id || ''), zone: 'graveyard' as const })),
+        ...movedDiscardedCardsToExile.map((card: any) => ({ cardId: String(card?.id || ''), zone: 'exile' as const })),
+      ].filter((entry) => entry.cardId),
+    } : {}),
+    ...(costType === 'remove_counters' ? {
+      countersRemoved: removedCountersForCost.map((entry: any) => ({
+        permanentId: String(entry?.permanentId || ''), counterType: String(entry?.counterType || ''), count: Number(entry?.count || 0),
+      })),
+    } : {}),
+    ...(costType === 'teamwork' || costType === 'conspire' || isConspire ? { tapped: selectedIds.map(String) } : {}),
+    ...(costType === 'return' ? { returned: returnedPermanentsForCost } : {}),
+  });
+  appendCastSpellContinuationEvent(gameId, game, {
+    playerId: pid,
+    cardId,
+    cardUpdates: {
+      additionalCostRollback: (spellCard as any).additionalCostRollback,
+      ...(spellSourceZone !== 'hand' && (spellCard as any).additionalCostPaid === true ? { additionalCostPaid: true } : {}),
+      ...(spellSourceZone !== 'hand' && costType === 'sacrifice' ? { pendingAdditionalCostSacrificeIds: selectedIds.slice() } : {}),
+    },
+  });
+
   if (costType === 'return') {
     if (requestCastPending && requestCastEffectId) {
       delete (game.state as any).pendingSpellCasts[requestCastEffectId];
@@ -737,6 +724,8 @@ export async function handleAdditionalCostPaymentResponse(
       alternateCostId: String(castArgs?.alternateCostId || requestCastPending?.forcedAlternateCostId || ((spellCard as any).wasKicked === true ? 'kicker' : '')).trim() || undefined,
       convokeTappedCreatures: castArgs?.convokeTappedCreatures,
     });
+    // The cast failed outright (e.g. not enough mana after kicking): put the returned creature back.
+    abandonSpellCastAdditionalCostsIfNotCast(io, game, gameId, String(pid), spellCard);
     broadcastGame(io, game, gameId);
     return;
   }
@@ -745,29 +734,7 @@ export async function handleAdditionalCostPaymentResponse(
     delete (game.state as any).pendingSpellCasts[requestCastEffectId];
   }
 
-  const { socket: restartCastSocket } = createForwardingGameActionSocket(io, gameId, String(pid));
-  await requestCastSpellForSocket(
-    io,
-    restartCastSocket as any,
-    {
-      gameId,
-      cardId,
-      faceIndex: Number.isFinite(castArgs?.faceIndex)
-        ? Number(castArgs.faceIndex)
-        : (Number.isFinite(requestCastPending?.faceIndex) ? Number(requestCastPending.faceIndex) : undefined),
-      fromZone: spellSourceZone as any,
-    },
-    {
-      xValue: Number.isFinite(castArgs?.xValue)
-        ? Number(castArgs.xValue)
-        : (Number.isFinite(requestCastPending?.xValue) ? Number(requestCastPending.xValue) : undefined),
-      forcedAlternateCostId: String(castArgs?.alternateCostId || requestCastPending?.forcedAlternateCostId || '').trim() || undefined,
-      castWithoutPayingManaCost: castArgs?.castWithoutPayingManaCost === true || requestCastPending?.castWithoutPayingManaCost === true,
-      bypassExilePermissionCheck: castArgs?.bypassExilePermissionCheck === true || requestCastPending?.bypassExilePermissionCheck === true,
-      ignoreTimingRestrictions: castArgs?.ignoreTimingRestrictions === true || requestCastPending?.ignoreTimingRestrictions === true,
-      skipPriorityCheck: true,
-    },
-  );
+  await restartSpellCastAfterAdditionalCost(io, gameId, String(pid), cardId, spellSourceZone, castArgs, requestCastPending);
 
   if (costType === 'discard' && deferredMadnessPrompts.length > 0) {
     const stateAny = game.state as any;

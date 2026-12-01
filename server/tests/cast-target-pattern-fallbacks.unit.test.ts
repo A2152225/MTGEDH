@@ -94,4 +94,17 @@ describe('cast target pattern fallbacks', () => {
     expect(restricted?.options.length).toBe(1);
     expect(restrictModalModesToLegalTargets(info, game.state, 'p1', oracle, 'Test Charm')?.options.length).toBe(2);
   });
+
+  it('drops a target-less mode when modes may repeat, even below the mode count (Brokers Confluence)', () => {
+    const oracle = 'Choose three. You may choose the same mode more than once.\n\u2022 Proliferate.\n\u2022 Target creature phases out.\n\u2022 Counter target activated or triggered ability.';
+    const info = extractModalModesForSpellCast(oracle, 'Brokers Confluence');
+    expect(info?.options.length).toBe(3);
+    const restricted: any = restrictModalModesToLegalTargets(info, game.state, 'p1', oracle, 'Brokers Confluence');
+    expect(restricted?.options.map((option: any) => option.id)).toEqual([info?.options[0].id, info?.options[1].id]);
+    expect(restricted?.minModes).toBe(info?.minModes);
+    expect(restricted?.maxModes).toBe(info?.maxModes);
+    const oneEach = 'Choose three \u2014\n\u2022 Proliferate.\n\u2022 Target creature phases out.\n\u2022 Counter target activated or triggered ability.';
+    const strict = extractModalModesForSpellCast(oneEach, 'Test Confluence');
+    expect(restrictModalModesToLegalTargets(strict, game.state, 'p1', oneEach, 'Test Confluence')?.options.length).toBe(3);
+  });
 });

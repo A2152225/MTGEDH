@@ -2,10 +2,11 @@
  * P1-1 board evaluator: monotonicity, permanentValue parity, timing, public-only.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { evaluatePermanentValue } from '../src/aiEngineValueSupport.js';
 import { hasPermanentType } from '../src/permanentTypeUtils.js';
 import { DEFAULT_WEIGHTS, getEvalWeights, seatValues } from '../src/ai/evaluator.js';
+import { FITTED_WEIGHTS } from '../src/ai/evaluatorWeights.v1.js';
 import { permanentValue, seatFeatures } from '../src/ai/evaluatorFeatures.js';
 import {
   emptyFourPlayerState,
@@ -15,8 +16,21 @@ import {
 } from './fixtures/aiFixtures.js';
 
 describe('P1-1 evaluator', () => {
-  it('getEvalWeights returns DEFAULT_WEIGHTS while fit is null', () => {
-    expect(getEvalWeights()).toEqual(DEFAULT_WEIGHTS);
+  it('getEvalWeights returns DEFAULT_WEIGHTS while fit is null', async () => {
+    // The committed P1-3 fit is non-null; isolate the module so this checks the null-fit branch.
+    vi.resetModules();
+    vi.doMock('../src/ai/evaluatorWeights.v1.js', () => ({ FITTED_WEIGHTS: null }));
+    try {
+      const isolated = await import('../src/ai/evaluator.js');
+      expect(isolated.getEvalWeights()).toEqual(isolated.DEFAULT_WEIGHTS);
+    } finally {
+      vi.doUnmock('../src/ai/evaluatorWeights.v1.js');
+      vi.resetModules();
+    }
+  });
+
+  it('getEvalWeights returns the committed fit when one is present', () => {
+    expect(getEvalWeights()).toEqual(FITTED_WEIGHTS ?? DEFAULT_WEIGHTS);
   });
 
   it('adding a creature raises that seat value; losing life lowers it', () => {

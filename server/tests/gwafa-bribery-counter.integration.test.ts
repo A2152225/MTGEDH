@@ -196,7 +196,11 @@ describe('Gwafa Hazid bribery counter activation (integration)', () => {
     expect(queue.steps).toHaveLength(1);
     expect(queue.steps[0]?.type).toBe(ResolutionStepType.COUNTER_TARGET);
     expect((queue.steps[0] as any).counterType).toBe('bribery');
-    expect(Boolean(((ensureGame(gameId)?.state as any).battlefield || []).find((perm: any) => perm.id === 'gwafa_1')?.tapped)).toBe(true);
+    // CR 602.2b (601.2c then 601.2h): {W}{U} and {T} are paid after the target is chosen.
+    const gwafaTapped = () => Boolean(((ensureGame(gameId)?.state as any).battlefield || []).find((perm: any) => perm.id === 'gwafa_1')?.tapped);
+    expect(gwafaTapped()).toBe(false);
+    await handlers['submitResolutionResponse']({ gameId, stepId: String((queue.steps[0] as any).id), selections: ['opp_creature_1'] });
+    expect(gwafaTapped()).toBe(true);
   });
 
   it('puts Gwafa counter ability on the stack after target selection so opponents can respond', async () => {

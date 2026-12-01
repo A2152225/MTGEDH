@@ -43,6 +43,7 @@ import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbility
 import { buildDependentPlayerObjectTargets, parseDependentPlayerObjectTarget } from "./activatedDependentPlayerTargets.js";
 import { paySelfSourceActivationCost, type SelfSourceCostKind } from "./activationSelfSourceCost.js";
 import { addTargetStepWithChooser, chooserControlsTargets, opponentChoosesAllTargets } from "../opponentChosenTargets.js";
+import { buildAttachTargetClauses, withAttachTargetFollowup } from "./activationAttachTargetClauses.js";
 
 export async function tryHandleActivateGenericNonMana(
   ctx: ActivateBattlefieldAbilityContext,
@@ -452,6 +453,9 @@ export async function tryHandleActivateGenericNonMana(
         typeLine: (target as any).typeLine,
       }));
       if (dependentPlayerTarget) uniqueTargets = buildDependentPlayerObjectTargets(game, String(pid), dependentPlayerTarget);
+      // "Attach target A to target B": two targets, chosen one after the other (CR 115.1).
+      const attachClauses = dependentPlayerTarget ? null : buildAttachTargetClauses(game, String(pid), resolvedAbilityText);
+      if (attachClauses) uniqueTargets = attachClauses[1].validTargets.length > 0 ? attachClauses[0].validTargets : [];
 
       if (uniqueTargets.length < parsedGraveyardTargetReqs.minTargets) {
         socket.emit('error', {
@@ -469,7 +473,7 @@ export async function tryHandleActivateGenericNonMana(
       if (autoSelectSinglePlayerTarget) {
         autoSelectedPlayerTargetIds = uniqueTargets.map((target) => String(target.id || '').trim()).filter(Boolean);
       } else {
-      const queuedStep = {
+      const queuedStep = withAttachTargetFollowup(attachClauses, {
         type: ResolutionStepType.TARGET_SELECTION,
         playerId: pid as PlayerID,
         sourceId: permanentId,
@@ -492,7 +496,7 @@ export async function tryHandleActivateGenericNonMana(
         tappedPermanentsForCost,
         ...(requiresSelfExert ? { requiresSelfExertForCost: true } : null),
         ...deferredCostStepFields,
-      };
+      });
       const targetStep = addTargetStepWithChooser(gameId, game, String(pid), {
         chosenByOpponent: opponentChoosesAllTargets(resolvedAbilityText),
         restrictToChooserControlled: chooserControlsTargets(resolvedAbilityText),

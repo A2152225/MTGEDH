@@ -14,6 +14,7 @@ import { resolveGiftAwareOracleText } from "../../utils/gift.js";
 import { debug, debugError, debugWarn } from "../../utils/debug.js";
 import { broadcastGame, getOrInitManaPool, getPlayerName } from "../util";
 import { tryPromptCastSpellAdditionalCostsFromHand } from "./gameActionsCastSpellFromHandAdditionalCosts.js";
+import { tryRouteCastSpellFromHandTargetsFirst } from "./castSpellFromHandTargetsFirstRoute.js";
 import { tryAssembleCastSpellCostAndConvokeFromHand } from "./gameActionsCastSpellFromHandCostConvoke.js";
 import { tryConsumeCastSpellManaFromHand } from "./gameActionsCastSpellFromHandConsumeMana.js";
 import { tryPromptCastSpellForceFlashFromHand } from "./gameActionsCastSpellFromHandForceFlash.js";
@@ -173,6 +174,12 @@ export async function handleCastSpellFromHandRequest(
         convokeTappedCreatures,
       });
       if (valgavothLifePrompt !== 'continue') return;
+
+      // CR 601.2c before 601.2h: a targeted spell with an unpaid additional cost picks its targets first.
+      if (await tryRouteCastSpellFromHandTargetsFirst({
+        io, socket, game, gameId, playerId, cardId, cardInHand, oracleText, targets, payment, shouldSkipAllPrompts,
+        castSourceZone, selectedFaceIndex, xValue, alternateCostId, bypassExilePermissionCheck, ignoreTimingRestrictions, skipPriorityCheck,
+      })) return;
 
       const additionalCostPrompt = tryPromptCastSpellAdditionalCostsFromHand({
         io,
@@ -357,7 +364,7 @@ export async function handleCastSpellFromHandRequest(
             cardId,
             cardName: cardInHand.name,
             manaCost: castSourceZone === 'command' ? (commandZoneManaCost || cardInHand.mana_cost) : cardInHand.mana_cost,
-            cardTypes: (cardInHand.type_line || '').split('G��').map((s: string) => s.trim()),
+            cardTypes: (cardInHand.type_line || '').split('—').map((s: string) => s.trim()),
             targets: targets || [],
             manaAlreadyPaid: true,
           });
@@ -396,7 +403,7 @@ export async function handleCastSpellFromHandRequest(
               cardId,
               cardName: cardInHand.name,
               manaCost: castSourceZone === 'command' ? (commandZoneManaCost || cardInHand.mana_cost) : cardInHand.mana_cost,
-              cardTypes: (cardInHand.type_line || '').split('G��').map((s: string) => s.trim()),
+              cardTypes: (cardInHand.type_line || '').split('—').map((s: string) => s.trim()),
               targets: targets || [],
               manaAlreadyPaid: true,
               ...((targets as any)?.targetGrouping ? { targetGrouping: (targets as any).targetGrouping } : {}),

@@ -8,7 +8,7 @@
  * Public entry symbols: tryQueueRequestCastSpellNoTargetPayment.
  */
 import type { Server, Socket } from "socket.io";
-import { permanentMatchesAdditionalCostTypeFilter } from '../additionalCostTypeFilter.js';
+import { permanentMatchesAdditionalCostTypeFilter, typeLineMatchesAdditionalCostFilter } from '../additionalCostTypeFilter.js';
 import type { PlayerID } from "../../../../shared/src/index.js";
 import type { GameContext } from "../../state/context.js";
 import { buildCounterRemovalCostOptions } from "../../state/modules/counter-removal-costs.js";
@@ -44,6 +44,7 @@ import { appendManaCost } from "./gameActionsModalCastModeCosts.js";
 import { pendingReplicateCountFields } from "../../state/modules/replicateCastUtils.js";
 import { tryQueueOnCastKeywordPrompts } from "./gameActionsOnCastKeywordPrompts.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
+import { queueAdditionalCostOrPayChoice } from "./spellAdditionalCostOrPayChoice.js";
 
 export type RequestCastSpellNoTargetPaymentArgs = {
   io: Server;
@@ -114,7 +115,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
     giftType,
   } = args;
 
-    // No targets needed � still need to handle additional costs before payment.
+    // No targets needed — still need to handle additional costs before payment.
     const paymentMetadata = buildPendingCastCostMetadata(game, playerId, cardForCast, castSourceZone);
     const convokeOptions = calculateConvokeOptions(game, playerId, cardForCast, castSourceZone);
     const harmonizeOptions = calculateHarmonizeOptions(game, playerId, cardForCast);
@@ -125,6 +126,10 @@ export function tryQueueRequestCastSpellNoTargetPayment(
         ? resolvedManaCost
         : formatManaCostWithCostAdjustment(resolvedManaCost, paymentMetadata.costReduction, chosenXValue, paymentMetadata.genericCostTax),
       spellModeAdditionalCost,
+      // "<cost> or pay {N}" paid with mana: the {N} is part of the total cost (CR 601.2f).
+      (cardInHand as any).additionalCostPaid === true && (cardInHand as any).additionalCostMethod === 'pay_mana'
+        ? String((cardInHand as any).additionalCostTax || '').trim()
+        : undefined,
     );
     const paymentCostAdjustment = castSourceZone === 'command'
       ? buildCommandZonePaymentCostAdjustment(game, playerId, cardForCast, commanderCandidate, paymentManaCost)
@@ -212,6 +217,21 @@ export function tryQueueRequestCastSpellNoTargetPayment(
     })) {
       return;
     }
+    // "<cost> or pay {N}" (discard a card or pay {2}): choose how to pay before the cost prompt.
+    const orPayChoiceStep = requestCastAdditionalCostPaid ? null : queueAdditionalCostOrPayChoice({
+      game, gameId, playerId: String(playerId), cardId, cardName, card: cardInHand, additionalCost, effectId, lockedTargets: null,
+      sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
+    });
+    if (orPayChoiceStep) {
+      persistQueuedSpellCastStepContinuation(gameId, game, {
+        playerId,
+        cardId,
+        effectId,
+        pendingSpellCast: { ...((game.state as any).pendingSpellCasts?.[effectId] || {}) },
+        queuedResolutionStep: orPayChoiceStep,
+      });
+      return;
+    }
     if (!requestCastAdditionalCostPaid && additionalCost?.type === 'pay_life' && !additionalCost.payLifeIsX) {
       const startingLife = game.state.startingLife || 40;
       const currentLife = game.state.life?.[playerId] ?? startingLife;
@@ -230,7 +250,8 @@ export function tryQueueRequestCastSpellNoTargetPayment(
         return;
         }
     } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'discard') {
-      const discardableHandCards = hand.filter((c: any) => (castSourceZone === 'hand' ? c.id !== cardId : true));
+      const discardableHandCards = hand.filter((c: any) => (castSourceZone === 'hand' ? c.id !== cardId : true)
+        && typeLineMatchesAdditionalCostFilter(c.type_line, additionalCost.filter));
       if (discardableHandCards.length < additionalCost.amount) {
         delete (game.state as any).pendingSpellCasts[effectId];
         socket.emit('error', {
@@ -252,6 +273,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
         cardName,
         costType: 'discard',
         amount: additionalCost.amount,
+        filter: additionalCost.filter || undefined,
         title: `Discard ${additionalCost.amount} card${additionalCost.amount > 1 ? 's' : ''} to cast ${cardName}`,
         imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
         availableCards: discardableHandCards.map((c: any) => ({
@@ -507,7 +529,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
           costType: 'teamwork',
           amount: 0,
           teamworkMinPower: minPower,
-          title: `Teamwork � ${cardName}`,
+          title: `Teamwork \u2014 ${cardName}`,
           imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
           availableTargets: teamworkCreatures.map((p: any) => ({
             id: p.id,
@@ -702,7 +724,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
           keywordBlightStage: 'cast_additional_cost',
           keywordBlightController: playerId,
           keywordBlightN: blightN,
-          keywordBlightSourceName: `${cardName} � Additional Cost (Blight ${blightN})`,
+          keywordBlightSourceName: `${cardName} \u2014 Additional Cost (Blight ${blightN})`,
           keywordBlightEffectId: effectId,
           keywordBlightOptional: blightIsOptional,
         } as any);

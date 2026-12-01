@@ -43,17 +43,18 @@ describe('batch44 deferred graveyard-cast sacrifice and convoke template', () =>
     const { s, emitted, handlers } = setup([dread, target], [bear('s1'), bear('s2'), bear('s3')], {});
     await handlers['activateGraveyardAbility']({ gameId, cardId: 'dr_1', abilityId: 'flashback' });
     expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
-    const sacStep = (ResolutionQueueManager.getQueue(gameId).steps as any[]).find(st => st.graveyardCastSacrificeAsCost === true);
-    expect(sacStep).toBeTruthy();
-    await handlers['submitResolutionResponse']({ gameId, stepId: String(sacStep.id), selections: ['s1', 's2', 's3'] });
-    expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
+    // CR 601.2c then 601.2h: the target is chosen first, then the sacrifice is picked.
     const tStep = (ResolutionQueueManager.getQueue(gameId).steps as any[]).find(st => st.graveyardSpellCastTargetSelection === true);
     expect(tStep).toBeTruthy();
-    expect(tStep.sacrificedPermanentIdsForCost).toEqual(['s1', 's2', 's3']);
+    await handlers['submitResolutionResponse']({ gameId, stepId: String(tStep.id), selections: ['tg_1'] });
+    expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
+    const sacStep = (ResolutionQueueManager.getQueue(gameId).steps as any[]).find(st => st.graveyardCastSacrificeAsCost === true && st.status === 'pending');
+    expect(sacStep).toBeTruthy();
+    expect(sacStep.targetsForCast).toEqual(['tg_1']);
     // Pending window: nothing paid yet, so a cancel here strands nothing.
     expect(s.battlefield.map((p: any) => p.id).sort()).toEqual(['s1', 's2', 's3']);
     expect(getEvents(gameId).some((e: any) => e.type === 'sacrificeSelectionResolve')).toBe(false);
-    await handlers['submitResolutionResponse']({ gameId, stepId: String(tStep.id), selections: ['tg_1'] });
+    await handlers['submitResolutionResponse']({ gameId, stepId: String(sacStep.id), selections: ['s1', 's2', 's3'] });
     expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
     expect(s.battlefield).toHaveLength(0);
     expect(s.stack).toHaveLength(1);

@@ -209,7 +209,7 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
     expect(queuedCastEvent?.payload?.queuedResolutionStep?.spellAdditionalCostBlightOrPay).toBe(true);
   });
 
-  it('persists ordered blight choice and spell target prompts for targeted spells', async () => {
+  it('persists the spell target prompt, then the blight-or-pay choice with the locked target', async () => {
     const testGameId = `${gameId}_blight_targeted_choice`;
     const game = setupBaseGame(testGameId, playerId, opponentId);
     (game.state as any).battlefield = [
@@ -259,22 +259,29 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
 
     const emitted: Array<{ room?: string; event: string; payload: any }> = [];
     const { socket, handlers } = createMockSocket(playerId, testGameId, emitted);
-    registerGameActions(createNoopIo() as any, socket as any);
+    const io = createMockIo(emitted, [socket]);
+    registerGameActions(io as any, socket as any);
+    registerResolutionHandlers(io as any, socket as any);
 
     await handlers.requestCastSpell({ gameId: testGameId, cardId: 'blight_blast_1' });
 
-    const queue = ResolutionQueueManager.getQueue(testGameId);
-    expect(queue.steps).toHaveLength(2);
-    expect((queue.steps[0] as any)?.spellAdditionalCostBlightOrPay).toBe(true);
-    expect((queue.steps[1] as any)?.type).toBe('target_selection');
-    expect(String((queue.steps[1] as any)?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    // CR 601.2c then 601.2h: the spell target is chosen and locked before the blight-or-pay choice.
+    const pendingSteps = () => ResolutionQueueManager.getQueue(testGameId).steps.filter((step: any) => step.status === 'pending') as any[];
+    expect(pendingSteps()).toHaveLength(1);
+    expect(pendingSteps()[0]?.type).toBe('target_selection');
+    expect(String(pendingSteps()[0]?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    await handlers.submitResolutionResponse({ gameId: testGameId, stepId: String(pendingSteps()[0].id), selections: ['sol_ring_1'] });
+
+    expect(pendingSteps()).toHaveLength(1);
+    expect(pendingSteps()[0]?.spellAdditionalCostBlightOrPay).toBe(true);
+    expect(pendingSteps()[0]?.lockedSpellTargets).toEqual(['sol_ring_1']);
 
     const queuedCastEvent = [...getEvents(testGameId)].reverse().find((event: any) => event.type === 'castSpellContinuation' && Array.isArray((event as any)?.payload?.queuedResolutionSteps)) as any;
     expect(queuedCastEvent?.payload?.cardId).toBe('blight_blast_1');
     expect(queuedCastEvent?.payload?.pendingSpellCast?.cardId).toBe('blight_blast_1');
-    expect(queuedCastEvent?.payload?.queuedResolutionSteps).toHaveLength(2);
+    expect(queuedCastEvent?.payload?.queuedResolutionSteps).toHaveLength(1);
     expect(queuedCastEvent?.payload?.queuedResolutionSteps?.[0]?.spellAdditionalCostBlightOrPay).toBe(true);
-    expect(String(queuedCastEvent?.payload?.queuedResolutionSteps?.[1]?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    expect(queuedCastEvent?.payload?.queuedResolutionSteps?.[0]?.lockedSpellTargets).toEqual(['sol_ring_1']);
   });
 
   it('persists the follow-up payment prompt after choosing pay-mana for a no-target blight spell', async () => {
@@ -349,7 +356,7 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
     expect(queuedCastEvent?.payload?.queuedResolutionStep?.spellPaymentRequired).toBe(true);
   });
 
-  it('persists ordered blight target-selection and spell target prompts for targeted spells', async () => {
+  it('persists the spell target prompt, then the blight target-selection with the locked target', async () => {
     const testGameId = `${gameId}_blight_targeted_target`;
     const game = setupBaseGame(testGameId, playerId, opponentId);
     (game.state as any).battlefield = [
@@ -399,22 +406,29 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
 
     const emitted: Array<{ room?: string; event: string; payload: any }> = [];
     const { socket, handlers } = createMockSocket(playerId, testGameId, emitted);
-    registerGameActions(createNoopIo() as any, socket as any);
+    const io = createMockIo(emitted, [socket]);
+    registerGameActions(io as any, socket as any);
+    registerResolutionHandlers(io as any, socket as any);
 
     await handlers.requestCastSpell({ gameId: testGameId, cardId: 'blight_blast_2' });
 
-    const queue = ResolutionQueueManager.getQueue(testGameId);
-    expect(queue.steps).toHaveLength(2);
-    expect((queue.steps[0] as any)?.keywordBlight).toBe(true);
-    expect(String((queue.steps[0] as any)?.keywordBlightStage || '')).toBe('cast_additional_cost');
-    expect(String((queue.steps[1] as any)?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    // CR 601.2c then 601.2h: the spell target is chosen and locked before the blight counters.
+    const pendingSteps = () => ResolutionQueueManager.getQueue(testGameId).steps.filter((step: any) => step.status === 'pending') as any[];
+    expect(pendingSteps()).toHaveLength(1);
+    expect(String(pendingSteps()[0]?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    await handlers.submitResolutionResponse({ gameId: testGameId, stepId: String(pendingSteps()[0].id), selections: ['sol_ring_1'] });
+
+    expect(pendingSteps()).toHaveLength(1);
+    expect(pendingSteps()[0]?.keywordBlight).toBe(true);
+    expect(String(pendingSteps()[0]?.keywordBlightStage || '')).toBe('cast_additional_cost');
+    expect(pendingSteps()[0]?.lockedSpellTargets).toEqual(['sol_ring_1']);
 
     const queuedCastEvent = [...getEvents(testGameId)].reverse().find((event: any) => event.type === 'castSpellContinuation' && Array.isArray((event as any)?.payload?.queuedResolutionSteps)) as any;
     expect(queuedCastEvent?.payload?.cardId).toBe('blight_blast_2');
     expect(queuedCastEvent?.payload?.pendingSpellCast?.cardId).toBe('blight_blast_2');
-    expect(queuedCastEvent?.payload?.queuedResolutionSteps).toHaveLength(2);
+    expect(queuedCastEvent?.payload?.queuedResolutionSteps).toHaveLength(1);
     expect(queuedCastEvent?.payload?.queuedResolutionSteps?.[0]?.keywordBlight).toBe(true);
-    expect(String(queuedCastEvent?.payload?.queuedResolutionSteps?.[1]?.targetDescription || '').toLowerCase()).toContain('target artifact');
+    expect(queuedCastEvent?.payload?.queuedResolutionSteps?.[0]?.lockedSpellTargets).toEqual(['sol_ring_1']);
   });
 
   it('persists the follow-up blight target step after choosing blight for a targeted spell', async () => {
@@ -473,7 +487,12 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
 
     await handlers.requestCastSpell({ gameId: testGameId, cardId: 'blight_blast_3' });
 
-    const choiceStep = ResolutionQueueManager.getQueue(testGameId).steps.find((step: any) => step.type === 'option_choice') as any;
+    // The spell target is locked first (CR 601.2c); the blight-or-pay choice follows.
+    const targetStep = ResolutionQueueManager.getQueue(testGameId).steps.find((step: any) => step.type === 'target_selection') as any;
+    expect(targetStep?.keywordBlight).not.toBe(true);
+    await handlers.submitResolutionResponse({ gameId: testGameId, stepId: String(targetStep.id), selections: ['sol_ring_1'] });
+
+    const choiceStep = ResolutionQueueManager.getQueue(testGameId).steps.find((step: any) => step.type === 'option_choice' && step.status === 'pending') as any;
     expect(choiceStep?.spellAdditionalCostBlightOrPay).toBe(true);
 
     await handlers.submitResolutionResponse({
@@ -485,6 +504,7 @@ describe('requestCastSpell additional-cost prompt persistence (integration)', ()
     const queue = ResolutionQueueManager.getQueue(testGameId);
     const blightStep = queue.steps.find((step: any) => (step as any).keywordBlight === true && String((step as any).keywordBlightStage || '') === 'cast_additional_cost') as any;
     expect(blightStep).toBeDefined();
+    expect(blightStep.lockedSpellTargets).toEqual(['sol_ring_1']);
 
     const queuedCastEvent = [...getEvents(testGameId)].reverse().find((event: any) => event.type === 'castSpellContinuation' && Boolean((event as any)?.payload?.queuedResolutionStep?.keywordBlight)) as any;
     expect(queuedCastEvent?.payload?.cardId).toBe('blight_blast_3');

@@ -48,9 +48,13 @@ describe('Oracle IR gap batch 302 — each-player hand / adventure GY / exiled-w
       'Each player discards a card. Each player exiles two cards from their hand.',
       'Mind Swords'
     );
+    // Hand exiles are a discard-style choice with destination 'exile' (oracleIRParserPostprocessHandExileChoice):
+    // the exiling player picks the cards, and they go to exile, not the graveyard.
     const step = ir.abilities[0]?.steps?.find(
-      (entry) => entry.kind === 'move_zone' && (entry as any).to === 'exile'
+      (entry) => entry.kind === 'discard' && (entry as { destination?: string }).destination === 'exile'
     );
+    expect(step).toBeDefined();
+    if (!step) return;
     const state = {
       players: [
         {
@@ -88,6 +92,8 @@ describe('Oracle IR gap batch 302 — each-player hand / adventure GY / exiled-w
     const p2 = result.state?.players.find((entry) => entry.id === 'p2') as any;
     expect(p1.exile.length).toBe(2);
     expect(p2.exile.length).toBe(2);
+    expect(p1.graveyard.length).toBe(0);
+    expect(p2.graveyard.length).toBe(0);
   });
 
   it('executes Edgewall Inn return target adventure card from graveyard', () => {

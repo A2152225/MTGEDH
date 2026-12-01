@@ -25,6 +25,7 @@ import {
   findSkippedOracleStep,
 } from '../oracleIrServerPromptResumeUtils.js';
 import { queueMoveZoneChoicePromptsFromOracleIRResult } from './oracleIrServerCopyPermanentMoveZonePrompts.js';
+import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
 import {
   collectGrantGraveyardPermissionModifyMetadata,
   resolveGrantGraveyardCastChoiceCard,
@@ -107,11 +108,10 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
       const queueKey = `${stepKind}:${String((step as any).raw || '')}`;
       if (queuedKeys.has(queueKey)) continue;
       queuedKeys.add(queueKey);
-      const cardWord = lifeAmount === 1 ? 'card' : 'cards';
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.OPTION_CHOICE,
         playerId: params.controller,
-        description: `${sourceName}: You may pay ${lifeAmount} life. If you do, draw ${lifeAmount} ${cardWord}.`,
+        description: optionalPayLifePromptDescription(sourceName, lifeAmount, result.pendingContinuationSteps),
         mandatory: false,
         sourceId,
         sourceName,
@@ -132,6 +132,7 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
         oracleIrXValue: lifeAmount,
+        ...optionalPayLifeAntecedentFields(gap.metadata, params.irCtx?.targetPlayerId),
       } as any, result, params) as any);
       continue;
     }

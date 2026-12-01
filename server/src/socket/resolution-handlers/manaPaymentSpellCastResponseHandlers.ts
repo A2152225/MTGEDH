@@ -41,6 +41,8 @@ import { appendCastSpellContinuationEvent } from "../resolutionSyntheticCastSock
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { applySelectedManaPaymentForResolutionCost } from "./resolutionManaPaymentApplication.js";
 import { buildSpellPaymentPresentationFields } from "./resolutionPendingCastPaymentPrompt.js";
+import { rollbackSpellCastAdditionalCosts } from "./spellCastCancelRollback.js";
+import { findSpellSourceCard } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 
 /** Parent-owned helpers this handler still needs; see the module header. */
 export type SpellPaymentChoiceHelpers = {
@@ -111,8 +113,11 @@ export async function handleSpellPaymentChoiceResponse(
       ? (game.state as any).zones[pid][zoneName]
       : [];
     const spellCard = cardId
-      ? zoneCards.find((card: any) => card && String(card.id) === String(cardId))
+      ? (zoneCards.find((card: any) => card && String(card.id) === String(cardId))
+        || (fromZone === 'command' ? findSpellSourceCard(game, String(pid), String(cardId), 'command') : undefined))
       : undefined;
+    // CR 601.2 / 728: undo the additional cost already paid (discards, life, counters, taps).
+    const rollbackCardUpdates = rollbackSpellCastAdditionalCosts(io, game, gameId, String(pid), spellCard);
     const clearedCastModes = Boolean(spellCard && clearAbandonedCastModeChoice(spellCard));
     const clearSquadChoice = Boolean(
       spellCard && (
@@ -127,6 +132,7 @@ export async function handleSpellPaymentChoiceResponse(
       delete (spellCard as any).additionalCostMethod;
     }
     const cardUpdates = {
+      ...rollbackCardUpdates,
       ...(clearedCastModes ? abandonedCastModeCardUpdates() : {}),
       ...(clearSquadChoice
         ? { squadTimesPaid: null, additionalCostPaid: null, additionalCostMethod: null }

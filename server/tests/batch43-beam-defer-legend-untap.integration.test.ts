@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
 import { registerInteractionHandlers } from '../src/socket/interaction.js';
+import { registerResolutionHandlers } from '../src/socket/resolution.js';
 import { games } from '../src/socket/socket.js';
 import { ensureGame } from '../src/socket/util.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
@@ -33,7 +34,7 @@ function setup(gy: any[], battlefield: any[], mana: Record<string, number>) {
   const handlers: Record<string, Function> = {};
   const socket = { data: { playerId: 'p1', spectator: false, gameId }, rooms: new Set([gameId]), on: (e: string, h: Function) => { handlers[e] = h; }, emit: (event: string, payload: any) => emitted.push({ event, payload }) } as any;
   registerInteractionHandlers(io, socket);
-  return { game, s, emitted, handlers, io };
+  return { game, s, emitted, handlers, io, socket };
 }
 
 
@@ -44,20 +45,34 @@ describe('batch43 beam defer, legend-rule exemptions, untap families', () => {
 
   it('beam me up return is deferred until the cast commits; a cast still choosing targets leaves the creature in play', async () => {
     const targeted = { ...beamSorcery, oracle_text: 'Destroy target creature.\nBeam me up {2}{U}' };
-    const { s, emitted, handlers, io, game } = setup([targeted], [bear('b1'), { ...bear('e1'), controller: 'p2', owner: 'p2' }], { blue: 1, colorless: 2 });
+    const { s, emitted, handlers, io, game, socket } = setup([targeted], [bear('b1'), { ...bear('e1'), controller: 'p2', owner: 'p2' }], { blue: 1, colorless: 2 });
+    registerResolutionHandlers(io, socket);
     await handlers['activateGraveyardAbility']({ gameId, cardId: 'bm_1', abilityId: 'beam-me-up' });
     expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
-    const step = (ResolutionQueueManager.getQueue(gameId).steps as any[]).find(st => st.returnToHandForCost === true);
-    expect(step).toBeTruthy();
-    handleBeamMeUpReturnCostSelection(io, game, gameId, step, { playerId: 'p1', selections: ['b1'] } as any);
+    // CR 601.2c then 601.2h: the target comes first, then the beam me up return.
+    const queued = () => (ResolutionQueueManager.getQueue(gameId).steps as any[]).filter((st: any) => st.status === 'pending');
+    expect(queued().some(st => st.returnToHandForCost === true)).toBe(false);
+    const targetStep = queued().find(st => st.graveyardSpellCastTargetSelection === true);
+    expect(targetStep).toBeTruthy();
+    await handlers['submitResolutionResponse']({ gameId, stepId: String(targetStep.id), selections: ['e1'] });
     expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
-    const pending = (ResolutionQueueManager.getQueue(gameId).steps as any[]).find((x: any) => x !== step && x.returnToHandForCost !== true);
-    expect(pending).toBeTruthy();
-    expect(pending.beamedUpPermanentIdsForCost).toEqual(['b1']);
+    const step = queued().find(st => st.returnToHandForCost === true);
+    expect(step).toBeTruthy();
+    expect(step.targetsForCast).toEqual(['e1']);
+    // While the cast is still choosing (targets, then the return), the creature stays in play.
     expect(s.stack).toHaveLength(0);
     expect(s.battlefield.some((p: any) => p.id === 'b1')).toBe(true);
     expect(s.zones.p1.hand).toHaveLength(0);
     expect(s.zones.p1.graveyard).toHaveLength(1);
+    handleBeamMeUpReturnCostSelection(io, game, gameId, step, { playerId: 'p1', selections: ['b1'] } as any);
+    expect(JSON.stringify(emitted.filter(e => e.event === 'error'))).toBe('[]');
+    // The targets were already chosen, so the cast commits now (CR 601.2h-i) and only then is b1 returned.
+    expect(queued().some((x: any) => x !== step && x.returnToHandForCost !== true)).toBe(false);
+    expect(s.stack.map((item: any) => item.card?.id)).toEqual(['bm_1']);
+    expect([...(s.stack[0].targets || [])].map((t: any) => String(t?.id ?? t))).toEqual(['e1']);
+    expect(s.battlefield.some((p: any) => p.id === 'b1')).toBe(false);
+    expect(s.zones.p1.hand.map((c: any) => c.id)).toEqual(['b1_c']);
+    expect(s.zones.p1.graveyard).toHaveLength(0);
   });
 
   it('commitBeamMeUpReturnCost bounces only eligible creatures', () => {

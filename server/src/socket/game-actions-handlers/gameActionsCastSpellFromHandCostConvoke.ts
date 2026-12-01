@@ -363,6 +363,8 @@ export function tryAssembleCastSpellCostAndConvokeFromHand(
           resolvedTimesKicked ?? 0,
         ),
         getSquadAdditionalManaCost(String(cardInHand?.oracle_text || ''), getRecordedSquadTimesPaid(cardInHand)),
+        // "<cost> or pay {N}" paid with mana: the {N} is added to what this cast costs.
+        (cardInHand as any)?.additionalCostMethod === 'pay_mana' ? String((cardInHand as any)?.additionalCostTax || '') : '',
       );
       const parsedCost = parseManaCost(manaCost);
       

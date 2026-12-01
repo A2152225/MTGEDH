@@ -38,7 +38,7 @@ function resolveCreatureUpgradeAbility(ctx: GameContext, item: any, controller: 
   if (upgradeData.newTypes && upgradeData.newTypes.length > 0) {
     (sourcePerm as any).upgradedCreatureTypes = [...upgradeData.newTypes];
     const typeLine = (sourcePerm as any).card?.type_line || 'Creature';
-    const dashMatch = typeLine.match(/^(.+?)(?:\s+[â€—-]\s+.+)?$/);
+    const dashMatch = typeLine.match(/^(.+?)(?:\s+[—-]\s+.+)?$/);
     const mainTypes = String(dashMatch?.[1] || typeLine).trim();
     (sourcePerm as any).card = (sourcePerm as any).card || {};
     (sourcePerm as any).card.type_line = `${mainTypes} - ${upgradeData.newTypes.join(' ')}`;

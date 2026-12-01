@@ -25,6 +25,7 @@ import {
 import type { GameContext } from "../state/context.js";
 import { validateLifePayment } from "../state/utils.js";
 import { getEffectivePower } from "./util.js";
+import { typeLineMatchesAdditionalCostFilter } from "./additionalCostTypeFilter.js";
 import { validateCounterRemovalPaymentSelection } from "./resolution-handlers/resolutionCounterRemovalPaymentSelection.js";
 
 export type CostPaymentPreCompleteValidationArgs = {
@@ -195,6 +196,13 @@ export function validateCostPaymentStepsBeforeComplete(
             }
             if (enforceAvailable && !availableIdSet.has(String(id))) {
               socket.emit('error', { code: 'INVALID_SELECTION', message: 'Selected card is not a valid choice' });
+              return false;
+            }
+            // "Discard a creature card": the picks must match the cost's type filter, whatever the client sent.
+            const filter = String(stepAny.filter || '').trim();
+            const selectedCard = hand.find((c: any) => String(c?.id || '') === String(id));
+            if (costType === 'discard' && filter && !typeLineMatchesAdditionalCostFilter(selectedCard?.type_line, filter)) {
+              socket.emit('error', { code: 'INVALID_SELECTION', message: `Selected card is not a ${filter} card` });
               return false;
             }
           }

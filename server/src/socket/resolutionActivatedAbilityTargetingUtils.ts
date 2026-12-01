@@ -321,8 +321,11 @@ export function buildActivatedAbilityValidTargets(
   // Targets are chosen before costs are paid (CR 602.2b): a {T}-cost source is still untapped then.
   const sourceTappedOnlyByCost = statusWord === 'tapped'
     && (options?.sourceTapCost === true || (tapCostColon >= 0 && abilityLower.slice(0, tapCostColon).includes('{t}')));
+  // "Attach [this permanent] to target creature" (reconfigure, equip-style text): a permanent can't be
+  // attached to itself (CR 301.5c, 303.4d, 702.151a "another target creature"), so the source is no choice.
+  const attachesSourceToTarget = /\battach (?:(?:this|~)(?: [a-z]+)? )?to (?:another )?target\b/.test(abilityLower);
   const excludeSourceId = options?.sourcePermanentId
-    && (detectAnotherTargetRestriction(String(options.abilityText || '')) || sourceTappedOnlyByCost)
+    && (detectAnotherTargetRestriction(String(options.abilityText || '')) || sourceTappedOnlyByCost || attachesSourceToTarget)
     ? String(options.sourcePermanentId)
     : '';
   return validTargets.filter((target, index, all) =>

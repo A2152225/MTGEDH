@@ -40,6 +40,7 @@ import { buildPendingCastPaymentManaCost } from "./resolutionPendingCastPaymentP
 import { priorityResolutionHandlerState } from "./resolutionPriorityHandlerState.js";
 import { applyCancelledPlayerInitiatedXStep } from "./cancellablePlayerInitiatedXSteps.js";
 import { persistPlayerInitiatedStepCancel } from "./persistPlayerInitiatedStepCancel.js";
+import { rollbackTargetsFirstSpellCostStep } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
 
 const DEFAULT_RESOLUTION_STEP_TIMEOUT_MS = Number(process.env.RESOLUTION_STEP_TIMEOUT_MS ?? 30_000);
@@ -347,6 +348,7 @@ export function applyCancelledResolutionStepSideEffects(
   }
 
   applyCancelledPlayerInitiatedXStep(io, game, gameId, cancelledStep, playerId);
+  rollbackTargetsFirstSpellCostStep(io, game, gameId, cancelledStep, playerId);
   persistPlayerInitiatedStepCancel(game, gameId, cancelledStep, playerId, additionallyCancelledStepIds);
 
   restorePriorityAfterResolutionRecovery(game, gameId);

@@ -70,12 +70,14 @@ export function restrictModalModesToLegalTargets(
     });
     if (legal.length === modalSpellInfo.options.length) return modalSpellInfo;
     const minModes = Number(modalSpellInfo.minModes ?? 1);
-    if (legal.length === 0 || legal.length < minModes) return modalSpellInfo;
+    // "You may choose the same mode more than once": one legal mode can fill every pick.
+    const canRepeatModes = (modalSpellInfo as any).canRepeatModes === true;
+    if (legal.length === 0 || (!canRepeatModes && legal.length < minModes)) return modalSpellInfo;
     const maxModes = Number(modalSpellInfo.maxModes);
     return {
       ...modalSpellInfo,
       options: legal,
-      ...(Number.isFinite(maxModes) && maxModes > legal.length ? { maxModes: legal.length } : {}),
+      ...(!canRepeatModes && Number.isFinite(maxModes) && maxModes > legal.length ? { maxModes: legal.length } : {}),
       // Entwine means choosing every mode; impossible once one has no legal target.
       entwineCost: undefined,
     } as ModalInfo;

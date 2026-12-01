@@ -186,18 +186,22 @@ For a family of fixes:
 4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1125b`). Use `--resume` if a worker is interrupted.
 5. **Robert commits** once the compare and self-play look good. Do not commit or push from an agent session unless he asks.
 
-## 8. Current baseline (`full_1125b`)
+## 8. Current baseline (`full_1130b`)
 
-Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1125b\`.
+Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1130b\`.
 
-Command: `npm run sweep:outcomes -- --chunk 200 --workers 4 --out D:/tmp/mtgpatch/outcome-sweep/full_1125b --compare D:/tmp/mtgpatch/outcome-sweep/full_1125`.
+Command: `npm run sweep:outcomes -- --chunk 200 --workers 4 --out D:/tmp/mtgpatch/outcome-sweep/full_1130b --compare D:/tmp/mtgpatch/outcome-sweep/full_1130` (add `--resume` to continue an interrupted run into the same directory).
 
-Finished 25 Nov 2026, 6:51 PM America/New_York (`run-meta.json` `finishedAt` `2026-11-25T23:51:39.107Z`, elapsed `2432214` ms, about 41 minutes, 264 ms/card). Code under test: commit `a5021c8f` plus one modified test file. **32,643** cards: **ok 28,922 · noop 2,237 · throw 1,074 · stuck 50 · skipped 360**. Hook failures recorded on that run: **none**. Notes: `triage.md` and `final_analysis.txt` in the same directory.
+Finished 1 Dec 2026, 12:01 AM America/New_York (`run-meta.json` `finishedAt` `2026-12-01T05:01:16.233Z`, elapsed `2893662` ms, about 48 minutes). Code under test: commit `2b05e929` plus the uncommitted working tree after AM-5, AM-6 and the round-5 re-validation fixes (attach legality, automation-gap verdict). **32,643** cards: **ok 26,793 · noop 4,636 · throw 805 · stuck 48 · skipped 361**. Notes: `rv_analysis.txt` in the same directory.
 
-Compare against `full_1125`: `newly_ok=1845`, `newly_broken=153`, `changed_failure=179`, `unchanged_failure=3029`, `newly_skipped=0`. About half of the 153 newly broken cards (78) come from one cast-target regression: the generic single-target fallback reads non-target uses of the word "target" ("the target of", "choose a new target for", "each target beyond the first", "if that target is") as a target clause, so the spell is rejected with `NO_VALID_TARGETS`. See `full_1125b\triage.md`.
+**The verdict rules changed in this run, so its ok count is not comparable with older runs.** An action that recorded an Oracle automation gap (`state:oracleAutomationGaps` changed) is no longer `ok`: it is `noop automation_gap_partial` when something else also changed, and `noop automation_gap` when nothing else did (`changeVerdict` in `sweepPhaseCore.ts`). Before this, the sweep counted those as ok even though part of the text was skipped (sweep false-ok).
 
-Same evening: 2-game `ai-selfplay` (seed 1, 20-turn cap) passed with `hookFailures: []` in both games.
+Compare against `full_1130`: `newly_ok=34`, `newly_broken=2625`, `changed_failure=17`, `unchanged_failure=2847`. 2,623 of the newly broken cards are that reclassification (largest groups: cast partial 1,102, etb partial 581, activate partial 445, cast gap 175, etb gap 172, activate gap 74, death partial 40). The `noop ...:automation_gap*` families are now the list of cards whose text the engine only partly performs. Only 2 newly broken cards were real regressions, and both are fixed after the run (they re-probe ok):
+- Lion Sash: the generic reconfigure ability offered Lion Sash itself as "target creature you control"; the AI picked it, and the new attach-legality check correctly refused to attach it to itself. The target list now leaves out the source for "attach [this] to target ..." text (CR 301.5c, 702.151a).
+- Brokers Confluence: modal filtering kept "Counter target activated or triggered ability" with nothing on the stack, because fewer legal modes than picks was treated as "keep every mode" even though modes may repeat. Filtering and the AI mode choice now honor "you may choose the same mode more than once".
 
-Previous baseline: `full_1125` (finished 25 Nov 2026, 3:08 PM America/New_York; ok 27,221 · noop 2,983 · throw 2,012 · stuck 58 · skipped 369). Earlier that afternoon, the 500-card compare `sample500_before` → `sample500_after` (written 3:28 PM America/New_York) had `newly_ok=13`, `newly_broken=0`, `changed_failure=7`, `unchanged_failure=60`.
+Same session: Codsworth's attach ability checks that the chosen Aura or Equipment can legally be attached to the target (Enchant restrictions, protection, Equipment/Fortification rules; an illegal attach does nothing, CR 701.3b). Wand of Denial: a land on top is correctly left alone; a nonland card is milled for 2 life. The untap-target cards (Voltaic Key, Galvanic Key, Clock of Omens, Seeker of Skybreak, Fyndhorn Brownie) get a tapped artifact or creature from the sweep board and are ok. Typechecks clean; full server suite after the fixes: 10,356 tests, 10,353 passed, 2 skipped (ai-selfplay harness, precon live e2e), 1 failed: a timing check in `per-instance-watcher-mass-token.perf.regression.test.ts` (221 ms against a 200 ms limit while the whole suite ran; the file passes 4/4 on its own). Rules-engine suite: 9,136/9,136.
 
-When you finish a full rerun, point this section at the new directory and keep `full_1125b` as the previous `--compare` baseline until Robert says otherwise.
+Previous baseline: `full_1130` (finished 30 Nov 2026, 9:09 PM America/New_York; ok 29,384 · noop 2,044 · throw 805 · stuck 49 · skipped 361; compare against `full_1125b`: `newly_ok=477`, `newly_broken=15`, `changed_failure=36`). Before that: `full_1125b` (finished 25 Nov 2026, 6:51 PM America/New_York; code `a5021c8f`; ok 28,922 · noop 2,237 · throw 1,074 · stuck 50 · skipped 360).
+
+When you finish a full rerun, point this section at the new directory and keep `full_1130b` as the previous `--compare` baseline until Robert says otherwise.

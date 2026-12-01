@@ -229,6 +229,31 @@ export function seedCardTargetNeeds(state: any, text: string): void {
     { mana_cost: '{1}', cmc: 1, oracle_text: 'Equipped creature gets +1/+1.\nEquip {1}' });
   if (/\btarget (?:[a-z-]+ )*equipment\b/.test(text)) state.battlefield.push(permanentFrom(equipment('p2_bf_equipment'), SWEEP_P2));
   if (/\bequipment you control\b/.test(text)) state.battlefield.push(permanentFrom(equipment('p1_bf_equipment'), SWEEP_P1));
+  // Untap-target abilities need something tapped to untap. The base board only has a tapped Plains per side.
+  const untapPhrase = text.match(/\buntap (?:up to \w+ )?(?:another )?target ([^.,;:]*)/);
+  if (untapPhrase) {
+    const noun = untapPhrase[1].split(/ (?:you|an opponent|that|with|and)\b/)[0];
+    const artifact = /\bartifact|\bpermanent/.test(noun);
+    const creature = /\bcreature/.test(noun);
+    if (artifact && creature) {
+      state.battlefield.push(permanentFrom(vanilla('p1_bf_tapped_construct', 'Sweep Tapped Construct', 'Artifact Creature \u2014 Construct',
+        { mana_cost: '{2}', cmc: 2, power: '2', toughness: '2' }), SWEEP_P1, { tapped: true }));
+    } else if (artifact) {
+      state.battlefield.push(permanentFrom(vanilla('p1_bf_tapped_gear', 'Sweep Tapped Gear', 'Artifact', { mana_cost: '{1}', cmc: 1 }), SWEEP_P1, { tapped: true }));
+    } else if (creature) {
+      seedCreature(state, SWEEP_P1, 'p1_bf_tapped_creature', 'Sweep Sleeper', ['G'], { tapped: true });
+    }
+  }
+  // "Look at / reveal the top card of target player's library; if it's a nonland card ..." needs a nonland on top
+  // (the base libraries start with a basic land), so move each library's first nonland card to the top.
+  if (/\btop card of (?:target|each) player's library\b/.test(text) && /\bnonland\b/.test(text)) {
+    for (const pid of [SWEEP_P1, SWEEP_P2]) {
+      const library = state.zones?.[pid]?.library;
+      if (!Array.isArray(library)) continue;
+      const index = library.findIndex((c: any) => !/\bland\b/i.test(String(c?.type_line || '')));
+      if (index > 0) library.unshift(...library.splice(index, 1));
+    }
+  }
   const handPick = text.match(/\bchoose an? ([a-z ,]+?) card from (?:it|their hand|that player's hand)/);
   if (handPick) {
     const words = handPick[1];

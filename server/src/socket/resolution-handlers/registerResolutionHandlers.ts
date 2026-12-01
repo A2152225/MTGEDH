@@ -66,7 +66,7 @@ import { getPanglacialCastCardId } from "./panglacialSearchCastUtils.js";
 import { priorityResolutionHandlerState } from "./resolutionPriorityHandlerState.js";
 import { applyCancelledResolutionStepSideEffects, emitNextPendingResolutionStep, scheduleResolutionStepTimeoutForGame } from "./resolutionStepTimeoutAndCancelHandlers.js";
 import { isCancellablePlayerInitiatedXStep } from "./cancellablePlayerInitiatedXSteps.js";
-import { isSpellCastTargetSelectionStep } from "./persistPlayerInitiatedStepCancel.js";
+import { isSpellCastTargetSelectionStep, isTargetsFirstSpellCostStep } from "./persistPlayerInitiatedStepCancel.js";
 import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
 import { handleStepResponse } from "./stepResponseHandlers.js";
 
@@ -241,6 +241,7 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
       (step.type === ResolutionStepType.ADDITIONAL_COST_PAYMENT &&
         String((step as any)?.costType || '') === 'pay_life' &&
         ((step as any)?.canCancel === true || (step as any)?.allowCancel === true)) ||
+      isTargetsFirstSpellCostStep(step) ||
       isCancellablePlayerInitiatedXStep(step);
 
     if (cancelled && step.mandatory && !isCancellableMandatoryStep) {
@@ -250,7 +251,7 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
 
     // Cancelled player-started X prompts: drop the step like cancelResolutionStep does
     // (no card moves, nothing paid) and restore priority.
-    if (cancelled && (isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step))) {
+    if (cancelled && (isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isTargetsFirstSpellCostStep(step))) {
       const cancelledXStep = ResolutionQueueManager.cancelStep(gameId, stepId);
       if (cancelledXStep) {
         socket.emit("resolutionStepCancelled", { gameId, stepId, success: true });
@@ -561,6 +562,8 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
       (step.type === ResolutionStepType.TARGET_SELECTION &&
         Boolean((step as any)?.battlefieldAbilityTargetSelection)) ||
       step.type === ResolutionStepType.STATION_CREATURE_SELECTION ||
+      // A spell's additional cost after its targets were locked: nothing is paid yet.
+      isTargetsFirstSpellCostStep(step) ||
       // Player-started Choose X / Replicate count / planeswalker +-X: nothing is committed yet.
       isCancellablePlayerInitiatedXStep(step);
 

@@ -10,6 +10,7 @@ import { canPlayerPayLife } from "../../state/modules/game-state-effects-handler
 import { canPayLifeAmount, payLifeAmount } from "../../state/modules/batch97PayLife.js";
 import { queueLifePaymentTriggers } from "../../state/modules/triggers/pay-life.js";
 import { getPlayerName } from "../util.js";
+import { recordAdditionalCostRollback } from "../../state/modules/spellCastAdditionalCostRollback.js";
 
 export function tryPayInlineCastAdditionalLifeCost(params: {
   io: Server;
@@ -74,6 +75,7 @@ export function tryPayInlineCastAdditionalLifeCost(params: {
   if (card && typeof card === 'object') {
     card.additionalCostPaid = true;
     card.additionalCostMethod = 'pay_life';
+    recordAdditionalCostRollback(card, { costType: 'pay_life', lifeBefore: Number(currentLife) });
   }
   const pendingCast = effectId ? (game.state as any).pendingSpellCasts?.[effectId] : undefined;
   if (pendingCast) {

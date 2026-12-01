@@ -301,8 +301,13 @@ export function queueMixedChooserFollowupTargetStep(
       : {}),
   };
   delete spec.mixedChooserFollowup;
-  addTargetStepWithChooser(gameId, game, controllerId, { chosenByOpponent: true, restrictToChooserControlled: restrict }, undefined, spec);
-  debug(2, `[opponentChosenTargets] ${cardName}: controller picked ${selectedIds.join(', ')}; an opponent picks the rest`);
+  if (followup.mixedChooserSameChooser === true) {
+    // "Attach target A to target B": the same player picks the next clause's target.
+    ResolutionQueueManager.addStep(gameId, spec);
+  } else {
+    addTargetStepWithChooser(gameId, game, controllerId, { chosenByOpponent: true, restrictToChooserControlled: restrict }, undefined, spec);
+  }
+  debug(2, `[opponentChosenTargets] ${cardName}: controller picked ${selectedIds.join(', ')}; the next target follows`);
   if (typeof game.bumpSeq === 'function') game.bumpSeq();
   broadcastGame(io, game, gameId);
   return true;

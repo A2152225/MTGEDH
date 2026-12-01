@@ -21,6 +21,7 @@ import { debugError, debugWarn } from "../../utils/debug.js";
 import { continueCastFromGraveyardAbility } from "../interaction.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { handleBeamMeUpReturnCostSelection } from "./targetSelectionGraveyardBeamMeUpHandler.js"; // B42
+import { costExcludesSpellTargets } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 
 /**
  * TARGET_SELECTION with `graveyardCastSacrificeAsCost`: pay the sacrifice cost, then resume the cast.
@@ -39,6 +40,14 @@ export async function handleGraveyardCastSacrificeAsCostTargetSelection(
 
   try {
     const stepAny = step as any;
+    const lockedCastTargets: string[] = Array.isArray(stepAny?.targetsForCast) ? stepAny.targetsForCast.map(String) : [];
+    const castCardText = ((game.state as any)?.zones?.[String(pid)]?.graveyard || [])
+      .find((entry: any) => entry && String(entry.id || '') === String(stepAny?.cardId || step.sourceId || ''))?.oracle_text;
+    if (lockedCastTargets.length > 0 && costExcludesSpellTargets(castCardText) && selections.some((id) => lockedCastTargets.includes(String(id)))) {
+      // CR 601.2h: a target can pay the cost unless the card's text says otherwise.
+      emitToPlayer(io, String(pid), 'error', { code: 'INVALID_SELECTION', message: "A target of this spell can't also pay its cost." });
+      return true;
+    }
     if (stepAny?.returnToHandForCost === true) return handleBeamMeUpReturnCostSelection(io, game, gameId, step, response); // B42 beam me up
     const controllerId = String(pid);
     const cardId = String(stepAny?.cardId || step.sourceId || '').trim();

@@ -12,6 +12,7 @@ import { compareSweepRuns } from '../scripts/outcome-sweep/sweepCompare.js';
 import { parseSweepArgs } from '../scripts/outcome-sweep/sweepSelect.js';
 import { activationXValue, findZoneAbilities } from '../scripts/outcome-sweep/sweepZoneAbilities.js';
 import { seedCardResourceNeeds, seedCardTargetNeeds } from '../scripts/outcome-sweep/sweepBoard.js';
+import { changeVerdict } from '../scripts/outcome-sweep/sweepPhaseCore.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,6 +78,33 @@ describe('outcome sweep harness gaps', () => {
     expect(h.zones.p2.handCount).toBe(2);
     expect(h.battlefield[0].isToken).toBe(true);
     expect(h.battlefield[0].controller).toBe('p1');
+  });
+
+  it('seeds a tapped permanent for untap-target abilities and a nonland library top for nonland reveals', () => {
+    const fresh = () => ({ battlefield: [] as any[], zones: { p1: { hand: [], handCount: 0, library: [{ id: 'l0', type_line: 'Basic Land \u2014 Plains' }, { id: 'l1', type_line: 'Creature \u2014 Bear' }] }, p2: { hand: [], handCount: 0 } } });
+    const key = fresh();
+    seedCardTargetNeeds(key, '{1}, {t}: untap target artifact.');
+    expect(key.battlefield.map((p: any) => [p.card.type_line, p.tapped])).toEqual([['Artifact', true]]);
+    const seeker = fresh();
+    seedCardTargetNeeds(seeker, '{t}: untap target creature.');
+    expect(seeker.battlefield[0].tapped).toBe(true);
+    expect(seeker.battlefield[0].card.type_line).toMatch(/^Creature/);
+    const land = fresh();
+    seedCardTargetNeeds(land, '{t}: untap target land.');
+    expect(land.battlefield).toEqual([]);
+    const wand = fresh();
+    seedCardTargetNeeds(wand, "{t}: look at the top card of target player's library. if it's a nonland card, you may pay 2 life.");
+    expect(wand.zones.p1.library.map((c: any) => c.id)).toEqual(['l1', 'l0']);
+  });
+
+  it('downgrades ok to noop when the action recorded an automation gap (sweep false-ok)', () => {
+    const diff = (strong: string[], weak: string[]) => ({ strong, weak, ignored: [], manaGain: false });
+    const GAP = 'state:oracleAutomationGaps';
+    expect(changeVerdict(diff(['perm:-Hill Giant'], []), [])).toEqual({ cls: 'ok' });
+    expect(changeVerdict(diff(['life:p1 40->38'], [GAP]), [])).toEqual({ cls: 'noop', detail: 'automation_gap_partial' });
+    expect(changeVerdict(diff([], [GAP]), ['option_choice'])).toEqual({ cls: 'noop', detail: 'automation_gap' });
+    expect(changeVerdict(diff([], [GAP]), [])).toEqual({ cls: 'noop', detail: 'no_state_change' });
+    expect(changeVerdict({ strong: [], weak: [GAP], ignored: [], manaGain: true }, [])).toEqual({ cls: 'noop', detail: 'automation_gap_partial' });
   });
 
   it('activates abilities as the source permanent\'s current controller', () => {

@@ -65,6 +65,19 @@ describe('activated ability target scope (multi-type lists, "another target")', 
     expect(ids).toEqual(['jace', 'my_walker', 'shark']);
   });
 
+  it('never offers the source itself for "attach to target creature" (reconfigure, CR 702.151a)', () => {
+    const text = 'Reconfigure {2} ({2}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery.)';
+    const board = game();
+    board.state.battlefield.push({ id: 'sash', controller: 'p1', owner: 'p1', card: { id: 'sash', name: 'Lion Sash', type_line: 'Artifact Creature \u2014 Equipment Cat' } });
+    const ids = buildActivatedAbilityValidTargets(board, 'p1', parseTargetRequirements(text), { sourcePermanentId: 'sash', abilityText: text })
+      .map((target) => target.id)
+      .sort();
+    expect(ids).toEqual(['shark']);
+    const other = 'Attach target Aura you control to target creature.';
+    expect(buildActivatedAbilityValidTargets(board, 'p1', parseTargetRequirements('Tap target creature you control.'), { sourcePermanentId: 'sash', abilityText: other })
+      .map((target) => target.id).sort()).toEqual(['sash', 'shark']);
+  });
+
   it('parses Swarmyard-style multi-subtype OR and lists every matching creature', () => {
     const text = '{T}: Regenerate target Insect, Rat, Spider, or Squirrel.';
     const reqs = parseTargetRequirements(text);

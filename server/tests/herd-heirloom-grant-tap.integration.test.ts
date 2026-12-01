@@ -149,8 +149,9 @@ describe('Herd Heirloom grant-ability tap cost', () => {
       abilityId: 'heirloom_1-ability-1',
     });
 
+    // CR 602.2b (601.2c then 601.2h): the target is chosen first; {T} is paid once it is.
     const heirloom = (game.state as any).battlefield.find((permanent: any) => permanent.id === 'heirloom_1');
-    expect(Boolean(heirloom?.tapped)).toBe(true);
+    expect(Boolean(heirloom?.tapped)).toBe(false);
 
     const targetStep = ResolutionQueueManager
       .getQueue(gameId)
@@ -158,6 +159,9 @@ describe('Herd Heirloom grant-ability tap cost', () => {
     expect(targetStep).toBeDefined();
     expect((targetStep as any).tappedPermanentsForCost).toEqual(['heirloom_1']);
     expect((targetStep as any).validTargets.map((target: any) => target.id)).toEqual(['big_1']);
+
+    await handlers['submitResolutionResponse']({ gameId, stepId: String((targetStep as any).id), selections: ['big_1'] });
+    expect(Boolean((game.state as any).battlefield.find((permanent: any) => permanent.id === 'heirloom_1')?.tapped)).toBe(true);
 
     await handlers['activateBattlefieldAbility']({
       gameId,

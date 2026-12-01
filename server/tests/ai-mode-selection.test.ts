@@ -37,6 +37,26 @@ describe('AI mode selection', () => {
     expect(decision).toEqual({ selections: ['land'], cancelled: false });
   });
 
+  it('repeats a mode when fewer modes are offered than must be chosen and repeats are allowed', () => {
+    const playerId = 'ai1' as PlayerID;
+    const game = { state: { players: [createPlayer(playerId, 'AI')], battlefield: [], zones: { [playerId]: { hand: [] } } } } as any;
+    const step = {
+      modes: [
+        { id: 'Mode 1', label: 'Proliferate.' },
+        { id: 'Mode 2', label: 'Target creature phases out.' },
+      ],
+      minModes: 3,
+      maxModes: 3,
+      canRepeatModes: true,
+    };
+    const decision = chooseAIModeSelectionsForStep(game, playerId, step);
+    expect(decision.cancelled).toBe(false);
+    expect(decision.selections).toHaveLength(3);
+    expect(decision.selections.every((id) => id === 'Mode 1' || id === 'Mode 2')).toBe(true);
+    const strict = chooseAIModeSelectionsForStep(game, playerId, { ...step, canRepeatModes: false });
+    expect(new Set(strict.selections).size).toBe(strict.selections.length);
+  });
+
   it('chooses overload when affordable and multiple opposing permanents exist', () => {
     const playerId = 'ai1' as PlayerID;
     const game = {

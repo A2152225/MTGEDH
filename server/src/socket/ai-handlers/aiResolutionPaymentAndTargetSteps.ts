@@ -18,6 +18,7 @@ import { chooseAIJoinForcesContribution } from "./aiJoinForcesDecision.js";
 import { getAIHandlerDeps } from "../aiHandlerDeps.js";
 import { chooseAIPayLifeAdditionalCost } from "./aiPayLifeAdditionalCost.js";
 import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
+import { aiCostOptionsAwayFromLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
 
 export async function handleAIResolutionPaymentAndTargetSteps(
   io: Server,
@@ -386,9 +387,10 @@ export async function handleAIResolutionPaymentAndTargetSteps(
               .filter(Boolean)
           : (costType === 'sacrifice'
             ? (() => {
-                const targets = Array.isArray((step as any)?.availableTargets)
+                // Sacrifice the spell's own targets (CR 601.2h allows it) only when nothing else pays.
+                const targets = aiCostOptionsAwayFromLockedTargets(step, Array.isArray((step as any)?.availableTargets)
                   ? [...(step as any).availableTargets]
-                  : [];
+                  : []);
                 const battlefield = Array.isArray((game as any)?.state?.battlefield)
                   ? (game as any).state.battlefield
                   : [];

@@ -28,6 +28,7 @@ import { broadcastGame, emitToPlayer } from "../util.js";
 import { maybeQueueDamageDivisionAfterSpellTargets } from "./queueDamageDivisionAfterSpellTargets.js";
 import { queuePendingCastManaPaymentAfterTargets } from "./queuePendingCastManaPaymentAfterTargets.js";
 import { listPendingQueueSteps, mergeClauseTargets } from "../opponentChosenTargets.js";
+import { lockSpellTargetsAndPayAdditionalCosts, shouldLockSpellTargetsBeforeAdditionalCosts } from "./spellCastLockTargetsForAdditionalCosts.js";
 
 /**
  * AUTO-UNIGNORE: Remove targeted permanents from ignore list.
@@ -94,15 +95,16 @@ export function applyAutoUnignoreForTargetedPermanents(
  * SPELL CASTING TARGET SELECTION.
  *
  * When a spell requires targets and is being cast via Resolution Queue, we need to request payment
- * after targets are selected (MTG Rule 601.2h).
+ * after targets are selected (MTG Rule 601.2h). Spells with an additional cost lock the targets
+ * first and pay that cost next (CR 601.2c before 601.2h).
  */
-export function handleSpellCastPaymentTargetSelection(
+export async function handleSpellCastPaymentTargetSelection(
   io: Server,
   game: any,
   gameId: string,
   step: ResolutionStep,
   response: ResolutionStepResponse,
-): void {
+): Promise<void> {
   const pid = response.playerId;
   const selections = response.selections as string[];
   const spellCastContext = (step as any).spellCastContext;
@@ -162,6 +164,16 @@ export function handleSpellCastPaymentTargetSelection(
     const finalTargets = Array.isArray(pendingCast.targets)
       ? pendingCast.targets.map((targetId: any) => String(targetId))
       : selections;
+
+    if (shouldLockSpellTargetsBeforeAdditionalCosts(pendingCast) && await lockSpellTargetsAndPayAdditionalCosts({
+      io, game, gameId, playerId: casterId, effectId, pendingCast, finalTargets, resolvedStepId: String((step as any)?.id || ''),
+    })) {
+      if (typeof game.bumpSeq === "function") {
+        game.bumpSeq();
+      }
+      broadcastGame(io, game, gameId);
+      return;
+    }
 
     if (maybeQueueDamageDivisionAfterSpellTargets({
       io,

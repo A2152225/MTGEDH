@@ -12,6 +12,7 @@ import { permanentHasCreatureType } from "../../../../shared/src/creatureTypes.j
 import { getActivatedAbilityConfig } from "../../../../rules-engine/src/cards/activatedAbilityCards.js";
 import { creatureHasHaste } from "../game-actions.js";
 import { requestPlayerSelection } from "../player-selection.js";
+import { canPlayerBeTargetedByPlayer } from "../../rules-engine/targeting.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { debug } from "../../utils/debug.js";
 import { parseGrantAbilityCreatureTarget } from "./interactionActivateGrantAbilityTargetParse.js";
@@ -296,6 +297,16 @@ export async function tryHandleActivateGrantFightCounterTap(
       return true;
     }
     
+    // CR 602.2b: the opponent is chosen before costs are paid, so no legal opponent means no activation.
+    const targetsOpponent = /\btarget\s+opponent\b/i.test(controlChangeAbilityText);
+    const legalOpponents = (Array.isArray(game.state?.players) ? game.state.players : []).filter((player: any) =>
+      player?.id && String(player.id) !== String(pid) && !player.spectator && !player.hasLost && !player.eliminated
+      && (!targetsOpponent || canPlayerBeTargetedByPlayer(player.id, game.state, pid as any)));
+    if (legalOpponents.length === 0) {
+      socket.emit("error", { code: "NO_VALID_TARGETS", message: `${cardName}: no legal opponent to choose. Nothing was paid.` });
+      return true;
+    }
+
     // Check timing restriction from registry
     const timingRestriction = abilityConfig?.tapAbility?.timingRestriction;
     if (timingRestriction === 'your_turn' && game.state?.turnPlayer !== pid) {

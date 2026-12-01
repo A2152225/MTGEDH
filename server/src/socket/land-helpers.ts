@@ -162,11 +162,16 @@ export function detectAdditionalCost(oracleText: string): AdditionalCostResult |
   }
   
   // "As an additional cost to cast this spell, discard a card"
-  const discardMatch = lowerText.match(/as an additional cost.*discard\s+(?:a|(\d+))\s+cards?/i);
+  // "... discard a creature card or pay {5}" (Lightning Axe): card-type filter and an or-pay alternative.
+  const discardMatch = lowerText.match(/as an additional cost.*discard\s+(?:a|an|(\d+))\s+(?:((?:non)?(?:artifact|creature|enchantment|instant|sorcery|land|planeswalker|battle))\s+)?cards?/i);
   if (discardMatch) {
+    const orPay = parseSacrificeAdditionalCostFilter(lowerText.slice((discardMatch.index || 0) + discardMatch[0].length).split(/[.;\n]/)[0]);
     return {
       type: 'discard',
       amount: discardMatch[1] ? parseInt(discardMatch[1], 10) : 1,
+      ...(discardMatch[2] ? { filter: discardMatch[2] } : {}),
+      ...(orPay.orPayLife ? { orPayLife: orPay.orPayLife } : {}),
+      ...(orPay.orPayMana ? { orPayMana: orPay.orPayMana } : {}),
     };
   }
 

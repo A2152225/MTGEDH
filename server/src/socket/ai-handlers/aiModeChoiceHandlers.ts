@@ -196,7 +196,11 @@ export function chooseAIModeSelectionsForStep(
     .slice(0, maxModes)
     .map((entry) => entry.id);
 
-  if (selections.length < minModes) {
+  const canRepeatModes = Boolean(step?.canRepeatModes || step?.allowDuplicates);
+  if (selections.length > 0 && selections.length < minModes && canRepeatModes) {
+    // "You may choose the same mode more than once" with fewer offered modes than picks: repeat the best one.
+    while (selections.length < minModes) selections.push(selections[0]);
+  } else if (selections.length < minModes) {
     const fallback = modes
       .map((mode: any) => String(mode?.id || ''))
       .filter(Boolean);

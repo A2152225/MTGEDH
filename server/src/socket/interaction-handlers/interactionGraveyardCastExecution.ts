@@ -53,6 +53,7 @@ import {
   normalizeSelectedTargetIds,
   queueGraveyardSpellCastTargetSelection,
 } from "./interactionGraveyardSpellCastTargeting.js";
+import { withoutLockedTargets } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 import { queueBeamMeUpReturnStep } from "./interactionGraveyardCastBeamMeUp.js"; // B42/B43
 import { commitDeferredGraveyardCastCosts, validateDeferredGraveyardCastCosts } from "./graveyardCastDeferredCosts.js"; // B44
 
@@ -298,6 +299,31 @@ export function continueCastFromGraveyardAbility(params: {
       : paidGraveyardExileCount >= exileCost.exileCount)
     : true;
 
+  // CR 601.2c then 601.2h: targets are chosen (and carried as targetsForCast) before any additional
+  // cost is picked, so a sacrifice or beam-me-up cost can't use the spell's own target.
+  if (normalizedTargets.length === 0) {
+    const targetSelectionResult = queueGraveyardSpellCastTargetSelection({
+      gameId: params.gameId,
+      game: params.game,
+      playerId: params.playerId,
+      cardId: params.cardId,
+      abilityId: params.abilityId,
+      card,
+      manaCost: paymentManaCost,
+      lifeToPayForCost: recordedLifeCost,
+      discardedCardIdsForCost: params.discardedCardIds,
+      exiledCardIdsFromHandForCost: params.exiledCardIdsFromHandForCost,
+      exiledCardIdsFromGraveyardForCost: params.exiledCardIdsFromGraveyardForCost,
+      sacrificedPermanentIdsForCost: params.sacrificedPermanentIdsForCost,
+      beamedUpPermanentIdsForCost: params.beamedUpPermanentIdsForCost,
+      xValue: params.xValue,
+      emitError: params.emitError,
+    });
+    if (targetSelectionResult) {
+      return targetSelectionResult;
+    }
+  }
+
   if (sacrificeCost && !(Array.isArray(params.sacrificedPermanentIdsForCost) && params.sacrificedPermanentIdsForCost.length >= sacrificeCost.sacrificeCount)) {
     const resourceValidationError = getCastFromGraveyardResourceValidationError(
       params.game,
@@ -311,13 +337,13 @@ export function continueCastFromGraveyardAbility(params: {
     }
 
     const battlefield = Array.isArray(params.game.state?.battlefield) ? params.game.state.battlefield : [];
-    const eligiblePermanents = getEligiblePermanentsForSacrificeCost(
+    const eligiblePermanents = withoutLockedTargets(getEligiblePermanentsForSacrificeCost(
       battlefield,
       params.playerId,
       sacrificeCost.sacrificeType,
       sacrificeCost.sacrificeSubtype,
       sacrificeCost.mustBeOther,
-    );
+    ), normalizedTargets.length > 0 ? normalizedTargets : null, card?.oracle_text);
 
     let sacrificeLabel = sacrificeCost.sacrificeSubtype || sacrificeCost.sacrificeType;
     if (sacrificeCost.sacrificeType === 'artifact_or_creature') {
@@ -408,29 +434,6 @@ export function continueCastFromGraveyardAbility(params: {
       exiledCardIdsFromGraveyardForCost: params.exiledCardIdsFromGraveyardForCost,
       sacrificedPermanentIdsForCost: params.sacrificedPermanentIdsForCost, xValue: params.xValue, emitError: params.emitError,
     });
-  }
-
-  if (normalizedTargets.length === 0) {
-    const targetSelectionResult = queueGraveyardSpellCastTargetSelection({
-      gameId: params.gameId,
-      game: params.game,
-      playerId: params.playerId,
-      cardId: params.cardId,
-      abilityId: params.abilityId,
-      card,
-      manaCost: paymentManaCost,
-      lifeToPayForCost: recordedLifeCost,
-      discardedCardIdsForCost: params.discardedCardIds,
-      exiledCardIdsFromHandForCost: params.exiledCardIdsFromHandForCost,
-      exiledCardIdsFromGraveyardForCost: params.exiledCardIdsFromGraveyardForCost,
-      sacrificedPermanentIdsForCost: params.sacrificedPermanentIdsForCost,
-      beamedUpPermanentIdsForCost: params.beamedUpPermanentIdsForCost,
-      xValue: params.xValue,
-      emitError: params.emitError,
-    });
-    if (targetSelectionResult) {
-      return targetSelectionResult;
-    }
   }
 
   // B45: discard / exile-from-hand / exile-from-graveyard cost pickers run after targeting and right before mana (CR 601.2c then 601.2h);

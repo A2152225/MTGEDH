@@ -20,6 +20,7 @@ import { tryCommitNonBattlefieldZoneMove } from './oracleIRExecutorZoneOpsGravey
 import type { MoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSingleTargetCriteria';
 import { cardMatchesMoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSingleTargetMatchers';
 import { getCardTypeLineLower } from './oracleIRExecutorZoneOpsThisWayParsers';
+import { canPermanentLegallyAttachTo } from './oracleIRExecutorAttachLegality';
 
 export function moveTargetedCardFromGraveyard(
   state: GameState,
@@ -567,6 +568,8 @@ export function attachExistingBattlefieldPermanentToTarget(
   const attachment = battlefield.find(perm => String((perm as any)?.id || '').trim() === attachmentId) as any;
   const target = battlefield.find(perm => String((perm as any)?.id || '').trim() === targetId) as any;
   if (!attachment || !target) return { kind: 'impossible' };
+  // CR 701.3b: an attach to an object the attachment can't legally be attached to does nothing.
+  if (!canPermanentLegallyAttachTo(attachment, target)) return { kind: 'impossible' };
 
   const typeLine = getCardTypeLineLower(attachment);
   const isEquipment = typeLine.includes('equipment');

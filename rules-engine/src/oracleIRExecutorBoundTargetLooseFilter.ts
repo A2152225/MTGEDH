@@ -72,12 +72,24 @@ function extractControllerFilter(rest: string): { body: string; controller: Cont
   return { body: rest, controller: null };
 }
 
+const COLOR_ONLY_RE = /^(?:white|blue|black|red|green|colorless|monocolored|multicolored)$/;
+
+/** "blue or black noncreature permanent": a bare colour disjunct shares the last disjunct's noun phrase. */
+function distributeLeadingColorDisjuncts(parts: string[]): string[] {
+  if (parts.length < 2) return parts;
+  const lastWords = parts[parts.length - 1].split(/\s+/);
+  if (lastWords.length < 2 || !COLOR_ONLY_RE.test(lastWords[0])) return parts;
+  const shared = lastWords.slice(1).join(' ');
+  return parts.map((part, i) => (i < parts.length - 1 && COLOR_ONLY_RE.test(part) ? `${part} ${shared}` : part));
+}
+
 function splitDisjuncts(body: string): string[] {
   const guarded = body.replace(/\b(\d+|x) or (greater|less|more|fewer)\b/g, (_m, n, cmp) => `${n} _or_ ${cmp}`);
-  return guarded
+  const parts = guarded
     .split(/\s*,\s*(?:and\/or\s+|or\s+)?|\s+and\/or\s+|\s+or\s+/)
     .map((part) => part.replace(/_or_/g, () => 'or').trim())
     .filter(Boolean);
+  return distributeLeadingColorDisjuncts(parts);
 }
 
 function singular(word: string): string {
@@ -219,12 +231,15 @@ export function resolveLooseBoundTargetRecipients(
   // Typed counted phrases: "any number of target creatures" (Fire Covenant), "one or two target
   // creatures and/or planeswalkers", "up to three target creatures your opponents control".
   const typedCountMatch = text.match(
-    /^(?:each of\s+)?(one or two|one, two, or three|one or more|any number of|up to (?:one|two|three|four|five|\d+)) (?:other )?target (.+)$/
+    /^(?:each of\s+)?(one or two|one, two, or three|one or more|any number of|up to (?:one|two|three|four|five|\d+)|x|two|three|four|five|\d+) (?:other )?target (.+)$/
   );
   if (typedCountMatch) {
     const phrase = String(typedCountMatch[1]);
     const numeric = phrase.match(/\d+/);
+    // "X target creatures and/or planeswalkers" (Meteor Swarm): X was announced on cast (CR 601.2b).
+    const announcedX = Number(ctx.xValue);
     const maxTargets = numeric ? Number(numeric[0])
+      : phrase === 'x' ? (Number.isFinite(announcedX) && announcedX > 0 ? announcedX : 99)
       : /five/.test(phrase) ? 5 : /four/.test(phrase) ? 4 : /three/.test(phrase) ? 3
       : /two/.test(phrase) ? 2 : /any number|more/.test(phrase) ? 99 : 1;
     const typed = extractControllerFilter(String(typedCountMatch[2]).replace(/\band\/or\b/g, 'or'));

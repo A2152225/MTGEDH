@@ -5,6 +5,7 @@ import { splitAttachClauseBody } from './oracleIRParserUtils';
 import { parseSimpleBattlefieldSelector } from './oracleIRExecutorBattlefieldParser';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
+import { canPermanentLegallyAttachTo } from './oracleIRExecutorAttachLegality';
 import {
   attachExistingBattlefieldPermanentToTarget,
   moveTargetedCardFromGraveyard,
@@ -805,6 +806,13 @@ export function applyAttachStep(
     }
   } else {
     for (const attachmentId of attachmentIds) {
+      const attachmentPerm = ((workingState.battlefield || []) as any[]).find(perm => String(perm?.id || '').trim() === attachmentId);
+      const targetPerm = ((workingState.battlefield || []) as any[]).find(perm => String(perm?.id || '').trim() === targetId);
+      if (attachmentPerm && targetPerm && !canPermanentLegallyAttachTo(attachmentPerm, targetPerm)) {
+        // CR 701.3b: attaching to an object it can't legally be attached to does nothing.
+        combinedLog.push(`${attachmentId} can't legally be attached to ${targetId}; it stays where it is`);
+        continue;
+      }
       const result = attachExistingBattlefieldPermanentToTarget(workingState, attachmentId, targetId);
       if (result.kind === 'impossible') {
         return {

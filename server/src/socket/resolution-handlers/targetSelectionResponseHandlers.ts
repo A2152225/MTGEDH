@@ -433,7 +433,7 @@ export async function handleTargetSelectionResponse(
   // we need to request payment after targets are selected (MTG Rule 601.2h)
   // ========================================================================
   if (spellCastContext) {
-    getResolutionHandlerDeps().handleSpellCastPaymentTargetSelection(io, game, gameId, step, response);
+    await getResolutionHandlerDeps().handleSpellCastPaymentTargetSelection(io, game, gameId, step, response);
     return;
   }
 

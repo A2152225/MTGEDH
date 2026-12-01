@@ -24,8 +24,10 @@ describe('outcome sweep round 6 (targeting)', () => {
     const reqs: any = augmentCastTargetRequirements("chandra's defeat deals 5 damage to target red creature or red planeswalker.", undefined as any);
     expect(reqs?.targetTypes).toEqual(['creature', 'planeswalker']);
     expect(reqs?.castTargetTypeEntry).toBe('red');
-    // Different adjectives still defer to the parser.
-    expect(augmentCastTargetRequirements('destroy target green or white creature.', undefined as any)).toBeUndefined();
+    // Different adjectives: either colour on the shared noun (the parser returns no requirement for this phrase).
+    const pair = augmentCastTargetRequirements('destroy target green or white creature.', undefined as Record<string, unknown> | undefined);
+    expect(pair).toMatchObject({ needsTargets: true, targetTypes: ['creature'], castTargetTypeEntryAny: ['green creature', 'white creature'] });
+    expect(pair?.castTargetTypeEntry).toBeUndefined();
   });
 
   it('splits "and 7 damage to target creature of an opponent\'s choice" (Volcanic Offering)', () => {

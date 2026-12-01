@@ -338,8 +338,15 @@ describe('activateBattlefieldAbility detector routing uses selected ability text
     expect(step.type).toBe('counter_movement');
     expect(step.sourceId).toBe('nest_1');
 
-    const sourcePermanent = (game.state as any).battlefield.find((permanent: any) => permanent.id === 'nest_1');
-    expect(Boolean(sourcePermanent?.tapped)).toBe(true);
+    // CR 602.2b (601.2c then 601.2h): {1} and {T} are paid once the two targets are chosen.
+    const nestTapped = () => Boolean((game.state as any).battlefield.find((permanent: any) => permanent.id === 'nest_1')?.tapped);
+    expect(nestTapped()).toBe(false);
+    await handlers['submitResolutionResponse']({
+      gameId: moveCounterGameId,
+      stepId: String(step.id),
+      selections: { sourcePermanentId: 'perm_with_counter', targetPermanentId: 'perm_target', counterType: 'charge' },
+    });
+    expect(nestTapped()).toBe(true);
   });
 
   it('does not let crew hijack a Vehicle\'s separate generic activated ability', async () => {
@@ -2688,8 +2695,9 @@ describe('activateBattlefieldAbility detector routing uses selected ability text
     const queue = ResolutionQueueManager.getQueue(gyExileResolveGameId);
     expect(queue.steps).toHaveLength(1);
     expect(((queue.steps[0] as any).validTargets || []).map((target: any) => String(target?.id))).toEqual(['opp_artifact_1']);
-    expect((game.state as any).manaPool[playerId]).toEqual({ white: 0, blue: 0, black: 0, red: 0, green: 0, colorless: 0 });
-    expect(Boolean((game.state as any).battlefield.find((perm: any) => perm.id === 'conversion_chamber_1')?.tapped)).toBe(true);
+    // CR 602.2b (601.2c then 601.2h): {2} and {T} are paid once the target is chosen.
+    const chamberTapped = () => Boolean((game.state as any).battlefield.find((perm: any) => perm.id === 'conversion_chamber_1')?.tapped);
+    expect(chamberTapped()).toBe(false);
 
     await handlers['submitResolutionResponse']({
       gameId: gyExileResolveGameId,
@@ -2697,6 +2705,9 @@ describe('activateBattlefieldAbility detector routing uses selected ability text
       selections: ['opp_artifact_1'],
       cancelled: false,
     });
+
+    expect((game.state as any).manaPool[playerId]).toEqual({ white: 0, blue: 0, black: 0, red: 0, green: 0, colorless: 0 });
+    expect(chamberTapped()).toBe(true);
 
     const stack = (game.state as any).stack || [];
     expect(stack).toHaveLength(1);

@@ -42,6 +42,7 @@ import {
 import { useTableLayoutViewport } from './TableLayout-handlers/useTableLayoutViewport';
 import { renderTableLayoutPlayerSeat } from './TableLayout-handlers/tableLayoutPlayerSeat';
 import { TableLayoutZoneCardContextMenu } from './TableLayout-handlers/tableLayoutZoneCardContextMenu';
+import { BecomeAuraEndEffectProvider } from './BecomeAuraEndEffectContext';
 
 
 export function TableLayout(props: {
@@ -609,7 +610,7 @@ export function TableLayout(props: {
   }, [appearanceSettings]);
 
   return (
-    <>
+    <BecomeAuraEndEffectProvider view={chatView} gameId={gameId}>
       {/* Keyframes for pulse animation */}
       <style>{`
         @keyframes pulse {
@@ -921,7 +922,7 @@ export function TableLayout(props: {
         />
       )}
     </div>
-    </>
+    </BecomeAuraEndEffectProvider>
   );
 }
 

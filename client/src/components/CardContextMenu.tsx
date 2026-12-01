@@ -24,6 +24,7 @@ import { canCreatureUseTapAbilityNow, hasCurrentHaste, isCurrentlyCreature } fro
 import { faceDownPublicLabel } from '../utils/faceDownUi';
 import { ReportIssueMenuItem } from './ReportIssueMenuItem';
 import { ManualModeMenuItems } from './ManualMode-handlers/ManualModeMenuItems';
+import { useBecomeAuraEndEffectAction } from './BecomeAuraEndEffectContext';
 
 export interface ActivatedAbilityOption {
   id: string;
@@ -138,6 +139,8 @@ export function CardContextMenu({
 }: CardContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x, y });
+  const { action: endEffectAction, disabledReason: endEffectReason, onEndEffect } =
+    useBecomeAuraEndEffectAction(permanent.id);
   
   const card = permanent.card as KnownCardRef;
   const name = faceDownPublicLabel(permanent) || card?.name || (card as any)?.displayName || permanent.id;
@@ -486,6 +489,28 @@ export function CardContextMenu({
       >
         Actions
       </div>
+      {endEffectAction && (
+        <div
+          style={endEffectAction.payable ? menuItemStyle : disabledStyle}
+          onClick={() => {
+            if (!endEffectAction.payable) return;
+            onEndEffect(permanent.id);
+            onClose();
+          }}
+          onMouseEnter={(e) => {
+            if (endEffectAction.payable) {
+              (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(255,255,255,0.1)';
+            }
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
+          }}
+          title={endEffectReason ? (endEffectAction.label + ' (' + endEffectReason + ')') : endEffectAction.label}
+        >
+          <span style={{ width: 20, textAlign: 'center' }}>🌀</span>
+          <span>{endEffectAction.label}</span>
+        </div>
+      )}
       {onSacrifice && (
         <div
           style={canActivate ? menuItemStyle : disabledStyle}

@@ -2,11 +2,12 @@
  * socket/resolution-handlers/persistPlayerInitiatedStepCancel.ts
  *
  * Persists a cancelled player-started step (cast-time Choose X, Replicate count, planeswalker
- * +X/-X, cast-time spell target selection) as a playerInitiatedStepCancel event so that reload /
+ * +X/-X, cast-time spell target selection, a spell's additional cost after its targets were locked)
+ * as a playerInitiatedStepCancel event so that reload /
  * replay does not re-queue the step from the earlier castSpellContinuation event.
  * The event is applied by applyEventPlayerInitiatedCancelEvents.ts.
  *
- * Public entry symbols: isSpellCastTargetSelectionStep, isPersistablePlayerInitiatedCancelStep,
+ * Public entry symbols: isSpellCastTargetSelectionStep, isSpellCastCostPromptStep, isTargetsFirstSpellCostStep, isPersistablePlayerInitiatedCancelStep,
  * persistPlayerInitiatedStepCancel. Must not import resolution.ts.
  */
 
@@ -24,8 +25,22 @@ export function isSpellCastTargetSelectionStep(step: ResolutionStep | null | und
   return s.battlefieldAbilityTargetSelection !== true && s.wardPayment !== true && s.keywordBlight !== true;
 }
 
+/** A spell's additional-cost step queued after its targets were locked (CR 601.2c); nothing is paid yet. */
+/** A cast-time cost prompt: ADDITIONAL_COST_PAYMENT, an "or pay" choice, or the cast's blight counter step. */
+export function isSpellCastCostPromptStep(step: ResolutionStep | null | undefined): boolean {
+  const s = step as any;
+  return s?.type === ResolutionStepType.ADDITIONAL_COST_PAYMENT
+    || s?.spellAdditionalCostOrPayChoice === true
+    || s?.spellAdditionalCostBlightOrPay === true
+    || (s?.keywordBlight === true && s?.keywordBlightStage === 'cast_additional_cost');
+}
+
+export function isTargetsFirstSpellCostStep(step: ResolutionStep | null | undefined): boolean {
+  return isSpellCastCostPromptStep(step) && (step as any)?.spellCostsAfterTargets === true;
+}
+
 export function isPersistablePlayerInitiatedCancelStep(step: ResolutionStep | null | undefined): boolean {
-  return isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step);
+  return isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isTargetsFirstSpellCostStep(step);
 }
 
 export function persistPlayerInitiatedStepCancel(
@@ -39,8 +54,9 @@ export function persistPlayerInitiatedStepCancel(
   const s = step as any;
   const stepId = String(s.id || '').trim();
   const cancelledStepIds = [stepId, ...additionalCancelledStepIds.map((id) => String(id || '').trim())].filter(Boolean);
-  const effectId = String(s?.spellCastContext?.effectId || s?.effectId || '').trim();
-  const spellCardId = String(s?.spellCardId || s?.spellCastContext?.cardId || '').trim();
+  const costStep = isTargetsFirstSpellCostStep(step);
+  const effectId = String(s?.spellCastContext?.effectId || s?.effectId || (costStep ? s?.sourceId : '') || '').trim();
+  const spellCardId = String(s?.spellCardId || s?.spellCastContext?.cardId || (costStep ? s?.cardId : '') || '').trim();
   try {
     appendGameEvent(game, gameId, PLAYER_INITIATED_STEP_CANCEL_EVENT, {
       playerId,

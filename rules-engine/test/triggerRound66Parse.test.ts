@@ -38,12 +38,18 @@ describe('trigger IR round 66 leftovers', () => {
   it('parses Merfolk attacks and Hero damage with the printed creature type', () => {
     const merfolk = parseTriggerClause('Whenever one or more Merfolk you control attack a player, draw a card.', 'X');
     expect(merfolk?.condition.event).toBe('attacks');
-    expect(triggerConditionMatches(merfolk!.condition, perm({ typeLine: 'Creature - Merfolk' }), src)).toBe(true);
-    expect(triggerConditionMatches(merfolk!.condition, perm({ typeLine: 'Creature - Bear' }), src)).toBe(false);
+    // "attack a player" fails closed unless the attack targets a player (attackedTargetIsPlayer, CR 506.3).
+    const atPlayer = { attackedTargetIsPlayer: true };
+    const atPlaneswalker = { attackedTargetIsPlayer: false, attackedTargetIsPlaneswalker: true };
+    expect(merfolk?.condition.attackedTargetType).toBe('player');
+    expect(triggerConditionMatches(merfolk!.condition, perm({ typeLine: 'Creature - Merfolk' }), src, atPlayer)).toBe(true);
+    expect(triggerConditionMatches(merfolk!.condition, perm({ typeLine: 'Creature - Bear' }), src, atPlayer)).toBe(false);
+    expect(triggerConditionMatches(merfolk!.condition, perm({ typeLine: 'Creature - Merfolk' }), src, atPlaneswalker)).toBe(false);
     const toys = parseTriggerClause('Whenever one or more non-Toy creatures you control attack a player, create a token.', 'X');
     expect(toys?.condition.event).toBe('attacks');
-    expect(triggerConditionMatches(toys!.condition, perm({ typeLine: 'Creature - Bear' }), src)).toBe(true);
-    expect(triggerConditionMatches(toys!.condition, perm({ typeLine: 'Artifact Creature - Toy' }), src)).toBe(false);
+    expect(triggerConditionMatches(toys!.condition, perm({ typeLine: 'Creature - Bear' }), src, atPlayer)).toBe(true);
+    expect(triggerConditionMatches(toys!.condition, perm({ typeLine: 'Artifact Creature - Toy' }), src, atPlayer)).toBe(false);
+    expect(triggerConditionMatches(toys!.condition, perm({ typeLine: 'Creature - Bear' }), src, atPlaneswalker)).toBe(false);
 
     const heroes = parseTriggerClause('Whenever one or more Heroes you control deal damage to a player, draw a card.', 'X');
     expect(heroes?.condition.event).toBe('deals_damage');

@@ -38,6 +38,7 @@ import { aiEngine } from "./aiScheduler.js";
 import { isTargetPlayerMillText, scoreAIMillTargetPlayer } from "./aiMillTargetChoice.js";
 import { getAIHandlerDeps } from "../aiHandlerDeps.js";
 import { getPermanentCombatStats } from "./aiPermanentCombatStats.js";
+import { aiCostOptionsAwayFromLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
 import { classifyAuraPolarity, isAuraLikeSourceText } from "./aiAuraPolarity.js";
 import { cardForDamageChoiceScoring, ownCreatureDamageTargetScore, selfDamageIsWorthTaking } from "./aiDamageTargetPolicy.js";
 
@@ -579,7 +580,8 @@ export function chooseAITargetSelectionsForChoiceStep(
   playerId: PlayerID,
   step: any
 ): string[] {
-  let validTargets = Array.isArray(step?.validTargets) ? step.validTargets : [];
+  // A cost paid after the spell's targets (CR 601.2h) uses other objects first.
+  let validTargets = aiCostOptionsAwayFromLockedTargets(step, Array.isArray(step?.validTargets) ? step.validTargets : []);
   const harmfulPlayerText = `${step?.abilityText || ''} ${step?.activatedAbilityText || ''} ${step?.description || ''}`;
   if (
     /any number of target players/i.test(harmfulPlayerText)

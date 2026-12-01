@@ -38,6 +38,7 @@ import {
   unwrapYouDoResumeSteps,
 } from './oracleIrServerPromptResumeUtils.js';
 import { queueTopLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerScrySurveilPromptUtils.js';
+import { clearAnsweredPlayerChoiceGaps } from './oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js';
 import { queueBlightChoicePromptsFromOracleIRResult } from './oracleIrServerBlightPromptUtils.js';
 import { isOracleIrTriggerPrimaryEnabled } from './oracleIrTriggerExecution.js';
 import { processSpellCounteredTriggers } from './spellCounteredTriggerUtils.js';
@@ -288,6 +289,7 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
   if (!gameId || gameId === 'unknown') return false;
 
   const state = (ctx as any).state;
+  clearAnsweredPlayerChoiceGaps(state, stepData);
 
   const playerId = String(stepData.playerId || step?.playerId || '').trim() as PlayerID;
   const choiceId = String(params.choiceId || '').trim();
@@ -604,6 +606,10 @@ export function maybeResumeOracleIRStepsAfterResolution(
     }
 
     const resumeContext = buildOracleIrResumeContextFromResolutionStep(step);
+    // A paid "may" prompt carries the card the ability looked at ("put it into ..."); its option ids are not objects.
+    const antecedentIds = Array.isArray(step?.oracleIrAntecedentCardIds)
+      ? (step.oracleIrAntecedentCardIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
 
     return resumeOracleIRRemainingStepsFromResolution(ctx, {
       controller: String(step?.oracleIrControllerId || step?.playerId || '').trim() as PlayerID,
@@ -614,7 +620,9 @@ export function maybeResumeOracleIRStepsAfterResolution(
         ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
         : {}),
       targetSpellId: String(step?.copyTriggeredAbilityTriggeringStackItemId || '').trim() || undefined,
-      ...(resumeContext.chosenObjectIds ? { chosenObjectIds: resumeContext.chosenObjectIds } : {}),
+      ...(antecedentIds.length > 0
+        ? { chosenObjectIds: antecedentIds }
+        : resumeContext.chosenObjectIds ? { chosenObjectIds: resumeContext.chosenObjectIds } : {}),
       ...(resumeContext.selectorContext ? { selectorContext: resumeContext.selectorContext } : {}),
       ...(resumeContext.voteChoiceCounts ? { voteChoiceCounts: resumeContext.voteChoiceCounts } : {}),
       ...(typeof resumeContext.winningVoteChoice !== 'undefined'

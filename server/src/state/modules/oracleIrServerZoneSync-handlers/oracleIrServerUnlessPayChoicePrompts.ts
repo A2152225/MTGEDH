@@ -21,6 +21,7 @@ import {
   isOracleIrPlayerChoiceGap,
 } from '../oracleIrServerPromptResumeUtils.js';
 import { resolveOptionalPayLifeAmount } from './oracleIrServerOptionalStepChoicePrompts.js';
+import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
 
 export function queueUnlessPayChoicePromptsFromOracleIRResult(
   ctx: GameContext,
@@ -105,11 +106,10 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
       const players = resolvePlayers(state, (skippedStep as any).who, params.irCtx);
       const payerId = String(metadata.payerId || players[0] || params.controller).trim() as PlayerID;
       queuedKeys.add(queueKey);
-      const cardWord = lifeAmount === 1 ? 'card' : 'cards';
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.OPTION_CHOICE,
         playerId: payerId,
-        description: `${sourceName}: You may pay ${lifeAmount} life. If you do, draw ${lifeAmount} ${cardWord}.`,
+        description: optionalPayLifePromptDescription(sourceName, lifeAmount, result.pendingContinuationSteps),
         mandatory: false,
         sourceId,
         sourceName,
@@ -130,6 +130,7 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
         oracleIrXValue: lifeAmount,
+        ...optionalPayLifeAntecedentFields(gap.metadata, params.irCtx?.targetPlayerId),
       } as any, result, params) as any);
       continue;
     }

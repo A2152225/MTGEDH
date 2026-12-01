@@ -53,14 +53,14 @@ export function parseSacrificeAdditionalCostFilter(raw: string | null | undefine
 } {
   const source = String(raw || '').toLowerCase().trim();
   const life = source.match(/\bor\s+pay\s+(\d+)\s+life\b/i);
-  const mana = source.match(/\bor\s+pay\s+(\{[^}]+\})/i);
+  const mana = source.match(/\bor\s+pay\s+((?:\{[^}]+\})+)/i);
   const filter = normalizeAdditionalCostTypeFilter(source);
   const result: { filter: string; orPayLife?: number; orPayMana?: string } = { filter };
   if (life) {
     const amount = Number.parseInt(life[1], 10);
     if (Number.isFinite(amount) && amount > 0) result.orPayLife = amount;
   }
-  if (mana) result.orPayMana = mana[1];
+  if (mana) result.orPayMana = mana[1].toUpperCase();
   return result;
 }
 

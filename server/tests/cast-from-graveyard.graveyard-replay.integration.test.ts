@@ -1353,9 +1353,28 @@ describe('cast-from-graveyard replay semantics (integration)', () => {
       abilityId: 'flashback',
     });
 
+    // CR 601.2c then 601.2h: the target is chosen first; the sacrifice cost is asked afterwards.
+    expect(ResolutionQueueManager.getStepsForPlayer(dreadReturnGameId, playerId)
+      .some((step) => (step as any)?.graveyardCastSacrificeAsCost === true)).toBe(false);
+    const targetStep = ResolutionQueueManager
+      .getStepsForPlayer(dreadReturnGameId, playerId)
+      .find((queuedStep) => (queuedStep as any)?.graveyardSpellCastTargetSelection === true) as any;
+    expect(targetStep).toBeDefined();
+    // The creatures to sacrifice are still on the battlefield, so they are not graveyard targets.
+    expect((targetStep.validTargets || []).map((target: any) => target.id).sort()).toEqual([
+      'dread_return_target_1',
+    ]);
+
+    await handlers['submitResolutionResponse']({
+      gameId: dreadReturnGameId,
+      stepId: String(targetStep.id),
+      selections: ['dread_return_target_1'],
+    });
+
     const steps = ResolutionQueueManager.getStepsForPlayer(dreadReturnGameId, playerId);
     const sacrificeStep = steps.find((step) => (step as any)?.graveyardCastSacrificeAsCost === true) as any;
     expect(sacrificeStep).toBeDefined();
+    expect(sacrificeStep.targetsForCast).toEqual(['dread_return_target_1']);
     expect((sacrificeStep.validTargets || []).map((target: any) => target.id).sort()).toEqual([
       'dread_return_sac_1',
       'dread_return_sac_2',
@@ -1365,28 +1384,13 @@ describe('cast-from-graveyard replay semantics (integration)', () => {
     const queuedDreadReturnEvent = [...getEvents(dreadReturnGameId)].reverse().find((event) => event.type === 'activateGraveyardAbility') as any;
     expect(queuedDreadReturnEvent?.payload?.queuedResolutionStep?.type).toBe('target_selection');
     expect(queuedDreadReturnEvent?.payload?.queuedResolutionStep?.graveyardCastSacrificeAsCost).toBe(true);
+    // B44: the sacrifice is deferred to cast commit, so nothing has been sacrificed yet.
+    expect([...getEvents(dreadReturnGameId)].some((event) => event.type === 'sacrificeSelectionResolve')).toBe(false);
 
     await handlers['submitResolutionResponse']({
       gameId: dreadReturnGameId,
       stepId: String(sacrificeStep.id),
       selections: ['dread_return_sac_1', 'dread_return_sac_2', 'dread_return_sac_3'],
-    });
-
-    const targetStep = ResolutionQueueManager
-      .getStepsForPlayer(dreadReturnGameId, playerId)
-      .find((queuedStep) => (queuedStep as any)?.graveyardSpellCastTargetSelection === true) as any;
-    expect(targetStep).toBeDefined();
-    // B44: the sacrifice is deferred to cast commit (targets are chosen before costs are paid, CR 601.2c/h),
-    // so the picked creatures are still on the battlefield and are not graveyard targets yet.
-    expect((targetStep.validTargets || []).map((target: any) => target.id).sort()).toEqual([
-      'dread_return_target_1',
-    ]);
-    expect([...getEvents(dreadReturnGameId)].some((event) => event.type === 'sacrificeSelectionResolve')).toBe(false);
-
-    await handlers['submitResolutionResponse']({
-      gameId: dreadReturnGameId,
-      stepId: String(targetStep.id),
-      selections: ['dread_return_target_1'],
     });
 
     const sacrificeResolveEvent = [...getEvents(dreadReturnGameId)].reverse().find((event) => event.type === 'sacrificeSelectionResolve') as any;
@@ -1668,28 +1672,35 @@ describe('cast-from-graveyard replay semantics (integration)', () => {
       abilityId: 'flashback',
     });
 
+    // CR 601.2c then 601.2h: the target comes first, so every nonland permanent (the Clue too) can be targeted.
+    expect(ResolutionQueueManager.getStepsForPlayer(riteGameId, playerId)
+      .some((step) => (step as any)?.graveyardCastSacrificeAsCost === true)).toBe(false);
+    const targetStep = ResolutionQueueManager
+      .getStepsForPlayer(riteGameId, playerId)
+      .find((step) => (step as any)?.graveyardSpellCastTargetSelection === true) as any;
+    expect(targetStep).toBeDefined();
+    expect((targetStep.validTargets || []).map((target: any) => target.id).sort()).toEqual([
+      'rite_of_oblivion_cost_artifact_1',
+      'rite_of_oblivion_target_creature_1',
+    ]);
+
+    await handlers['submitResolutionResponse']({
+      gameId: riteGameId,
+      stepId: String(targetStep.id),
+      selections: ['rite_of_oblivion_target_creature_1'],
+    });
+
     const sacrificeStep = ResolutionQueueManager
       .getStepsForPlayer(riteGameId, playerId)
       .find((step) => (step as any)?.graveyardCastSacrificeAsCost === true) as any;
     expect(sacrificeStep).toBeDefined();
+    expect(sacrificeStep.targetsForCast).toEqual(['rite_of_oblivion_target_creature_1']);
     expect((sacrificeStep.validTargets || []).map((target: any) => target.id)).toEqual(['rite_of_oblivion_cost_artifact_1']);
 
     await handlers['submitResolutionResponse']({
       gameId: riteGameId,
       stepId: String(sacrificeStep.id),
       selections: ['rite_of_oblivion_cost_artifact_1'],
-    });
-
-    const targetStep = ResolutionQueueManager
-      .getStepsForPlayer(riteGameId, playerId)
-      .find((step) => (step as any)?.graveyardSpellCastTargetSelection === true) as any;
-    expect(targetStep).toBeDefined();
-    expect((targetStep.validTargets || []).map((target: any) => target.id).sort()).toEqual(['rite_of_oblivion_target_creature_1']);
-
-    await handlers['submitResolutionResponse']({
-      gameId: riteGameId,
-      stepId: String(targetStep.id),
-      selections: ['rite_of_oblivion_target_creature_1'],
     });
 
     expect(((game.state as any).stack || []).map((item: any) => item?.card?.id)).toEqual(['rite_of_oblivion_1']);

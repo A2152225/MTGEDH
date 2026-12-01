@@ -14,6 +14,8 @@ import {
 import { canCreatureUseTapAbilityNow, hasCurrentHaste, isCurrentlyCreature } from '../utils/creatureUtils';
 import { KeywordHighlighter } from './KeywordHighlighter';
 import { XValueSelectionModal } from './XValueSelectionModal';
+import { BecomeAuraEndEffectButton } from './BecomeAuraEndEffectButton';
+import { useBecomeAuraEndEffectAction } from './BecomeAuraEndEffectContext';
 
 // Color constants for ability button styling
 const COLORS = {
@@ -454,6 +456,8 @@ export function ActivatedAbilityButtons({
     isOpen: boolean;
     ability: ParsedActivatedAbility | null;
   }>({ isOpen: false, ability: null });
+  const { action: endEffectAction, disabledReason: endEffectReason, onEndEffect } =
+    useBecomeAuraEndEffectAction(perm.id);
   
   const kc = perm.card as KnownCardRef;
   // Scale factor with minimum to ensure readability
@@ -505,8 +509,8 @@ export function ActivatedAbilityButtons({
     ? annotatedAbilities.filter((entry) => entry.ability.anyPlayerMayActivate)
     : annotatedAbilities;
   
-  // Don't show anything if no abilities
-  if (ownershipFilteredAbilities.length === 0) {
+  // Don't show anything if no abilities and no Licid end-effect special action
+  if (ownershipFilteredAbilities.length === 0 && !endEffectAction) {
     return null;
   }
   
@@ -515,8 +519,8 @@ export function ActivatedAbilityButtons({
     ? ownershipFilteredAbilities.filter(a => a.ability.isLoyaltyAbility)
     : ownershipFilteredAbilities).filter(a => !manaAbilitiesOnly || a.ability.isManaAbility);
   
-  // Return null if filtering leaves no abilities
-  if (filteredAbilities.length === 0) {
+  // Return null if filtering leaves no abilities and no Licid end-effect special action
+  if (filteredAbilities.length === 0 && !endEffectAction) {
     return null;
   }
   
@@ -616,6 +620,14 @@ export function ActivatedAbilityButtons({
     >
       {/* Ability buttons container - now inside the card */}
       <div style={containerStyle}>
+        {endEffectAction && (
+          <BecomeAuraEndEffectButton
+            action={endEffectAction}
+            disabledReason={endEffectReason}
+            scale={scale}
+            onEndEffect={onEndEffect}
+          />
+        )}
         {visibleAbilities.map(({ ability, canActivate, reason }) => (
           useCompactLoyaltyButtons && ability.isLoyaltyAbility ? (
             <CompactLoyaltyButton

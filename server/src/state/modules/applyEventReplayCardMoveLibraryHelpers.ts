@@ -113,11 +113,24 @@ export function applyReplayHandCardMove(ctx: GameContext, playerId: string, move
   zones.handCount = hand.length;
 }
 
+/** Applies cast cardUpdates to the spell card wherever it is being cast from (hand, exile, graveyard, command zone, library). */
 export function applyReplayCardUpdatesInHand(ctx: GameContext, playerId: string, cardId: string, rawUpdates: unknown): void {
   if (!playerId || !cardId) return;
 
-  const zones = getOrInitReplayPlayerZones(ctx.state as any, playerId);
-  const card = (zones.hand as any[]).find((entry: any) => entry && String(entry.id || '') === cardId);
+  const zones = getOrInitReplayPlayerZones(ctx.state as any, playerId) as any;
+  const pools = [
+    zones.hand,
+    zones.exile,
+    zones.graveyard,
+    (ctx.state as any)?.commandZone?.[playerId]?.commanderCards,
+    (ctx as any).libraries?.get?.(playerId) ?? zones.library,
+  ];
+  let card: any;
+  for (const pool of pools) {
+    if (!Array.isArray(pool)) continue;
+    card = pool.find((entry: any) => entry && String(entry.id || '') === cardId);
+    if (card) break;
+  }
   if (!card) return;
 
   applyReplayCardUpdates(card, rawUpdates);

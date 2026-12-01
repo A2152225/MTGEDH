@@ -32,6 +32,7 @@ import { tryApplyMainLoopMillPtTokenSteps } from './oracleIRExecutorMainLoopMill
 import { tryApplyMainLoopCopyDestroySteps } from './oracleIRExecutorMainLoopCopyDestroySteps';
 import { tryApplyMainLoopLateSteps } from './oracleIRExecutorMainLoopLateSteps';
 import { matchOptionalHandOrBattlefieldInsteadChoice } from './oracleIRExecutorOptionalDestinationChoice';
+import { lookedAtAntecedentMetadata } from './oracleIRExecutorOptionalAntecedent';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -627,6 +628,11 @@ export function applyOracleIRStepsToGameStateImpl(
         {
           pending: true,
           classification: 'player_choice',
+          // "you may pay 2 life. If you do, put it into ..." resumes later; keep which card "it" is.
+          ...(() => {
+            const antecedent = lookedAtAntecedentMetadata(currentCtx);
+            return antecedent ? { metadata: antecedent } : {};
+          })(),
         }
       );
       pendingContinuationSteps = steps.slice(relativeIndex + 1) as OracleEffectStep[];
@@ -825,7 +831,11 @@ export function applyOracleIRStepsToGameStateImpl(
     }
 
     if (haltedForPlayerChoice) {
-      pendingContinuationSteps = steps.slice(relativeIndex + 1) as OracleEffectStep[];
+      // A nested halt (conditional body) already holds its own continuation; append ours after it.
+      pendingContinuationSteps = [
+        ...(pendingContinuationSteps ?? []),
+        ...steps.slice(relativeIndex + 1),
+      ] as OracleEffectStep[];
       break;
     }
   }

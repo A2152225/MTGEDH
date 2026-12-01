@@ -4,7 +4,7 @@ import { initDb, createGameIfNotExists, deleteGame } from '../src/db/index.js';
 import { ensureGame } from '../src/socket/util.js';
 import '../src/state/modules/priority.js';
 import { registerInteractionHandlers } from '../src/socket/interaction.js';
-import { initializePriorityResolutionHandler } from '../src/socket/resolution.js';
+import { initializePriorityResolutionHandler, registerResolutionHandlers } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
 
@@ -139,7 +139,9 @@ describe('Otepec Huntmaster grant-ability targeting', () => {
     const emitted: Array<{ room?: string; event: string; payload: any }> = [];
     const { socket, handlers } = createMockSocket(playerId, emitted);
     socket.rooms.add(gameId);
-    registerInteractionHandlers(createMockIo(emitted, [socket]), socket);
+    const io = createMockIo(emitted, [socket]);
+    registerInteractionHandlers(io, socket);
+    registerResolutionHandlers(io as any, socket as any);
 
     await handlers['activateBattlefieldAbility']({
       gameId,
@@ -147,8 +149,9 @@ describe('Otepec Huntmaster grant-ability targeting', () => {
       abilityId: 'huntmaster_1-ability-0',
     });
 
+    // CR 602.2b (601.2c then 601.2h): the Dinosaur is targeted first; {T} is paid once it is.
     const huntmaster = (game.state as any).battlefield.find((permanent: any) => permanent.id === 'huntmaster_1');
-    expect(Boolean(huntmaster?.tapped)).toBe(true);
+    expect(Boolean(huntmaster?.tapped)).toBe(false);
 
     const targetStep = ResolutionQueueManager
       .getQueue(gameId)
@@ -156,5 +159,8 @@ describe('Otepec Huntmaster grant-ability targeting', () => {
     expect(targetStep).toBeDefined();
     expect((targetStep as any).targetDescription).toBe('dinosaur');
     expect((targetStep as any).validTargets.map((target: any) => target.id)).toEqual(['dino_1']);
+
+    await handlers['submitResolutionResponse']({ gameId, stepId: String((targetStep as any).id), selections: ['dino_1'] });
+    expect(Boolean((game.state as any).battlefield.find((permanent: any) => permanent.id === 'huntmaster_1')?.tapped)).toBe(true);
   });
 });

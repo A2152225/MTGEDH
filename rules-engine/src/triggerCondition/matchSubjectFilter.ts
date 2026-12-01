@@ -62,7 +62,10 @@ export function subjectFilterMatches(
   for (const supertype of filter.supertypes) {
     if (!typeLineHasWord(typeLine, supertype)) return false;
   }
-  const keywords = (subject.keywords || []).map((keyword) => String(keyword || '').toLowerCase());
+  // subject.keywords is lazy (battlefield-wide grant scan, O(board)); read it only when the filter names keywords.
+  const keywords = filter.keywordsWith.length > 0 || filter.keywordsWithout.length > 0
+    ? (subject.keywords || []).map((keyword) => String(keyword || '').toLowerCase())
+    : [];
   for (const keyword of filter.keywordsWith) {
     if (!keywords.includes(keyword)) return false;
   }

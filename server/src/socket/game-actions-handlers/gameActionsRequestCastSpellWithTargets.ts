@@ -4,10 +4,12 @@
  * Cluster moved: requestCastSpellForSocket with-targets additional-cost
  * prompts plus TARGET_SELECTION queue (CR 601.2c).
  *
+ * Targets come first (CR 601.2c): additional-cost prompts wait until the targets are locked,
+ * see spellTargetsBeforeAdditionalCosts.ts.
  * Public entry symbols: tryQueueRequestCastSpellWithTargets.
  */
 import type { Server, Socket } from "socket.io";
-import { permanentMatchesAdditionalCostTypeFilter } from '../additionalCostTypeFilter.js';
+import { permanentMatchesAdditionalCostTypeFilter, typeLineMatchesAdditionalCostFilter } from '../additionalCostTypeFilter.js';
 import type { PlayerID } from "../../../../shared/src/index.js";
 import type { GameContext } from "../../state/context.js";
 import { buildCounterRemovalCostOptions } from "../../state/modules/counter-removal-costs.js";
@@ -37,6 +39,8 @@ import { pendingReplicateCountFields } from "../../state/modules/replicateCastUt
 import { getOwnMainPhaseExtraTargetAugmentation } from "./gameActionsSpellTargetSelection.js";
 import { tryQueueOnCastKeywordPrompts } from "./gameActionsOnCastKeywordPrompts.js";
 import { addTargetStepWithChooser, chooserControlsTargets, opponentChoosesAllTargets, withChooserRouting } from "../opponentChosenTargets.js";
+import { finishCastWithLockedSpellTargets, readLockedSpellTargets, shouldChooseTargetsBeforeAdditionalCosts, withoutLockedTargets } from "./spellTargetsBeforeAdditionalCosts.js";
+import { queueAdditionalCostOrPayChoice } from "./spellAdditionalCostOrPayChoice.js";
 
 export type RequestCastSpellWithTargetsArgs = {
   io: Server;
@@ -180,13 +184,25 @@ export function tryQueueRequestCastSpellWithTargets(
 
         const preTargetQueuedSteps: any[] = [];
         const additionalCost = getEffectiveAdditionalCost(cardInHand, oracleText);
+        // CR 601.2c/601.2h: choose targets first; the cast restarts with them locked to pay additional costs.
+        const lockedSpellTargets = readLockedSpellTargets(cardInHand);
+        const deferCostsUntilTargets = shouldChooseTargetsBeforeAdditionalCosts(additionalCost, requestCastAdditionalCostPaid, lockedSpellTargets);
+        if (deferCostsUntilTargets) (game.state as any).pendingSpellCasts[effectId].additionalCostsAfterTargets = true;
+        const skipCostPromptsBeforeOrPay = requestCastAdditionalCostPaid || deferCostsUntilTargets;
         if (tryQueueOnCastKeywordPrompts({
           game, gameId, playerId: String(playerId), cardId, cardName, card: cardInHand, oracleText,
           skip: requestCastAdditionalCostPaid, effectId, sourceId: effectId,
           sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
           castSpellFromHandArgs: { cardId, faceIndex: selectedFaceIndex, fromZone: castSourceZone, xValue: chosenXValue, alternateCostId: options?.forcedAlternateCostId, castWithoutPayingManaCost: isFreeCast, bypassExilePermissionCheck, ignoreTimingRestrictions, skipPriorityCheck: true },
         })) return;
-        if (!requestCastAdditionalCostPaid && additionalCost?.type === 'pay_life' && !additionalCost.payLifeIsX) {
+        // "<cost> or pay {N}" (Lightning Axe): choose how to pay before the cost prompt.
+        const orPayChoiceStep = skipCostPromptsBeforeOrPay ? null : queueAdditionalCostOrPayChoice({
+          game, gameId, playerId: String(playerId), cardId, cardName, card: cardInHand, additionalCost, effectId, lockedTargets: lockedSpellTargets,
+          sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
+        });
+        if (orPayChoiceStep) preTargetQueuedSteps.push(orPayChoiceStep);
+        const skipCostPrompts = skipCostPromptsBeforeOrPay || Boolean(orPayChoiceStep);
+        if (!skipCostPrompts && additionalCost?.type === 'pay_life' && !additionalCost.payLifeIsX) {
           const startingLife = game.state.startingLife || 40;
           const currentLife = game.state.life?.[playerId] ?? startingLife;
           if (!tryPayInlineCastAdditionalLifeCost({
@@ -203,13 +219,14 @@ export function tryQueueRequestCastSpellWithTargets(
             })) {
             return;
             }
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'discard') {
-          const discardableHandCards = hand.filter((c: any) => (castSourceZone === 'hand' ? c.id !== cardId : true));
+        } else if (!skipCostPrompts && additionalCost?.type === 'discard') {
+          const discardableHandCards = hand.filter((c: any) => (castSourceZone === 'hand' ? c.id !== cardId : true)
+            && typeLineMatchesAdditionalCostFilter(c.type_line, additionalCost.filter));
           if (discardableHandCards.length < additionalCost.amount) {
             delete (game.state as any).pendingSpellCasts[effectId];
             socket.emit('error', {
               code: 'CANNOT_PAY_COST',
-              message: `Cannot cast ${cardName}: You need to discard ${additionalCost.amount} card(s) but only have ${discardableHandCards.length} other card(s) in hand.`,
+              message: `Cannot cast ${cardName}: You need to discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card(s) but only have ${discardableHandCards.length} in hand.`,
             });
             return;
           }
@@ -220,12 +237,13 @@ export function tryQueueRequestCastSpellWithTargets(
             sourceId: effectId,
             sourceName: cardName,
             sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-            description: `As an additional cost to cast ${cardName}, discard ${additionalCost.amount} card${additionalCost.amount > 1 ? 's' : ''}.`,
+            description: `As an additional cost to cast ${cardName}, discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${additionalCost.amount > 1 ? 's' : ''}.`,
             mandatory: true,
             cardId,
             cardName,
             costType: 'discard',
             amount: additionalCost.amount,
+            filter: additionalCost.filter || undefined,
             title: `Discard ${additionalCost.amount} card${additionalCost.amount > 1 ? 's' : ''} to cast ${cardName}`,
             imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
             availableCards: discardableHandCards.map((c: any) => ({
@@ -247,7 +265,7 @@ export function tryQueueRequestCastSpellWithTargets(
             },
           } as any);
           preTargetQueuedSteps.push({ ...(discardCostStep as any) });
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'reveal') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'reveal') {
           const revealableHandCards = getRevealAdditionalCostCards(hand, castSourceZone, cardId, additionalCost);
           if (revealableHandCards.length < additionalCost.amount) {
             delete (game.state as any).pendingSpellCasts[effectId];
@@ -292,11 +310,11 @@ export function tryQueueRequestCastSpellWithTargets(
             },
           } as any);
           preTargetQueuedSteps.push({ ...(revealCostStep as any) });
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'sacrifice') {
-          const validSacrificeTargets = (game.state?.battlefield || []).filter((p: any) => {
+        } else if (!skipCostPrompts && additionalCost?.type === 'sacrifice') {
+          const validSacrificeTargets = withoutLockedTargets((game.state?.battlefield || []).filter((p: any) => {
             if (String(p?.controller || '') !== String(playerId)) return false;
             return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter);
-          });
+          }), lockedSpellTargets, cardInHand?.oracle_text);
 
           if (validSacrificeTargets.length < additionalCost.amount) {
             delete (game.state as any).pendingSpellCasts[effectId];
@@ -343,7 +361,7 @@ export function tryQueueRequestCastSpellWithTargets(
             },
           } as any);
           preTargetQueuedSteps.push({ ...(sacrificeCostStep as any) });
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'remove_counters') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'remove_counters') {
           const availableCounters = buildCounterRemovalCostOptions(game.state, String(playerId), {
             amount: additionalCost.amount,
             filter: additionalCost.filter || 'creature',
@@ -390,7 +408,7 @@ export function tryQueueRequestCastSpellWithTargets(
             },
           } as any);
           preTargetQueuedSteps.push({ ...(counterRemovalCostStep as any) });
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'teamwork') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'teamwork') {
           const minPower = Math.max(0, Number((additionalCost as any).teamworkMinPower || 0));
           const teamworkCreatures = (game.state?.battlefield || []).filter((p: any) => {
             if (!p || String(p.controller || '') !== String(playerId)) return false;
@@ -448,7 +466,7 @@ export function tryQueueRequestCastSpellWithTargets(
               pendingCast.teamworkWasPaid = false;
             }
           }
-        } else if (!requestCastAdditionalCostPaid && additionalCost?.type === 'squad') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'squad') {
           const squadCostStep = ResolutionQueueManager.addStep(gameId, {
             type: ResolutionStepType.SQUAD_COST_PAYMENT,
             playerId: playerId as any,
@@ -490,7 +508,7 @@ export function tryQueueRequestCastSpellWithTargets(
 
           debug(2, `[requestCastSpell] Queued squad additional-cost step for ${cardName} (cost: ${additionalCost.cost})`);
           return;
-        } else if (additionalCost?.type === 'blight') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'blight') {
           const pendingCast = (game.state as any).pendingSpellCasts?.[effectId];
           if (!pendingCast) {
             debugWarn(1, `[requestCastSpell] Missing pendingSpellCasts for effectId ${effectId} (blight additional cost)`);
@@ -546,6 +564,8 @@ export function tryQueueRequestCastSpellWithTargets(
                 ],
                 minSelections: 1,
                 maxSelections: 1,
+                cardId,
+                cardName,
                 spellAdditionalCostBlightOrPay: true,
                 spellAdditionalCostEffectId: effectId,
                 spellAdditionalCostCardName: cardName,
@@ -580,6 +600,7 @@ export function tryQueueRequestCastSpellWithTargets(
                   minTargets: 1,
                   maxTargets: 1,
                   targetDescription: 'creature you control',
+                  cardId,
                   keywordBlight: true,
                   keywordBlightStage: 'cast_additional_cost',
                   keywordBlightController: playerId,
@@ -592,6 +613,14 @@ export function tryQueueRequestCastSpellWithTargets(
               }
             }
           }
+        }
+
+        if (lockedSpellTargets) {
+          return finishCastWithLockedSpellTargets({
+            io, socket, game, gameId, playerId: String(playerId), cardId, cardName, effectId, oracleText,
+            manaCost: resolvedManaCost, lockedTargets: lockedSpellTargets, costSteps: preTargetQueuedSteps,
+            imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
+          });
         }
 
         if (multiTargetClauses.length > 1) {
@@ -668,10 +697,7 @@ export function tryQueueRequestCastSpellWithTargets(
                 ? targetReqs?.targetDescription || spellSpec?.targetDescription || 'target'
                 : spellSpec?.targetDescription || targetReqs?.targetDescription || 'target');
 
-          const targetStep = addTargetStepWithChooser(gameId, game, String(playerId), {
-            chosenByOpponent: opponentChoosesAllTargets(oracleText),
-            restrictToChooserControlled: chooserControlsTargets(oracleText),
-          }, undefined, {
+          const buildSingleTargetStepConfig = (): any => ({
             type: ResolutionStepType.TARGET_SELECTION,
             playerId: playerId as PlayerID,
             description: `Choose ${targetDescription} for ${cardName}`,
@@ -731,67 +757,14 @@ export function tryQueueRequestCastSpellWithTargets(
               ...(targetGrouping ? { targetGrouping } : {}),
             },
           });
+          const targetStep = addTargetStepWithChooser(gameId, game, String(playerId), {
+            chosenByOpponent: opponentChoosesAllTargets(oracleText),
+            restrictToChooserControlled: chooserControlsTargets(oracleText),
+          }, undefined, buildSingleTargetStepConfig());
 
           const serializedTargetStep = {
             id: String((targetStep as any)?.id || ''),
-            type: ResolutionStepType.TARGET_SELECTION,
-            playerId: playerId as PlayerID,
-            description: `Choose ${targetDescription} for ${cardName}`,
-            mandatory: true,
-            sourceId: effectId,
-            sourceName: cardName,
-            sourceImage: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-            validTargets: validTargetList.map((t: any) => {
-              const isPlayerTarget = t.kind === 'player';
-              const isStackTarget = t.kind === 'stack';
-              return {
-                id: t.id,
-                label: t.name,
-                description: t.kind,
-                imageUrl: t.imageUrl,
-                type: isPlayerTarget ? 'player' : (isStackTarget ? 'stack' : 'permanent'),
-                controller: t.controller,
-                typeLine: t.typeLine,
-                life: t.life,
-                isOpponent: t.isOpponent,
-              };
-            }),
-            targetTypes: [isAura ? 'aura_target' : 'spell_target'],
-            minTargets: groupedMinTargets,
-            maxTargets: groupedMaxTargets,
-            targetDescription,
-            ...(targetGrouping
-              ? {
-                  targetGrouping,
-                  perOpponent: targetGrouping.groupPlayers === 'each_opponent',
-                  targetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? Object.fromEntries(targetGrouping.groups.map((group: any) => [group.playerId, group.targets]))
-                    : undefined,
-                  minTargetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? targetGrouping.minTargetsPerGroup
-                    : undefined,
-                  maxTargetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? targetGrouping.maxTargetsPerGroup
-                    : undefined,
-                }
-              : {}),
-            spellCastContext: {
-              cardId,
-              cardName,
-              manaCost: resolvedManaCost,
-              rawManaCost: manaCost,
-              entwineCost,
-              playerId,
-              faceIndex: selectedFaceIndex,
-              effectId,
-              oracleText,
-              imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-              forcedAlternateCostId: options?.forcedAlternateCostId,
-              castWithoutPayingManaCost: isFreeCast,
-              bypassExilePermissionCheck,
-              xValue: chosenXValue,
-              ...(targetGrouping ? { targetGrouping } : {}),
-            },
+            ...buildSingleTargetStepConfig(),
           };
           withChooserRouting(serializedTargetStep, targetStep);
 

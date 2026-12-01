@@ -126,12 +126,23 @@ export function meaningfulWeak(weak: string[]): string[] {
 }
 
 /** ok / noop from a diff: strong change or mana gain, then resolution prompts, then weak-only. */
-export function changeVerdict(diff: SweepDiff, prompts: string[]): { cls: SweepClass; detail?: string } {
+function baseChangeVerdict(diff: SweepDiff, prompts: string[]): { cls: SweepClass; detail?: string } {
   if (diff.strong.length > 0 || diff.manaGain) return { cls: 'ok' };
   if (prompts.length > 0) return { cls: 'ok', detail: 'prompt_only' };
   const weak = meaningfulWeak(diff.weak);
   if (weak.length > 0) return { cls: 'ok', detail: `weak:${weak.slice(0, 3).join(',')}` };
   return { cls: 'noop', detail: 'no_state_change' };
+}
+
+/**
+ * Like baseChangeVerdict, but an automation gap recorded during the action means the engine skipped part
+ * of the text, so the phase is not ok even when something else changed (sweep false-ok):
+ * `automation_gap_partial` when other state changed, `automation_gap` when nothing else did.
+ */
+export function changeVerdict(diff: SweepDiff, prompts: string[]): { cls: SweepClass; detail?: string } {
+  const verdict = baseChangeVerdict(diff, prompts);
+  if (verdict.cls !== 'ok' || !diff.weak.includes('state:oracleAutomationGaps')) return verdict;
+  return { cls: 'noop', detail: diff.strong.length > 0 || diff.manaGain ? 'automation_gap_partial' : 'automation_gap' };
 }
 
 export function apply(outcome: SweepPhaseOutcome, verdict: { cls: SweepClass; detail?: string }): SweepPhaseOutcome {

@@ -143,10 +143,27 @@ describe('Drowner of Secrets activation (integration)', () => {
 
     await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'drowner', abilityId: 'drowner-ability-0' });
 
+    // CR 602.2b (601.2c then 601.2h): the target player is chosen first, then the tap-a-Merfolk cost is paid.
     const initialQueue = ResolutionQueueManager.getQueue(gameId);
     expect(initialQueue.steps).toHaveLength(1);
+    const playerStep = initialQueue.steps[0] as any;
+    expect(playerStep.type).toBe('target_selection');
+    expect(playerStep.targetTypes).toContain('player');
+    expect(playerStep.validTargets.map((target: any) => target.id).sort()).toEqual([p1, p2]);
 
-    const tapStep = initialQueue.steps[0] as any;
+    const stack = (game.state as any).stack || [];
+    expect(stack).toHaveLength(0);
+    expect(Boolean((game.state as any).battlefield.find((perm: any) => perm.id === 'judge')?.tapped)).toBe(false);
+
+    await handlers['submitResolutionResponse']({
+      gameId,
+      stepId: playerStep.id,
+      selections: [p2],
+    });
+
+    const queueAfterTarget = ResolutionQueueManager.getQueue(gameId);
+    expect(queueAfterTarget.steps).toHaveLength(1);
+    const tapStep = queueAfterTarget.steps[0] as any;
     expect(tapStep.type).toBe('tap_untap_target');
     expect(tapStep.targetFilter?.types).toEqual(expect.arrayContaining(['creature', 'merfolk']));
     expect(tapStep.targetFilter?.requireAllTypes).toBe(true);
@@ -162,23 +179,7 @@ describe('Drowner of Secrets activation (integration)', () => {
 
     const queueAfterTap = ResolutionQueueManager.getQueue(gameId);
     expect(queueAfterTap.steps).toHaveLength(1);
-    const playerStep = queueAfterTap.steps[0] as any;
-    expect(playerStep.type).toBe('target_selection');
-    expect(playerStep.targetTypes).toContain('player');
-    expect(playerStep.validTargets.map((target: any) => target.id).sort()).toEqual([p1, p2]);
-
-    const stack = (game.state as any).stack || [];
-    expect(stack).toHaveLength(0);
-
-    await handlers['submitResolutionResponse']({
-      gameId,
-      stepId: playerStep.id,
-      selections: [p2],
-    });
-
-    const queueAfterTarget = ResolutionQueueManager.getQueue(gameId);
-    expect(queueAfterTarget.steps).toHaveLength(1);
-    const judgeStep = queueAfterTarget.steps[0] as any;
+    const judgeStep = queueAfterTap.steps[0] as any;
     expect(judgeStep.type).toBe('option_choice');
     expect(judgeStep.mayAbilityPrompt).toBe(true);
     expect(judgeStep.sourceName).toBe('Judge of Currents');
@@ -293,15 +294,7 @@ describe('Drowner of Secrets activation (integration)', () => {
 
     await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'drowner', abilityId: 'drowner-ability-0' });
 
-    const tapStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
-    expect(tapStep.type).toBe('tap_untap_target');
-
-    await handlers['submitResolutionResponse']({
-      gameId,
-      stepId: tapStep.id,
-      selections: { targetIds: ['helper'], action: 'tap' },
-    });
-
+    // CR 602.2b: target first, then the tap cost.
     const playerStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
     expect(playerStep.type).toBe('target_selection');
     expect(playerStep.targetTypes).toContain('player');
@@ -310,6 +303,15 @@ describe('Drowner of Secrets activation (integration)', () => {
       gameId,
       stepId: playerStep.id,
       selections: [p2],
+    });
+
+    const tapStep = ResolutionQueueManager.getQueue(gameId).steps[0] as any;
+    expect(tapStep.type).toBe('tap_untap_target');
+
+    await handlers['submitResolutionResponse']({
+      gameId,
+      stepId: tapStep.id,
+      selections: { targetIds: ['helper'], action: 'tap' },
     });
 
     const stackBeforeResolve = (game.state as any).stack || [];

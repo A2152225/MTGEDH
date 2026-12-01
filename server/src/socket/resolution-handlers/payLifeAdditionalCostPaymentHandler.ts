@@ -8,6 +8,7 @@ import type { Server } from "socket.io";
 import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js';
 import type { ResolutionStep, ResolutionStepResponse } from "../../state/resolution/index.js";
 import { payLifeAmount } from "../../state/modules/batch97PayLife.js";
+import { recordAdditionalCostRollback } from "../../state/modules/spellCastAdditionalCostRollback.js";
 import { queueLifePaymentTriggers } from "../../state/modules/triggers/pay-life.js";
 import { debugWarn } from "../../utils/debug.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
@@ -100,6 +101,7 @@ export async function tryHandlePayLifeAdditionalCostPayment(
     return true;
   }
 
+  const lifeBeforePayment = Number((game.state as any)?.life?.[playerId] ?? (game.state as any)?.startingLife ?? 40);
   const paid = payLifeAmount(game.state, playerId, amount, {
       forSpellOrNonManaAbility: true,
     ctx: { state: game.state, gameId, isReplaying: Boolean((game as any).isReplaying) },
@@ -155,6 +157,9 @@ export async function tryHandlePayLifeAdditionalCostPayment(
     paidCard.payLifeAdditionalCostResolved = true;
     paidCard.additionalCostPaid = true;
     paidCard.additionalCostMethod = 'pay_life';
+    if (stepData[CYCLING_PAY_LIFE_FLAG] !== true && !stepData.cyclingActivationArgs) {
+      recordAdditionalCostRollback(paidCard, { costType: 'pay_life', lifeBefore: lifeBeforePayment });
+    }
   }
 
   if (stepData[CYCLING_PAY_LIFE_FLAG] === true || stepData.cyclingActivationArgs) {

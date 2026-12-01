@@ -21,6 +21,7 @@ import { getMaxGenericManaAvailable } from "../util.js";
 import { ensureAIDeckProfile, getAIHand, scoreCardForAIAcquisition } from "./aiDeckProfileHandlers.js";
 import { getAILibraryCards } from "./aiPregameHandlers.js";
 import { getPermanentCombatStats } from "./aiPermanentCombatStats.js";
+import { aiHasBlightCreatureSparingLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
 
 export function getAIParsedManaCostAmount(parsed: ParsedManaCost): number {
   const colors = parsed?.colors || ({} as ParsedManaCost['colors']);
@@ -427,6 +428,10 @@ export function chooseAISpellAdditionalCostBlightOrPaySelection(
     .filter((permanent: any) => String(permanent?.controller || '') === String(playerId))
     .filter((permanent: any) => String(permanent?.card?.type_line || '').toLowerCase().includes('creature'));
   const canBlight = controlledCreatures.length > 0;
+  // Targets already chosen (CR 601.2c): don't blight when every creature is a target the counters would kill.
+  const blightSparesTargets = step?.spellCostsAfterTargets === true
+    ? aiHasBlightCreatureSparingLockedTargets(game, playerId, step, controlledCreatures)
+    : canBlight;
 
   let canPay = false;
   const orPayCost = String(step?.spellAdditionalCostOrPay || '').trim();
@@ -445,11 +450,14 @@ export function chooseAISpellAdditionalCostBlightOrPaySelection(
   if (payId && canPay) {
     return { selections: [payId], cancelled: false };
   }
-  if (blightId && canBlight) {
+  if (blightId && canBlight && blightSparesTargets) {
     return { selections: [blightId], cancelled: false };
   }
   if (payId) {
     return { selections: [payId], cancelled: false };
+  }
+  if (blightId && canBlight) {
+    return { selections: [blightId], cancelled: false };
   }
 
   return { selections: optionIds[0] ? [optionIds[0]] : [], cancelled: false };

@@ -22,6 +22,7 @@ import type { SpellCastSourceZone } from "./gameActionsCastCostReduction.js";
 import { restorePlayerCastSpellPaymentCheckpoint } from "./gameActionsCastSpellPaymentSources.js";
 import { stampCastSpellStackItemFromHand } from "./gameActionsCastSpellFromHandStackStamp.js";
 import { canCompleteSpellCastAtCurrentTiming } from "./gameActionsSpellCastLock.js";
+import { abandonSpellCastAdditionalCosts } from "../resolution-handlers/spellCastCancelRollback.js";
 import { buildSpellCopyRetargetValidTargetsFallback } from "./gameActionsSpellCopyHeroicTriggers.js";
 import {
   buildSpellTargetListFromRequirements,
@@ -300,14 +301,17 @@ export function tryPushCastSpellFromHandToStack(
                 removedCounters: castSpellPaymentCheckpoint.removedCounters,
                 paidLifeAmount: castSpellPaymentCheckpoint.paidLifeAmount,
               });
+              // CR 601.2 / 728: the cast is abandoned, so the additional cost already paid is undone.
+              abandonSpellCastAdditionalCosts(null, game, String((game as any)?.gameId || (socket as any)?.data?.gameId || ''), String(playerId), cardInHand);
               try {
                 delete (cardInHand as any).pendingAdditionalCostSacrificeIds;
                 delete (cardInHand as any).additionalCostPaid;
                 delete (cardInHand as any).additionalCostMethod;
+                delete (cardInHand as any).additionalCostRollback;
               } catch { /* ignore */ }
               debugWarn(
                 1,
-                `[castSpellFromHand] Aborting applyEvent for ${cardInHand.name} (${cardId}) � cast timing lost before stack push`,
+                `[castSpellFromHand] Aborting applyEvent for ${cardInHand.name} (${cardId}) — cast timing lost before stack push`,
               );
               socket.emit('error', {
                 code: 'CAST_TIMING_LOST',
@@ -316,6 +320,9 @@ export function tryPushCastSpellFromHandToStack(
               return;
             }
 
+            // The additional cost is committed with the cast; its cancel-rollback record and or-pay tax are spent.
+            delete (cardInHand as any).additionalCostRollback;
+            delete (cardInHand as any).additionalCostTax;
             const castEv: any = {
               type: "castSpell",
               playerId,
@@ -520,10 +527,12 @@ export function tryPushCastSpellFromHandToStack(
               }
               // The spell wasn't added to the stack - something went wrong
               debugError(1, `[castSpellFromHand] applyEvent did not add spell to stack. Stack: ${stackLengthBefore} -> ${stackLengthAfter}`);
+              abandonSpellCastAdditionalCosts(null, game, String((game as any)?.gameId || (socket as any)?.data?.gameId || ''), String(playerId), cardInHand);
               try {
                 delete (cardInHand as any).pendingAdditionalCostSacrificeIds;
                 delete (cardInHand as any).additionalCostPaid;
                 delete (cardInHand as any).additionalCostMethod;
+                delete (cardInHand as any).additionalCostRollback;
               } catch { /* ignore */ }
               abortCastSpellPayment({
                 code: 'CAST_FAILED',

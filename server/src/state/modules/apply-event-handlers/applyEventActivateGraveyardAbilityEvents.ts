@@ -91,7 +91,7 @@ export function applyActivateGraveyardAbilityEvents(ctx: GameContext, e: GameEve
                 playerId: String((rawQueuedStep as any).playerId || pid || '') as any,
                 description: String((rawQueuedStep as any).description || ''),
                 mandatory: (rawQueuedStep as any).mandatory !== false,
-              } as any);
+              } as any, { allowDuringReplay: true, skipEmit: true });
             }
 
             ctx.bumpSeq();
