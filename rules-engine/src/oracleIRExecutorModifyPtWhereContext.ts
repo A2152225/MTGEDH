@@ -171,8 +171,15 @@ export function createModifyPtWhereEvaluatorContext(
   const findObjectById = (idRaw: string): any | null => findObjectByIdFromState(state, battlefield, idRaw);
   const findObjectByName = (nameRaw: string): any | null => findObjectByNameFromState(state, battlefield, nameRaw, ctx);
   const getExcludedId = (): string => getContextExcludedId(targetCreatureId, ctx);
-  const getSourceRef = (): any | null =>
-    getContextSourceObject(ctx, findObjectById) ?? getSourceLastKnownPermanent(state, ctx);
+  const getSourceRef = (): any | null => {
+    // CR 608.2h: once the source has left the battlefield, read last-known
+    // counters/P/T from the snapshot, not the graveyard/exile card (those
+    // no longer carry the counters). getSourceLastKnownPermanent is already
+    // null while the source is still on the battlefield, so a live source wins.
+    const lastKnown = getSourceLastKnownPermanent(state, ctx);
+    if (lastKnown) return lastKnown;
+    return getContextSourceObject(ctx, findObjectById);
+  };
   const getTargetRef = (): any | null => getContextTargetObject(targetCreatureId, findObjectById);
 
   const resolveLastSacrificedSnapshot = (

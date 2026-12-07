@@ -58,8 +58,10 @@ import {
   LAST_ACTION_OUTCOME_BINDING,
   LAST_GRANTED_GRAVEYARD_CARDS_BINDING,
   LAST_GRANTED_GRAVEYARD_PERMISSION_IDS_BINDING,
+  LAST_EXILED_CARDS_BINDING,
   LAST_MOVED_CARDS_BINDING,
   LAST_REVEALED_CARD_COUNT_BINDING,
+  LAST_REFERENCE_AMOUNT_BINDING,
   LAST_SACRIFICED_PERMANENTS_BINDING,
 } from './effectProgramOracleRunner-handlers/effectProgramOracleRunnerBindingKeys';
 import {
@@ -165,6 +167,12 @@ export function createOracleIRCommandHandler(
     if (Array.isArray((execution as any).lastSacrificedPermanents) && (execution as any).lastSacrificedPermanents.length > 0) {
       bindings[LAST_SACRIFICED_PERMANENTS_BINDING] = (execution as any).lastSacrificedPermanents;
     }
+    if (Array.isArray(execution.lastExiledCards) && execution.lastExiledCards.length > 0) {
+      bindings[LAST_EXILED_CARDS_BINDING] = execution.lastExiledCards;
+    }
+    if (typeof execution.lastReferenceAmount === 'number' && Number.isFinite(execution.lastReferenceAmount)) {
+      bindings[LAST_REFERENCE_AMOUNT_BINDING] = Math.max(0, Number(execution.lastReferenceAmount) || 0);
+    }
     return {
       state: execution.state,
       ...(Object.keys(bindings).length > 0 ? { bindings } : {}),
@@ -267,12 +275,14 @@ export function createOracleIREffectProgramHandlers(
         } as any
         : null;
 
+      const executionCtx = createOracleIRContextWithEffectProgramBindings(ctx, args.runtime);
       const evaluation = evaluateConditionalWrapperCondition({
         condition: args.step.condition as any,
         nextState: args.state,
         controllerId: ctx.controllerId,
-        ctx: createOracleIRContextWithEffectProgramBindings(ctx, args.runtime),
-        lastActionOutcome,
+        ctx: executionCtx,
+        lastActionOutcome: lastActionOutcome ?? executionCtx.lastActionOutcome ?? null,
+        lastMovedCards: executionCtx.lastMovedCards,
         lastConditionalEvaluation: null,
       });
       return evaluation === null ? 'unknown' : evaluation;
@@ -334,7 +344,40 @@ function createOracleIRChoiceEvent(
       ? buildDiscardSelectionOptions(args.state, oracleStep, executionContext)
       : null;
     if (!built) {
-      return undefined;
+      // Null means the whole hand must be discarded (or the hand is empty). Returning
+      // undefined would fall back to the static choiceRequest amount (e.g. 9999 for
+      // "discard your hand") and become unanswerable.
+      if (!oracleStep || oracleStep.kind !== 'discard') return undefined;
+      const playerId = (
+        resolvePlayers(args.state, (oracleStep as any).who, executionContext)[0]
+        || executionContext.controllerId
+        || args.runtime.program.controllerId
+      );
+      const player = (args.state.players || []).find((entry: any) => String(entry?.id || '') === String(playerId));
+      const cards = Array.isArray((player as any)?.hand) ? (player as any).hand : [];
+      const options = cards.map((card: any) => {
+        const id = String(card?.id || card?.card?.id || '').trim();
+        if (!id) return null;
+        const name = String(card?.name || card?.card?.name || 'Unknown').trim() || 'Unknown';
+        return { id, label: name, description: name };
+      }).filter((option: { id: string } | null): option is { id: string; label: string; description: string } => Boolean(option));
+      return createChoiceEventFromEffectProgramChoiceRequest({
+        request: {
+          ...request,
+          playerId: playerId as any,
+          payload: {
+            ...payload,
+            hand: options,
+            discardCount: options.length,
+            minDiscardCount: options.length,
+            maxDiscardCount: options.length,
+            anyNumberDiscard: false,
+            currentHandSize: options.length,
+            maxHandSize: 0,
+            reason: 'effect',
+          },
+        },
+      });
     }
 
     return createChoiceEventFromEffectProgramChoiceRequest({

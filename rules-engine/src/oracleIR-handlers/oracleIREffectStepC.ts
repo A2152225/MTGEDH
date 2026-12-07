@@ -687,6 +687,13 @@ export type OracleEffectStepC =
    * When set, selected modes' `pCost` values must sum to at most this budget.
    */
   readonly pBudget?: number;
+  /**
+   * When true, one mode is chosen per bound target rather than once for the ability.
+   * Used for "for each of them, that creature's controller faces a villainous choice".
+   */
+  readonly perTarget?: boolean;
+  /** Who faces a villainous choose_mode, when that is not the source controller. */
+  readonly who?: 'that_creatures_controller' | 'you';
   readonly modes: readonly {
         readonly label: string;
         /** Raw bullet text for display. */

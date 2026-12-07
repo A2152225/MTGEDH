@@ -1,6 +1,28 @@
 import type { GameState, PlayerID } from '../../shared/src';
+import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 
 type EvaluateInner = (expr: string) => number | null;
+
+function boundTargetPlayerId(ctx?: OracleIRExecutionContext): string {
+  // resolveOracleQuantityForPlayer overwrites selectorContext.targetPlayerId with the
+  // "who" of the draw/effect. The ability's own target is preserved as abilityTargetPlayerId.
+  return String(
+    (ctx as any)?.selectorContext?.abilityTargetPlayerId ||
+    ctx?.selectorContext?.targetOpponentId ||
+    (ctx as any)?.targetOpponentId ||
+    (ctx as any)?.targetPlayerId ||
+    ctx?.selectorContext?.targetPlayerId ||
+    ''
+  ).trim();
+}
+
+function damageTakenByPlayerThisTurn(state: GameState, playerId: string): number | null {
+  const byPlayer = (state as any)?.damageTakenThisTurnByPlayer;
+  if (!byPlayer || typeof byPlayer !== 'object') return null;
+  const dealt = Number((byPlayer as Record<string, unknown>)[playerId]);
+  if (!Number.isFinite(dealt)) return 0;
+  return Math.max(0, dealt);
+}
 
 function parseSmallNumberWord(raw: string): number | null {
   const normalized = String(raw || '').trim().toLowerCase();
@@ -26,8 +48,9 @@ export function tryEvaluateModifyPtWhereArithmetic(args: {
   raw: string;
   evaluateInner: EvaluateInner;
   sourceObjectType?: string;
+  ctx?: OracleIRExecutionContext;
 }): number | null {
-  const { state, controllerId, raw, evaluateInner } = args;
+  const { state, controllerId, raw, evaluateInner, ctx } = args;
 
   {
     // "the number of other spells you've cast this turn" (Thunder Salvo): a resolving spell was itself
@@ -54,6 +77,19 @@ export function tryEvaluateModifyPtWhereArithmetic(args: {
         if (!Number.isFinite(dealt)) return sum;
         return sum + Math.max(0, dealt);
       }, 0);
+    }
+  }
+
+  {
+    // Knollspine Dragon / similar: "the damage dealt to target opponent this turn".
+    const m = raw.match(
+      /^x is the (?:amount of )?damage dealt to (?:a )?((?:target|that) (?:opponent|player)) this turn$/i,
+    );
+    if (m) {
+      const playerId = boundTargetPlayerId(ctx);
+      if (!playerId) return null;
+      if (/opponent/i.test(String(m[1] || '')) && playerId === String(controllerId)) return null;
+      return damageTakenByPlayerThisTurn(state, playerId);
     }
   }
 

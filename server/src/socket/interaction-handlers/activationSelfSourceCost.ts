@@ -16,7 +16,7 @@ import { payCommittedActivationEnergy } from "./activationEnergyCost.js";
  * sourceLastKnownFromCostStep.
  */
 
-import { movePermanentToGraveyard } from "../../state/modules/counters_tokens.js";
+import { movePermanentToGraveyard, updateCounters } from "../../state/modules/counters_tokens.js";
 import { movePermanentToHand } from "../../state/modules/zones-handlers/zonesMovePermanentToHand.js";
 import { payLifeAmount } from "../../state/modules/batch97PayLife.js";
 import { reportHookFailure } from "../../../../shared/src/hookFailureReporter.js";
@@ -186,6 +186,19 @@ export function payDeferredStepActivationCosts(
       return { code: 'INSUFFICIENT_LIFE', message: `Cannot activate ${cardName}: need to pay ${life} life.` };
     }
   }
+  // "Remove X +1/+1 counters from ~" (Cruel Sadist): counter removals validated at activation, paid with the rest.
+  const counterRemovals: Array<{ counterType: string; count: number }> = Array.isArray(stepAny.deferredCounterRemovals)
+    ? stepAny.deferredCounterRemovals
+      .map((entry: any) => ({ counterType: String(entry?.counterType || '').trim(), count: Math.max(0, Math.floor(Number(entry?.count || 0))) }))
+      .filter((entry: { counterType: string; count: number }) => entry.counterType && entry.count > 0)
+    : [];
+  if (counterRemovals.length > 0) {
+    const source = (Array.isArray(game.state?.battlefield) ? game.state.battlefield : []).find((perm: any) => perm && String(perm.id) === String(permanentId));
+    const short = counterRemovals.find((entry) => Number(source?.counters?.[entry.counterType] || 0) < entry.count);
+    if (!source || short) {
+      return { code: 'INSUFFICIENT_COUNTERS', message: `Cannot activate ${cardName}: not enough ${short?.counterType || ''} counters to pay the cost.`.replace('  ', ' ') };
+    }
+  }
   // "Sacrifice a creature" chosen during activation (Chthonian Nightmare): still controlled?
   const sacrificeIds: string[] = Array.isArray(stepAny.deferredSacrificeChoiceIds)
     ? stepAny.deferredSacrificeChoiceIds.map((id: any) => String(id)).filter(Boolean)
@@ -218,6 +231,22 @@ export function payDeferredStepActivationCosts(
       stepAny.exiledSelfForCost = String(permanentId);
     }
     delete stepAny.deferredSelfSourceCost;
+  }
+  if (counterRemovals.length > 0) {
+    const counterCtx = {
+      state: game.state,
+      libraries: game.libraries,
+      bumpSeq: typeof game.bumpSeq === 'function' ? game.bumpSeq.bind(game) : () => {},
+      rng: game.rng,
+      gameId,
+    } as any;
+    const removed: Array<{ permanentId: string; counterType: string; count: number }> = [];
+    for (const entry of counterRemovals) {
+      updateCounters(counterCtx, String(permanentId), { [entry.counterType]: -entry.count });
+      removed.push({ permanentId: String(permanentId), counterType: entry.counterType, count: entry.count });
+    }
+    stepAny.removedCountersForCost = [...(Array.isArray(stepAny.removedCountersForCost) ? stepAny.removedCountersForCost : []), ...removed];
+    delete stepAny.deferredCounterRemovals;
   }
   if (life > 0) {
     const paid = payDeferredActivationLife(game, gameId, controllerId, life);

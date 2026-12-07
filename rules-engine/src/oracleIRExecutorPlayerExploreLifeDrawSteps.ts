@@ -430,7 +430,7 @@ export function applyConniveStep(
     }
   }
 
-  if (amount === null || amount <= 0) {
+  if (amount === null) {
     return {
       applied: false,
       message: `Skipped connive (unknown amount): ${step.raw}`,
@@ -445,6 +445,14 @@ export function applyConniveStep(
       message: `Skipped connive (requires deterministic target): ${step.raw}`,
       reason: 'failed_to_apply',
       options: { classification: 'ambiguous' },
+    };
+  }
+
+  if (amount <= 0) {
+    return {
+      applied: true,
+      state,
+      log: [`${String(step.raw || 'connive')}: 0`],
     };
   }
 

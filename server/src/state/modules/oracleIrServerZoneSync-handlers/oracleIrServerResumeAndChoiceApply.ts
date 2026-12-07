@@ -38,11 +38,13 @@ import {
 } from '../oracleIrTransitionPipeline.js';
 import { applyOracleIRStepsOnServer } from './oracleIrServerApplyOnServer.js';
 import { applyDieRollAgainChoiceFromResolution } from './oracleIrServerDieRollAgainPrompts.js';
+import { applyChooseDieResultChoiceFromResolution } from './oracleIrServerChooseDieResultPrompts.js';
 import {
   poolKeyToManaSymbol,
   buildChosenManaFromDistribution,
 } from './oracleIrServerManaCounterChoicePrompts.js';
 import { bindQueueSacrificeChoicePromptsFromOracleIRResult } from './oracleIrServerApplyDeps.js';
+import { clearResumedPlayerChoiceGaps } from './oracleIrAnsweredChoiceGaps.js';
 import {
   extractBottomOrderIds,
   extractWarpWorldChoiceId,
@@ -518,6 +520,7 @@ export function resumeOracleIRStepWithChoiceFromResolution(
   };
 
   const state = (ctx as any).state;
+  clearResumedPlayerChoiceGaps(state, params.steps, { sourceId: params.sourceId, sourceName: params.sourceName });
   const choiceStepIndex = resolveOracleIrChoiceStepIndex(state);
   const xValue = Number(params.xValue);
 
@@ -586,6 +589,8 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
   // B52 Delina-style "you may roll again" yes/no.
   const dieRollAgain = applyDieRollAgainChoiceFromResolution(ctx, step, response, resumeOracleIRStepWithChoiceFromResolution);
   if (dieRollAgain !== undefined) return dieRollAgain;
+  const chooseDieResult = applyChooseDieResultChoiceFromResolution(ctx, step, response, resumeOracleIRStepWithChoiceFromResolution);
+  if (chooseDieResult !== undefined) return chooseDieResult;
 
   const warpWorldChoice = String(step?.oracleIrWarpWorldChoice || '').trim();
   if (

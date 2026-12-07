@@ -290,6 +290,50 @@ export function tryParseChooseModeBlock(
     };
   }
 
+  // Wild Shape family: "Choose one. Until end of turn, target creature you
+  // control has that base power and toughness, becomes that creature type,
+  // and gains that ability. • 1/3 Turtle with hexproof."
+  const sharedStatTypeAbilityHeader = rawHeaderText.match(/^(choose\s+[^.]+?)\.\s+(.+)$/is);
+  if (
+    sharedStatTypeAbilityHeader
+    && CHOOSE_MODE_HEADER_RE.test(`${String(sharedStatTypeAbilityHeader[1] || '').trim()}.`)
+    && /\bthat base power and toughness\b/i.test(String(sharedStatTypeAbilityHeader[2] || ''))
+    && /\bthat creature type\b/i.test(String(sharedStatTypeAbilityHeader[2] || ''))
+  ) {
+    const limits = resolveChooseModeLimits(`${String(sharedStatTypeAbilityHeader[1] || '').trim()}.`);
+    const sharedText = String(sharedStatTypeAbilityHeader[2] || '').trim().replace(/[.\s]+$/g, '');
+    const parsedModes = rawBullets.map((bulletText, idx) => {
+      const bulletMatch = String(bulletText || '').trim().match(
+        /^(\d+)\s*\/\s*(\d+)\s+([A-Za-z][A-Za-z'-]*)(?:\s+with\s+(.+?))?\.?$/i,
+      );
+      if (!bulletMatch) return null;
+      const power = String(bulletMatch[1] || '').trim();
+      const toughness = String(bulletMatch[2] || '').trim();
+      const creatureType = String(bulletMatch[3] || '').trim();
+      const ability = String(bulletMatch[4] || '').trim().replace(/\.+$/g, '');
+      const modeEffectText = sharedText
+        .replace(/\bthat base power and toughness\b/gi, `base power and toughness ${power}/${toughness}`)
+        .replace(/\bbecomes that creature type\b/gi, `becomes a ${creatureType}`)
+        .replace(/\bgains that ability\b/gi, ability ? `gains ${ability}` : 'gains no additional ability');
+      return {
+        label: `Mode ${idx + 1}`,
+        raw: bulletText,
+        steps: [...parseModeEffectSteps(`${modeEffectText}.`)],
+      };
+    });
+    if (parsedModes.every(Boolean) && parsedModes.length >= 2) {
+      return {
+        kind: 'choose_mode',
+        minModes: limits.minModes,
+        maxModes: limits.maxModes === 99 ? rawBullets.length : limits.maxModes,
+        canRepeatModes: limits.canRepeatModes,
+        ...(limits.optional ? { optional: true } : {}),
+        modes: parsedModes.filter((mode): mode is NonNullable<typeof mode> => Boolean(mode)),
+        raw: normalized.slice(0, 300),
+      };
+    }
+  }
+
   const headerMatch = splitChooseModeHeaderText(rawHeaderText);
   if (!headerMatch || headerMatch.prefixText) return null;
 

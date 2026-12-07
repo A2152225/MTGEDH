@@ -67,6 +67,19 @@ function resolveDirectBattlefieldPermanentsCore(
       : target;
   const targetText = normalizedTarget.kind === 'raw' ? String((normalizedTarget as any).text || '') : '';
 
+  if (/^(?:the )?chosen creatures$/i.test(targetText)) {
+    const chosenIds = new Set(
+      (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean),
+    );
+    if (chosenIds.size === 0) return [];
+    return battlefield.filter((perm: any) => {
+      if (!chosenIds.has(String(perm?.id || '').trim())) return false;
+      return permanentMatchesType(perm, 'creature');
+    });
+  }
+
   const typedYouControlMatch = targetText.match(
     /^target (land|creature|artifact|enchantment|planeswalker|battle|vehicle) you control$/i,
   );

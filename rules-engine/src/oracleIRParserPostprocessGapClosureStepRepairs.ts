@@ -125,12 +125,12 @@ export function repairSplitChooseModeBulletSteps(
     while (scan < steps.length) {
       const nextRaw = String(steps[scan]?.raw || '').trim();
       const needsMoreModes = modes.length < minModes;
-      const looksLikeBullet = /^[\u2022�]\s*/.test(nextRaw);
-      const looksLikeTargetPlayerMode = /^target player\b/i.test(nextRaw.replace(/^[\u2022�]\s*/, ''));
+      const looksLikeBullet = /^[\u2022•]\s*/.test(nextRaw);
+      const looksLikeTargetPlayerMode = /^target player\b/i.test(nextRaw.replace(/^[\u2022•]\s*/, ''));
       if (!needsMoreModes && !looksLikeBullet && !looksLikeTargetPlayerMode) break;
       const absorbed = absorbChooseModeBulletSteps(steps, scan);
       const label = String(absorbed.modeSteps[0]?.raw || '')
-        .replace(/^[\u2022�]\s*/, '')
+        .replace(/^[\u2022•]\s*/, '')
         .trim();
       modes.push({
         label: `Mode ${modes.length + 1}`,
@@ -199,7 +199,7 @@ export function repairMoveZoneSelectorSteps(steps: readonly OracleEffectStep[]):
   return steps.map((step) => repairMoveZoneStep(step));
 }
 
-/** After "that player puts hand on bottom�", elided "then draws that many" must keep that player. */
+/** After "that player puts hand on bottom…", elided "then draws that many" must keep that player. */
 export function repairThatPlayerHandBottomThenDrawSteps(
   steps: readonly OracleEffectStep[],
 ): OracleEffectStep[] {
@@ -322,7 +322,7 @@ export function repairEventideDrawLoseLifeSteps(steps: readonly OracleEffectStep
 function parseEffectClausesToSteps(text: string): OracleEffectStep[] {
   const out: OracleEffectStep[] = [];
   for (const clause of splitIntoClauses(text)) {
-    const cleaned = String(clause || '').trim().replace(/^�\s*/, '');
+    const cleaned = String(clause || '').trim().replace(/^•\s*/, '');
     if (!cleaned) continue;
     const simple = parseSimpleCounterTailStep(cleaned);
     if (simple) {
@@ -379,7 +379,7 @@ export function repairRandomChooseModeSagaAbilities(
     if (!/choose one at random/i.test(effectText)) return ability;
 
     const normalized = normalizeOracleText(effectText).replace(/\s+/g, ' ');
-    const bulletIndex = normalized.search(/�/);
+    const bulletIndex = normalized.search(/•/);
     if (bulletIndex < 0) return ability;
     const leadText = normalized.slice(0, bulletIndex).trim();
     const sharedTokenLead = leadText.match(
@@ -387,14 +387,14 @@ export function repairRandomChooseModeSagaAbilities(
     );
     const parts = normalized
       .slice(bulletIndex)
-      .split(/\s*�\s*/)
+      .split(/\s*•\s*/)
       .map((part) => String(part || '').trim())
       .filter(Boolean);
     if (parts.length < 2) return ability;
 
     const modes = parts
       .map((body, index) => {
-        const labeled = body.match(/^(.+?!)\s*[-��]\s*(.+)$/);
+        const labeled = body.match(/^(.+?!)\s*[-–—]\s*(.+)$/);
         const label = labeled ? String(labeled[1] || '').trim() : `Mode ${index + 1}`;
         const modeBody = labeled ? String(labeled[2] || '').trim() : body;
         let steps: OracleEffectStep[] | null = null;
@@ -447,9 +447,9 @@ export function repairRandomChooseModeSagaAbilities(
 export function repairMonarchInsteadConditionalAbilities(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
-  const MONARCH_INSTEAD_RAW = /^if\s+you(?:'|�)?re\s+the\s+monarch,\s*instead\s+(.+?)[.\s]*$/i;
+  const MONARCH_INSTEAD_RAW = /^if\s+you(?:'|’)?re\s+the\s+monarch,\s*instead\s+(.+?)[.\s]*$/i;
   const MONARCH_MILL_INSTEAD_RAW =
-    /^if\s+you(?:'|�)?re\s+the\s+monarch,\s*(?:each of those players|those players|they)\s+mills?\s+(.+?)\s+instead[.\s]*$/i;
+    /^if\s+you(?:'|’)?re\s+the\s+monarch,\s*(?:each of those players|those players|they)\s+mills?\s+(.+?)\s+instead[.\s]*$/i;
 
   const foldMonarchMillInstead = (
     baseMill: Extract<OracleEffectStep, { kind: 'mill' }>,
@@ -574,7 +574,7 @@ function conditionalStepHasInsteadSemantics(step: OracleEffectStep): boolean {
 }
 
 /**
- * Fold adjacent spell abilities "BASE. Threshold/Delirium � ALT instead if COND."
+ * Fold adjacent spell abilities "BASE. Threshold/Delirium — ALT instead if COND."
  * into one conditional with elseSteps = BASE (Cabal Ritual, Traverse, Whispers).
  */
 export function repairAdjacentSpellInsteadConditionalAbilities(
@@ -674,7 +674,7 @@ function repairFightDamageSourceSteps(steps: readonly OracleEffectStep[]): Oracl
     if (step.kind !== 'deal_damage') return step;
     const sourceText = String((step as any).source?.text || '').trim();
     if (!/fights?\b/i.test(sourceText) && !/this creature/i.test(sourceText)) return step;
-    const cleanedSource = sourceText.replace(/^[^-�]*[-��]\s*/i, '').trim() || 'this creature';
+    const cleanedSource = sourceText.replace(/^[^-•]*[-–—]\s*/i, '').trim() || 'this creature';
     return {
       ...step,
       source: parseObjectSelector(/^this creature$/i.test(cleanedSource) ? 'this creature' : cleanedSource),
@@ -805,7 +805,7 @@ function mergeAdjacentCreateTokenFollowupSteps(steps: readonly OracleEffectStep[
 }
 
 
-/** "Target player draws N, then discards" � elided then-discard keeps that player. */
+/** "Target player draws N, then discards" — elided then-discard keeps that player. */
 export function repairTargetPlayerDrawThenDiscardSteps(
   steps: readonly OracleEffectStep[],
 ): OracleEffectStep[] {

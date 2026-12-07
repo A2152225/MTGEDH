@@ -528,7 +528,8 @@ function resolveAttachmentPermanentIds(
   }
 
   if (/^all auras enchanting target permanent$/.test(normalized)) {
-    const anchorId = String(ctx.targetPermanentId || ctx.targetCreatureId || '').trim();
+    const chosenIds = getChosenObjectIds(ctx);
+    const anchorId = String(ctx.targetPermanentId || ctx.targetCreatureId || chosenIds[0] || '').trim();
     if (!anchorId) return '';
     const auraIds = battlefield
       .filter(
@@ -681,7 +682,16 @@ export function applyAttachStep(
     };
   }
 
-  const brunaAuraAttachments = resolveBrunaCombinedAuraAttachments(state, parsed.attachmentText, ctx);
+  const chosenAttachIds = getChosenObjectIds(ctx);
+  const bindEnchantedHostId =
+    /^all auras enchanting target permanent$/.test(normalizeAttachText(parsed.attachmentText))
+      ? String(ctx.targetPermanentId || ctx.targetCreatureId || chosenAttachIds[0] || '').trim()
+      : '';
+  const attachCtx = bindEnchantedHostId
+    ? { ...ctx, targetPermanentId: bindEnchantedHostId, targetCreatureId: bindEnchantedHostId }
+    : ctx;
+
+  const brunaAuraAttachments = resolveBrunaCombinedAuraAttachments(state, parsed.attachmentText, attachCtx);
   if (brunaAuraAttachments === 'player_choice_required') {
     return {
       applied: false,
@@ -693,7 +703,7 @@ export function applyAttachStep(
 
   const attachmentIds = brunaAuraAttachments
     ? []
-    : resolveAttachmentPermanentIds(state, parsed.attachmentText, ctx, lastMovedBattlefieldPermanentIds);
+    : resolveAttachmentPermanentIds(state, parsed.attachmentText, attachCtx, lastMovedBattlefieldPermanentIds);
   if (attachmentIds === 'player_choice_required') {
     return {
       applied: false,
@@ -710,7 +720,7 @@ export function applyAttachStep(
     };
   }
 
-  let targetResolveCtx = ctx;
+  let targetResolveCtx = attachCtx;
   const normalizedTarget = normalizeAttachText(parsed.targetText);
   if (
     (/^another permanent with the same controller$/.test(normalizedTarget) ||

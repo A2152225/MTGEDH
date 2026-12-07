@@ -449,7 +449,7 @@ function trySplitBattlefieldAndOtherZoneCompoundStep(step: OracleEffectStep): re
 
 function trySplitOpportunisticDragonCompoundStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   const raw = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .replace(/[.)"]+$/g, '')
     .trim();
   const match = raw.match(

@@ -47,6 +47,23 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
     normalizeOracleText,
   } = args;
 
+  if (/^x is the number of creatures? it devoured$/i.test(raw) || /^x is creatures? it devoured$/i.test(raw)) {
+    const sourceId = String(ctx?.sourceId || '').trim();
+    const source = (sourceId ? findObjectById(sourceId) : null)
+      || (ctx as any)?.sourceLastKnownPermanent;
+    const candidates = [
+      source?.creaturesDevoured,
+      source?.devoured,
+      source?.card?.creaturesDevoured,
+      source?.card?.devoured,
+    ];
+    for (const value of candidates) {
+      const n = Number(value);
+      if (Number.isFinite(n)) return Math.max(0, Math.floor(n));
+    }
+    return null;
+  }
+
   {
     const m = raw.match(/^x is the number of (tapped|untapped) (.+) you control$/i);
     if (m) {
@@ -218,7 +235,7 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
       if (mentionsAttackingCreatures && !/\bwith\s+flying\b/.test(phrase) && !/\battacking\s+you\b/.test(phrase)) {
         const isOther = /\bother\b/.test(phrase);
         const excludedId = isOther ? getExcludedId() : '';
-        const useOpponents = /\b(?:your opponents control|an opponent controls|you don['Ã¢â‚¬â„¢]?t control|you do not control)\b/.test(phrase);
+        const useOpponents = /\b(?:your opponents control|an opponent controls|you don['’]?t control|you do not control)\b/.test(phrase);
         const useControlled = /\byou control\b/.test(phrase);
         const pool = useOpponents ? opponentsControlled : useControlled ? controlled : battlefield;
         return pool.filter((p: any) => {

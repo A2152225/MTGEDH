@@ -2,6 +2,7 @@ import type { GameContext } from '../context.js';
 import { tryDeferCopyTriggeredAbilityPrompts } from './triggerAbilityCopyUtils.js';
 import { tryDeferOptionalTriggerPaymentPrompts } from './triggerOptionalPaymentQueueUtils.js';
 import { tryDeferReflexiveWhenYouDoTriggers } from './triggerReflexiveWhenYouDoQueueUtils.js';
+import { tryDeferReflexiveTapThenTarget } from './reflexiveTapThenTargetFollowup.js';
 import { trySkipTriggeredAbilityForUnmetInterveningIf } from './stackResolveTriggeredAbilityInterveningIfUtils.js';
 import { tryDeferOptionalTriggeredAbilityMayDecision } from './stackResolveTriggeredAbilityOptionalUtils.js';
 import { tryDeferTriggeredAbilitySpecialPrompts } from './stackResolveTriggeredAbilitySpecialPromptUtils.js';
@@ -66,6 +67,17 @@ export function tryDeferTriggeredAbilityBeforeExecution(
     return true;
   }
 
+  if (tryDeferReflexiveTapThenTarget(
+    ctx,
+    item,
+    String(triggerController),
+    sourceName,
+    sourceId,
+    effectText || trimmedDescription,
+  )) {
+    return true;
+  }
+
   if (tryDeferReflexiveWhenYouDoTriggers(
     ctx,
     item,
@@ -76,6 +88,16 @@ export function tryDeferTriggeredAbilityBeforeExecution(
     effectText || trimmedDescription,
     executeTriggerEffect,
   )) {
+    return true;
+  }
+
+  if (tryDeferTriggeredAbilityTargetSelection(ctx, item, state, {
+    triggerController,
+    sourceName,
+    sourceId,
+    description,
+    triggerType,
+  })) {
     return true;
   }
 
@@ -92,16 +114,6 @@ export function tryDeferTriggeredAbilityBeforeExecution(
   }
 
   if (tryDeferTriggeredAbilitySpecialPrompts(ctx, item, state, {
-    triggerController,
-    sourceName,
-    sourceId,
-    description,
-    triggerType,
-  })) {
-    return true;
-  }
-
-  if (tryDeferTriggeredAbilityTargetSelection(ctx, item, state, {
     triggerController,
     sourceName,
     sourceId,

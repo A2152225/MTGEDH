@@ -55,12 +55,12 @@ export function parseResidualNamedModeSearchGuardsOne(
     return staticMetadata('static power/toughness bonus', raw);
   }
 
-  const pass41ResidualMetadata = /^(?:room\s+abilities\b|ruhan\s+attacks\b|ruin\s+crab$|saga,\s+or\s+shrine\s+spell\b|sanctum\s+of\s+nature,\s+exile\s+them$|scatter\s+them$|scrycast\b|scuttletide$|secretly\s+choose\b|see\s+rule\s+702\b|seedguide\s+ash$|separate\b|shackle\s+only\b|shards\s+you\s+control\b|she(?:'|�)s\s+a\s+land\s+named\b|sheoldred,\s+the\s+apocalypse$|shroud\b|shuffle\s+your\s+whammy\s+deck$|simultaneously\s+untap\b|sinecure\b|size\s*?|skip\s+(?:that\s+draw|the\s+untap\s+step)\b|skittering\s+crustacean$|sliver\s+creatures\b|sliver\s+spells\b|slivers\s+you\s+control\b|snake\s+offering\b|snakes\s+you\s+control\b|soospect\b|sorcery,\s+or\s+wizard\s+spell\b|sorry,\b|soulshift\s+4,\s+soulshift\s+4\b|space\s+sculptor\b|spacecraft,\s+or\s+planet\b|spaceship\b|spark\b|specific\s+editions\b|spell\s+mastery\b|spellmorph\b|spells?\b|star\s+with\b|start\s+a\s+30-minute\s+timer$|starting\b|stun\s+counters\b|support\s+4\s+and\s+investigate\b|surveils,\s+or\s+searches\b|swampwalk\b|switch\s+upkeep\s+steps\b|sygg,\s+river\s+guide$|tails\s+is\b|take\s+two\s+extra\s+turns\b|talking!$|tap\s+and\s+goad\b|tap\s+it\s+and\b|tap\s+the\s+chosen\b|tapped\s+creatures\b|tapped\s+if\b)/i;
+  const pass41ResidualMetadata = /^(?:room\s+abilities\b|ruhan\s+attacks\b|ruin\s+crab$|saga,\s+or\s+shrine\s+spell\b|sanctum\s+of\s+nature,\s+exile\s+them$|scatter\s+them$|scrycast\b|scuttletide$|secretly\s+choose\b|see\s+rule\s+702\b|seedguide\s+ash$|separate\b|shackle\s+only\b|shards\s+you\s+control\b|she(?:'|’)s\s+a\s+land\s+named\b|sheoldred,\s+the\s+apocalypse$|shroud\b|shuffle\s+your\s+whammy\s+deck$|simultaneously\s+untap\b|sinecure\b|size\s*?|skip\s+(?:that\s+draw|the\s+untap\s+step)\b|skittering\s+crustacean$|sliver\s+creatures\b|sliver\s+spells\b|slivers\s+you\s+control\b|snake\s+offering\b|snakes\s+you\s+control\b|soospect\b|sorcery,\s+or\s+wizard\s+spell\b|sorry,\b|soulshift\s+4,\s+soulshift\s+4\b|space\s+sculptor\b|spacecraft,\s+or\s+planet\b|spaceship\b|spark\b|specific\s+editions\b|spell\s+mastery\b|spellmorph\b|spells?\b|star\s+with\b|start\s+a\s+30-minute\s+timer$|starting\b|stun\s+counters\b|support\s+4\s+and\s+investigate\b|surveils,\s+or\s+searches\b|swampwalk\b|switch\s+upkeep\s+steps\b|sygg,\s+river\s+guide$|tails\s+is\b|take\s+two\s+extra\s+turns\b|talking!$|tap\s+and\s+goad\b|tap\s+it\s+and\b|tap\s+the\s+chosen\b|tapped\s+creatures\b|tapped\s+if\b)/i;
   if (pass41ResidualMetadata.test(raw)) {
     return staticMetadata('pass41 residual', raw);
   }
 
-  const targetControllerSacrifices = raw.match(/^(target\s+.+?)(?:'|�)s\s+controller\s+sacrifices\s+it$/i);
+  const targetControllerSacrifices = raw.match(/^(target\s+.+?)(?:'|’)s\s+controller\s+sacrifices\s+it$/i);
   if (targetControllerSacrifices) {
     return [{
       kind: 'sacrifice',
@@ -71,7 +71,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const targetControllerRevealsRandom = raw.match(/^(target\s+.+?)(?:'|�)s\s+controller\s+reveals\s+a\s+card\s+at\s+random\s+from\s+their\s+hand$/i);
+  const targetControllerRevealsRandom = raw.match(/^(target\s+.+?)(?:'|’)s\s+controller\s+reveals\s+a\s+card\s+at\s+random\s+from\s+their\s+hand$/i);
   if (targetControllerRevealsRandom) {
     return [{ kind: 'reveal_hand', who: { kind: 'target_player' }, raw, ...sequence } as unknown as OracleEffectStep];
   }
@@ -150,7 +150,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const targetOpponentChoosesReturn = raw.match(/^target\s+opponent\s+chooses\s+(.+?)\s+they\s+control\s+and\s+returns\s+it\s+to\s+its\s+owner(?:'|�)s\s+hand$/i);
+  const targetOpponentChoosesReturn = raw.match(/^target\s+opponent\s+chooses\s+(.+?)\s+they\s+control\s+and\s+returns\s+it\s+to\s+its\s+owner(?:'|’)s\s+hand$/i);
   if (targetOpponentChoosesReturn) {
     return [{
       kind: 'move_zone',
@@ -203,7 +203,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     return [{ kind: 'reveal_hand', who: { kind: 'target_opponent' }, raw, ...sequence } as unknown as OracleEffectStep];
   }
 
-  const earlyRevealUntilCreature = raw.match(/^(target\s+opponent|that\s+creature(?:'|�)?s\s+controller)\s+reveals\s+cards\s+from\s+the\s+top\s+of\s+their\s+library\s+until\s+they\s+reveal\s+a\s+creature\s+card$/i);
+  const earlyRevealUntilCreature = raw.match(/^(target\s+opponent|that\s+creature(?:'|’)?s\s+controller)\s+reveals\s+cards\s+from\s+the\s+top\s+of\s+their\s+library\s+until\s+they\s+reveal\s+a\s+creature\s+card$/i);
   if (earlyRevealUntilCreature) {
     const whoRaw = String(earlyRevealUntilCreature[1] || '').toLowerCase();
     return [{
@@ -215,11 +215,11 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^target\s+opponent\s+(?:chooses\b|chosen\s+at\s+random\s+gains\s+control\b|exiles\s+(?:a\s+creature\s+they\s+control\s+and\s+their\s+graveyard|cards\s+from\s+the\s+bottom|the\s+top\s+half)|gets\s+an\s+emblem\b|guesses\b|looks\s+at\b|loses\s+all\s+counters\b|may\s+(?:ante|choose|guess|have|put|sacrifice)\b|reveals\s+cards\s+from\s+the\s+top\b|skips\b|whose\s+turn\s+it\s+is\b|(?:'|�)s\s+life\s+total\s+becomes\b)/i.test(raw)) {
+  if (/^target\s+opponent\s+(?:chooses\b|chosen\s+at\s+random\s+gains\s+control\b|exiles\s+(?:a\s+creature\s+they\s+control\s+and\s+their\s+graveyard|cards\s+from\s+the\s+bottom|the\s+top\s+half)|gets\s+an\s+emblem\b|guesses\b|looks\s+at\b|loses\s+all\s+counters\b|may\s+(?:ante|choose|guess|have|put|sacrifice)\b|reveals\s+cards\s+from\s+the\s+top\b|skips\b|whose\s+turn\s+it\s+is\b|(?:'|’)s\s+life\s+total\s+becomes\b)/i.test(raw)) {
     return staticMetadata('target opponent residual', raw);
   }
 
-  if (/^target\s+opponent(?:'|�)s\s+life\s+total\s+becomes\b/i.test(raw)) {
+  if (/^target\s+opponent(?:'|’)s\s+life\s+total\s+becomes\b/i.test(raw)) {
     return staticMetadata('target opponent residual', raw);
   }
 
@@ -241,7 +241,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^target\s+player\s+can(?:'|�)t\s+cast\s+(?:creature\s+)?spells\s+this\s+turn$/i.test(raw)) {
+  if (/^target\s+player\s+can(?:'|’)t\s+cast\s+(?:creature\s+)?spells\s+this\s+turn$/i.test(raw)) {
     return temporaryMetadata('target player', raw, 'this_turn');
   }
 
@@ -328,7 +328,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     return [{ kind: 'move_zone', what: parseObjectSelector("the bottom card of target player's library"), to: 'graveyard', toRaw: 'their graveyard', raw, ...sequence } as unknown as OracleEffectStep];
   }
 
-  const targetPlayerReturnsCreature = raw.match(/^target\s+player\s+returns\s+(a\s+creature\s+they\s+control)\s+to\s+its\s+owner(?:'|�)s\s+hand$/i);
+  const targetPlayerReturnsCreature = raw.match(/^target\s+player\s+returns\s+(a\s+creature\s+they\s+control)\s+to\s+its\s+owner(?:'|’)s\s+hand$/i);
   if (targetPlayerReturnsCreature) {
     return [{ kind: 'move_zone', what: parseObjectSelector(String(targetPlayerReturnsCreature[1] || '').trim()), to: 'hand', toRaw: "its owner's hand", raw, ...sequence } as unknown as OracleEffectStep];
   }
@@ -380,11 +380,11 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^target\s+player\s+(?:chooses\b|gets\s+an\s+emblem\b|loses\s+the\s+game$|reveals\s+cards\s+from\s+the\s+top\b|skips\b|with\s+exactly\s+seven\s+poison\s+counters\s+loses\s+the\s+game$)/i.test(raw) || /^target\s+player(?:'|�)s\s+life\s+total\s+becomes\b/i.test(raw)) {
+  if (/^target\s+player\s+(?:chooses\b|gets\s+an\s+emblem\b|loses\s+the\s+game$|reveals\s+cards\s+from\s+the\s+top\b|skips\b|with\s+exactly\s+seven\s+poison\s+counters\s+loses\s+the\s+game$)/i.test(raw) || /^target\s+player(?:'|’)s\s+life\s+total\s+becomes\b/i.test(raw)) {
     return staticMetadata('target player residual', raw);
   }
 
-  if (/^target\s+spell\s+(?:becomes\s+colorless|can(?:'|�)t\s+be\s+countered)$/i.test(raw)) {
+  if (/^target\s+spell\s+(?:becomes\s+colorless|can(?:'|’)t\s+be\s+countered)$/i.test(raw)) {
     return staticMetadata('target spell', raw);
   }
 
@@ -392,7 +392,7 @@ export function parseResidualNamedModeSearchGuardsOne(
     return staticMetadata('target spell or permanent', raw);
   }
 
-  if (/^target\s+spell(?:'|�)s\s+controller\s+exiles\s+it\s+with\s+x\s+delay\s+counters\s+on\s+it$/i.test(raw)) {
+  if (/^target\s+spell(?:'|’)s\s+controller\s+exiles\s+it\s+with\s+x\s+delay\s+counters\s+on\s+it$/i.test(raw)) {
     return staticMetadata('target spell', raw);
   }
 

@@ -409,7 +409,7 @@ export async function handleNextTurnRequest(
         id: `m_${Date.now()}`,
         gameId,
         from: "system",
-        message: `=�Ŧn+� ${concededPlayerName}'s permanents have been removed from the game.`,
+        message: `🏳️ ${concededPlayerName}'s permanents have been removed from the game.`,
         ts: Date.now(),
       });
 

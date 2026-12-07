@@ -55,7 +55,7 @@ export function parseResidualReflexiveFragmentGuardsOne(
     return staticMetadata('dice table', raw);
   }
 
-  if (/^tiered �/i.test(raw) || /^� (?:defense|fight)!?$/i.test(raw)) {
+  if (/^tiered •/i.test(raw) || /^• (?:defense|fight)!?$/i.test(raw)) {
     return staticMetadata('tiered mode', raw);
   }
 
@@ -156,7 +156,14 @@ export function parseResidualReflexiveFragmentGuardsOne(
   }
 
   if (/^you put the chosen cards into your hand$/i.test(raw)) {
-    return [{ kind: 'draw', who: { kind: 'you' }, amount: { kind: 'reference_amount', raw: 'the chosen cards' }, raw, ...sequence } as unknown as OracleEffectStep];
+    return [{
+      kind: 'move_zone',
+      what: { kind: 'raw', text: 'the chosen cards' },
+      to: 'hand',
+      toRaw: 'your hand',
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
   }
   return null;
 }
@@ -300,8 +307,26 @@ export function parseResidualReflexiveFragmentGuardsTwo(
     return staticMetadata('target creatures', raw);
   }
 
-  if (/^target player draws x cards and loses x life, where x is the number of creatures they control of the chosen type$/i.test(raw)) {
-    return staticMetadata('target player', raw);
+  if (/^target player draws x cards and loses x life, where x is the number of creatures they control of the chosen type\.?$/i.test(raw)) {
+    const whereX = { kind: 'where' as const, raw: 'the number of creatures they control of the chosen type' };
+    return [
+      {
+        kind: 'draw',
+        who: { kind: 'target_player' },
+        amount: { kind: 'x' },
+        whereX,
+        raw: 'Target player draws X cards',
+        ...sequence,
+      } as unknown as OracleEffectStep,
+      {
+        kind: 'lose_life',
+        who: { kind: 'target_player' },
+        amount: { kind: 'x' },
+        whereX,
+        raw: 'Target player loses X life',
+        ...sequence,
+      } as unknown as OracleEffectStep,
+    ];
   }
 
   if (/^you get an emblem with "/i.test(raw)) {

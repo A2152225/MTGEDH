@@ -147,7 +147,7 @@ function deriveColorSymbolsFromManaCost(manaCost: unknown): string[] {
 /**
  * Card colors for pitch costs ("exile a blue card").
  * Prefer explicit `colors` (including empty = colorless). When missing, derive from
- * mana cost / color indicator Ã¢â‚¬â€ never color identity (Islands are not blue cards).
+ * mana cost / color indicator — never color identity (Islands are not blue cards).
  */
 export function getCardColorSymbolsForPitchCost(card: any): string[] {
   if (!card || typeof card !== 'object') return [];
@@ -625,7 +625,7 @@ export function parseKeywordAlternateManaCost(
  */
 export function parseRatherThanPayThisSpellManaCost(oracleText: string): string | undefined {
   const match = String(oracleText || '').match(
-    /you may pay (\{\s*[^}]+\s*\}(?:\s*\{\s*[^}]+\s*\})*) rather than pay this spell(?:'|Ã¢â‚¬â„¢)s mana cost/i,
+    /you may pay (\{\s*[^}]+\s*\}(?:\s*\{\s*[^}]+\s*\})*) rather than pay this spell(?:'|’)s mana cost/i,
   );
   return match ? match[1].replace(/\s+/g, '').trim() : undefined;
 }
@@ -700,7 +700,7 @@ export function buildWarpPaymentAlternateCost(
 
 export function parseMadnessCost(oracleText: string): string | undefined {
   if (!oracleText) return undefined;
-  const match = oracleText.match(/madness(?:\s*[Ã¢â‚¬â€Ã¢â‚¬â€œ-]\s*|\s+)(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
+  const match = oracleText.match(/madness(?:\s*[—–-]\s*|\s+)(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
   return match ? match[1].replace(/\s+/g, '').trim() : undefined;
 }
 

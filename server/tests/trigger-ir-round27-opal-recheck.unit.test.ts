@@ -23,7 +23,8 @@ describe('round 27 Opal Avenger resolution + recheck', () => {
     const g = setup('r27_opal_a');
     resolveTopOfStack(g);
     const o = opal(g);
-    expect(String(o.card.type_line)).toMatch(/^Creature - Soldier$/);
+    // Oracle type lines use the em dash; the animate path now writes the canonical form.
+    expect(String(o.card.type_line)).toMatch(/^Creature (?:-|\u2014) Soldier$/);
     expect(o.basePower).toBe(3);
     expect(o.baseToughness).toBe(5);
   });

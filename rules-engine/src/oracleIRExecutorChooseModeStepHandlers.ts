@@ -5,6 +5,8 @@ import type {
   OracleIRExecutionOptions,
   OracleIRExecutionResult,
 } from './oracleIRExecutionTypes';
+import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
+import { applyChooseModePerTargetBranches } from './oracleIRExecutorChooseModePerTarget';
 
 type ChooseModeStep = Extract<OracleEffectStep, { readonly kind: 'choose_mode' }>;
 
@@ -57,6 +59,28 @@ export function applyChooseModeStep(
     ((step as any).modes || []).map((mode: any) => [String(mode?.label || '').trim(), mode] as const)
   );
   const allModeLabels = Array.from(modeById.keys()).filter(Boolean);
+  const perTargetApplied = applyChooseModePerTargetBranches({
+    state,
+    step,
+    ctx,
+    options,
+    applyNestedSteps,
+    modeById: modeById as Map<string, { label: string; steps: readonly OracleEffectStep[] }>,
+  });
+  if (perTargetApplied) {
+    return { kind: 'applied', ...perTargetApplied };
+  }
+  if (Boolean((step as any).perTarget) && collectBoundBattlefieldIds(ctx).length > 1) {
+    return {
+      kind: 'recorded_skip',
+      message: `Skipped choose_mode step (needs per-target player selection): ${(step as any).raw ?? step.kind}`,
+      reason: 'player_choice_required',
+      options: {
+        pending: true,
+        classification: 'player_choice',
+      },
+    };
+  }
   const sourceWasKicked = ctx.wasKicked === true
     || (ctx as any).selectorContext?.wasKicked === true;
   const kickerChooseBoth = Boolean((step as any).kickerChooseBoth);

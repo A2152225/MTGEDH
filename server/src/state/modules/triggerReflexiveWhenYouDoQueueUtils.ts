@@ -34,6 +34,8 @@ import {
 } from './reflexive-triggers.js';
 import { executeReflexiveBoundSelfExilePrelude } from './triggerReflexiveBoundSelfExilePreludeUtils.js';
 import { maybeQueueReflexiveAnyAmountManaPayment } from './triggerReflexiveWhenYouDoQueueUtils-handlers/maybeQueueReflexiveAnyAmountManaPayment.js';
+import { recordUnqueuedReflexiveWhenYouDoGaps } from './reflexiveWhenYouDoUnqueuedGap.js';
+import { pushReflexiveWhenYouDoStackItem, queueGenericReflexiveWhenYouDoFollowups } from './reflexiveWhenYouDoStackQueue.js';
 
 export type ReflexiveTriggerEffectRunner = (
   ctx: GameContext,
@@ -813,12 +815,6 @@ function isOracleIrReflexiveWhenYouDoStep(step: { kind?: string; timing?: string
     || /\bwhen you do(?: so)?,/i.test(raw);
 }
 
-function stripReflexiveWhenYouDoPrefix(text: string): string {
-  return String(text || '')
-    .replace(/^when you do(?: so)?,?\s*/i, '')
-    .trim();
-}
-
 function collectCreatedTokenIdsFromOracleIR(
   state: any,
   result: { readonly appliedSteps?: readonly { kind?: string }[]; readonly replayMutations?: readonly { kind?: string; tokenData?: { id?: string } }[] },
@@ -844,6 +840,7 @@ export function queueOracleIrReflexiveWhenYouDoFollowups(
   state: any,
   result: {
     readonly appliedSteps?: readonly { kind?: string; timing?: string; raw?: string; effect?: string }[];
+    readonly skippedSteps?: readonly { kind?: string; raw?: string; optional?: boolean }[];
     readonly replayMutations?: readonly { kind?: string; tokenData?: { id?: string } }[];
   },
   params: {
@@ -857,76 +854,27 @@ export function queueOracleIrReflexiveWhenYouDoFollowups(
   if ((ctx as any).isReplaying) return;
   const delayedSteps = (result.appliedSteps || []).filter(isOracleIrReflexiveWhenYouDoStep);
   if (delayedSteps.length === 0) return;
-  if (!(result.appliedSteps || []).some((step) => step.kind === 'create_token')) return;
+  // "Create a token. When you do, ... it" binds the token; any other antecedent takes the generic path.
+  if (!(result.appliedSteps || []).some((step) => step.kind === 'create_token')) {
+    queueGenericReflexiveWhenYouDoFollowups(ctx, state, result, delayedSteps, params);
+    return;
+  }
 
   const createdTokenIds = collectCreatedTokenIdsFromOracleIR(
     state,
     result,
     params.battlefieldIdsBefore || new Set(),
   );
-  if (createdTokenIds.length === 0) return;
+  if (createdTokenIds.length === 0) {
+    recordUnqueuedReflexiveWhenYouDoGaps(state, delayedSteps, params);
+    return;
+  }
 
-  const controller = String(params.controller || '').trim();
-  const sourceName = String(params.sourceName || params.triggerItem?.sourceName || 'Delayed trigger').trim() || 'Delayed trigger';
-  const sourceId = String(params.sourceId || params.triggerItem?.source || params.triggerItem?.permanentId || '').trim();
-  if (!controller) return;
-
-  const sourcePermanentSnapshot = buildTriggerSourcePermanentSnapshot(
-    getTriggerSourcePermanent(state, params.triggerItem || { source: sourceId, permanentId: sourceId }),
-  );
-
+  if (!String(params.controller || '').trim()) return;
   for (const step of delayedSteps) {
-    const followup = stripReflexiveWhenYouDoPrefix(String(step.effect || step.raw || '').trim());
-    if (!followup) continue;
-    const targetMetadata = inferTriggeredAbilityTargetMetadata(followup);
-    const triggerId = uid('trigger');
-    const stackItem = {
-      id: triggerId,
-      type: 'triggered_ability',
-      controller,
-      source: sourceId || null,
-      ...(sourceId ? { permanentId: sourceId } : {}),
-      sourceName,
-      description: followup,
-      effect: followup,
-      triggerType: 'reflexive_when_you_do',
-      mandatory: !/\byou may\b/i.test(followup),
-      ...targetMetadata,
-      chosenObjectIds: [...createdTokenIds],
-      sourcePermanentSnapshot,
-      effectData: {
-        createdTokenIds: [...createdTokenIds],
-        originalEffect: String(step.raw || step.effect || '').trim() || followup,
-      },
-      card: sourcePermanentSnapshot?.card || params.triggerItem?.card,
-    } as any;
-
-    state.stack = Array.isArray(state.stack) ? state.stack : [];
-    state.stack.push(stackItem);
-
-    const gameId = String((ctx as any).gameId || '').trim();
-    if (gameId && gameId !== 'unknown') {
-      try {
-        appendEvent(gameId, Number((ctx as any).seq?.value ?? (ctx as any).seq ?? state.seq ?? 0), 'pushTriggeredAbility', {
-          triggerId,
-          sourceId: sourceId || null,
-          ...(sourceId ? { permanentId: sourceId } : {}),
-          sourceName,
-          controllerId: controller,
-          description: followup,
-          effect: followup,
-          triggerType: 'reflexive_when_you_do',
-          mandatory: stackItem.mandatory,
-          ...targetMetadata,
-          sourcePermanentSnapshot,
-          card: stackItem.card,
-          effectData: stackItem.effectData,
-          chosenObjectIds: [...createdTokenIds],
-        });
-      } catch (err) {
-        debugWarn(1, `[oracle-ir] appendEvent(pushTriggeredAbility reflexive when-you-do) failed for ${sourceName}:`, err);
-      }
-    }
-    debug(2, `[oracle-ir] Queued reflexive when-you-do follow-up for ${sourceName}`);
+    pushReflexiveWhenYouDoStackItem(ctx, state, step, params, {
+      chosenObjectIds: createdTokenIds,
+      effectData: { createdTokenIds: [...createdTokenIds] },
+    });
   }
 }

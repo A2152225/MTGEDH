@@ -8,7 +8,7 @@
 import type { GameState } from '../../../shared/src';
 import type { EngineResult, ActionContext } from '../core/types';
 import { RulesEngineEvent } from '../core/events';
-import { GameStep } from './gamePhases';
+import { GamePhase, GameStep } from './gamePhases';
 import {
   checkEmptyLibraryDrawWin,
   checkUpkeepWinConditions,
@@ -19,7 +19,7 @@ import {
   applyOracleScannerWinToState,
   findOracleScannerUpkeepWin,
 } from './stateBasedActionsOracleScannerWins';
-import { consumeNextDrawStepSkipEffect, findStaticSkipDrawStepSource } from '../phaseTransitionTriggers';
+import { consumeNextCombatPhaseSkipEffect, consumeNextDrawStepSkipEffect, findStaticSkipDrawStepSource } from '../phaseTransitionTriggers';
 import { applyOptionalDrawStepSkipLifeToState } from '../optionalDrawStepSkipLife';
 import { clearFutureSpellEffects } from '../futureSpellEffects';
 import { removeExpiredShields } from '../keywordAbilities/regeneration';
@@ -484,7 +484,19 @@ export function executeTurnBasedAction(
   } else if (step === GameStep.MAIN1 || step === GameStep.MAIN2) {
     allLogs.push('Main phase');
   } else if (step === GameStep.BEGIN_COMBAT) {
-    allLogs.push('Beginning of combat');
+    const skipCombat = consumeNextCombatPhaseSkipEffect(currentState, String(activePlayer.id));
+    if (skipCombat.skippedBy) {
+      allLogs.push(`${activePlayer.id} skips their combat phase due to ${skipCombat.skippedBy}`);
+      currentState = {
+        ...skipCombat.state,
+        phase: GamePhase.POSTCOMBAT_MAIN,
+        step: GameStep.MAIN2,
+        priorityPasses: 0,
+      } as typeof currentState;
+    } else {
+      currentState = skipCombat.state;
+      allLogs.push('Beginning of combat');
+    }
   } else if (step === GameStep.END) {
     allLogs.push('End step begins');
   } else {

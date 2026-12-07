@@ -244,7 +244,7 @@ export function expandStandaloneKeywordCostAbilities(
 ): OracleIRAbility[] {
   const expandAbility = (ability: OracleIRAbility, fallbackText: string): OracleIRAbility[] => {
     const text = normalizeOracleText(String(ability.text || ability.effectText || fallbackText)).trim();
-    const wardMatch = text.match(/^ward\s*[-�]\s*(.+?)\.?$/i);
+    const wardMatch = text.match(/^ward\s*[-—]\s*(.+?)\.?$/i);
     if (wardMatch) {
       const hasRecognized = ability.steps.some(step => step.kind !== 'unknown');
       if (!hasRecognized) {

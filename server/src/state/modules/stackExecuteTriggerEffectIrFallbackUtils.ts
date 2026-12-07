@@ -10,6 +10,7 @@ import { readTriggerEffectCastXValue, resolveTriggeredAbilityTargetPlayerId } fr
 import { buildStackOracleIRContext } from './oracleIrStackContextUtils.js';
 import { inferOracleIrTargetBinding } from '../../../../rules-engine/src/oracleIrTargetBinding.js';
 import { tryApplyEachOpponentDamageTrigger, tryApplyTargetedDamageFromEffectText } from './triggerLifeDamageUtils.js';
+import { shouldBindEnteringCreatureAsChosenObject } from './oracleIrTriggerEnteringObjectBinding.js';
 import {
   createEquippedCreatureCopyTokenFromEquipment as createEquippedCreatureCopyTokenCore,
 } from './oracleIrTriggerLegacyTokenHandlers.js';
@@ -170,12 +171,11 @@ export function applyOracleIRFallbackForTriggeredEffect(
       || (triggerItem as any)?.effectData?.triggeringLandId
       || '',
   ).trim();
-  const effectNamesSeparateAnyTarget = /\bto any target\b/i.test(text);
-  const enteringCreatureWasChosen = Boolean(
-    interveningSubjectPermanentId
-    && normalizedTargetIds.some((id: string) => id === interveningSubjectPermanentId),
+  const bindEnteringCreatureAsTarget = shouldBindEnteringCreatureAsChosenObject(
+    text,
+    normalizedTargetIds,
+    interveningSubjectPermanentId,
   );
-  const bindEnteringCreatureAsTarget = !effectNamesSeparateAnyTarget || enteringCreatureWasChosen;
   const chosenObjectIds = Array.from(new Set([
     ...normalizedTargetIds,
     ...(bindEnteringCreatureAsTarget && interveningSubjectPermanentId ? [interveningSubjectPermanentId] : []),

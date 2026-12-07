@@ -208,6 +208,14 @@ export function resolveMassBattlefieldSelector(
     text = text.slice(0, sameName.index).trim();
   }
 
+  // Flame Sweep: "each creature except for creatures you control with flying"
+  const exceptYoursWith = text.match(/ except for creatures you control with ([a-z][a-z ]*)$/);
+  if (exceptYoursWith) {
+    const keyword = String(exceptYoursWith[1]).trim();
+    preds.push((perm) => !(String(perm?.controller || '').trim() === controllerId && permanentKeywordLike(perm, keyword)));
+    text = text.slice(0, exceptYoursWith.index).trim();
+  }
+
   // "... with a +1/+1 counter on it", "... with modular", "... with power 3 or greater"
   const withQualifier = text.match(/ with (.+)$/);
   if (withQualifier) {
@@ -252,11 +260,16 @@ export function resolveMassBattlefieldSelector(
     text = 'creatures';
   }
   const controllerMatch = text.match(
-    / (you control|your team controls|your opponents control|an opponent controls|you don't control|defending player controls)$/
+    / (you control|your team controls|your opponents control|an opponent controls|you don't control|defending player controls|that player controls)$/
   );
   if (controllerMatch) {
     const phrase = String(controllerMatch[1]);
-    if (phrase === 'you control' || phrase === 'your team controls') {
+    if (phrase === 'that player controls') {
+      // Ember Gale / Chandra's Flame Wave: the player chosen earlier in the same effect.
+      const thatPlayerId = String(ctx.targetPlayerId || ctx.selectorContext?.targetPlayerId || '').trim();
+      if (!thatPlayerId) return null;
+      controllerPred = (perm) => String(perm?.controller || '').trim() === thatPlayerId;
+    } else if (phrase === 'you control' || phrase === 'your team controls') {
       controllerPred = (perm) => String(perm?.controller || '').trim() === controllerId;
     } else if (phrase === 'defending player controls') {
       controllerPred = (perm) => {
@@ -308,6 +321,10 @@ export function resolveMassBattlefieldSelector(
   const tokens = text.split(' ').filter(Boolean);
   if (tokens.length === 0) return null;
   const subtypeUnion: string[] = [];
+  // "white and/or blue creature" / "black or green creature": any of the listed colors; "red and white" (no "or"):
+  // each listed color (CR 105.2).
+  const colorList: string[] = [];
+  let colorsAreUnion = false;
   let sawNoun = false;
   const typeRequirements: string[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
@@ -351,13 +368,24 @@ export function resolveMassBattlefieldSelector(
     } else if (token === 'nontoken') {
       preds.push((perm) => !perm?.isToken);
     } else if (token in COLOR_LETTERS) {
-      const letter = COLOR_LETTERS[token];
-      preds.push((perm) => permanentColors(perm).includes(letter));
-    } else if (/^non-(?:white|blue|black|red|green)$/.test(token)) {
-      const letter = COLOR_LETTERS[token.slice(4)];
+      colorList.push(COLOR_LETTERS[token]);
+    } else if (/^non-?(?:white|blue|black|red|green)$/.test(token)) {
+      const letter = COLOR_LETTERS[token.replace(/^non-?/, '')];
       preds.push((perm) => !permanentColors(perm).includes(letter));
+    } else if (/^non-[a-z]+$/.test(token)) {
+      // "each non-Bolas planeswalker" / "each non-Human creature": excludes a subtype / name word
+      const word = token.slice(4);
+      preds.push((perm) => !new RegExp(`(^|[^a-z])${word}($|[^a-z])`).test(`${getExecutorTypeLineLower(perm)} ${String(perm?.name || perm?.card?.name || '').toLowerCase()}`));
     } else if (token === 'and' || token === 'or' || token === 'and/or') {
+      const nextIsColor = (tokens[i + 1] || '') in COLOR_LETTERS;
+      if (colorList.length > 0 && nextIsColor && subtypeUnion.length === 0) {
+        if (token !== 'and') colorsAreUnion = true;
+        continue;
+      }
       if (subtypeUnion.length === 0 || i === tokens.length - 1) return null;
+    } else if (token === 'outlaw' || token === 'outlaws') {
+      // Outlaw batch (OTJ): Assassins, Mercenaries, Pirates, Rogues, and Warlocks.
+      subtypeUnion.push('assassin', 'mercenary', 'pirate', 'rogue', 'warlock');
     } else {
       const type = normalizeCreatureTypeWord(token);
       if (!type) return null;
@@ -365,6 +393,12 @@ export function resolveMassBattlefieldSelector(
     }
   }
   if (!sawNoun && subtypeUnion.length === 0) return null;
+  if (colorList.length > 0) {
+    const wanted = [...colorList];
+    preds.push(colorsAreUnion
+      ? (perm) => permanentColors(perm).some((letter) => wanted.includes(letter))
+      : (perm) => wanted.every((letter) => permanentColors(perm).includes(letter)));
+  }
   if (subtypeUnion.length > 0) requireCreature = true;
   if (!sawNoun && subtypeUnion.length > 0 && !controllerPred && !/creatures?$/.test(text)) return null;
 

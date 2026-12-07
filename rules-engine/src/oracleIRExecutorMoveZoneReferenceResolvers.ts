@@ -575,6 +575,57 @@ function pickBoundCardZoneLocation(matches: readonly BoundCardZoneLocation[]): B
   return null;
 }
 
+export function cardMatchesSourceIdentity(card: any, sourceId: string): boolean {
+  const wanted = String(sourceId || '').trim();
+  if (!wanted) return false;
+  const ids = [
+    card?.id,
+    card?.card?.id,
+    card?.permanentId,
+    card?.sourcePermanentId,
+    card?.card?.permanentId,
+  ]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean);
+  return ids.some((id) => id === wanted || id === `${wanted}_card` || id === `${wanted}-card`);
+}
+
+export function findBoundSourceCardZoneLocation(
+  state: GameState,
+  sourceId: string,
+  preferredPlayerId?: string,
+  zones: readonly ('graveyard' | 'hand' | 'exile' | 'library')[] = ['graveyard', 'hand', 'exile', 'library'],
+): (BoundCardZoneLocation & { readonly cardId: string }) | null {
+  const wanted = String(sourceId || '').trim();
+  if (!wanted) return null;
+  const preferredOwner = String(preferredPlayerId || '').trim();
+  const matches: Array<BoundCardZoneLocation & { readonly cardId: string }> = [];
+  const seen = new Set<string>();
+  for (const player of state.players || []) {
+    const playerId = String((player as any)?.id || '').trim() as PlayerID;
+    if (!playerId) continue;
+    if (preferredOwner && playerId !== preferredOwner) continue;
+    for (const zone of zones) {
+      const cards = readPlayerOrZoneCards(state, player, playerId, zone);
+      for (const card of cards) {
+        if (!cardMatchesSourceIdentity(card, wanted)) continue;
+        const cardId = String((card as any)?.id || (card as any)?.card?.id || wanted).trim();
+        if (!cardId) continue;
+        const key = `${playerId}:${zone}:${cardId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        matches.push({ playerId, zone, cardId });
+      }
+    }
+  }
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) {
+    const graveyardMatches = matches.filter((entry) => entry.zone === 'graveyard');
+    if (graveyardMatches.length === 1) return graveyardMatches[0];
+  }
+  return null;
+}
+
 export function findBoundCardZoneLocation(
   state: GameState,
   targetCardId: string,
@@ -623,6 +674,9 @@ export function inferPreferredSourceCardZones(stepRaw: string | undefined): read
   ) {
     return ['graveyard'];
   }
+  if (/\breturn it\b/.test(normalized) && !/\bfrom\b/.test(normalized) && /\bto the battlefield\b/.test(normalized)) {
+    return ['graveyard'];
+  }
   if (
     /\breturn this (?:card|creature|enchantment|artifact|permanent|land)\b/.test(normalized) &&
     !/\bfrom\b/.test(normalized) &&
@@ -665,10 +719,13 @@ export function collectSourceCardZoneMatches(
     if (!playerId) continue;
 
     for (const zone of zones) {
-      const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
+      const cards = readPlayerOrZoneCards(state, player, playerId, zone);
       for (const card of cards) {
         const cardId = String((card as any)?.id || '').trim();
-        const cardNameAliases = new Set(buildNameReferenceAliases((card as any)?.name));
+        const cardNameAliases = new Set([
+          ...buildNameReferenceAliases((card as any)?.name),
+          ...buildNameReferenceAliases((card as any)?.card?.name),
+        ]);
         if (!cardId || cardNameAliases.size === 0) continue;
         if ([...sourceNameAliases].some(alias => cardNameAliases.has(alias))) {
           matches.push({ playerId, zone, cardId });
@@ -691,14 +748,17 @@ export function resolveSourceCardZoneLocation(
 
   const withoutSourceZoneSuffix = rawText.replace(/\s+from your (?:graveyard|hand|exile)$/i, '').trim();
 
+  const preferredZones = inferPreferredSourceCardZones(stepRaw);
   const selfReference = /^(?:this card|this permanent|this aura|this equipment|this enchantment|this artifact|this creature|this land)$/i.test(
     withoutSourceZoneSuffix
+  ) || (
+    withoutSourceZoneSuffix === 'it'
+    && Array.isArray(preferredZones)
+    && preferredZones.includes('graveyard')
   );
   const sourceNameAliases = new Set(buildNameReferenceAliases(ctx.sourceName));
   const matchesSourceName = sourceNameAliases.has(rawText) || sourceNameAliases.has(withoutSourceZoneSuffix);
   if (!selfReference && !matchesSourceName) return null;
-
-  const preferredZones = inferPreferredSourceCardZones(stepRaw);
   // "Return this creature to its owner's hand" with no source zone normally bounces the permanent,
   // which the battlefield path owns. On a dies trigger the card is already in a graveyard, so fall
   // back to that zone rather than declaring the selector unsupported.
@@ -712,25 +772,9 @@ export function resolveSourceCardZoneLocation(
   const controllerId = getControllerId(ctx);
   const sourceId = String(ctx.sourceId || '').trim();
   if (sourceId) {
-    const exactLocation = findBoundCardZoneLocation(state, sourceId);
-    if (exactLocation && zonesToSearch.some(zone => zone === exactLocation.zone)) {
-      return { ...exactLocation, cardId: sourceId };
-    }
-
-    for (const player of state.players || []) {
-      const playerId = String((player as any)?.id || '').trim() as PlayerID;
-      if (!playerId) continue;
-      for (const zone of zonesToSearch) {
-        const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
-        for (const card of cards) {
-          const cardId = String((card as any)?.id || '').trim();
-          if (!cardId) continue;
-          if (cardId === sourceId || cardId.startsWith(`${sourceId}-`)) {
-            return { playerId, zone, cardId };
-          }
-        }
-      }
-    }
+    const sourceLocation = findBoundSourceCardZoneLocation(state, sourceId, controllerId, zonesToSearch)
+      || findBoundSourceCardZoneLocation(state, sourceId, undefined, zonesToSearch);
+    if (sourceLocation) return sourceLocation;
   }
 
   const preferredMatches = collectSourceCardZoneMatches(state, sourceNameAliases, zonesToSearch, controllerId);

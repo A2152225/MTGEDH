@@ -23,6 +23,7 @@ import { normalizeSelfReferenceText } from './oracleIRExecutorBattlefieldSelfRef
 import { isMassTapOrUntapSelectorText } from './oracleIRExecutorCreatureStepUtils';
 import { trySpecialTapOrUntapStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { effectiveStepTarget } from './oracleIRExecutorExtendedTargetResolution';
+import { tryApplyAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
 
 export function applyTapOrUntapStep(
   state: GameState,
@@ -31,6 +32,8 @@ export function applyTapOrUntapStep(
 ): BattlefieldStepHandlerResult {
   const special = trySpecialTapOrUntapStep(state, step, ctx);
   if (special) return special;
+  const anyNumber = tryApplyAnyNumberTapOrUntapStep(state, step, ctx);
+  if (anyNumber) return anyNumber;
 
   const effectiveTarget = effectiveStepTarget(step) || step.target;
   const targetText = String((effectiveTarget as any)?.text || '').trim().toLowerCase();

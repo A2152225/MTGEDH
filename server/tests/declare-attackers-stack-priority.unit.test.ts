@@ -20,7 +20,7 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
         id: 'c1',
         controller: 'p1',
         tapped: false,
-        card: { name: 'Bear', type_line: 'Creature — Bear', power: '2', toughness: '2' },
+        card: { name: 'Bear', type_line: 'Creature â€” Bear', power: '2', toughness: '2' },
       },
     ],
     attackersDeclaredBy: [],

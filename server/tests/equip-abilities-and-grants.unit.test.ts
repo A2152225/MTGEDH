@@ -140,7 +140,7 @@ describe('equip abilities + attachment grants', () => {
       grantedTypes: ['Creature'],
       card: {
         name: 'Royal Talon Fighter Jet',
-        type_line: 'Artifact — Vehicle',
+        type_line: 'Artifact â€” Vehicle',
         oracle_text: 'Flying, vigilance\nCrew 2',
       },
     };
@@ -150,7 +150,7 @@ describe('equip abilities + attachment grants', () => {
       crewed: false,
       card: {
         name: 'Royal Talon Fighter Jet',
-        type_line: 'Artifact — Vehicle',
+        type_line: 'Artifact â€” Vehicle',
         oracle_text: 'Flying, vigilance\nCrew 2',
       },
     };

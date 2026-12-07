@@ -140,7 +140,7 @@ export function tryComputeRequestCastSpellTargets(
       : shouldPreferParsedTargetReqs(targetReqs);
 
     // Auras always choose exactly one host when cast (CR 303.4). Do not derive
-    // counts from instant/sorcery targetReqs � those are null for Auras and would
+    // counts from instant/sorcery targetReqs — those are null for Auras and would
     // emit minTargets/maxTargets 0, which makes the client show not-allowed on every
     // host and blocks selection (Fertile Ground / Enchant land, etc.).
     const parsedMinTargets = isAura

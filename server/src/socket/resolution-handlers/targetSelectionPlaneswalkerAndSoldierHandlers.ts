@@ -91,6 +91,7 @@ export function handlePlaneswalkerAbilityTargetSelection(
   const pwAbility = (step as any).planeswalkerAbility;
 
   const { abilityIndex, abilityText, loyaltyCost, currentLoyalty } = pwAbility;
+  const chosenX = typeof pwAbility.xValue === 'number' && Number.isFinite(pwAbility.xValue) ? Number(pwAbility.xValue) : undefined;
   const permanentId = step.sourceId;
   const cardName = step.sourceName;
 
@@ -121,6 +122,7 @@ export function handlePlaneswalkerAbilityTargetSelection(
     description: abilityText,
     activatedAbilityText: loyaltyActivatedAbilityText,
     targets: selections,  // Include selected targets
+    ...(chosenX !== undefined ? { xValue: chosenX } : {}),
     copyRetargetValidTargets: Array.isArray((step as any).validTargets)
       ? (step as any).validTargets.map((target: any) => ({ ...target }))
       : [],
@@ -149,6 +151,7 @@ export function handlePlaneswalkerAbilityTargetSelection(
       abilityText,
       activatedAbilityText: loyaltyActivatedAbilityText,
       targets: selections,
+      ...(chosenX !== undefined ? { xValue: chosenX } : {}),
       copyRetargetValidTargets: Array.isArray((step as any).validTargets)
         ? (step as any).validTargets.map((target: any) => ({ ...target }))
         : [],

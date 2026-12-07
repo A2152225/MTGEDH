@@ -30,7 +30,7 @@ export interface ParsedActivatedAbility {
   isVariableLoyalty?: boolean;  // +X / −X loyalty abilities
   otherCosts?: string[];
   // X cost support
-  hasXCost?: boolean;  // Whether the cost contains {X}
+  hasXCost?: boolean;  // Whether the cost contains {X} or "Remove X ... counters"
   xCount?: number;  // Number of X symbols in cost (e.g., {X}{X} = 2)
   // Tap other permanents cost (e.g., "Tap an untapped Merfolk you control")
   tapOtherPermanentsCost?: TapOtherPermanentsCost;

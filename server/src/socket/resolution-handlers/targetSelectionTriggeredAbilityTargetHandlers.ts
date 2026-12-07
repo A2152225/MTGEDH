@@ -97,6 +97,101 @@ export function handleTargetedTriggeredAbilityTargetSelection(
   const stepAny = step as any;
 
   const triggerTargets = selections.map((value: any) => String(value)).filter(Boolean);
+  const triggerStackItemIdForMerge = String(stepAny?.triggerStackItemId || stepAny?.triggerItem?.id || '').trim();
+  const triggerSourcePermanentId = String(step.sourceId || stepAny?.triggerItem?.sourceId || stepAny?.triggerItem?.source || '').trim();
+  const isSameTriggeredAbilityTargetStep = (candidate: any): boolean => {
+    if (!candidate || candidate === step) return false;
+    if (String(candidate.id || '') === String((step as any).id || '')) return false;
+    if (candidate.completed === true || candidate.resolved === true) return false;
+    if (String(candidate.status || '') === 'completed' || String(candidate.status || '') === 'cancelled') return false;
+    if (String(candidate.type || '') !== 'target_selection') return false;
+    if (candidate.targetedTriggeredAbility !== true) return false;
+    const candidateStackId = String(candidate.triggerStackItemId || candidate.triggerItem?.id || '').trim();
+    if (triggerStackItemIdForMerge && candidateStackId && candidateStackId === triggerStackItemIdForMerge) return true;
+    if (!triggerSourcePermanentId) return false;
+    return String(candidate.sourceId || candidate.triggerItem?.sourceId || candidate.triggerItem?.source || '').trim() === triggerSourcePermanentId;
+  };
+  const findTriggerStackItem = (): any => {
+    const stack = Array.isArray(game.state?.stack) ? game.state.stack : [];
+    if (triggerStackItemIdForMerge) {
+      const byId = stack.find((item: any) => item && String(item.id || '') === triggerStackItemIdForMerge);
+      if (byId) return byId;
+    }
+    if (!triggerSourcePermanentId) return undefined;
+    return stack.find((item: any) => {
+      if (!item || String(item.type || '') !== 'triggered_ability') return false;
+      return String(item.sourceId || item.source || '').trim() === triggerSourcePermanentId;
+    });
+  };
+  let pendingSameSourceTargetSteps = 0;
+  try {
+    const queue: any = ResolutionQueueManager.getQueue(gameId);
+    const pending = [queue?.activeStep, ...(Array.isArray(queue?.steps) ? queue.steps : [])];
+    pendingSameSourceTargetSteps = pending.filter(isSameTriggeredAbilityTargetStep).length;
+  } catch {
+    pendingSameSourceTargetSteps = 0;
+  }
+  if (pendingSameSourceTargetSteps > 0) {
+    const stackItem = findTriggerStackItem();
+    const prior = Array.isArray(stackItem?.targets)
+      ? stackItem.targets.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const merged = Array.from(new Set([...prior, ...triggerTargets]));
+    if (stackItem) {
+      stackItem.targets = merged;
+      (stackItem as any).chosenObjectIds = merged;
+    }
+    try {
+      const queue: any = ResolutionQueueManager.getQueue(gameId);
+      const pending = [queue?.activeStep, ...(Array.isArray(queue?.steps) ? queue.steps : [])];
+      for (const candidate of pending) {
+        if (!isSameTriggeredAbilityTargetStep(candidate)) continue;
+        if (candidate.triggerItem && typeof candidate.triggerItem === 'object') {
+          candidate.triggerItem.targets = merged;
+          candidate.triggerItem.chosenObjectIds = merged;
+        }
+        candidate.priorTriggerTargets = merged;
+        const chosen = new Set(merged);
+        const priorValid = Array.isArray(candidate.validTargets) ? candidate.validTargets : [];
+        let nextValid = priorValid.filter((entry: any) => !chosen.has(String(entry?.id || '').trim()));
+        if (candidate.differentPlayers === true || (candidate.triggerItem && /\b(?:controlled by )?different players\b/i.test(String(candidate.triggerItem.effect || candidate.triggerItem.description || '')))) {
+          const battlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+          const firstPermanent = battlefield.find((perm: any) => chosen.has(String(perm?.id || '').trim()));
+          const firstController = String(firstPermanent?.controller || '').trim();
+          if (firstController) {
+            nextValid = nextValid.filter((entry: any) => {
+              const permanent = battlefield.find((perm: any) => String(perm?.id || '').trim() === String(entry?.id || '').trim());
+              return String(permanent?.controller || '').trim() !== firstController;
+            });
+          }
+        }
+        candidate.validTargets = nextValid;
+      }
+    } catch {
+      // still persist on the stack item
+    }
+    if (typeof (game as any).bumpSeq === 'function') {
+      (game as any).bumpSeq();
+    }
+    broadcastGame(io, game, gameId);
+    return;
+  }
+  {
+    const stackItem = findTriggerStackItem();
+    const priorFromStack = Array.isArray(stackItem?.targets)
+      ? stackItem.targets.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const priorFromStep = Array.isArray(stepAny?.priorTriggerTargets)
+      ? stepAny.priorTriggerTargets.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const priorFromTriggerItem = Array.isArray(stepAny?.triggerItem?.targets)
+      ? stepAny.triggerItem.targets.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const prior = Array.from(new Set([...priorFromStack, ...priorFromStep, ...priorFromTriggerItem]));
+    if (prior.length > 0) {
+      triggerTargets.splice(0, triggerTargets.length, ...Array.from(new Set([...prior, ...triggerTargets])));
+    }
+  }
   if (triggerTargets.length === 1) {
     const sourcePermanentId = String(stepAny?.triggerItem?.permanentId || stepAny?.permanentId || '').trim();
     rememberChosenCreature(game.state, sourcePermanentId, triggerTargets[0]);
@@ -104,7 +199,7 @@ export function handleTargetedTriggeredAbilityTargetSelection(
   const sourceName = String(stepAny?.targetedTriggeredAbilitySourceName || step.sourceName || stepAny?.triggerItem?.sourceName || 'Triggered ability');
   const description = String(stepAny?.targetedTriggeredAbilityDescription || stepAny?.triggerItem?.description || '');
   const controller = String(stepAny?.targetedTriggeredAbilityController || stepAny?.triggerItem?.controller || pid);
-  const triggerStackItemId = String(step.sourceId || stepAny?.triggerItem?.id || '').trim();
+  const triggerStackItemId = String(stepAny?.triggerStackItemId || stepAny?.triggerItem?.id || triggerStackItemIdForMerge || step.sourceId || '').trim();
   if (triggerStackItemId) {
     if (Array.isArray(game.state?.stack)) {
       const stackItem = game.state.stack.find((item: any) => item && String(item.id || '') === triggerStackItemId);

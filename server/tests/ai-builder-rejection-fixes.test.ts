@@ -98,10 +98,17 @@ describe('AI zone selections', () => {
     expect(res.selections).toEqual(['p2_hand_1']);
   });
 
-  it('answers "discard any number" (discardCount 0) with no cards instead of one', () => {
+  it('answers "discard any number" (discardCount 0) with a legal card when the hand has one', () => {
     const game = gameWith([], { zones: { p1: { hand: [{ id: 'p1_hand_0', cmc: 1, type_line: 'Instant' }] } } });
     const step = { id: 'd2', type: ResolutionStepType.DISCARD_SELECTION, playerId: 'p1', discardCount: 0, reason: 'effect',
-      hand: [{ id: 'p1_hand_0', cmc: 1, type_line: 'Instant' }] } as any;
+      anyNumberDiscard: true, minDiscardCount: 0, hand: [{ id: 'p1_hand_0', cmc: 1, type_line: 'Instant' }] } as any;
+    expect((buildAiZoneSelectionStepResponse(game, step) as any).selections).toEqual(['p1_hand_0']);
+  });
+
+  it('answers "discard any number" with no cards when the hand is empty', () => {
+    const game = gameWith([], { zones: { p1: { hand: [] } } });
+    const step = { id: 'd2empty', type: ResolutionStepType.DISCARD_SELECTION, playerId: 'p1', discardCount: 0, reason: 'effect',
+      anyNumberDiscard: true, minDiscardCount: 0, hand: [] } as any;
     expect((buildAiZoneSelectionStepResponse(game, step) as any).selections).toEqual([]);
   });
 

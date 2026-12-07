@@ -14,6 +14,7 @@ import {
 import { canCreatureUseTapAbilityNow, hasCurrentHaste, isCurrentlyCreature } from '../utils/creatureUtils';
 import { KeywordHighlighter } from './KeywordHighlighter';
 import { XValueSelectionModal } from './XValueSelectionModal';
+import { removeXCountersPickerProps } from '../utils/activatedAbilityParser-handlers/removeXCountersCost';
 import { BecomeAuraEndEffectButton } from './BecomeAuraEndEffectButton';
 import { useBecomeAuraEndEffectAction } from './BecomeAuraEndEffectContext';
 
@@ -602,6 +603,9 @@ export function ActivatedAbilityButtons({
   
   // Use compact buttons for loyalty-inline mode
   const useCompactLoyaltyButtons = position === 'loyalty-inline' && loyaltyAbilitiesOnly;
+  const removeXPicker = xModalState.ability
+    ? removeXCountersPickerProps(xModalState.ability.cost, perm.counters)
+    : null;
   
   return (
     <div
@@ -686,7 +690,8 @@ export function ActivatedAbilityButtons({
           cardName={kc?.name || 'Unknown Card'}
           abilityText={xModalState.ability.effect}
           minValue={0}
-          maxValue={20}
+          maxValue={removeXPicker?.maxValue ?? 20}
+          titleText={removeXPicker?.titleText}
           xCount={Math.max(1, Number(xModalState.ability.xCount || 1))}
         />
       )}

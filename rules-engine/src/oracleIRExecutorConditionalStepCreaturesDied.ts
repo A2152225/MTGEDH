@@ -35,6 +35,7 @@ import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { findObjectByIdInState } from './oracleIRExecutorModifyPtWhereUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 
 export function tryEvaluateConditionalCreaturesDiedThisTurn(
   params: EvaluateConditionalWrapperConditionParams,
@@ -92,18 +93,55 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
     normalizedRaw === 'you did not put a card into your hand this way'
   ) {
     if (lastActionOutcome?.kind === 'impossible') return true;
+    const movedCards = movedCardsFromCtx(ctx, lastMovedCards);
+    const handIds = new Set<string>();
+    for (const player of (nextState.players || []) as any[]) {
+      for (const card of (player?.hand || []) as any[]) {
+        const id = String(card?.id || '').trim();
+        if (id) handIds.add(id);
+      }
+    }
+    const movedToHand = movedCards.filter((card) => handIds.has(String((card as any)?.id || '').trim()));
     if (
       lastActionOutcome?.stepKind === 'look_choose_from_top' ||
+      lastActionOutcome?.stepKind === 'look_select_top' ||
       lastActionOutcome?.stepKind === 'move_zone' ||
-      lastActionOutcome?.stepKind === 'search_library'
+      lastActionOutcome?.stepKind === 'search_library' ||
+      lastActionOutcome?.stepKind === 'reveal_top'
     ) {
-      if (lastActionOutcome.kind === 'applied') {
-        const movedCards = movedCardsFromCtx(ctx, lastMovedCards);
-        return movedCards.length === 0;
-      }
+      if (lastActionOutcome.kind === 'applied') return movedToHand.length === 0;
       return true;
     }
+    // Effect Program applies one oracle step at a time; lastActionOutcome may live only
+    // on ctx / lastMovedCards after the look/search command.
+    const ctxOutcome = (ctx as any)?.lastActionOutcome;
+    if (
+      ctxOutcome?.stepKind === 'look_choose_from_top' ||
+      ctxOutcome?.stepKind === 'look_select_top' ||
+      ctxOutcome?.stepKind === 'move_zone' ||
+      ctxOutcome?.stepKind === 'search_library'
+    ) {
+      if (ctxOutcome.kind === 'applied') return movedToHand.length === 0;
+      if (ctxOutcome.kind === 'impossible') return true;
+      return true;
+    }
+    if (Array.isArray(ctx?.lastMovedCards) || Array.isArray(lastMovedCards)) {
+      return movedToHand.length === 0;
+    }
     return null;
+  }
+
+  const hadNoCounters = normalizedRaw.match(/^it had no ([+-]?\d+\/[+-]?\d+) counters(?: on it)?$/);
+  if (hadNoCounters) {
+    const counterName = String(hadNoCounters[1] || '').trim();
+    const referenced = getReferencedConditionalObject(nextState, getProcessedBattlefield(nextState), ctx);
+    const lastKnown = getSourceLastKnownPermanent(nextState, ctx);
+    const moved = movedCardsFromCtx(ctx, lastMovedCards)[0];
+    const ref = lastKnown ?? moved ?? referenced;
+    if (!ref) return null;
+    const counters = (ref as any)?.counters || (ref as any)?.card?.counters || {};
+    const amount = Number(counters[counterName] ?? 0);
+    return !Number.isFinite(amount) || amount <= 0;
   }
 
   if (

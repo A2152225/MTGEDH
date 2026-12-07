@@ -142,15 +142,25 @@ export async function handleDiscardResponse(
 
   // Revealed-hand discard ("you choose a card from it"): the chooser answers, the revealed player discards.
   const pid = (String((step as any)?.handOwnerPlayerId || '').trim() || response.playerId) as typeof response.playerId;
-  const selections = response.selections as string[];
-  
-  if (!Array.isArray(selections) || selections.length === 0) {
+  const discardStep = step as any;
+  const selections = Array.isArray(response.selections) ? (response.selections as string[]) : [];
+  const minDiscardCount = Math.max(0, Number(discardStep.minDiscardCount ?? 0) || 0);
+  const allowsEmptyDiscard =
+    minDiscardCount === 0 &&
+    (discardStep.anyNumberDiscard === true || Number(discardStep.discardCount) === 0) &&
+    discardStep.discardAbilityAsCost !== true &&
+    discardStep.exileFromHandAbilityAsCost !== true &&
+    discardStep.graveyardCastDiscardAsCost !== true;
+  if (selections.length === 0 && !allowsEmptyDiscard) {
     debugWarn(2, `[Resolution] Invalid discard selections for step ${step.id}`);
     return;
   }
-  
+  if (selections.length < minDiscardCount) {
+    debugWarn(2, `[Resolution] Invalid discard count: expected at least ${minDiscardCount}, got ${selections.length}`);
+    return;
+  }
+
   // Get discard step data for validation
-  const discardStep = step as any;
   const hand = discardStep.hand || [];
   const discardCount = discardStep.discardCount;
   const destination: 'graveyard' | 'exile' = discardStep.destination === 'exile' ? 'exile' : 'graveyard';
@@ -172,6 +182,7 @@ export async function handleDiscardResponse(
       return;
     }
   }
+  (step as any).response = response;
   
   // Get player zones
   const zones = game.state?.zones?.[pid];
@@ -688,6 +699,10 @@ export async function handleDiscardResponse(
     const ctx = ((game as any).ctx || game) as any;
     ctx.gameId = gameId;
     ctx.state = game.state;
+    // "Discard up to two cards, then draw that many cards": "that many" is the number discarded.
+    if (!Number.isFinite(Number((step as any).oracleIrReferenceAmount))) {
+      (step as any).oracleIrReferenceAmount = movedCards.length;
+    }
     maybeResumeOracleIRStepsAfterResolution(ctx, step);
   }
 

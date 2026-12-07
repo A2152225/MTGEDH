@@ -17,6 +17,7 @@ import {
   skipRetiredSpellLegacyHandler,
 } from './oracleIrSpellLegacyRouting.js';
 import { parseNumberWord } from './oracleIrSpellLegacySpellShapeUtils.js';
+import { isTargetOnlySpellSpecOwnedByOracleIr } from './oracleIrSpellTargetOnlyLegacyOwnership.js';
 import { persistBattlefieldPermanentPatchAfterMutation } from '../effects/battlefieldPermanentReplayPersistence.js';
 
 function applyLegacyResolvedSpellRiders(
@@ -80,6 +81,11 @@ export function executeInstantSorceryLegacyCategorizedSpell(
     return;
   }
   const spellOp = String(options.spellSpec?.op || '');
+  // Legacy mode, target-only spec with fully IR-wired text: the IR fallback resolves the spell.
+  if (isTargetOnlySpellSpecOwnedByOracleIr(spellOp, options.oracleText, spellName)) {
+    debug(2, `[spell] target-only categorize op ${spellOp} resolved via Oracle IR (${spellName})`);
+    return;
+  }
   // P1a: resolveSpell cases deleted — always skip (including SPELL_LEGACY).
   if (isCategorizeOpcodeDeletedFromResolveSpell(spellOp)) {
     debug(1, `[spell] skip deleted resolve categorize op: ${spellOp} (${spellName})`);

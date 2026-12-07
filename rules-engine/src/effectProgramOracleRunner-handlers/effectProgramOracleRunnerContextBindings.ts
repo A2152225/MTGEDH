@@ -11,9 +11,13 @@ import type { GameState } from '../../../shared/src';
 import { ChoiceEventType, type ChoiceResponse } from '../choiceEventsTypes';
 import type { EffectProgramCommandStep, EffectProgramRuntime } from '../effectProgram';
 import type { OracleIRExecutionContext, OracleIRExecutionOptions } from '../oracleIRExecutionTypes';
+import { findVillainousPerTargetChoices } from '../effectProgramVillainousPerTargetBindings';
 import {
+  LAST_ACTION_OUTCOME_BINDING,
+  LAST_EXILED_CARDS_BINDING,
   LAST_MOVED_CARDS_BINDING,
   LAST_REVEALED_CARD_COUNT_BINDING,
+  LAST_REFERENCE_AMOUNT_BINDING,
   LAST_SACRIFICED_PERMANENTS_BINDING,
   type DerivedOracleIRContextBindings,
 } from './effectProgramOracleRunnerBindingKeys';
@@ -32,8 +36,28 @@ export function createOracleIRContextWithEffectProgramBindings(
   if (Array.isArray(boundLastSacrificed) && boundLastSacrificed.length > 0) {
     ctx = { ...ctx, lastSacrificedPermanents: boundLastSacrificed } as OracleIRExecutionContext;
   }
+  const boundLastExiled = runtime.bindings[LAST_EXILED_CARDS_BINDING];
+  if (Array.isArray(boundLastExiled) && boundLastExiled.length > 0) {
+    ctx = { ...ctx, lastExiledCards: boundLastExiled };
+  }
+  const boundLastActionOutcome = runtime.bindings[LAST_ACTION_OUTCOME_BINDING] as {
+    readonly kind?: string;
+    readonly stepKind?: string;
+    readonly count?: number;
+  } | undefined;
+  if (boundLastActionOutcome && boundLastActionOutcome.kind && boundLastActionOutcome.stepKind) {
+    ctx = {
+      ...ctx,
+      lastActionOutcome: {
+        kind: boundLastActionOutcome.kind,
+        stepKind: boundLastActionOutcome.stepKind,
+        ...(typeof boundLastActionOutcome.count === 'number' ? { count: boundLastActionOutcome.count } : {}),
+      },
+    } as OracleIRExecutionContext;
+  }
   const boundLastMovedCards = runtime.bindings[LAST_MOVED_CARDS_BINDING];
   const boundLastRevealedCardCount = runtime.bindings[LAST_REVEALED_CARD_COUNT_BINDING];
+  const boundLastReferenceAmount = runtime.bindings[LAST_REFERENCE_AMOUNT_BINDING];
   const lastMovedCards = Array.isArray(boundLastMovedCards)
     ? boundLastMovedCards
     : Array.isArray(ctx.lastMovedCards)
@@ -42,8 +66,11 @@ export function createOracleIRContextWithEffectProgramBindings(
   const lastRevealedCardCount = typeof boundLastRevealedCardCount === 'number'
     ? Math.max(0, Number(boundLastRevealedCardCount) || 0)
     : ctx.lastRevealedCardCount;
+  const lastReferenceAmount = typeof boundLastReferenceAmount === 'number' && Number.isFinite(boundLastReferenceAmount)
+    ? Math.max(0, Number(boundLastReferenceAmount) || 0)
+    : undefined;
 
-  if (!derived && !lastMovedCards && lastRevealedCardCount === ctx.lastRevealedCardCount) {
+  if (!derived && !lastMovedCards && lastRevealedCardCount === ctx.lastRevealedCardCount && lastReferenceAmount === undefined) {
     return ctx;
   }
 
@@ -52,6 +79,7 @@ export function createOracleIRContextWithEffectProgramBindings(
       ...ctx,
       ...(lastMovedCards ? { lastMovedCards } : {}),
       ...(typeof lastRevealedCardCount === 'number' ? { lastRevealedCardCount } : {}),
+      ...(typeof lastReferenceAmount === 'number' ? { lastReferenceAmount, referenceAmount: lastReferenceAmount } : {}),
     };
   }
 
@@ -70,6 +98,7 @@ export function createOracleIRContextWithEffectProgramBindings(
     lastClashWon: typeof derived.lastClashWon === 'boolean' ? derived.lastClashWon : ctx.lastClashWon,
     ...(lastMovedCards ? { lastMovedCards } : {}),
     ...(typeof lastRevealedCardCount === 'number' ? { lastRevealedCardCount } : {}),
+    ...(typeof lastReferenceAmount === 'number' ? { lastReferenceAmount, referenceAmount: lastReferenceAmount } : {}),
     ...(derived.selectorContext?.unlessPaysManaChoice === 'pay' || derived.selectorContext?.unlessPaysManaChoice === 'decline'
       ? { unlessPaysManaChoice: derived.selectorContext.unlessPaysManaChoice }
       : {}),
@@ -95,6 +124,7 @@ export function createOracleIROptionsWithEffectProgramBindings(
   commandStep?: EffectProgramCommandStep
 ): OracleIRExecutionOptions {
   const selectedModeIds = findSelectedModeIdsForCommand(runtime, commandStep);
+  const villainousPerTargetChoices = findVillainousPerTargetChoices(runtime);
   const oracleStep = commandStep?.command?.kind === 'oracle_ir_step'
     ? commandStep.command.step
     : undefined;
@@ -105,6 +135,7 @@ export function createOracleIROptionsWithEffectProgramBindings(
     ...options,
     ...(guardedOptionalAccepted ? { allowOptional: true } : {}),
     ...(selectedModeIds.length > 0 ? { selectedModeIds } : {}),
+    ...(Object.keys(villainousPerTargetChoices).length > 0 ? { villainousPerTargetChoices } : {}),
   };
 
   return mergedOptions;

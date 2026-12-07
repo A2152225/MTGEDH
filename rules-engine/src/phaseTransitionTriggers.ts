@@ -17,7 +17,7 @@
  * - Rule 703: Turn-Based Actions
  */
 
-import type { GameState, SkipNextDrawStepEffect } from '../../shared/src';
+import type { GameState, SkipNextCombatPhaseEffect, SkipNextDrawStepEffect } from '../../shared/src';
 import { TriggerEvent, type TriggeredAbility } from './triggeredAbilitiesTypes';
 import type { TriggerInstance, TriggerQueue } from './triggeredAbilitiesQueue';
 import {
@@ -468,6 +468,37 @@ export function consumeNextDrawStepSkipEffect(
     state: {
       ...(state as any),
       skipNextDrawStepEffects: nextEffects,
+    } as GameState,
+    skippedBy: String(matched?.sourceName || matched?.sourceId || 'an effect'),
+  };
+}
+
+export function consumeNextCombatPhaseSkipEffect(
+  state: GameState,
+  activePlayerId: string
+): { state: GameState; skippedBy?: string } {
+  const effects = Array.isArray((state as any).skipNextCombatPhaseEffects)
+    ? ([...((state as any).skipNextCombatPhaseEffects as readonly SkipNextCombatPhaseEffect[])])
+    : [];
+  if (effects.length === 0) return { state };
+
+  const matchIndex = effects.findIndex(effect =>
+    String(effect?.playerId || '').trim() === String(activePlayerId || '').trim() &&
+    (Number(effect?.remainingSkips) || 0) > 0
+  );
+  if (matchIndex < 0) return { state };
+
+  const matched = effects[matchIndex];
+  const remainingSkips = Math.max(0, (Number(matched?.remainingSkips) || 0) - 1);
+  const nextEffects =
+    remainingSkips > 0
+      ? effects.map((effect, index) => (index === matchIndex ? { ...effect, remainingSkips } : effect))
+      : effects.filter((_, index) => index !== matchIndex);
+
+  return {
+    state: {
+      ...(state as any),
+      skipNextCombatPhaseEffects: nextEffects,
     } as GameState,
     skippedBy: String(matched?.sourceName || matched?.sourceId || 'an effect'),
   };

@@ -1,4 +1,5 @@
 import { bindConditionalWhereX } from './oracleIRExecutorConditionalWhereXBinding';
+import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 // Origin parent: oracleIRExecutorMainLoop.ts
 // Cluster moved: applyOracleIRStepsToGameStateImpl switch cases counter_spell through
 // default (exile, piles, sacrifice, choose_mode, conditional, unless_*, modify_damage).
@@ -258,7 +259,7 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       case 'exile': {
-        const result = applyExileStep(nextState, step, currentCtx);
+        const result = applyResolvingSpellSelfMoveFallback(applyExileStep(nextState, step, currentCtx), nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastExiledCardCount = Math.max(0, Number(appliedResult.lastExiledCardCount) || 0);
           lastExiledCards = Array.isArray(appliedResult.lastExiledCards)

@@ -400,9 +400,13 @@ export function tryApplyMoveZoneGuardsFromThisPermanentAndTheExiledCard(args: Mo
         controllerId,
         getChosenObjectIds(ctx)
       );
+      // "..., then draw that many cards": the count is the number of cards shuffled in.
+      const shuffled = Array.isArray(result.moved) ? result.moved : [];
       return buildAppliedResult({
         state: result.state,
         log: result.log.length > 0 ? result.log : [`Shuffled cards from hand into library: ${step.raw}`],
+        lastMovedCards: shuffled,
+        lastReferenceAmount: shuffled.length,
       });
     }
 

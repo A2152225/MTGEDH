@@ -98,9 +98,16 @@ export function applyExchangeControlStep(
     return '';
   };
 
-  const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
-    ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)
-    : [];
+  const stepRaw = String((step as any).raw || '').replace(/[’]/g, "'");
+  const excludeSourceId = /\b(?:other|another)\s+target\b/i.test(stepRaw)
+    ? String(ctx.sourceId || '').trim()
+    : '';
+  const chosenIds = Array.from(new Set(
+    (Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)
+      : []
+    ).filter((id) => !excludeSourceId || id !== excludeSourceId),
+  ));
   const creatureChosenIds = chosenIds.filter((id) => {
     const permanent = battlefieldView.find((entry) => String((entry as any)?.id || '').trim() === id);
     if (!permanent) return false;
@@ -161,6 +168,16 @@ export function applyExchangeControlStep(
       applied: false,
       message: `Skipped exchange-control (target missing controller): ${step.raw}`,
       reason: 'impossible_action',
+    };
+  }
+  if (
+    /\bcontrolled by different players\b/i.test(stepRaw)
+    && firstController === secondController
+  ) {
+    return {
+      applied: false,
+      message: `Skipped exchange-control (need two creatures controlled by different players): ${step.raw}`,
+      reason: 'no_deterministic_target',
     };
   }
 

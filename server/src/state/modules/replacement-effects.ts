@@ -475,6 +475,8 @@ const shieldCounterDamagePreventionEvaluator: ReplacementEffectEvaluator = (even
 
 const damagePreventionEffectEvaluator: ReplacementEffectEvaluator = (event) => {
   if (event.type !== 'damage') return null;
+  // Oracle IR damage: the executor already applied (and used up) the shields before proposing it.
+  if (event.metadata?.preventionShieldsApplied === true) return null;
 
   const originalAmount = Math.max(0, Number(event.amount || 0));
   if (originalAmount <= 0) return null;

@@ -16,6 +16,7 @@ import { tryEvaluateConditionalCreaturesDiedThisTurn } from './oracleIRExecutorC
 import { tryEvaluateConditionalKicked } from './oracleIRExecutorConditionalStepKicked.js';
 import { tryEvaluateConditionalSpellCastFlagOrKeyword } from './oracleIRExecutorConditionalStepSpellCastFlagOrKeyword.js';
 import { tryEvaluateConditionalYouHaveGraveyard } from './oracleIRExecutorConditionalStepYouHaveGraveyard.js';
+import { tryEvaluateConditionalItsStatComparison } from './oracleIRExecutorConditionalStepItsStatComparison.js';
 import { tryEvaluateWinIfCastSameNameThisGame } from './oracleIRExecutorWinIfCastSameNameThisGame.js';
 import { tryEvaluateWinIfControlDifferentNames } from './oracleIRExecutorWinIfControlDifferentNames.js';
 
@@ -106,6 +107,11 @@ export function evaluateConditionalWrapperCondition(
         return /\bcreature\b/.test(line);
       }).length;
     return placed >= need;
+  }
+
+  {
+    const itsStat = tryEvaluateConditionalItsStatComparison({ ...params, normalizedRaw });
+    if (itsStat !== undefined) return itsStat;
   }
 
   {

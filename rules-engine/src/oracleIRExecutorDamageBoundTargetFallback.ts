@@ -176,6 +176,43 @@ export function isSingleTargetDamagePhrase(rawText: string): boolean {
   return /^target\b/.test(text) && !/\b(?:each|all|and)\b/.test(text);
 }
 
+const SELF_DAMAGE_SOURCE_RE = /^(?:this (?:creature|permanent|artifact|enchantment|land|planeswalker)|~)$/i;
+
+/**
+ * "This creature deals 1 damage to itself" (Stuffy Doll, Psionic Entity's second clause): "itself" is the damage
+ * source, never the chosen target. Only for self-named sources; "Target creature deals damage to itself" keeps the
+ * bound-target path.
+ */
+function tryApplySelfDamageToItself<R extends SplitApplyResult>(
+  state: GameState,
+  step: DealDamageStep,
+  ctx: OracleIRExecutionContext,
+  apply: (state: GameState, step: DealDamageStep, ctx: OracleIRExecutionContext) => R,
+): R | null {
+  if (!/^itself$/i.test(String((step.target as any)?.text || '').trim())) return null;
+  if (!SELF_DAMAGE_SOURCE_RE.test(String((step.source as any)?.text || '').trim())) return null;
+  const sourceId = String(ctx.sourceId || '').trim();
+  const battlefield = (state.battlefield || []) as any[];
+  const source = battlefield.find((perm) => String(perm?.id || '').trim() === sourceId)
+    || battlefield.find((perm) => String(perm?.card?.id || '').trim() === sourceId);
+  const selfId = String(source?.id || '').trim();
+  if (!selfId) {
+    return {
+      applied: false,
+      message: `Skipped deal damage (source is not on the battlefield): ${step.raw}`,
+      reason: 'no_deterministic_target',
+    } as unknown as R;
+  }
+  const selfCtx = {
+    ...ctx,
+    targetPermanentId: selfId,
+    targetCreatureId: selfId,
+    targetPlayerId: undefined,
+    selectorContext: { ...(ctx.selectorContext || {}), targetPermanentId: selfId, targetPlayerId: undefined, chosenObjectIds: undefined },
+  } as OracleIRExecutionContext;
+  return apply(state, { ...step, target: { kind: 'raw', text: 'any target' } } as DealDamageStep, selfCtx);
+}
+
 export function tryApplyCompoundOrDividedDamage<R extends SplitApplyResult>(
   state: GameState,
   step: DealDamageStep,
@@ -183,6 +220,8 @@ export function tryApplyCompoundOrDividedDamage<R extends SplitApplyResult>(
   apply: (state: GameState, step: DealDamageStep, ctx: OracleIRExecutionContext) => R,
 ): R | null {
   if ((step.target as any)?.kind !== 'raw') return null;
+  const selfDamage = tryApplySelfDamageToItself(state, step, ctx, apply);
+  if (selfDamage) return selfDamage;
   const divided = tryApplyDividedDamageAmongBoundTargets(state, step, ctx, apply);
   if (divided) return divided as unknown as R;
   const targetText = String((step.target as any).text || '').trim();

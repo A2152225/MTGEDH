@@ -10,6 +10,7 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
+import { parseRevealAllLibraryCardsClause } from './oracleIRParserChoosesFromAmongThem';
 import { normalizeLeadingConditionalCondition } from './oracleIRParserSacrificeHelpers';
 import { buildTemporaryGrantStepFields } from './oracleIRParserPostprocessTemporaryGrantStepBuilders';
 import { parseBlightActionFragmentSteps } from './oracleIRParserPostprocessBareTriggerFragmentSteps';
@@ -220,11 +221,22 @@ export function parseResidualGraveyardReturnAndConditionalGuardsNine(
     ...sequence,
   } as unknown as OracleEffectStep];
 
-  if (/^(?:unleash\b|then\s+puts\s+one\s+onto\s+the\s+battlefield\s+face\s+down|(?:iv|v)\s+-\s+|jin-gitaxias\b|judge\b|jump\b|just\b|keyword\s*[?-]|kicker\b|kithkin\b|knights\b|kodama(?:'|�)s\s+reach\b|koh\b|kumena\b|land\b|landfall\b|lands\b|leave\b|legacy\b|legendary\s+partner\b|let(?:'|�)s\s+go\b|lethal\b|level\s+up\b|leviathan,\s+octopus,\s+or\s+serpent\b|life\s+and\s+limb\b|lifelink\b|lightning\s+bolt\b|liliana\b|look\b|lord\s+of\s+atlantis\b|loyalty\b|make\b|mana\b|manifest\b|mayhem\b|megalegendary\b|memory\s+lapse\b|menace\b|merchant\s+scroll\b|merfolk\b|merrow\b|mill\s+cards\s+equal\b|mobilize\b|modular-sunburst\b|monstrosity\b|moonfolk\s+offering\b|morph-|motivate\b|move\b|multicleave\b|multikicker\b|multiple\s+instances\b|myriad\b|nagas\b|name\b|negamorph\b|nice\s+try\b|ninjutsu\b|no\b|non-|noncreature\b|nonland\b|nontoken\b|note\b|offer\b|oil\b|oildying\b|oko\s+becomes\b|on\s+any\s+other\s+date\b|once\b|one\s+at\s+a\s+time\b|one\s+or\s+two\b|onionfect\b|only\b|opalescence\b|open\b|opponent\s+dredge\b|opponents\b|or\b|other\b|otherwise\b)/i.test(raw)) {
+  if (/^(?:unleash\b|then\s+puts\s+one\s+onto\s+the\s+battlefield\s+face\s+down|(?:iv|v)\s+-\s+|jin-gitaxias\b|judge\b|jump\b|just\b|keyword\s*[?-]|kicker\b|kithkin\b|knights\b|kodama(?:'|’)s\s+reach\b|koh\b|kumena\b|land\b|landfall\b|lands\b|leave\b|legacy\b|legendary\s+partner\b|let(?:'|’)s\s+go\b|lethal\b|level\s+up\b|leviathan,\s+octopus,\s+or\s+serpent\b|life\s+and\s+limb\b|lifelink\b|lightning\s+bolt\b|liliana\b|look\b|lord\s+of\s+atlantis\b|loyalty\b|make\b|mana\b|manifest\b|mayhem\b|megalegendary\b|memory\s+lapse\b|menace\b|merchant\s+scroll\b|merfolk\b|merrow\b|mill\s+cards\s+equal\b|mobilize\b|modular-sunburst\b|monstrosity\b|moonfolk\s+offering\b|morph-|motivate\b|move\b|multicleave\b|multikicker\b|multiple\s+instances\b|myriad\b|nagas\b|name\b|negamorph\b|nice\s+try\b|ninjutsu\b|no\b|non-|noncreature\b|nonland\b|nontoken\b|note\b|offer\b|oil\b|oildying\b|oko\s+becomes\b|on\s+any\s+other\s+date\b|once\b|one\s+at\s+a\s+time\b|one\s+or\s+two\b|onionfect\b|only\b|opalescence\b|open\b|opponent\s+dredge\b|opponents\b|or\b|other\b|otherwise\b)/i.test(raw)) {
     return staticMetadata('pass39 residual', raw);
   }
 
-  if (/^(?:outlast\s+only\b|parade!|pass\s+it\b|pavitr(?:'|�)s\s+sev|pay\b|perhaps\b|permanent\b|permanents\b|pirate\b|pirates\b|pitch\b|plains,\s+equipment\b|planeswalker,\s+or\s+battle\b|planeswalkers(?:'|�)?\b|planet\b|play\s+with\b|players\b|plotting\b|populate\b|positioning\b|precious\b|proliferate\b|proliferatelink\b|prototype\b|prowl\b|put\b|ragavan\b|raid\b|rampant\s+growth\b|randomly\b|rangeling\b|ransom\b|rashka\b|rat\s+offering\b|rather\s+than\b|rats\b|reach,\s+hexproof\b|read\s+aloud\b|reconfigure\b|recover-|redistribute\b|reduce\b|regrowth\b|remember\b|remove\b|reorder\b|repeat\b|replicate-|reselect\b|respect\b|restart\b|return\s+to\b|reveal\b|reverse\b|roll\b)/i.test(raw)) {
+  const revealAllLibrary = parseRevealAllLibraryCardsClause(raw);
+  if (revealAllLibrary) {
+    return [{
+      kind: 'reveal_top',
+      who: parsePlayerSelector(revealAllLibrary.whoText),
+      amount: { kind: 'all' },
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
+  }
+
+  if (/^(?:outlast\s+only\b|parade!|pass\s+it\b|pavitr(?:'|’)s\s+sev|pay\b|perhaps\b|permanent\b|permanents\b|pirate\b|pirates\b|pitch\b|plains,\s+equipment\b|planeswalker,\s+or\s+battle\b|planeswalkers(?:'|’)?\b|planet\b|play\s+with\b|players\b|plotting\b|populate\b|positioning\b|precious\b|proliferate\b|proliferatelink\b|prototype\b|prowl\b|put\b|ragavan\b|raid\b|rampant\s+growth\b|randomly\b|rangeling\b|ransom\b|rashka\b|rat\s+offering\b|rather\s+than\b|rats\b|reach,\s+hexproof\b|read\s+aloud\b|reconfigure\b|recover-|redistribute\b|reduce\b|regrowth\b|remember\b|remove\b|reorder\b|repeat\b|replicate-|reselect\b|respect\b|restart\b|return\s+to\b|reveal\b|reverse\b|roll\b)/i.test(raw)) {
     return staticMetadata('pass40 residual', raw);
   }
   return null;
@@ -375,10 +387,10 @@ export function parseResidualGraveyardReturnAndConditionalGuardsThirteen(
   const shouldDeferSupplementalFallback =
     /^you\s+get\s+an\s+emblem\s+with\s+"/i.test(raw) ||
     /^(?:[ivxlcdm]+|spell\s+mastery)\s+-/i.test(raw) ||
-    /^(?:will\s+of\s+the\s+(?:council|planeswalkers)|secret\s+council|council'?s\s+dilemma)\s*[-��]/i.test(raw) ||
+    /^(?:will\s+of\s+the\s+(?:council|planeswalkers)|secret\s+council|council'?s\s+dilemma)\s*[-—–]/i.test(raw) ||
     /\b(?:secretly\s+)?votes?\s+for\b/i.test(raw) ||
     /\bcopy\b/i.test(raw);
-  if (!shouldDeferSupplementalFallback && /^(?:-\s+.+|-\d+:\s+.+|\.\.|\[[^\]]+\](?:\s+.+)?|(?:\{[^}]+\}(?:,\s*)?)+(?:\s*-\s*|(?:,\s*|\s+)[^:]+:\s*|:\s*).+|(?:\{P\}|\{TK\})+(?:\s*-\s*.+)|\{[WUBRG]\/P\}\s+can\s+be\s+paid\s+with\s+either\s+\{[WUBRG]\}\s+or\s+2\s+life\.?\)?|(?:•|�)\s+.+|\d+\/\d+\s+.+|\d+\s*-\s+.+|[a-z][a-z0-9 '&!,.-]+\s+-\s+.+|abrupt\s+decay|an\s+opponent\s+lost\s+\d+\s+or\s+more\s+life\s+this\s+turn|planeswalk\s+to\s+.+|there\s+are\s+.+|treasure|you(?:'|\u2019)?ve\s+cast\s+.+|\+\s+(?:\{[^}]+\})+\s+-\s+.+|(?:\u221e|∞)\s+-\s+.+|\u2610.+|\d+(?:\s*-\s*\d+)?(?:\s+or\s+\d+)?\s*(?:\||-|point\s+each|is\b).+)$/i.test(raw)) {
+  if (!shouldDeferSupplementalFallback && /^(?:-\s+.+|-\d+:\s+.+|\.\.|\[[^\]]+\](?:\s+.+)?|(?:\{[^}]+\}(?:,\s*)?)+(?:\s*-\s*|(?:,\s*|\s+)[^:]+:\s*|:\s*).+|(?:\{P\}|\{TK\})+(?:\s*-\s*.+)|\{[WUBRG]\/P\}\s+can\s+be\s+paid\s+with\s+either\s+\{[WUBRG]\}\s+or\s+2\s+life\.?\)?|(?:•|·)\s+.+|\d+\/\d+\s+.+|\d+\s*-\s+.+|[a-z][a-z0-9 '&!,.-]+\s+-\s+.+|abrupt\s+decay|an\s+opponent\s+lost\s+\d+\s+or\s+more\s+life\s+this\s+turn|planeswalk\s+to\s+.+|there\s+are\s+.+|treasure|you(?:'|\u2019)?ve\s+cast\s+.+|\+\s+(?:\{[^}]+\})+\s+-\s+.+|(?:\u221e|∞)\s+-\s+.+|\u2610.+|\d+(?:\s*-\s*\d+)?(?:\s+or\s+\d+)?\s*(?:\||-|point\s+each|is\b).+)$/i.test(raw)) {
     return staticMetadata('supplemental ability text', raw);
   }
   return null;

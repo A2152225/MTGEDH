@@ -64,7 +64,7 @@ function isPreparedStateChangeConditionSatisfied(
   description: string,
   referencedPermanent: any | null,
 ): boolean {
-  const normalizedDescription = String(description || '').replace(/[â€™]/g, "'").toLowerCase();
+  const normalizedDescription = String(description || '').replace(/[’]/g, "'").toLowerCase();
   const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];
 
   if (normalizedDescription.includes('if an opponent controls more creatures than you')) {
@@ -185,7 +185,7 @@ export function maybeApplyPreparedStateChange(
     return false;
   }
 
-  const normalizedDescription = String(description || '').replace(/[â€™]/g, "'").toLowerCase();
+  const normalizedDescription = String(description || '').replace(/[’]/g, "'").toLowerCase();
   if (!normalizedDescription.includes('becomes prepared') && !normalizedDescription.includes('becomes unprepared')) {
     return false;
   }

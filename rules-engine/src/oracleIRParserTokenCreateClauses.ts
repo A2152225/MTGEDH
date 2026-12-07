@@ -30,7 +30,7 @@ export function tryParseMultiCreateTokensClause(rawClause: string): OracleEffect
   };
 
   const prefix = clause.match(
-    /^(?:(you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 -]*['â€™]s (?:controller|owner))\s+)?create(?:s)?\s+(.+)$/i
+    /^(?:(you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 -]*['’]s (?:controller|owner))\s+)?create(?:s)?\s+(.+)$/i
   );
   if (!prefix) return null;
 
@@ -125,7 +125,7 @@ export function tryParseCreateTokenAndExileTopClause(
     })();
   if (!created || created.length === 0) return null;
 
-  const normalizePossessive = (s: string): string => String(s || '').replace(/â€™/g, "'").trim().toLowerCase();
+  const normalizePossessive = (s: string): string => String(s || '').replace(/’/g, "'").trim().toLowerCase();
   const clean = normalizeOracleText(exilePart).trim();
 
   let amount: OracleQuantity | null = null;
@@ -133,7 +133,7 @@ export function tryParseCreateTokenAndExileTopClause(
 
   {
     const mMany = clean.match(
-      /^exile\s+the\s+top\s+(a|an|\d+|x|[a-z]+)\s+cards?\s+of\s+(your|target player['â€™]s|target opponent['â€™]s|that player['â€™]s|that opponent['â€™]s|their|his or her|its owner['â€™]s|its controller['â€™]s|each player['â€™]s|each players['â€™]|each opponent['â€™]s|each opponents['â€™]|each of your opponents['â€™]|each of those opponents['â€™]|those opponents['â€™]|all of those opponents['â€™]|all those opponents['â€™])\s+librar(?:y|ies)(?:\s+face down)?\s*$/i
+      /^exile\s+the\s+top\s+(a|an|\d+|x|[a-z]+)\s+cards?\s+of\s+(your|target player['’]s|target opponent['’]s|that player['’]s|that opponent['’]s|their|his or her|its owner['’]s|its controller['’]s|each player['’]s|each players['’]|each opponent['’]s|each opponents['’]|each of your opponents['’]|each of those opponents['’]|those opponents['’]|all of those opponents['’]|all those opponents['’])\s+librar(?:y|ies)(?:\s+face down)?\s*$/i
     );
     if (mMany) {
       amount = parseQuantity(mMany[1]);
@@ -154,7 +154,7 @@ export function tryParseCreateTokenAndExileTopClause(
 
   if (!amount) {
     const mOne = clean.match(
-      /^exile\s+the\s+top\s+card\s+of\s+(your|target player['â€™]s|target opponent['â€™]s|that player['â€™]s|that opponent['â€™]s|their|his or her|its owner['â€™]s|its controller['â€™]s|each player['â€™]s|each players['â€™]|each opponent['â€™]s|each opponents['â€™]|each of your opponents['â€™]|each of those opponents['â€™]|those opponents['â€™]|all of those opponents['â€™]|all those opponents['â€™])\s+librar(?:y|ies)(?:\s+face down)?\s*$/i
+      /^exile\s+the\s+top\s+card\s+of\s+(your|target player['’]s|target opponent['’]s|that player['’]s|that opponent['’]s|their|his or her|its owner['’]s|its controller['’]s|each player['’]s|each players['’]|each opponent['’]s|each opponents['’]|each of your opponents['’]|each of those opponents['’]|those opponents['’]|all of those opponents['’]|all those opponents['’])\s+librar(?:y|ies)(?:\s+face down)?\s*$/i
     );
     if (mOne) {
       amount = { kind: 'number', value: 1 };

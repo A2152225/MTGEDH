@@ -13,6 +13,27 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getPermanentLastKnownStat } from './oracleIRExecutorLastKnownInfo';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 
+/** Permanent id, `${id}_card`, and `${id}-card` all refer to the same source. */
+export function sourceIdsReferToSamePermanent(leftRaw: string, rightRaw: string): boolean {
+  const left = String(leftRaw || '').trim();
+  const right = String(rightRaw || '').trim();
+  if (!left || !right) return false;
+  if (left === right) return true;
+  const aliases = (id: string): Set<string> => {
+    const names = new Set<string>([id]);
+    if (id.endsWith('_card')) names.add(id.slice(0, -5));
+    else names.add(`${id}_card`);
+    if (id.endsWith('-card')) names.add(id.slice(0, -5));
+    else names.add(`${id}-card`);
+    return names;
+  };
+  const leftAliases = aliases(left);
+  for (const candidate of aliases(right)) {
+    if (leftAliases.has(candidate)) return true;
+  }
+  return false;
+}
+
 /** Returns the source's last-known permanent (with resolved power/toughness), or null while it is live. */
 export function getSourceLastKnownPermanent(
   state: GameState | any,
@@ -22,10 +43,10 @@ export function getSourceLastKnownPermanent(
   if (!lastKnown || typeof lastKnown !== 'object') return null;
   const sourceId = String(ctx?.sourceId || '').trim();
   const lastKnownId = String((lastKnown as any).id || '').trim();
-  if (sourceId && lastKnownId && sourceId !== lastKnownId) return null;
+  if (sourceId && lastKnownId && !sourceIdsReferToSamePermanent(sourceId, lastKnownId)) return null;
   const liveId = lastKnownId || sourceId;
   const battlefield = Array.isArray(state?.battlefield) ? (state.battlefield as any[]) : [];
-  if (liveId && battlefield.some((perm) => String(perm?.id || '').trim() === liveId)) return null;
+  if (liveId && battlefield.some((perm) => sourceIdsReferToSamePermanent(String(perm?.id || '').trim(), liveId))) return null;
 
   const power = getPermanentLastKnownStat(lastKnown, 'power');
   const toughness = getPermanentLastKnownStat(lastKnown, 'toughness');

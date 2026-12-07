@@ -29,13 +29,19 @@ export function recordPermanentDamageEvent(ctx: any, sourcePermanent: any, recip
     const turnNumber = Number(state.turnNumber || 0);
     const book = (state.damageSourcesByRecipient ||= {}) as Record<string, RecordedDamageSource[]>;
     const prior = (book[recipientId] || []).filter((entry) => entry.turnNumber === turnNumber);
+    const sourceId = String(sourcePermanent.id || '').trim();
     book[recipientId] = [...prior, {
-      sourceId: String(sourcePermanent.id || ''),
+      sourceId,
       sourceIsCreature: isCreature(sourcePermanent),
       sourceWasAttacking: isAttacking(sourcePermanent),
       sourceWasBlocking: isBlocking(sourcePermanent),
       turnNumber,
     }];
+    // Keep the dealt-damage-this-turn victim map in sync (Sengir / "dealt damage by that creature dies").
+    if (sourceId) {
+      const victims = ((state.creaturesDamagedByThisCreatureThisTurn ||= {})[sourceId] ||= {});
+      victims[recipientId] = true;
+    }
   } catch {
     // best-effort only
   }

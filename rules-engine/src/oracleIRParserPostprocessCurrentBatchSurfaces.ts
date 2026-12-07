@@ -51,7 +51,10 @@ function pruneConniveReminderSteps(ability: OracleIRAbility): OracleIRAbility {
   const next = steps.filter((step) => {
     if (step.kind !== 'draw' && step.kind !== 'discard' && step.kind !== 'add_counter') return true;
     const raw = String((step as { raw?: string }).raw || '').trim();
-    return !/^\(?draw a card\b/i.test(raw) && !/^then discard a card/i.test(raw) && !/this creature\.?\)$/i.test(raw);
+    return !/^\(?draw (?:a card|x cards|\d+ cards?)\b/i.test(raw)
+      && !/^(?:then )?discard (?:a card|x cards|\d+ cards?)/i.test(raw)
+      && !/this creature\.?\)$/i.test(raw)
+      && !/nonland cards? discarded this way/i.test(raw);
   });
   return next.length === steps.length ? ability : { ...ability, steps: next };
 }
@@ -143,6 +146,30 @@ function ensurePreventDamageRemoveCounter(ability: OracleIRAbility): OracleIRAbi
         raw: `remove a ${String(match[2] || match[1] || '').trim()} counter from ${String(match[3] || '').trim()}`,
       } as OracleEffectStep,
     ],
+  };
+}
+
+// "Prevent all damage that would be dealt to you this turn by a source of your choice" (Samite
+// Ministration) was read as a static grant; it is a prevention shield against the chosen source.
+const CHOSEN_SOURCE_ALL_DAMAGE_TO_YOU_RE = /^prevent all damage that would be dealt to you this turn by a source of your choice\.?$/i;
+
+function ensureChosenSourcePreventAllToYou(ability: OracleIRAbility): OracleIRAbility {
+  const steps = ability.steps || [];
+  if (!steps.some((step: any) => step?.kind === 'grant_static_ability' && CHOSEN_SOURCE_ALL_DAMAGE_TO_YOU_RE.test(String(step?.raw || '').trim()))) {
+    return ability;
+  }
+  return {
+    ...ability,
+    steps: steps.map((step: any) => (step?.kind === 'grant_static_ability' && CHOSEN_SOURCE_ALL_DAMAGE_TO_YOU_RE.test(String(step?.raw || '').trim())
+      ? ({
+        kind: 'prevent_damage',
+        amount: 'all',
+        target: { kind: 'raw', text: 'target source' },
+        recipientTarget: { kind: 'raw', text: 'you' },
+        duration: 'this_turn',
+        raw: String(step.raw || '').trim(),
+      } as OracleEffectStep)
+      : step)),
   };
 }
 
@@ -684,6 +711,7 @@ export function repairCurrentBatchSurfaceSteps(
     next = ensureIfYouDoDraw(next);
     next = ensureWouldDrawReplacement(next);
     next = ensurePreventDamageRemoveCounter(next);
+    next = ensureChosenSourcePreventAllToYou(next);
     next = ensureKickedXCounters(next);
     next = ensureEntersWithXCounters(next);
     next = splitCompoundMillDrawLose(next);

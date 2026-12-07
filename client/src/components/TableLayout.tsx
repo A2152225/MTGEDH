@@ -43,6 +43,8 @@ import { useTableLayoutViewport } from './TableLayout-handlers/useTableLayoutVie
 import { renderTableLayoutPlayerSeat } from './TableLayout-handlers/tableLayoutPlayerSeat';
 import { TableLayoutZoneCardContextMenu } from './TableLayout-handlers/tableLayoutZoneCardContextMenu';
 import { BecomeAuraEndEffectProvider } from './BecomeAuraEndEffectContext';
+import { buildPendingXActivationFromAbility } from './TableLayout-handlers/pendingXActivation';
+import { useXValueRequiredPicker } from './TableLayout-handlers/useXValueRequiredPicker';
 
 
 export function TableLayout(props: {
@@ -343,6 +345,15 @@ export function TableLayout(props: {
     return names;
   }, [allBattlefieldPerms]);
 
+  const lastEmitWithoutXRef = useRef<{ permanentId: string; abilityId: string } | null>(null);
+  useXValueRequiredPicker({
+    gameId,
+    allBattlefieldPerms,
+    battlefieldCardNames,
+    setPendingXActivation,
+    lastEmitWithoutXRef,
+  });
+
   const emitBattlefieldAbilityActivation = useCallback((
     permanentId: string,
     abilityId: string | number,
@@ -388,34 +399,38 @@ export function TableLayout(props: {
       }
     }
 
+    const sourcePerm =
+      allBattlefieldPerms.find((entry) => entry.id === emitPermanentId)
+      || allBattlefieldPerms.find((entry) => {
+        const ids = (entry as any)?.groupedTokenIds;
+        return Array.isArray(ids) && ids.some((id: unknown) => String(id) === emitPermanentId);
+      });
+
     let resolvedAbility = ability;
     if (!resolvedAbility) {
-      const perm =
-        allBattlefieldPerms.find((entry) => entry.id === emitPermanentId)
-        || allBattlefieldPerms.find((entry) => {
-          const ids = (entry as any)?.groupedTokenIds;
-          return Array.isArray(ids) && ids.some((id: unknown) => String(id) === emitPermanentId);
-        });
-      const card = perm?.card as KnownCardRef | undefined;
+      const card = sourcePerm?.card as KnownCardRef | undefined;
       if (card) {
-        resolvedAbility = parseActivatedAbilities(card, (perm as any)?.grantedAbilities, {
-          permanent: { ...(perm as any), id: emitPermanentId },
+        resolvedAbility = parseActivatedAbilities(card, (sourcePerm as any)?.grantedAbilities, {
+          permanent: { ...(sourcePerm as any), id: emitPermanentId },
           battlefield: allBattlefieldPerms,
         }).find((entry) => entry.id === normalizedAbilityId);
       }
     }
     if (xValue === undefined && resolvedAbility?.hasXCost) {
-      const xCount = Math.max(1, Number(resolvedAbility.xCount || 1));
-      setPendingXActivation({
+      setPendingXActivation(buildPendingXActivationFromAbility({
         permanentId: emitPermanentId,
         abilityId: normalizedAbilityId,
         cardName: battlefieldCardNames.get(emitPermanentId) || battlefieldCardNames.get(String(permanentId)) || resolvedAbility.label || 'Activated Ability',
-        abilityText: resolvedAbility.effect || resolvedAbility.description,
-        xCount,
-        affordableXHint: totalFloatingMana > 0 ? Math.floor(totalFloatingMana / xCount) : undefined,
-      });
+        ability: resolvedAbility,
+        counters: (sourcePerm as { counters?: Record<string, number> } | undefined)?.counters,
+        totalFloatingMana,
+      }));
       return;
     }
+
+    lastEmitWithoutXRef.current = xValue === undefined
+      ? { permanentId: emitPermanentId, abilityId: normalizedAbilityId }
+      : null;
 
     // Always emit — even if the permanent is not in the emit-side grouped snapshot.
     socket.emit('activateBattlefieldAbility', {
@@ -886,7 +901,8 @@ export function TableLayout(props: {
           cardName={pendingXActivation.cardName}
           abilityText={pendingXActivation.abilityText}
           minValue={0}
-          maxValue={20}
+          maxValue={pendingXActivation.maxValue ?? 20}
+          titleText={pendingXActivation.titleText}
           xCount={pendingXActivation.xCount}
           affordableXHint={pendingXActivation.affordableXHint}
         />

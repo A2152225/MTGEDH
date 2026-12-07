@@ -22,7 +22,7 @@ import { AbilityType } from './oracleTextParser';
 function repairUntilEndTriggeredLoseLifeStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'lose_life') return null;
   const raw = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .trim();
   const fullMatch = raw.match(
     /^until end of turn, whenever a creature dies, that creature(?:'|')s controller loses (.+)$/i
@@ -87,7 +87,7 @@ function reparseNestedUnknownFieldsInStep(step: OracleEffectStep): OracleEffectS
         raw: payRaw,
       } as unknown as OracleEffectStep;
     }
-    if (payWho?.kind === 'unknown' && /^ward[-�]/i.test(String(payWho.raw || payRaw))) {
+    if (payWho?.kind === 'unknown' && /^ward[-—]/i.test(String(payWho.raw || payRaw))) {
       return {
         kind: 'grant_static_ability',
         target: parseObjectSelector('this permanent'),
@@ -344,10 +344,10 @@ function lowerCurrentResidualUnknownSteps(steps: readonly OracleEffectStep[]): O
 
     if (nextStep.kind === 'pay_mana') {
       const who = (nextStep as { who?: { kind?: string; raw?: string } }).who;
-      if (who?.kind === 'unknown' && (/^a card or$/i.test(String(who.raw || '')) || /^ward[-�]/i.test(String(who.raw || '')))) {
+      if (who?.kind === 'unknown' && (/^a card or$/i.test(String(who.raw || '')) || /^ward[-—]/i.test(String(who.raw || '')))) {
         lowered.push({
           kind: 'grant_static_ability',
-          target: parseObjectSelector(/^ward[-�]/i.test(String(who.raw || '')) ? 'this permanent' : 'you'),
+          target: parseObjectSelector(/^ward[-—]/i.test(String(who.raw || '')) ? 'this permanent' : 'you'),
           effectText: [String(nextStep.raw || 'a card or pay mana')],
           duration: 'static',
           raw: String(nextStep.raw || ''),
@@ -356,7 +356,7 @@ function lowerCurrentResidualUnknownSteps(steps: readonly OracleEffectStep[]): O
       }
     }
 
-    if (nextStep.kind === 'unknown' && /^visit\s*[-�]\s*$/i.test(String(nextStep.raw || '').trim())) {
+    if (nextStep.kind === 'unknown' && /^visit\s*[-—]\s*$/i.test(String(nextStep.raw || '').trim())) {
       continue;
     }
 
@@ -417,7 +417,7 @@ export function repairQuotedStaticGrantAbilities(
   return abilities.map((ability) => {
     const text = normalizeOracleText(String(ability.effectText || (ability as { text?: string }).text || '')).trim();
 
-    const thresholdMatch = text.match(/^threshold\s*[-�]\s*(.+)$/i);
+    const thresholdMatch = text.match(/^threshold\s*[-—]\s*(.+)$/i);
     if (thresholdMatch) {
       const body = String(thresholdMatch[1] || '').trim();
       const innerGrant = body.match(/^(.+?\s+h(?:as|ave))\s+"([^"]+)"\.?$/i);
@@ -439,7 +439,7 @@ export function repairQuotedStaticGrantAbilities(
 
     const quotedGrant =
       text.match(/^(.+?\s+h(?:as|ave))\s+"([^"]+)"\.?$/i) ??
-      text.match(/^threshold\s*[-�]\s*(.+?\s+h(?:as|ave))\s+"([^"]+)"\.?$/i);
+      text.match(/^threshold\s*[-—]\s*(.+?\s+h(?:as|ave))\s+"([^"]+)"\.?$/i);
     if (!quotedGrant) return ability;
 
     const targetText = String(quotedGrant[1] || '').trim();

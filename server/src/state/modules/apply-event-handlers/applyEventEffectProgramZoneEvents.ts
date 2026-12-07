@@ -52,8 +52,26 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
           const zones = (ctx.state as any).zones = (ctx.state as any).zones || {};
           const playerZones = zones[controller] = zones[controller] || {};
           const card = cardSnapshot || { id: cardId };
+          // CR 400.3: owner's graveyard/exile when the controller didn't own the card.
+          const zoneOwner = String((e as any).zoneOwner || '').trim();
+          const ownerZones = zoneOwner && zoneOwner !== controller
+            ? (zones[zoneOwner] = zones[zoneOwner] || {})
+            : playerZones;
 
-          if (destination === 'graveyard') {
+          if (destination === 'graveyard' && ownerZones !== playerZones) {
+            ownerZones.graveyard = ownerZones.graveyard || [];
+            if (!ownerZones.graveyard.some((entry: any) => entry && String(entry.id || '') === cardId)) {
+              if (pushCardToPlayerGraveyardWithReplacements(ctx, zoneOwner as any, card, ownerZones.graveyard)) {
+                ownerZones.graveyardCount = ownerZones.graveyard.length;
+              }
+            }
+          } else if (destination === 'exile' && ownerZones !== playerZones) {
+            ownerZones.exile = ownerZones.exile || [];
+            if (!ownerZones.exile.some((entry: any) => entry && String(entry.id || '') === cardId)) {
+              ownerZones.exile.push({ ...card, zone: 'exile' });
+              ownerZones.exileCount = ownerZones.exile.length;
+            }
+          } else if (destination === 'graveyard') {
             playerZones.graveyard = playerZones.graveyard || [];
             if (!playerZones.graveyard.some((entry: any) => entry && String(entry.id || '') === cardId)) {
               if (pushCardToPlayerGraveyardWithReplacements(ctx, controller as any, card, playerZones.graveyard)) {
@@ -66,10 +84,17 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
               playerZones.exile.push({ ...card, zone: 'exile' });
               playerZones.exileCount = playerZones.exile.length;
             }
+          } else if (destination === 'hand') {
+            playerZones.hand = playerZones.hand || [];
+            if (!playerZones.hand.some((entry: any) => entry && String(entry.id || '') === cardId)) {
+              playerZones.hand.push({ ...card, zone: 'hand' });
+              playerZones.handCount = playerZones.hand.length;
+            }
           } else if (destination === 'library') {
             const lib = ctx.libraries?.get(controller) || [];
             if (!lib.some((entry: any) => entry && String(entry.id || '') === cardId)) {
-              lib.push({ ...card, zone: 'library' });
+              if (String((e as any).libraryPosition || '') === 'top') lib.unshift({ ...card, zone: 'library' });
+              else lib.push({ ...card, zone: 'library' });
               ctx.libraries?.set(controller, lib);
               playerZones.libraryCount = lib.length;
             }

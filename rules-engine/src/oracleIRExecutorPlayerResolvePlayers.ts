@@ -448,7 +448,7 @@ export function resolvePlayersFromDamageTarget(
 
 export function isThatOwnerOrControllerSelector(raw: string | undefined): boolean {
   const s = String(raw || '')
-    .replace(/[â€™]/g, "'")
+    .replace(/[’]/g, "'")
     .trim()
     .toLowerCase();
   return /^(?:that|the) [a-z0-9][a-z0-9 -]*'s (?:controller|owner)$/i.test(s);
@@ -456,7 +456,7 @@ export function isThatOwnerOrControllerSelector(raw: string | undefined): boolea
 
 export function isThoseOpponentsSelector(raw: string | undefined): boolean {
   const s = String(raw || '')
-    .replace(/[â€™]/g, "'")
+    .replace(/[’]/g, "'")
     .trim()
     .toLowerCase();
   return s === 'each of those opponents' || s === 'those opponents' || s === 'all of those opponents' || s === 'all those opponents';

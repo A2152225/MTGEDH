@@ -43,11 +43,33 @@ export function recordPlaneswalkerCombatDamage(ctx: GameContext, attackerId: str
   };
 }
 
+type AttackerIdCollection =
+  | readonly string[]
+  | ReadonlySet<string>
+  | Readonly<Record<string, Iterable<string> | readonly string[]>>;
+
+/**
+ * Attacker ids from a combat-damage result field. dealCombatDamage records player hits as
+ * defendingPlayerId -> Set of attacker ids, and creature hits as a string array.
+ */
+export function flattenCombatDamageAttackerIds(value: AttackerIdCollection | null | undefined): string[] {
+  if (!value) return [];
+  if (Array.isArray(value) || value instanceof Set) return Array.from(value as Iterable<string>, String);
+  if (typeof value !== "object") return [];
+  const ids: string[] = [];
+  for (const entry of Object.values(value as Record<string, unknown>)) {
+    if (Array.isArray(entry) || entry instanceof Set) {
+      for (const id of entry as Iterable<unknown>) ids.push(String(id));
+    }
+  }
+  return ids;
+}
+
 /** Reads and clears the planeswalker ledger; pushes entries unless skipLive (replay). */
 export function collectRecipientVariantCombatDamageTriggers(
   ctx: GameContext,
   battlefield: any[],
-  result: { attackersThatDealtDamage?: string[]; attackersThatDealtCreatureDamage?: string[] },
+  result: { attackersThatDealtDamage?: AttackerIdCollection; attackersThatDealtCreatureDamage?: AttackerIdCollection },
   pending: Array<{ stackItem: any; reason: string }>,
   skipLive: boolean,
 ): void {
@@ -57,8 +79,8 @@ export function collectRecipientVariantCombatDamageTriggers(
   delete anyCtx[LEDGER];
   delete anyCtx[DEALERS];
   if (skipLive) return;
-  const playerHit = new Set((result.attackersThatDealtDamage || []).map(String));
-  const attackerCreatureHit = new Set((result.attackersThatDealtCreatureDamage || []).map(String));
+  const playerHit = new Set(flattenCombatDamageAttackerIds(result.attackersThatDealtDamage));
+  const attackerCreatureHit = new Set(flattenCombatDamageAttackerIds(result.attackersThatDealtCreatureDamage));
   const ids = new Set<string>([...playerHit, ...attackerCreatureHit, ...Object.keys(ledger), ...Object.keys(dealers)]);
   for (const attackerId of ids) {
     const attacker = battlefield.find((p: any) => String(p?.id) === attackerId);

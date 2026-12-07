@@ -570,6 +570,13 @@ export function handleDevourSelectionResponse(
     debugWarn(1, `[Resolution] Devour: creature ${creatureId} not found on battlefield`);
     return;
   }
+
+  // "draw a card for each creature it devoured" reads this stamp, not +1/+1 counters.
+  const devouredCount = selectedIds.length;
+  devouringCreature.creaturesDevoured = devouredCount;
+  if (devouringCreature.card && typeof devouringCreature.card === 'object') {
+    devouringCreature.card.creaturesDevoured = devouredCount;
+  }
   
   // Sacrifice selected creatures
   for (const creatureIdToSac of selectedIds) {

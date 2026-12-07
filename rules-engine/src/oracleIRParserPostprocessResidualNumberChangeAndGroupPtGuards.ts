@@ -268,9 +268,18 @@ export function parseResidualNumberChangeAndGroupPtGuardsOne(
     return staticMetadata('this creature', 'can attack as though it had haste unless it entered this turn');
   }
 
-  const lifeTotalBecomes = raw.match(/^your life total becomes (\d+)\.?$/i);
+  const lifeTotalBecomes = raw.match(/^(?:(your) life total becomes (\d+)|((?:target )?(?:player|opponent))'s life total becomes (\d+))\.?$/i);
   if (lifeTotalBecomes) {
-    return staticMetadata('you', `life total becomes ${String(lifeTotalBecomes[1] || '').trim()}`);
+    const whoRaw = String(lifeTotalBecomes[1] || lifeTotalBecomes[3] || 'you').trim();
+    const amountRaw = String(lifeTotalBecomes[2] || lifeTotalBecomes[4] || '').trim();
+    const who = /^(?:your|you)$/i.test(whoRaw) ? { kind: 'you' as const } : parsePlayerSelector(whoRaw);
+    return [{
+      kind: 'set_life',
+      who,
+      amount: parseQuantity(amountRaw),
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
   }
 
   const faceUpCounters = raw.match(/^as\s+this\s+creature\s+is\s+turned\s+face\s+up,\s+put\s+(four|five|\d+)\s+\+1\/\+1\s+counters\s+on\s+it$/i);
@@ -394,7 +403,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsOne(
     return staticMetadata('payment gate', raw);
   }
 
-  const conditionalTypeAddition = raw.match(/^if\s+it\s+isn(?:'|�)t\s+an?\s+([a-z][a-z -]+),\s+it\s+becomes\s+an?\s+\1\s+in\s+addition\s+to\s+its\s+other\s+types$/i);
+  const conditionalTypeAddition = raw.match(/^if\s+it\s+isn(?:'|’)t\s+an?\s+([a-z][a-z -]+),\s+it\s+becomes\s+an?\s+\1\s+in\s+addition\s+to\s+its\s+other\s+types$/i);
   if (conditionalTypeAddition) {
     const typeName = String(conditionalTypeAddition[1] || '').trim();
     return staticMetadata('it', `becomes a ${typeName} in addition to its other types if it is not already one`);
@@ -448,7 +457,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsOne(
     return staticMetadata('create residual', raw);
   }
 
-  if (/^creature\s+cards\s+in\s+.+?\s+can(?:not|'|�)t\s+enter\s+the\s+battlefield$/i.test(raw)) {
+  if (/^creature\s+cards\s+in\s+.+?\s+can(?:not|'|’)t\s+enter\s+the\s+battlefield$/i.test(raw)) {
     return staticMetadata('creature cards', raw);
   }
 
@@ -457,7 +466,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsOne(
     return temporaryMetadata('creature cards in your graveyard', String(graveyardTemporaryCastGrant[1] || '').trim(), 'end_of_turn');
   }
 
-  if (/^combat\s+damage(?:\s+that\s+would\s+be\s+dealt\s+by\s+.+?)?\s+can(?:not|'|�)?t\s+be\s+prevented$/i.test(raw) || /^combat\s+damage\s+uses\s+the\s+stack$/i.test(raw)) {
+  if (/^combat\s+damage(?:\s+that\s+would\s+be\s+dealt\s+by\s+.+?)?\s+can(?:not|'|’)?t\s+be\s+prevented$/i.test(raw) || /^combat\s+damage\s+uses\s+the\s+stack$/i.test(raw)) {
     return staticMetadata('combat damage', raw);
   }
 
@@ -467,7 +476,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsOne(
     return staticMetadata(String(spellCostReduction[1] || '').trim(), `cost ${String(spellCostReduction[2] || '').trim()} less to cast${tail ? ` ${tail}` : ''}`);
   }
 
-  if (/^creatures\b.+?\s+get\s+[+-]?(?:\d+|x)\s*\/\s*[+-]?(?:\d+|x)\s+and\s+(?:gain|can(?:not|'|�)t)\b/i.test(raw)) {
+  if (/^creatures\b.+?\s+get\s+[+-]?(?:\d+|x)\s*\/\s*[+-]?(?:\d+|x)\s+and\s+(?:gain|can(?:not|'|’)t)\b/i.test(raw)) {
     if (/\buntil\s+end\s+of\s+turn\b/i.test(raw)) return temporaryMetadata('creatures', raw, 'end_of_turn');
     return staticMetadata('creatures', raw);
   }
@@ -619,15 +628,15 @@ export function parseResidualNumberChangeAndGroupPtGuardsTwo(
     return [];
   }
 
-  const wardWaterbendMatch = raw.match(/^ward[-�]waterbend\s+(\{[^}]+\})$/i);
+  const wardWaterbendMatch = raw.match(/^ward[-—]waterbend\s+(\{[^}]+\})$/i);
   if (wardWaterbendMatch) {
     const cost = String(wardWaterbendMatch[1] || '').trim();
     return [{
       kind: 'grant_static_ability',
       target: parseObjectSelector('this permanent'),
-      effectText: [`ward�waterbend ${cost}`],
+      effectText: [`ward—waterbend ${cost}`],
       duration: 'static',
-      raw: `Ward�Waterbend ${cost}`,
+      raw: `Ward—Waterbend ${cost}`,
       ...sequence,
     } as unknown as OracleEffectStep];
   }
@@ -662,15 +671,17 @@ export function parseResidualNumberChangeAndGroupPtGuardsTwo(
   }
 
   if (
-    /^you draw x cards and the chosen creatures get \+x\/\+x and gain trample until end of turn, where x is the difference between the chosen creatures' powers$/i.test(
+    /^you draw x cards and the chosen creatures get \+x\/\+x and gain trample until end of turn, where x is the difference between the chosen creatures' powers\.?$/i.test(
       raw
     )
   ) {
+    const whereX = { kind: 'where' as const, raw: "the difference between the chosen creatures' powers" };
     return [
       {
         kind: 'draw',
         who: { kind: 'you' },
         amount: { kind: 'x' },
+        whereX,
         raw: 'You draw X cards',
         ...sequence,
       } as unknown as OracleEffectStep,
@@ -682,6 +693,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsTwo(
         powerUsesX: true,
         toughnessUsesX: true,
         duration: 'end_of_turn',
+        whereX,
         raw: 'the chosen creatures get +X/+X until end of turn',
         ...sequence,
       } as unknown as OracleEffectStep,
@@ -693,7 +705,6 @@ export function parseResidualNumberChangeAndGroupPtGuardsTwo(
         raw: 'the chosen creatures gain trample until end of turn',
         ...sequence,
       } as unknown as OracleEffectStep,
-      ...staticMetadata('x', "where X is the difference between the chosen creatures' powers"),
     ];
   }
 
@@ -767,7 +778,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsThree(
   raw: string, sequence: { sequence?: 'then' }
 ): readonly OracleEffectStep[] | null {
   const chosenNameZoneExile = raw.match(
-    /^search\s+(target\s+opponent|target\s+player|that\s+player)(?:'|�)?s\s+graveyard,\s+hand,\s+and\s+library\s+for\s+(all\s+|any\s+number\s+of\s+|up\s+to\s+(\w+|\d+)\s+)?cards?\s+with\s+(?:that|the\s+chosen)\s+name\s+and\s+exile\s+them$/i
+    /^search\s+(target\s+opponent|target\s+player|that\s+player)(?:'|’)?s\s+graveyard,\s+hand,\s+and\s+library\s+for\s+(all\s+|any\s+number\s+of\s+|up\s+to\s+(\w+|\d+)\s+)?cards?\s+with\s+(?:that|the\s+chosen)\s+name\s+and\s+exile\s+them$/i
   );
   if (chosenNameZoneExile) {
     const limitText = String(chosenNameZoneExile[2] || '').trim();
@@ -789,7 +800,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsThree(
   }
 
   const targetOpponentLibrarySearchToBattlefield = raw.match(
-    /^search\s+target\s+opponent(?:'|�)?s\s+library\s+for\s+an?\s+(.+?)\s+card\s+and\s+put\s+(?:that\s+card|it)\s+onto\s+the\s+battlefield\s+under\s+your\s+control$/i
+    /^search\s+target\s+opponent(?:'|’)?s\s+library\s+for\s+an?\s+(.+?)\s+card\s+and\s+put\s+(?:that\s+card|it)\s+onto\s+the\s+battlefield\s+under\s+your\s+control$/i
   );
   if (targetOpponentLibrarySearchToBattlefield) {
     return [{
@@ -804,7 +815,7 @@ export function parseResidualNumberChangeAndGroupPtGuardsThree(
   }
 
   const targetOpponentLibrarySearchToExile = raw.match(
-    /^search\s+target\s+opponent(?:'|�)?s\s+library\s+for\s+an?\s+(.+?)\s+and\s+exile\s+it(\s+face\s+down)?$/i
+    /^search\s+target\s+opponent(?:'|’)?s\s+library\s+for\s+an?\s+(.+?)\s+and\s+exile\s+it(\s+face\s+down)?$/i
   );
   if (targetOpponentLibrarySearchToExile) {
     return [{

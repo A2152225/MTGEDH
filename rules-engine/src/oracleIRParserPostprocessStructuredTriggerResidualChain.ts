@@ -109,7 +109,7 @@ function parseStructuredTriggerResidualGrant(
 function parseStandaloneKeywordFragmentUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'unknown') return null;
   const raw = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .trim();
   const sequence = step.sequence ? { sequence: step.sequence } : {};
   const stripped = raw

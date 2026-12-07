@@ -27,6 +27,7 @@ import {
   findSkippedOracleStep,
   isOracleIrPlayerChoiceGap,
 } from '../oracleIrServerPromptResumeUtils.js';
+import { queueNoDeterministicTargetSelectionPromptsFromOracleIRResult } from './oracleIrServerTargetSelectionPrompts.js';
 
 function manaSymbolToColorCode(symbol: string): string | null {
   const match = String(symbol || '').trim().match(/^\{?([WUBRG])\}?$/i);
@@ -310,6 +311,7 @@ export function queueAddCounterTargetSelectionPromptsFromOracleIRResult(
       oracleIrSourceName: sourceName,
     } as any, result, params) as any);
   }
+  queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(ctx, state, result, params);
 }
 
 function buildCounterDistributionPrompt(

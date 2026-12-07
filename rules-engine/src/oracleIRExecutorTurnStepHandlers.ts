@@ -1,4 +1,4 @@
-import { GamePhase, GameStep, type ExtraTurnEffect, type GameState, type PlayerID, type SkipNextDrawStepEffect, type SkipNextTurnEffect } from '../../shared/src';
+import { GamePhase, GameStep, type ExtraTurnEffect, type GameState, type PlayerID, type SkipNextCombatPhaseEffect, type SkipNextDrawStepEffect, type SkipNextTurnEffect } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
@@ -173,6 +173,45 @@ export function applySkipNextDrawStep(
       skipNextDrawStepEffects: nextEffects,
     } as GameState,
     log: players.map((playerId: string) => `${playerId} skips their next draw step`),
+  };
+}
+
+export function applySkipNextCombatPhaseStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'skip_next_combat_phase' }>,
+  ctx: OracleIRExecutionContext
+): TurnStepHandlerResult {
+  const players = resolvePlayers(state, step.who, ctx);
+  if (players.length === 0) {
+    return {
+      applied: false,
+      message: `Skipped skip-next-combat (unsupported player selector): ${step.raw}`,
+      reason: 'unsupported_player_selector',
+    };
+  }
+
+  const existingEffects = Array.isArray((state as any).skipNextCombatPhaseEffects)
+    ? ([...(state as any).skipNextCombatPhaseEffects] as SkipNextCombatPhaseEffect[])
+    : [];
+  const nextEffects = [...existingEffects];
+
+  for (const playerId of players) {
+    nextEffects.push({
+      id: `skip-combat-${String(ctx.sourceId || ctx.sourceName || playerId)}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      playerId: playerId as PlayerID,
+      ...(ctx.sourceId ? { sourceId: ctx.sourceId } : {}),
+      ...(ctx.sourceName ? { sourceName: ctx.sourceName } : {}),
+      remainingSkips: 1,
+    });
+  }
+
+  return {
+    applied: true,
+    state: {
+      ...(state as any),
+      skipNextCombatPhaseEffects: nextEffects,
+    } as GameState,
+    log: players.map((playerId: string) => `${playerId} skips their next combat phase`),
   };
 }
 

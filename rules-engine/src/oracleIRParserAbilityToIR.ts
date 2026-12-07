@@ -54,6 +54,26 @@ const AS_ENTERS_CHOOSE_STEP_KINDS = new Set([
   'choose_opponent',
 ]);
 
+/**
+ * "becomes a 3/3 ... creature with \"Whenever this creature attacks, ...\"": keep the quoted abilities'
+ * parsed steps next to their text (metadata only; the animate executor grants the text itself).
+ */
+function withAnimateGrantedAbilitySteps(
+  steps: OracleEffectStep[],
+  cardName: string | undefined,
+  parseOracleTextToIR: (oracleText: string, cardName?: string) => OracleIRResult,
+): OracleEffectStep[] {
+  return steps.map((step) => {
+    const texts = (step as any)?.kind === 'animate_permanent' && Array.isArray((step as any).grantedAbilityTexts)
+      ? ((step as any).grantedAbilityTexts as unknown[]).map((text) => String(text || '').trim()).filter(Boolean)
+      : [];
+    if (texts.length === 0 || Array.isArray((step as any).grantedAbilitySteps)) return step;
+    const grantedAbilitySteps = texts.flatMap((text) =>
+      parseOracleTextToIR(text, cardName).abilities.flatMap((granted) => granted.steps));
+    return grantedAbilitySteps.length > 0 ? ({ ...(step as any), grantedAbilitySteps } as OracleEffectStep) : step;
+  });
+}
+
 function stampAsEntersChooseRaw(
   ability: ParsedAbility,
   steps: readonly OracleEffectStep[],
@@ -409,6 +429,6 @@ export function parseAbilityToIRAbility(
     triggerCondition: ability.triggerCondition,
     interveningIf: ability.interveningIf,
     effectText,
-    steps: stampAsEntersChooseRaw(ability, steps),
+    steps: stampAsEntersChooseRaw(ability, withAnimateGrantedAbilitySteps(steps, cardName, parseOracleTextToIR)),
   };
 }

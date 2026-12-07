@@ -19,7 +19,7 @@ export function tryParseStaticAbilityGrantClause(args: {
   withMeta: WithMeta;
 }): OracleEffectStep | null {
   const { clause, rawClause, withMeta } = args;
-  const normalized = normalizeOracleText(clause).replace(/^[\u2022â€¢]\s+/, '').replace(/[.]+$/g, '').trim();
+  const normalized = normalizeOracleText(clause).replace(/^[\u2022•]\s+/, '').replace(/[.]+$/g, '').trim();
   if (!normalized) return null;
   if (/\buntil\s+end\s+of\s+turn\b/i.test(normalized) && !/"[^"]*\buntil\s+end\s+of\s+turn\b[^"]*"/i.test(normalized)) return null;
   if (/^during your turn,\s+/i.test(normalized) && !/^during your turn,\s+you may\s+(?:cast|play)\b/i.test(normalized)) return null;

@@ -4,6 +4,7 @@ import type { GameContext } from '../context.js';
 import { uid, cardManaValue } from '../utils.js';
 import { debug, debugWarn, debugEnv } from '../../utils/debug.js';
 import { cleanupCardLeavingExile, removeCardFromAnyPlayerExile } from './playable-from-exile.js';
+import { removeCardFromOtherPlayerGraveyard } from './castFromAnyGraveyard.js';
 import { castCommander } from './commander.js';
 import { extractModalModesFromOracleText } from '../../utils/oraclePromptContext.js';
 import { deriveSelfEntryCountersFromOracleIR } from '../../../../rules-engine/src/oracleIRSelfEntryCounters.js';
@@ -134,11 +135,18 @@ export function castSpell(
       } else {
         const gyCards = Array.isArray((z as any).graveyard) ? ((z as any).graveyard as any[]) : null;
         const gyIdx = gyCards ? gyCards.findIndex((c: any) => c && c.id === cardOrId) : -1;
+        const otherGraveyardCard = gyCards && gyIdx !== -1
+          ? undefined
+          : removeCardFromOtherPlayerGraveyard(state, String(playerId), String(cardOrId));
         if (gyCards && gyIdx !== -1) {
           card = gyCards.splice(gyIdx, 1)[0];
           (z as any).graveyardCount = gyCards.length;
           castFromGraveyard = true;
           repairCardIdAwayFromZones(ctx, String(playerId), String(cardOrId), ['graveyard']);
+        } else if (otherGraveyardCard) {
+          // Cast from another player's graveyard (Halo Forager): owner keeps ownership.
+          card = otherGraveyardCard.card;
+          castFromGraveyard = true;
         } else if (libraryCards) {
           const libraryIdx = libraryCards.findIndex((c: any) => c && c.id === cardOrId);
           if (libraryIdx !== -1) {
@@ -194,6 +202,13 @@ export function castSpell(
         (z as any).graveyardCount = gyCards.length;
         castFromGraveyard = true;
         repairCardIdAwayFromZones(ctx, String(playerId), String(card?.id || ''), ['graveyard']);
+      }
+    }
+    if (!castFromGraveyard && !castFromExile) {
+      const otherGraveyardCard = removeCardFromOtherPlayerGraveyard(state, String(playerId), String(card?.id || ''));
+      if (otherGraveyardCard) {
+        card = { ...otherGraveyardCard.card, ...card, owner: (card as any)?.owner || otherGraveyardCard.ownerId };
+        castFromGraveyard = true;
       }
     }
 

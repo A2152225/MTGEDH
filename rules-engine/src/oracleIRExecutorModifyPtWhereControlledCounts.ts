@@ -49,6 +49,35 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
   }
 
   {
+    const m = raw.match(
+      /^x is the number of creatures (you|they|that player|target player|that opponent|target opponent) control(?:s)? of the chosen type$/i,
+    );
+    if (m) {
+      const chosenType = String(
+        ctx?.selectorContext?.chosenCreatureType || ctx?.selectorContext?.chosenType || '',
+      ).trim();
+      if (!chosenType) return null;
+      const subject = String(m[1] || '').trim().toLowerCase();
+      let playerId = controllerId;
+      if (/^(they|that player|target player)$/i.test(subject)) {
+        playerId = String(ctx?.selectorContext?.targetPlayerId || '').trim();
+        if (!playerId) return null;
+      } else if (/opponent/i.test(subject)) {
+        playerId = String(ctx?.selectorContext?.targetOpponentId || ctx?.selectorContext?.targetPlayerId || '').trim();
+        if (!playerId) return null;
+      }
+      const needle = chosenType.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const subtype = new RegExp(`(?:^|[^a-z])${needle}(?:$|[^a-z])`);
+      return battlefield.filter((perm: any) => {
+        if (String((perm as any)?.controller || (perm as any)?.controllerId || '').trim() !== playerId) return false;
+        const typeLine = String((perm as any)?.type_line || (perm as any)?.card?.type_line || '').toLowerCase();
+        if (!/\bcreature\b/.test(typeLine)) return false;
+        return subtype.test(typeLine);
+      }).length;
+    }
+  }
+
+  {
     const m = raw.match(/^x is the number of (?:opponents|players) who control more lands than you$/i);
     if (m) {
       const controllerLandCount = countByClasses(controlled, ['land']);

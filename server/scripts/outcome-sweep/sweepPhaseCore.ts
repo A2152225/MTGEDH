@@ -44,7 +44,20 @@ export type ActionRun = {
   settle: SweepSettle;
   errors: string[];
   rejected: string[];
+  /** Automation gaps this action recorded, as "stepKind|reasonCode|raw" (triage: which clause was skipped). */
+  gaps: string[];
 };
+
+function automationGapRecords(game: any): any[] {
+  const list = game?.state?.oracleAutomationGaps;
+  return Array.isArray(list) ? list : [];
+}
+
+function newAutomationGaps(game: any, before: Set<string>): string[] {
+  return automationGapRecords(game)
+    .filter((gap: any) => gap && !before.has(String(gap.id || '')))
+    .map((gap: any) => [gap.stepKind, gap.reasonCode, String(gap.raw || '').replace(/\s+/g, ' ').slice(0, 160)].join('|'));
+}
 
 export function errorText(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -56,6 +69,7 @@ export async function runAction(
   options: { ignoreCardIds?: string[]; ignoreSigOfPermId?: string } = {},
 ): Promise<ActionRun> {
   const before = takeSweepSnapshot(table.game);
+  const gapsBefore = new Set(automationGapRecords(table.game).map((gap: any) => String(gap?.id || '')));
   const mark = markSweepErrors();
   const emittedMark = table.emitted.length;
   const thrown: string[] = [];
@@ -79,7 +93,7 @@ export async function runAction(
   const diff = settle.preResolve
     ? diffSweepSnapshots(settle.preResolve, after, { ignoreCardIds: options.ignoreCardIds })
     : totalDiff;
-  return { diff, totalDiff, settle, errors: [...thrown, ...sweepErrorsSince(mark)], rejected };
+  return { diff, totalDiff, settle, errors: [...thrown, ...sweepErrorsSince(mark)], rejected, gaps: newAutomationGaps(table.game, gapsBefore) };
 }
 
 export function phase(kind: SweepPhaseKind, label: string, text: string, run?: ActionRun): SweepPhaseOutcome {
@@ -97,6 +111,7 @@ export function phase(kind: SweepPhaseKind, label: string, text: string, run?: A
     notes: run ? [
       ...run.settle.notes,
       ...(run.diff.weak.includes('state:oracleAutomationGaps') ? ['automation_gap_recorded'] : []),
+      ...run.gaps.slice(0, 4).map((gap) => `gap:${gap}`),
       // Triage aid: OUTCOME_SWEEP_RAW_WEAK=1 keeps the unfiltered weak keys (calibrated noise included).
       ...(process.env.OUTCOME_SWEEP_RAW_WEAK === '1' ? [`raw_weak:${run.diff.weak.join(',')}`, `ignored:${run.diff.ignored.join(',')}`] : []),
     ] : [],

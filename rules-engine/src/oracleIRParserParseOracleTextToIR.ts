@@ -9,6 +9,7 @@ import { splitInlineDieRollBandTables } from './oracleIRParserDieRollInlineBandT
 import type { OracleEffectStep, OracleIRAbility, OracleIRResult } from './oracleIR';
 import { applyParseOracleTextToIRLatePasses } from './oracleIRParserParseOracleTextToIRLatePasses';
 import { lowerConditionalAmassClauseAbilities } from './oracleIRParserPostprocessConditionalAmassClause';
+import { repairSubjectlessThirdPersonPlayerSteps } from './oracleIRParserPostprocessSubjectlessThirdPersonSteps';
 import {
   mergeAdditionalCombatContinuationAbilities,
   mergeExileUntilFollowupAbilities,
@@ -223,6 +224,8 @@ import {
 import { extractQuotedAbilityRiderSteps } from './oracleIRParserPostprocessQuotedAbilityRiders';
 import { normalizeOracleText } from './oracleIRParserUtils';
 import { normalizeOracleForParsing } from './oracleReminderText';
+import { pruneKeywordActionReminderSteps } from './oracleIRParserPostprocessKeywordActionReminderSteps';
+import { shareSentenceWhereXDefinitions } from './oracleIRParserPostprocessSentenceWhereX';
 import type { OracleTextParseResult, ParsedAbility } from './oracleTextParser';
 import { parseOracleText } from './oracleTextParser';
 
@@ -417,6 +420,8 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = pruneRedundantBuybackCostReminderUnknownAbilities(abilities);
   abilities = pruneRedundantCastAdditionalCostUnknownAbilities(abilities);
   abilities = pruneRedundantAnyPlayerMayActivateUnknownAbilities(abilities);
+  abilities = pruneKeywordActionReminderSteps(abilities);
+  abilities = shareSentenceWhereXDefinitions(abilities);
   abilities = mergeDeterministicKeywordFollowupAbilities(abilities);
   abilities = mergeSagaChapterCopyFollowupAbilities(abilities);
   abilities = pruneRedundantImpulseCleanupUnknownAbilities(abilities);
@@ -441,6 +446,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = expandActivatedAbilityCostReductionStaticAbilities(abilities);
   abilities = pruneExternallyHandledStaticUnknownAbilities(abilities);
   abilities = repairSubjectlessDrawAfterZoneShuffleAbilities(abilities);
+  abilities = repairSubjectlessThirdPersonPlayerSteps(abilities);
   abilities = mergeConditionalLookChooseFromTopAbilities(abilities);
   abilities = mergeLookChooseFromTopAbilities(abilities);
   abilities = lowerAmongThemChoosePlayerChoiceAbilities(abilities);
@@ -521,7 +527,8 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   });
   // "If <condition>, amass Orcs 1" (Moria Scavenger): the residual passes leave the clause unparsed.
   abilities = lowerConditionalAmassClauseAbilities(abilities);
-
+  // Leftover "... where X is ..." abilities can appear after earlier sentence-where-X sharing.
+  abilities = shareSentenceWhereXDefinitions(abilities);
 
   return {
     normalizedOracleText,

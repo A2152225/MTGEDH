@@ -29,9 +29,12 @@ const KICKED_EFFECT = /^if this spell was kicked, /i;
 const PLAY_RIDER = IMPULSE_PLAY_RIDER;
 // "a creature [you control] dealt damage this way dies" (Reckless Blaze, Ghired's Belligerence): watch only creatures the spell damaged.
 const DAMAGE_WAY_DIES = /^(a creature(?: you control)?) dealt damage this way (dies)$/i;
+// "Whenever a creature dealt damage by that creature dies this turn" (Touch of Moonglove):
+// bound to the spell's target; fires when a creature that target damaged this turn dies.
+const BOUND_DAMAGE_DIES = /^(a creature(?: you control)?) dealt damage by (?:that creature|it) (dies)$/i;
 // "... to that player" after "Choose target opponent/player" (Great Train Heist): bound to the targeted player.
 const THAT_PLAYER = /\bthat player\b/i;
-type Clause = { text: string; bound?: boolean; anyRecipient?: boolean; damageWay?: boolean; playerBound?: boolean };
+type Clause = { text: string; bound?: boolean; anyRecipient?: boolean; damageWay?: boolean; damageByBound?: boolean; playerBound?: boolean };
 
 function extractClauses(oracle: string, wasKicked = false): Clause[] {
   const out: Clause[] = [];
@@ -54,6 +57,12 @@ function extractClauses(oracle: string, wasKicked = false): Clause[] {
     }
     const damageWay = cond.match(DAMAGE_WAY_DIES);
     if (damageWay && effect) { out.push({ text: `whenever ${damageWay[1]} ${damageWay[2]}, ${effect}`, damageWay: true }); continue; }
+    const boundDies = cond.match(BOUND_DAMAGE_DIES);
+    if (boundDies && effect) {
+      // Rewrite to the printed-permanent word order so dealt_damage_dies detection matches.
+      out.push({ text: `whenever ${boundDies[1]} dealt damage by this creature this turn ${boundDies[2]}, ${effect}`, bound: true, damageByBound: true });
+      continue;
+    }
     if (THAT_PLAYER.test(cond) && /^a creature\b[^,]*\bdeals? (?:combat )?damage to that player$/i.test(cond) && effect) {
       out.push({ text: `whenever ${cond.replace(THAT_PLAYER, 'a player')}, ${effect}`, playerBound: true });
       continue;
@@ -131,7 +140,7 @@ function currentTurn(state: any): number {
  * (Great Train Heist: "Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, create a tapped Treasure token.").
  */
 export function stripTurnScopedTriggerSentences(oracle: string): string {
-  // Only strip clauses this module registers; context-bound ones (Touch of Moonglove) stay with resolution.
+  // Only strip clauses this module registers; unbound context-bound leftovers stay with resolution.
   const lead = (whole: string) => (/^\n/.test(whole) ? '\n' : /^\./.test(whole) ? '.' : '');
   let text = String(oracle || '');
   text = text.replace(THIS_TURN_WHENEVER, (whole: string, kicked: string, clause: string) => {
@@ -145,6 +154,7 @@ export function stripTurnScopedTriggerSentences(oracle: string): string {
     // Batched "one or more ... deal combat damage" watchers (Forth Eorlingas!) still resolve via the legacy delayed-trigger path.
     if (/\bone or more\b/i.test(cond)) return whole;
     const registered = DAMAGE_WAY_DIES.test(cond)
+      || BOUND_DAMAGE_DIES.test(cond)
       || (THAT_PLAYER.test(cond) && /^a creature\b[^,]*\bdeals? (?:combat )?damage to that player$/i.test(cond))
       || BOUND_DEALS_DAMAGE.test(cond)
       || (!CONTEXT_BOUND.test(cond) && !ETB_EVENT.test(cond));
@@ -174,7 +184,7 @@ export function registerTurnScopedSpellTriggers(state: any, card: any, controlle
     return 0;
   }
   const name = String(card?.name || 'Spell');
-  clauses.forEach(({ text: clause, bound, anyRecipient, damageWay, playerBound }, i) => {
+  clauses.forEach(({ text: clause, bound, anyRecipient, damageWay, damageByBound, playerBound }, i) => {
     const thisWay = clause.match(THIS_WAY_COUNT);
     const thisWayPending = thisWay ? {
       playerId: String(controllerId || ''),
@@ -187,6 +197,7 @@ export function registerTurnScopedSpellTriggers(state: any, card: any, controlle
       ...(anyRecipient ? { combatDamageAnyRecipient: true } : {}),
       ...(playerBound ? { boundPlayerId: firstPlayerTarget } : {}),
       ...(damageWay ? { damageWayBaseline: creatureDamageSnapshot(state) } : {}),
+      ...(damageByBound ? { damageByBound: true } : {}),
       id: `turn-scoped:${key || name}:${i}`,
       registrationKey: key,
       turn,
@@ -216,6 +227,48 @@ export function getBoundTurnScopedSpellTriggerSources(state: any, subjectPermane
   const turn = currentTurn(state);
   return list.filter((entry: any) => entry?.card && Number(entry.turn) === turn
     && String(entry.boundPermanentId || entry.boundPlayerId || '') !== '' && String(entry.boundPermanentId || entry.boundPlayerId) === String(subjectPermanentId || ''));
+}
+
+/** "dealt damage by that creature dies" sources, when the dying creature was damaged by the bound target this turn. */
+export function getDamageByBoundDiesSources(state: any, dyingCreature: any): any[] {
+  const list: any[] = Array.isArray(state?.turnScopedSpellTriggers) ? state.turnScopedSpellTriggers : [];
+  const turn = currentTurn(state);
+  const dyingId = String(dyingCreature?.id || '').trim();
+  if (!dyingId) return [];
+  const book = state?.damageSourcesByRecipient as Record<string, Array<{ sourceId?: string; turnNumber?: number }>> | undefined;
+  const damagers = new Set(
+    (Array.isArray(book?.[dyingId]) ? book![dyingId] : [])
+      .filter((entry) => Number(entry?.turnNumber) === turn)
+      .map((entry) => String(entry?.sourceId || '').trim())
+      .filter(Boolean),
+  );
+  const victimMap = state?.creaturesDamagedByThisCreatureThisTurn;
+  if (victimMap && typeof victimMap === 'object') {
+    for (const [sourceId, victims] of Object.entries(victimMap as Record<string, any>)) {
+      if (victims && typeof victims === 'object' && victims[dyingId]) damagers.add(String(sourceId || '').trim());
+    }
+  }
+  return list.filter((entry: any) => {
+    if (!entry?.card || !entry.damageByBound || Number(entry.turn) !== turn) return false;
+    const bound = String(entry.boundPermanentId || '').trim();
+    return Boolean(bound) && damagers.has(bound);
+  });
+}
+
+/** After abilityless-source suppression, attribute bound-dies watchers to the damaging creature. */
+export function rewriteBoundDiesDeathTriggerSources<T extends { source?: { permanentId?: string } }>(
+  state: any,
+  results: readonly T[],
+): T[] {
+  const list: any[] = Array.isArray(state?.turnScopedSpellTriggers) ? state.turnScopedSpellTriggers : [];
+  if (list.length === 0 || results.length === 0) return [...results];
+  return results.map((result) => {
+    const srcId = String(result?.source?.permanentId || '');
+    const entry = list.find((item: any) => item?.damageByBound && String(item?.id || '') === srcId);
+    const bound = String(entry?.boundPermanentId || '').trim();
+    if (!bound || !result.source) return result;
+    return { ...result, source: { ...result.source, permanentId: bound } };
+  });
 }
 
 function damageOf(p: any): number {

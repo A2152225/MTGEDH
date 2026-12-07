@@ -93,6 +93,8 @@ function getSourceColorsForPrevention(sourceCard: any): string[] {
 }
 
 import { recordDamageReplacementMessages } from '../replacementDamageLog.js';
+import { queuePreventionFollowUpsForCombatPrevention } from '../preventionFollowUpQueue.js';
+import { shieldCoversRecipient } from '../../../../../rules-engine/src/damagePreventionRecipientScope.js';
 
 export function applyCombatDamagePreventionEffects(
   ctx: GameContext,
@@ -123,11 +125,8 @@ export function applyCombatDamagePreventionEffects(
     const targetSourceId = String(effect?.targetSourceId || '').trim();
     if (targetSourceId !== '*' && targetSourceId !== normalizedSourceId) continue;
 
-    const effectTargetPlayerId = String(effect?.targetPlayerId || '').trim();
-    if (effectTargetPlayerId && effectTargetPlayerId !== targetPlayerId) continue;
-
-    const effectTargetPermanentId = String(effect?.targetPermanentId || '').trim();
-    if (effectTargetPermanentId && effectTargetPermanentId !== targetPermanentId) continue;
+    // Single recipient, or "you and/or permanents you control".
+    if (!shieldCoversRecipient(state, effect, targetPlayerId, targetPermanentId)) continue;
 
     const expiresAtTurn = Number(effect?.expiresAtTurn);
     if (Number.isFinite(expiresAtTurn) && expiresAtTurn !== currentTurn) continue;
@@ -168,6 +167,14 @@ export function applyCombatDamagePreventionEffects(
     if (prevented > 0) {
       const by = String(effect?.sourceName || effect?.source || '').trim();
       recordDamageReplacementMessages(state, [`${by ? `${by}: ` : ''}prevented ${prevented} combat damage from ${sourceCard?.name || 'source'}`], initialAmount, Math.max(0, initialAmount - prevented));
+      const sourcePermanent = (Array.isArray(state?.battlefield) ? state.battlefield : []).find(
+        (perm: any) => String(perm?.id || '').trim() === normalizedSourceId,
+      );
+      queuePreventionFollowUpsForCombatPrevention(ctx, state, effect, prevented, {
+        damageSourceId: normalizedSourceId || undefined,
+        damageSourceColors: sourceColors,
+        damageSourceControllerId: String(sourcePermanent?.controller || sourceCard?.controller || '').trim() || undefined,
+      });
     }
     return { prevented, remainingDamage: Math.max(0, initialAmount - prevented) };
   }

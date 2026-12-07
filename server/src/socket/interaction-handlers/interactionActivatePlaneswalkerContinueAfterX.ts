@@ -83,6 +83,8 @@ export function continuePlaneswalkerAbilityAfterChosenX(args: {
           abilityText,
           loyaltyCost,
           currentLoyalty,
+          // CR 107.3m: the X chosen for the loyalty cost is the X in the effect.
+          xValue,
         },
       } as any);
       debug(2, `[planeswalker] After X=${xValue}, queued TARGET_SELECTION for ${cardName}`);

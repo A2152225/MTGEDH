@@ -10,7 +10,7 @@ import type { GameEvent } from "../../types";
 import { recordCardPutIntoGraveyardThisTurn } from "../turn-tracking.js";
 import { filterLibraryCardsForSearch } from "../../../socket/library-search.js";
 import { updateCounters, movePermanentToGraveyard } from "../counters_tokens";
-import { generateDeterministicId } from "../applyEventReplayZoneCommanderManaHelpers.js";
+import { generateDeterministicId, applyRecordedLifePayment } from "../applyEventReplayZoneCommanderManaHelpers.js";
 import {
   consumeRecordedManaCostFromPool,
   applyAIActivateAbilityReplay,
@@ -237,6 +237,7 @@ export function applyActivateAbilityEvents(ctx: GameContext, e: GameEvent): bool
             stateAny.energy = stateAny.energy || {};
             stateAny.energy[playerId] = Math.max(0, Number(stateAny.energy[playerId] || 0) - tutorEnergyPaid);
           }
+          applyRecordedLifePayment(ctx, playerId, (e as any).lifePaidForCost);
 
           if (sacrificesSource) {
             const tokenGraveyardSnapshot = permanent?.isToken && permanent?.card
@@ -354,6 +355,7 @@ export function applyActivateAbilityEvents(ctx: GameContext, e: GameEvent): bool
         const loyaltyCost = (e as any).loyaltyCost || 0;
         const abilityIndex = (e as any).abilityIndex;
         const playerId = String((e as any).playerId || '').trim();
+        const loyaltyXValue = typeof (e as any).xValue === 'number' && Number.isFinite((e as any).xValue) ? Number((e as any).xValue) : undefined;
         try {
           if (permId) {
             const battlefield = ctx.state.battlefield || [];
@@ -399,6 +401,7 @@ export function applyActivateAbilityEvents(ctx: GameContext, e: GameEvent): bool
                   sourceName: String((perm as any)?.card?.name || 'Planeswalker'),
                   description: persistedAbilityText || String((loyaltyAbility as any).effect || ''),
                   activatedAbilityText: persistedActivatedAbilityText || `${String((loyaltyAbility as any).costDisplay || loyaltyCost)}: ${String((loyaltyAbility as any).effect || '')}`,
+                  ...(loyaltyXValue !== undefined ? { xValue: loyaltyXValue } : {}),
                   planeswalker: {
                     oracleId: (perm as any)?.card?.oracle_id,
                     abilityIndex: Number(abilityIndex),
@@ -426,6 +429,7 @@ export function applyActivateAbilityEvents(ctx: GameContext, e: GameEvent): bool
                 if (persistedTargets) {
                   (item as any).targets = persistedTargets.map((id: any) => String(id));
                 }
+                if (loyaltyXValue !== undefined) (item as any).xValue = loyaltyXValue;
                 if (retargetValidTargets) {
                   (item as any).copyRetargetValidTargets = retargetValidTargets.map((target: any) => ({ ...target }));
                   (item as any).copyRetargetTargetTypes = retargetTargetTypes ? [...retargetTargetTypes] : [];

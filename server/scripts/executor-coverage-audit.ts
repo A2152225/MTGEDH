@@ -56,6 +56,7 @@ import {
   loadEffectIrParser,
 } from './trigger-coverage-audit';
 import { asGameState } from '../../rules-engine/test/helpers/gameStateFixture';
+import { effectTextForIrAudit, stripKeywordActivationReminders } from './auditOracleTextCleanup';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -145,31 +146,6 @@ function parseArgs(): AuditArgs {
     maxExamples: Math.max(1, Number(process.env.EXECUTOR_COVERAGE_MAX_EXAMPLES || 8) || 8),
     onlyGaps: String(process.env.EXECUTOR_COVERAGE_ONLY_GAPS || '') === '1',
   };
-}
-
-function stripKeywordActivationReminders(effectText: string): string {
-  return String(effectText || '')
-    .replace(/\s+equip(?:\{[^}]*\}|\d+\})?(?:\s*\([^)]*\))?\s*$/i, '')
-    .replace(/\s+reconfigure(?:\{[^}]*\})?(?:\s*\([^)]*\))?\s*$/i, '')
-    .replace(/\s+craft(?:\{[^}]*\}|\d+\})?(?:\s*\([^)]*\))?\s*$/i, '')
-    .replace(/(?:^|[.\n]\s*)attach this permanent to target[^\n.]*/gi, (match) => (match.startsWith('.') ? '.' : ''))
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function effectTextForIrAudit(effectText: string): string {
-  const raw = String(effectText || '').trim();
-  const stripped = stripKeywordActivationReminders(
-    raw
-      .replace(/\([^()]*\)/g, ' ')
-      .replace(/\s+\)/g, ' ')
-      .replace(/\btap enchanted (?:land|creature|permanent):[\s\S]*$/i, ' ')
-      .replace(/\bactivate only if[\s\S]*$/i, ' ')
-      .replace(/\.\s*\{[WUBRGC\dP/]+\}(?:\{[WUBRGC\dP/]+\})*:\s*[\s\S]*$/i, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-  );
-  return stripped.length >= 4 ? stripped : raw;
 }
 
 function normalizeText(text: string): string {
@@ -19300,7 +19276,8 @@ export function dryRunOracleSteps(
       : { name: card.name, type_line: card.type_line, oracle_text: getCombinedOracleText(card) };
 
   let state = buildAuditFixtureState(cardName, typeLine);
-  let ctx = buildAuditExecutionContext(cardName);
+  // Deterministic dice via the executor's forced-roll hook, so d20 table dry-runs are stable.
+  let ctx = { ...buildAuditExecutionContext(cardName), dieRollResults: Array(8).fill(1) } as ReturnType<typeof buildAuditExecutionContext>;
   const enriched = enrichAuditStateAndContextForCopySteps(cardRecord, steps, state, ctx);
   const targetEnriched = enrichAuditStateAndContextForTargets(steps, enriched.state, enriched.ctx, {
     oracleText: cardRecord.oracle_text,

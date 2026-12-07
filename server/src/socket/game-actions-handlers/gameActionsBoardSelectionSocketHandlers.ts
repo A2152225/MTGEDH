@@ -495,7 +495,7 @@ export async function handleChangePermanentControlRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `=��� Control of ${cardName} changed from ${oldControllerName} to ${newControllerName}${duration === 'eot' ? ' until end of turn' : ''}.`,
+      message: `🔄 Control of ${cardName} changed from ${oldControllerName} to ${newControllerName}${duration === 'eot' ? ' until end of turn' : ''}.`,
       ts: Date.now(),
     });
 

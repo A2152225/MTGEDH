@@ -489,7 +489,7 @@ export function parseResidualStaticGrantGuardsPrimary(
     return staticMetadata('you', raw);
   }
 
-  if (/^body thief\s*[-�]\s*you\b/i.test(raw)) {
+  if (/^body thief\s*[-—]\s*you\b/i.test(raw)) {
     return staticMetadata('you', raw);
   }
 

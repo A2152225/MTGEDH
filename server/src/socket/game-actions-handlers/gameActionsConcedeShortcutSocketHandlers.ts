@@ -106,7 +106,7 @@ export async function handleConcedeRequest(
         id: `m_${Date.now()}`,
         gameId,
         from: "system",
-        message: `=�Ŧn+� ${playerName} has conceded the game immediately.`,
+        message: `🏳️ ${playerName} has conceded the game immediately.`,
         ts: Date.now(),
       });
 
@@ -207,7 +207,7 @@ export async function handleConcedeRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `=�Ŧn+� ${playerName} has conceded the game.`,
+      message: `🏳️ ${playerName} has conceded the game.`,
       ts: Date.now(),
     });
 

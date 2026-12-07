@@ -262,8 +262,8 @@ function normalizeCopyAbilityUnknownStepText(step: OracleEffectStep | undefined)
   while (normalized) {
     const nextNormalized = normalized
       .replace(/^then\b\s*/i, '')
-      .replace(/^(?:raid|spell mastery)\s*[-�]\s*/i, '')
-      .replace(/^(?:[ivxlcdm]+|\d+(?:-\d+)?|\+\s*\{[^}]+\}|-\d+)\s*[|�-]\s*/i, '')
+      .replace(/^(?:raid|spell mastery)\s*[-—]\s*/i, '')
+      .replace(/^(?:[ivxlcdm]+|\d+(?:-\d+)?|\+\s*\{[^}]+\}|-\d+)\s*[|—-]\s*/i, '')
       .trim();
 
     if (nextNormalized === normalized) break;

@@ -285,7 +285,7 @@ export function buildAlternateCostPaymentExtrasForCast(
     handKeywordAlternateCosts.push({
       id: 'web_slinging',
       label: 'Web-slinging',
-      description: 'Return a tapped creature you control to its owner�s hand',
+      description: 'Return a tapped creature you control to its owner’s hand',
       rawCost: webSlinging.cost,
     });
   }

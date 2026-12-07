@@ -79,6 +79,7 @@ import { debug, debugWarn, debugError } from "../utils/debug.js";
 import { filterLibraryCardsForSearch } from "./library-search.js";
 import { pushWheneverYouExertTriggersOntoStack } from "./exert-triggers.js";
 import { rejectActivationWithoutLegalTargets } from "./interaction-handlers/activationPreCostTargetCheck.js";
+import { announceAIActivationX } from "./interaction-handlers/activationAIAnnouncedX.js";
 import { withActivationTargetsBeforeCosts } from "./interaction-handlers/activationTargetsBeforeCosts.js";
 import { registerManaHandlers } from "./mana-handlers.js";
 import { canPermanentBeTargetedByPlayer, matchesGraveyardCardTargetType as matchesSharedGraveyardCardTargetType, normalizeRequirementTargetType, parseAbilityTargeting, parseTargetRequirements, selectionRequiresSharedCardType } from "../rules-engine/targeting.js";
@@ -548,6 +549,7 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
     } = parsedActivateAbility;
 
 
+    if (announceAIActivationX(activateCtx, manaCost, abilityText, selectedAbilityFullText)) return; // CR 107.3: an AI announces X itself
     if (rejectActivationWithoutLegalTargets(activateCtx, abilityText, requiresTap)) return; // CR 602.2b
     if (tryHandleActivateCraft(activateCtx, [selectedAbilityOracleLine, selectedAbilityFullText, scopedAbilityText, scopedAbilityFullText], abilityText)) return; // CR 702.167
     if (tryHandleActivatePayXEnergyCost(activateCtx, manaCost, abilityText, requiresTap)) return; // CR 601.2b: X first
@@ -626,7 +628,7 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
 
     if (await tryHandleActivateCostPromptDiscardExileHand(activateCtx, manaCost, abilityText, requiresTap, abilityConditionText, pendingSpellCardIdForCostSelection, applyXValueToText, buildActivatedAbilityOracleTextForStack, selectedAbilityFullText, selectedAbilityOracleLine, tappedPermanentsForCost, sacrificeType, sacrificeSubtype, sacrificeCount, mustBeOther)) return;
 
-    const resolvedAbilityText = applyXValueToText(abilityText, selectedXValue);
+    const resolvedAbilityText = applyXValueToText(abilityText, activateCtx.selectedXValue);
     const resolvedActivatedAbilityText = applyXValueToText(
       buildActivatedAbilityOracleTextForStack({
         selectedAbilityFullText,
@@ -635,7 +637,7 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
         manaCost,
         abilityText,
       }),
-      selectedXValue,
+      activateCtx.selectedXValue,
     );
 
     
@@ -643,20 +645,8 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
     // Mana abilities are abilities that produce mana and don't target
     // IMPORTANT: Check the specific ability text, NOT the entire oracle text
     // This fixes cards like Herd Heirloom which have both mana AND non-mana tap abilities
-    // 
-    // Per MTG Rule 605.1a, a mana ability is an activated ability that:
-    // - Could add mana to a player's mana pool when it resolves
-    // - Isn't a loyalty ability (checked earlier)
-    // - Doesn't target
-    // 
-    // Pattern matches:
-    // - "Add {W}", "Add {G}{G}", "Add {R} or {W}", etc. (specific mana symbols including {C} for colorless)
-    // - "Add one mana", "Add two mana", etc.
-    // - "Add mana of any color", "Add any color"
-    // - "Add X mana" (variable mana)
-    // - "Add an amount of {G}" (Karametra's Acolyte, etc.)
-    // - "Add X mana in any combination" (Selvala, Nykthos, etc.)
-    // Note: Also matches Talisman pattern: "{T}: Add {R} or {W}. This artifact deals 1 damage to you."
+    // CR 605.1a: could add mana, isn't a loyalty ability, doesn't target. The pattern covers fixed, any-color, "Add X mana",
+    // "an amount of" and "in any combination" (Talisman damage riders included).
     // Captured when a non-mana activation pushes a stack item so the trailing
     // activateBattlefieldAbility event can rebuild that exact stack identity on replay.
     let persistedStackItemId: string | undefined;

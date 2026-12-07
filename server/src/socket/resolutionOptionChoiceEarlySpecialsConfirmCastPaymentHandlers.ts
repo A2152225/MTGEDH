@@ -21,14 +21,10 @@ import {
 import { uid, validateLifePayment } from "../state/utils.js";
 import { debugWarn } from "../utils/debug.js";
 import {
-  consumeReflexiveManaAmountFromPool,
   formatReflexiveFixedPaymentLabel,
-  formatReflexiveManaAmount,
-  getAvailableReflexiveManaAmountFromPool,
-  materializeReflexiveFollowupText,
   materializeReflexiveSourceText,
-  parseReflexivePaymentChoiceAmount,
 } from "../state/modules/reflexive-triggers.js";
+import { tryHandleReflexiveManaPaymentChoice } from "./resolutionReflexiveManaPaymentChoiceHandler.js";
 import {
   resolveOracleIrOptionalPaymentPromptFromResolution,
   syncAllOracleIRPlayerZonesAfterResolution,
@@ -421,147 +417,8 @@ export async function tryHandleOptionChoiceEarlySpecialsConfirmCastPayment(
     return true;
   }
 
-  // ===== COMBAT: OPTIONAL ATTACK TRIGGER MANA PAYMENT (Casal, etc.) =====
-  // This is queued from server/socket/combat.ts when an attack trigger has "you may pay {..}. If you do, ...".
-  if (stepData?.reflexiveManaPaymentChoice === true) {
-    const choiceId = extractId(selectedOption) || (response.cancelled ? 'decline' : null) || 'decline';
-    const paidAmount = parseReflexivePaymentChoiceAmount(choiceId);
-    const paymentUnit = (String(stepData?.reflexiveManaPaymentUnit || 'mana').trim() || 'mana') as any;
-    const controllerId = String(stepData?.reflexiveManaPaymentController || playerId);
-    const sourceName = String(stepData?.reflexiveManaPaymentSourceName || step.sourceName || 'Ability');
-    const sourcePermanentId = String(stepData?.reflexiveManaPaymentSourcePermanentId || step.sourceId || '').trim();
-    const sourcePermanentSnapshot = getResolutionSourcePermanentSnapshot(game, stepData, sourcePermanentId || undefined);
-    const sourceContext = buildTriggeredAbilitySourceContext(sourcePermanentSnapshot);
-    const followupText = String(stepData?.reflexiveManaPaymentFollowupText || '').trim();
-    const resolvedStepId = String((step as any)?.id || '').trim();
-
-    if (response.cancelled || choiceId === 'decline' || paidAmount <= 0) {
-      try {
-        await appendEvent(gameId, (game as any).seq ?? 0, 'reflexiveManaPaymentResolve', {
-          playerId: controllerId,
-          sourceId: sourcePermanentId || undefined,
-          sourceName,
-          resolvedStepId: resolvedStepId || undefined,
-          choiceId,
-          paidAmount: 0,
-          paymentUnit,
-          followupText: followupText || undefined,
-        });
-      } catch (err) {
-        debugWarn(1, '[Resolution] appendEvent(reflexiveManaPaymentResolve decline) failed:', err);
-      }
-
-      io.to(gameId).emit('chat', {
-        id: `m_${Date.now()}`,
-        gameId,
-        from: 'system',
-        message: `${sourceName}: ${getPlayerName(game, controllerId)} declined to pay.`,
-        ts: Date.now(),
-      });
-
-      if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
-      broadcastGame(io, game, gameId);
-      return true;
-    }
-
-    const maxTimes = Math.floor(Number(stepData?.reflexiveManaPaymentMaxTimes || 0));
-    if (maxTimes > 0 && paidAmount > maxTimes) {
-      emitToPlayer(io, controllerId as any, 'error', { code: 'INVALID_CHOICE', message: `${sourceName}: you may pay at most ${maxTimes} time(s).` });
-      return true;
-    }
-    const available = getAvailableReflexiveManaAmountFromPool(game.state, controllerId, paymentUnit);
-    if (paidAmount > available) {
-      emitToPlayer(io, controllerId as any, 'error', {
-        code: 'INSUFFICIENT_MANA',
-        message: `Cannot pay ${formatReflexiveManaAmount(paidAmount, paymentUnit)}: only ${available} available.`,
-      });
-      return true;
-    }
-
-    consumeReflexiveManaAmountFromPool(game.state, controllerId, paymentUnit, paidAmount);
-
-    const effectText = materializeReflexiveFollowupText(followupText, sourceName, paidAmount);
-    const triggerId = uid('trigger');
-    const targetMetadata = inferFollowupTargetMetadata(
-      game,
-      controllerId,
-      sourceName,
-      sourcePermanentId || undefined,
-      effectText,
-      sourcePermanentSnapshot,
-    );
-    const effectData = {
-      reflexivePaymentAmount: paidAmount,
-      paidManaAmount: paidAmount,
-      paymentUnit,
-    };
-    const stackItem: any = {
-      id: triggerId,
-      type: 'triggered_ability',
-      controller: controllerId,
-      source: sourcePermanentId || null,
-      ...(sourcePermanentId ? { permanentId: sourcePermanentId } : null),
-      sourceName,
-      description: effectText,
-      effect: effectText,
-      triggerType: 'reflexive_mana_payment',
-      mandatory: true,
-      ...targetMetadata,
-      ...sourceContext,
-      effectData,
-    };
-
-    game.state.stack = Array.isArray(game.state.stack) ? game.state.stack : [];
-    game.state.stack.push(stackItem);
-
-    try {
-      await appendEvent(gameId, (game as any).seq ?? 0, 'reflexiveManaPaymentResolve', {
-        playerId: controllerId,
-        sourceId: sourcePermanentId || undefined,
-        sourceName,
-        resolvedStepId: resolvedStepId || undefined,
-        choiceId,
-        paidAmount,
-        paymentUnit,
-        followupText,
-        effect: effectText,
-        triggerId,
-      });
-    } catch (err) {
-      debugWarn(1, '[Resolution] appendEvent(reflexiveManaPaymentResolve) failed:', err);
-    }
-
-    try {
-      await appendEvent(gameId, (game as any).seq ?? 0, 'pushTriggeredAbility', {
-        triggerId,
-        sourceId: sourcePermanentId || null,
-        ...(sourcePermanentId ? { permanentId: sourcePermanentId } : null),
-        sourceName,
-        controllerId,
-        description: effectText,
-        effect: effectText,
-        triggerType: 'reflexive_mana_payment',
-        mandatory: true,
-        ...targetMetadata,
-        ...sourceContext,
-        effectData,
-      });
-    } catch (err) {
-      debugWarn(1, '[Resolution] appendEvent(pushTriggeredAbility reflexive mana payment) failed:', err);
-    }
-
-    io.to(gameId).emit('chat', {
-      id: `m_${Date.now()}`,
-      gameId,
-      from: 'system',
-      message: `${sourceName}: ${getPlayerName(game, controllerId)} paid ${formatReflexiveManaAmount(paidAmount, paymentUnit)}.`,
-      ts: Date.now(),
-    });
-
-    if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
-    broadcastGame(io, game, gameId);
-    return true;
-  }
+  // Reflexive "pay any amount of mana / pay {X}. When you do" (and combat attack-trigger payments).
+  if (await tryHandleReflexiveManaPaymentChoice(io, game, gameId, step, response)) return true;
 
   if (stepData?.reflexiveFixedPaymentChoice === true) {
     const choiceId = extractId(selectedOption) || (response.cancelled ? 'decline' : null) || 'decline';

@@ -6,6 +6,7 @@ import { collectBattlefieldPermanentsForCountExpression } from './oracleIRExecut
 import { normalizeOracleText } from './oracleIRExecutorPlayerUtils';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 import { getSourceBattlefieldPermanent } from './oracleIRExecutorCreatureStepUtils';
+import { evaluateForEachCountPhraseFallbacks } from './oracleIRExecutorForEachCountPhrases';
 
 const COUNT_WORDS: Record<string, number> = {
   a: 1,
@@ -59,7 +60,8 @@ function evaluateCountExpression(
   exprRaw: string,
   ctx: OracleIRExecutionContext,
   runtime?: ModifyPtRuntime,
-  targetPlayerId?: PlayerID
+  targetPlayerId?: PlayerID,
+  depth = 0,
 ): number | null {
   const expr = normalizeOracleText(exprRaw);
   if (!expr) return null;
@@ -91,7 +93,13 @@ function evaluateCountExpression(
     if (evaluated !== null) return Math.max(0, evaluated);
   }
 
-  return null;
+  if (depth > 1) return null;
+  // "target player" is the ability's target, not the player this amount is resolved for.
+  return evaluateForEachCountPhraseFallbacks(state, controllerId, expr, ctx, (playerId, next) => (
+    playerId === controllerId && normalizeOracleText(next) === expr
+      ? null
+      : evaluateCountExpression(state, playerId, next, ctx, runtime, targetPlayerId, depth + 1)
+  ), targetPlayerId);
 }
 
 /**

@@ -13,6 +13,10 @@
  *   4. payDeferredActivationCostForStep re-applies them once the targets are chosen (and drops the
  *      activation if they can no longer be paid). Cancelling the prompt pays nothing.
  *
+ * A family that only finds out there is no legal target after paying (graveyard / counter / attacking-creature targets, equip)
+ * answers NO_VALID_TARGETS; nothing else committed, so activationNoTargetRollback puts the mana, life, energy, tapped permanents
+ * and counters back (CR 601.2c: no target, no activation, no cost).
+ *
  * Persistence is untouched: the activation event already records the payment and the persisted
  * queued step carries no deferred cost, so replay applies the payment exactly once.
  */
@@ -21,6 +25,7 @@ import type { Server } from "socket.io";
 import { ResolutionStepStatus, ResolutionStepType, ResolutionQueueManager } from "../../state/resolution/index.js";
 import { debug } from "../../utils/debug.js";
 import { broadcastGame, emitToPlayer, ensureGame } from "../util.js";
+import { rollbackFailedActivation, takeRollbackSnapshot, watchActivationErrors } from "./activationNoTargetRollback.js";
 
 type CostSnapshot = {
   pool: Record<string, number>;
@@ -105,8 +110,14 @@ export function withActivationTargetsBeforeCosts<P extends { gameId?: unknown; p
       return;
     }
     const before = snapshot(game, playerId, permanentId);
+    const rollbackSnapshot = takeRollbackSnapshot(game, playerId, permanentId);
     const priorStepIds = new Set((ResolutionQueueManager.getQueue(gameId)?.steps || []).map((s: any) => String(s?.id || '')));
-    await handler(payload);
+    const watch = watchActivationErrors(socket);
+    try {
+      await handler(payload);
+    } finally {
+      watch.stop();
+    }
 
     const steps: any[] = ResolutionQueueManager.getQueue(gameId)?.steps || [];
     const targetStep = steps.find((s: any) => s && !priorStepIds.has(String(s.id || ''))
@@ -114,7 +125,15 @@ export function withActivationTargetsBeforeCosts<P extends { gameId?: unknown; p
       && String(s.targetsChosenFor || s.playerId || '') === playerId
       && sourceIdOf(s) === permanentId
       && isAbilityTargetPromptStep(s));
-    if (!targetStep) return;
+    if (!targetStep) {
+      const nothingQueued = steps.every((s: any) => priorStepIds.has(String(s?.id || '')));
+      if (watch.codes.length > 0 && nothingQueued && rollbackFailedActivation(game, rollbackSnapshot)) {
+        debug(2, `[activationTargetsBeforeCosts] ${permanentId}: no legal target after cost payment; cost rolled back (CR 601.2c)`);
+        if (typeof game.bumpSeq === 'function') game.bumpSeq();
+        broadcastGame(io, game, gameId);
+      }
+      return;
+    }
 
     const after = snapshot(game, playerId, permanentId);
     const poolDelta = numericDelta(before.pool, after.pool);

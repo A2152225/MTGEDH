@@ -17,7 +17,8 @@ import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { attachOracleIrResumeMetadata, isOracleIrPlayerChoiceGap } from '../oracleIrServerPromptResumeUtils.js';
 
-const SINGLE_CARD_FROM_YOUR_HAND = /^(?:a|an|one) card from your hand$/i;
+const SINGLE_CARD_FROM_YOUR_HAND = /^(?:a|an|one) card from your hand(?: face down)?$/i;
+const FACE_DOWN = /\bface down$/i;
 
 /** True when this move_zone step is a mandatory "exile a card from your hand". */
 export function isHandCardToExileChoiceStep(step: unknown): boolean {
@@ -91,6 +92,8 @@ export function queueHandCardToExileChoicePromptsFromOracleIRResult(
       moveChosenHandCardToExileController: controller,
       moveChosenHandCardToExileSourceName: sourceName,
       moveChosenHandCardToExileSourceId: sourceId,
+      moveChosenHandCardToExileFaceDown: FACE_DOWN.test(String((step as any).what?.text || (step as any).raw || '')) || undefined,
+      oracleIrAnsweredGapRaws: [raw],
     } as Record<string, unknown>, result, { ...params, sourceName, sourceId }) as any);
   }
 }

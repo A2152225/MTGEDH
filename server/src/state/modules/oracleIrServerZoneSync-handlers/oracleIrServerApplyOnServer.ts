@@ -51,6 +51,7 @@ import { applyOracleIrSpellLifelinkGain } from '../spellLifelinkGrant.js';
 import { getCurrentPowerToughness } from '../currentPowerToughness.js';
 import { queueBattlefieldEntryReplacementPromptsAfterOracleIR } from '../oracleIrBattlefieldEntryPrompts.js';
 import { queueOracleIrReflexiveWhenYouDoFollowups } from '../triggerReflexiveWhenYouDoQueueUtils.js';
+import { queuePendingPreventionFollowUps } from '../preventionFollowUpQueue.js';
 import { queueOracleIrReflexiveSacrificeDamageFollowups } from '../triggerReflexiveSacrificeDamageQueueUtils.js';
 import { syncDerivedContinuousEffects } from '../staticEffectSpec.js';
 import { recalculatePlayerEffects } from '../game-state-effects.js';
@@ -101,6 +102,7 @@ import {
 import { queueWarpWorldChoicePromptsFromOracleIRResult } from './oracleIrServerWarpWorldChoicePrompts.js';
 import { queueCoinIgnoreOnePromptsFromOracleIRResult } from './oracleIrServerCoinIgnoreOnePrompts.js';
 import { queueDieRollAgainPromptFromOracleIRResult } from './oracleIrServerDieRollAgainPrompts.js';
+import { queueChooseDieResultPromptFromOracleIRResult } from './oracleIrServerChooseDieResultPrompts.js';
 import {
   queueCopyPermanentChoicePromptsFromOracleIRResult,
   queueMoveZoneChoicePromptsFromOracleIRResult,
@@ -521,6 +523,7 @@ export function applyOracleIRStepsOnServer(
     sourceId: String(irCtx.sourceId || '').trim() || undefined,
     triggerItem: resolutionTriggerItem,
   });
+  queuePendingPreventionFollowUps(ctx, state);
   queuePlayerChoicePromptsFromOracleIRResult(ctx, state, result, {
     controller,
     sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
@@ -734,6 +737,7 @@ export function applyOracleIRStepsOnServer(
     irCtx,
   });
   queueDieRollAgainPromptFromOracleIRResult(ctx, state, result, { controller, sourceName: String(irCtx.sourceName || '').trim() || 'Ability', sourceId: String(irCtx.sourceId || '').trim() || undefined, irCtx }); // B52
+  queueChooseDieResultPromptFromOracleIRResult(ctx, state, result, { controller, sourceName: String(irCtx.sourceName || '').trim() || 'Ability', sourceId: String(irCtx.sourceId || '').trim() || undefined, irCtx, steps: adjustedSteps });
   queueSeparateIntoPilesPromptsFromOracleIRResult(ctx, state, result, {
     controller,
     sourceName: String(irCtx.sourceName || '').trim() || 'Ability',

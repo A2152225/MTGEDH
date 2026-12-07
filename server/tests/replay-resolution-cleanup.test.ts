@@ -288,7 +288,7 @@ describe('pruneObsoleteResolutionQueueAfterReplay', () => {
         card: {
           id: 'talon_1',
           name: 'Royal Talon Fighter Jet',
-          type_line: 'Artifact Creature — Vehicle',
+          type_line: 'Artifact Creature â€” Vehicle',
           mana_cost: '{X}{W}',
         },
       }],
@@ -330,7 +330,7 @@ describe('pruneObsoleteResolutionQueueAfterReplay', () => {
           hand: [{
             id: 'talon_hand',
             name: 'Royal Talon Fighter Jet',
-            type_line: 'Artifact Creature — Vehicle',
+            type_line: 'Artifact Creature â€” Vehicle',
             mana_cost: '{X}{W}',
           }],
         },

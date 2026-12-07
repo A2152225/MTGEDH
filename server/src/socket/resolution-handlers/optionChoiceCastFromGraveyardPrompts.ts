@@ -23,6 +23,7 @@ import type {
 import { debugWarn } from "../../utils/debug.js";
 import { handlePlayLandRequest, requestCastSpellForSocket } from "../game-actions.js";
 import { emitToPlayer } from "../util.js";
+import { clearCastFromGraveyardGrant, findCardGraveyardOwner } from "../../state/modules/castFromAnyGraveyard.js";
 import { extractOptionChoiceSelectionId } from "./resolutionOptionChoiceSelectionIds.js";
 
 function appendCastFromGraveyardPromptResolveEvent(
@@ -134,7 +135,13 @@ export async function handleCastFromGraveyardPromptChoice(
 
   const choiceId = extractOptionChoiceSelectionId(response.selections) || 'decline';
   const graveyardCardId = String(stepData.castFromGraveyardCardId);
-  const zones = game.state?.zones?.[playerId];
+  // "From a graveyard" (Halo Forager): the card may sit in its owner's graveyard, not the caster's.
+  const ownGraveyard = game.state?.zones?.[playerId]?.graveyard;
+  const inOwnGraveyard = Array.isArray(ownGraveyard) && ownGraveyard.some((c: any) => c?.id === graveyardCardId);
+  const graveyardOwnerId = inOwnGraveyard
+    ? String(playerId)
+    : String(stepData.castFromGraveyardOwnerId || findCardGraveyardOwner(game.state, graveyardCardId) || playerId);
+  const zones = game.state?.zones?.[graveyardOwnerId];
   const graveyard = Array.isArray(zones?.graveyard) ? zones.graveyard : [];
   const cardIndex = graveyard.findIndex((c: any) => c?.id === graveyardCardId);
   const castWithoutPayingManaCost = stepData.castFromGraveyardWithoutPayingManaCost === true;
@@ -167,6 +174,10 @@ export async function handleCastFromGraveyardPromptChoice(
         }
       );
     }
+  }
+
+  if (choiceId !== 'cast' && cardIndex !== -1) {
+    clearCastFromGraveyardGrant(graveyard[cardIndex]);
   }
 
   appendCastFromGraveyardPromptResolveEvent(gameId, game, {

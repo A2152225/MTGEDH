@@ -13,15 +13,15 @@ import { parseObjectSelector } from './oracleIRParserUtils';
 export function parseResidualWardAndEvidenceGuardsOne(
   raw: string, sequence: { sequence?: 'then' }
 ): readonly OracleEffectStep[] | null {
-  const wardDiscardMatch = raw.match(/^ward[-�]discard a card or pay (\{[^}]+\})$/i);
+  const wardDiscardMatch = raw.match(/^ward[-—]discard a card or pay (\{[^}]+\})$/i);
   if (wardDiscardMatch) {
     const cost = String(wardDiscardMatch[1] || '').trim();
     return [{
       kind: 'grant_static_ability',
       target: parseObjectSelector('this permanent'),
-      effectText: [`ward�Discard a card or pay ${cost}`],
+      effectText: [`ward—Discard a card or pay ${cost}`],
       duration: 'static',
-      raw: `Ward�Discard a card or pay ${cost}`,
+      raw: `Ward—Discard a card or pay ${cost}`,
       ...sequence,
     } as unknown as OracleEffectStep];
   }
@@ -71,7 +71,7 @@ export function parseResidualWardAndEvidenceGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^you\s+control\s+target\s+player\s+during\s+that\s+player(?:'|�)?s\s+next\s+turn$/i.test(raw)) {
+  if (/^you\s+control\s+target\s+player\s+during\s+that\s+player(?:'|’)?s\s+next\s+turn$/i.test(raw)) {
     return [{
       kind: 'grant_temporary_ability',
       target: parseObjectSelector('target player'),
@@ -82,7 +82,7 @@ export function parseResidualWardAndEvidenceGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const unspentManaMatch = raw.match(/^you\s+don(?:'|�)?t\s+lose\s+unspent\s+(.+?)\s+mana\s+as\s+steps\s+and\s+phases\s+end$/i);
+  const unspentManaMatch = raw.match(/^you\s+don(?:'|’)?t\s+lose\s+unspent\s+(.+?)\s+mana\s+as\s+steps\s+and\s+phases\s+end$/i);
   if (unspentManaMatch) {
     return [{
       kind: 'grant_static_ability',

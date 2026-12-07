@@ -112,6 +112,22 @@ export function normalizeOracleManaCostString(manaCost: string | undefined): str
   });
 }
 
+export function getManaColorsSpentList(obj: any): readonly string[] | null {
+  if (!obj) return null;
+  const candidates: unknown[] = [
+    obj?.manaColorsSpent,
+    obj?.card?.manaColorsSpent,
+    obj?.manaSpentColors,
+    obj?.card?.manaSpentColors,
+  ];
+  for (const candidate of candidates) {
+    if (!Array.isArray(candidate) || candidate.length === 0) continue;
+    const colors = candidate.map((item) => String(item || '').trim()).filter(Boolean);
+    if (colors.length > 0) return colors;
+  }
+  return null;
+}
+
 export function getColorsOfManaSpent(obj: any): number | null {
   if (!obj) return null;
 

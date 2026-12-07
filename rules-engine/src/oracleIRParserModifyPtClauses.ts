@@ -30,7 +30,7 @@ export function tryParseTemporaryModifyPtClause(params: {
   };
 
   const workingClause = normalizeOracleText(clause)
-    .replace(/^[\u2022â€¢]\s+/, '')
+    .replace(/^[\u2022•]\s+/, '')
     .replace(/^have\s+(?=target|that|the|this|it\b|each|all|creatures?\b|unblocked\b)/i, '')
     .trim();
 

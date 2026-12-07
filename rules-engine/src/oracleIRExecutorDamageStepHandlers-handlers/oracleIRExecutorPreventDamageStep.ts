@@ -16,6 +16,7 @@ import {
   registerDamagePreventionEffect,
 } from '../oracleIRDamagePrevention';
 import { trySpecialPreventDamageStep } from '../oracleIRExecutorSpecialTargetHandlers';
+import { widenRegisteredShieldToControllerPermanents } from '../damagePreventionRecipientScope';
 import { getColorsFromObject } from '../oracleIRExecutorManaUtils';
 import { resolveOracleQuantity } from '../oracleIRExecutorResolveQuantity';
 import { quantityToNumber, resolvePlayersFromDamageTarget } from '../oracleIRExecutorPlayerUtils';
@@ -28,6 +29,18 @@ import {
 } from './oracleIRExecutorDamagePreventionLookups';
 
 export function applyPreventDamageStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'prevent_damage' }>,
+  ctx: OracleIRExecutionContext
+): PreventDamageStepHandlerResult {
+  const result = applyPreventDamageStepForRecipient(state, step, ctx);
+  const nextState = (result as any)?.applied ? (result as any).state : undefined;
+  if (!nextState) return result;
+  // "... dealt to you and/or permanents you control" covers your permanents too.
+  return { ...result, state: widenRegisteredShieldToControllerPermanents(state, nextState, String(step.raw || '')) } as PreventDamageStepHandlerResult;
+}
+
+function applyPreventDamageStepForRecipient(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'prevent_damage' }>,
   ctx: OracleIRExecutionContext
@@ -73,7 +86,7 @@ export function applyPreventDamageStep(
 
   if (
     step.amount !== 'all' &&
-    /prevent the next x damage that would be dealt to you this turn/i.test(rawLower)
+    /prevent the next x damage that would be dealt to you(?: and\/or permanents you control)? this turn/i.test(rawLower)
   ) {
     const controllerId = (String(ctx.controllerId || '').trim() || 'p1') as PlayerID;
     const shieldAmount =
@@ -124,6 +137,60 @@ export function applyPreventDamageStep(
       state: registerDamagePreventionEffect(state, effect),
       log: [`Prevent the next ${shieldAmount} damage to ${controllerId} this turn`],
     };
+  }
+
+  // "The next time a source of your choice would deal damage to you / any target this turn, prevent
+  // that damage" (Deflecting Palm, New Way Forward, Honorable Passage): a one-shot shield against the
+  // chosen source when that source is bound.
+  const nextTimeChosenSource = rawLower.match(
+    /^the next time a source of your choice would deal damage to (you|any target) this turn, prevent that damage$/,
+  );
+  // "Prevent all damage that would be dealt to you this turn by a source of your choice": the same
+  // chosen-source shield, but it lasts the whole turn instead of being used up.
+  const allTurnChosenSource = /^prevent all damage that would be dealt to you this turn by a source of your choice\.?$/.test(rawLower);
+  if (step.amount === 'all' && allTurnChosenSource) {
+    const chosenSourceId = resolvePreventionTargetSourceId(state, ctx);
+    if (chosenSourceId) {
+      const controllerId = (String(ctx.controllerId || '').trim() || 'p1') as PlayerID;
+      const effect = {
+        ...createSourceChoiceDamagePreventionEffect({
+          state,
+          sourceId: ctx.sourceId,
+          sourceName: ctx.sourceName,
+          controllerId: ctx.controllerId,
+          targetSourceId: chosenSourceId,
+          targetPlayerId: controllerId,
+          description: `Prevent all damage ${chosenSourceId} would deal to ${controllerId} this turn`,
+        }),
+        consumeOnUse: false,
+      };
+      return {
+        applied: true,
+        state: registerDamagePreventionEffect(state, effect),
+        log: [`Prevent all damage ${chosenSourceId} would deal to ${controllerId} this turn`],
+      };
+    }
+  }
+  if (step.amount === 'all' && nextTimeChosenSource) {
+    const chosenSourceId = resolvePreventionTargetSourceId(state, ctx);
+    if (chosenSourceId) {
+      const controllerId = (String(ctx.controllerId || '').trim() || 'p1') as PlayerID;
+      const toYou = nextTimeChosenSource[1] === 'you';
+      const effect = createSourceChoiceDamagePreventionEffect({
+        state,
+        sourceId: ctx.sourceId,
+        sourceName: ctx.sourceName,
+        controllerId: ctx.controllerId,
+        targetSourceId: chosenSourceId,
+        ...(toYou ? { targetPlayerId: controllerId } : {}),
+        description: `Prevent the next damage ${chosenSourceId} would deal to ${toYou ? controllerId : 'any target'} this turn`,
+      });
+      return {
+        applied: true,
+        state: registerDamagePreventionEffect(state, effect),
+        log: [`Prevent the next damage ${chosenSourceId} would deal to ${toYou ? controllerId : 'any target'} this turn`],
+      };
+    }
   }
 
   if (

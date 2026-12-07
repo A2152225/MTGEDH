@@ -132,7 +132,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const keywordMetadata = raw.match(/^(airbend\s+up\s+to\s+one\s+target\s+creature|incubate\s+x,\s+where\s+x\s+is\s+(?:its\s+power|that\s+spell(?:'|�)?s\s+mana\s+value)|it\s+endures\s+\d+|support\s+x)$/i);
+  const keywordMetadata = raw.match(/^(airbend\s+up\s+to\s+one\s+target\s+creature|incubate\s+x,\s+where\s+x\s+is\s+(?:its\s+power|that\s+spell(?:'|’)?s\s+mana\s+value)|it\s+endures\s+\d+|support\s+x)$/i);
   if (keywordMetadata) {
     return staticMetadata('keyword action', raw);
   }
@@ -462,7 +462,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const creatureControllerSacrifice = raw.match(/^target\s+creature(?:'|�)?s\s+controller\s+sacrifices\s+it$/i);
+  const creatureControllerSacrifice = raw.match(/^target\s+creature(?:'|’)?s\s+controller\s+sacrifices\s+it$/i);
   if (creatureControllerSacrifice) {
     return [{
       kind: 'sacrifice',
@@ -573,12 +573,12 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
   const chooseMetadata = raw.match(/^(?:as\s+this\s+creature\s+enters,\s+)?(?:secretly\s+)?choose\s+(.+)$/i);
   if (chooseMetadata) {
     const choiceText = String(chooseMetadata[1] || '').trim();
-    if (/^(?:a\s+card\s+in\s+your\s+hand|a\s+creature\s+at\s+random|a\s+land\s+type|a\s+number|a\s+player\s+at\s+random|another\s+target\s+creature|any\s+number\s+of\s+creatures\s+with\s+different\s+powers|target\s+attacking\s+or\s+blocking\s+creature|target\s+creature\s+you\s+don(?:'|�)?t\s+control|target\s+opponent\s+who\s+has\s+more\s+life\s+than\s+you\s+do\s+as\s+you\s+activate\s+this\s+ability|target\s+player|target\s+wall\s+creature|a\s+creature\s+type|an\s+opponent)$/i.test(choiceText)) {
+    if (/^(?:a\s+card\s+in\s+your\s+hand|a\s+creature\s+at\s+random|a\s+land\s+type|a\s+number|a\s+player\s+at\s+random|another\s+target\s+creature|any\s+number\s+of\s+creatures\s+with\s+different\s+powers|target\s+attacking\s+or\s+blocking\s+creature|target\s+creature\s+you\s+don(?:'|’)?t\s+control|target\s+opponent\s+who\s+has\s+more\s+life\s+than\s+you\s+do\s+as\s+you\s+activate\s+this\s+ability|target\s+player|target\s+wall\s+creature|a\s+creature\s+type|an\s+opponent)$/i.test(choiceText)) {
       return staticMetadata('choice', `choose ${choiceText}`);
     }
   }
 
-  const staticRestriction = raw.match(/^(players\s+can(?:'|�)?t\s+(?:cast\s+spells\s+from\s+graveyards\s+or\s+libraries|draw\s+cards|play\s+lands|untap\s+more\s+than\s+one\s+artifact\s+during\s+their\s+untap\s+steps)|spells\s+and\s+abilities\s+your\s+opponents\s+control\s+can(?:'|�)?t\s+cause\s+you\s+to\s+sacrifice\s+permanents|spells\s+you\s+control\s+can(?:'|�)?t\s+be\s+countered|enchanted\s+creature\s+can(?:'|�)?t\s+be\s+the\s+target\s+of\s+spells\s+or\s+abilities\s+your\s+opponents\s+control|enchanted\s+creature\s+has\s+protection\s+from\s+black\s+and\s+from\s+red|enchanted\s+creature\s+loses\s+flying|nontoken\s+creatures\s+you\s+control\s+have\s+riot|each\s+nonland\s+card\s+in\s+your\s+hand\s+without\s+foretell\s+has\s+foretell|each\s+creature\s+card\s+in\s+your\s+graveyard\s+has\s+scavenge)$/i);
+  const staticRestriction = raw.match(/^(players\s+can(?:'|’)?t\s+(?:cast\s+spells\s+from\s+graveyards\s+or\s+libraries|draw\s+cards|play\s+lands|untap\s+more\s+than\s+one\s+artifact\s+during\s+their\s+untap\s+steps)|spells\s+and\s+abilities\s+your\s+opponents\s+control\s+can(?:'|’)?t\s+cause\s+you\s+to\s+sacrifice\s+permanents|spells\s+you\s+control\s+can(?:'|’)?t\s+be\s+countered|enchanted\s+creature\s+can(?:'|’)?t\s+be\s+the\s+target\s+of\s+spells\s+or\s+abilities\s+your\s+opponents\s+control|enchanted\s+creature\s+has\s+protection\s+from\s+black\s+and\s+from\s+red|enchanted\s+creature\s+loses\s+flying|nontoken\s+creatures\s+you\s+control\s+have\s+riot|each\s+nonland\s+card\s+in\s+your\s+hand\s+without\s+foretell\s+has\s+foretell|each\s+creature\s+card\s+in\s+your\s+graveyard\s+has\s+scavenge)$/i);
   if (staticRestriction) {
     return staticMetadata('static restriction', raw);
   }
@@ -588,7 +588,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
     return staticMetadata('static ability', raw);
   }
 
-  const copyMetadata = raw.match(/^(copy\s+it,\s+except\s+the\s+copy\s+isn(?:'|�)?t\s+legendary|each\s+copy\s+targets\s+a\s+different\s+one\s+of\s+those\s+permanents\s+and\s+players)$/i);
+  const copyMetadata = raw.match(/^(copy\s+it,\s+except\s+the\s+copy\s+isn(?:'|’)?t\s+legendary|each\s+copy\s+targets\s+a\s+different\s+one\s+of\s+those\s+permanents\s+and\s+players)$/i);
   if (copyMetadata) {
     return staticMetadata('copy', raw);
   }
@@ -748,7 +748,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsThree(
     } as unknown as OracleEffectStep];
   }
 
-  const theyArePtType = raw.match(/^they(?:'|�)?re\s+(\d+)\/(\d+)\s+(.+)$/i);
+  const theyArePtType = raw.match(/^they(?:'|’)?re\s+(\d+)\/(\d+)\s+(.+)$/i);
   if (theyArePtType) {
     return [{
       kind: 'grant_static_ability',

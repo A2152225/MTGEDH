@@ -12,9 +12,11 @@ import {
   isCategorizeOpcodeRetiredUnderOracleIrPrimary,
   shouldSkipSpellUncategorizedFallback,
 } from './oracleIrSpellLegacyRouting.js';
+import { isTargetOnlySpellSpecOwnedByOracleIr } from './oracleIrSpellTargetOnlyLegacyOwnership.js';
 import { wasSpellCastFromGraveyard } from './stackResolveSpellCopyChoiceUtils.js';
 import type { categorizeSpell } from '../../rules-engine/targeting.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
+import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
 
 function buildUncategorizedSpellIrContext(
   caster: PlayerID,
@@ -24,9 +26,16 @@ function buildUncategorizedSpellIrContext(
     sourcePermanentId?: string;
     sourceId?: string;
     castFromGraveyard?: boolean;
+    sourceItem?: any;
   },
   targetBinding: ReturnType<typeof inferOracleIrTargetBinding>,
 ) {
+  const sourceManaSpentTotal = getAmountOfManaSpent(options.sourceItem);
+  const sourceManaColorsSpent = getManaColorsSpentList(options.sourceItem);
+  const dieRollResultsRaw = (options.sourceItem as any)?.dieRollResults ?? (options.sourceItem as any)?.card?.dieRollResults;
+  const dieRollResults = Array.isArray(dieRollResultsRaw)
+    ? dieRollResultsRaw.map(Number).filter((value: number) => Number.isFinite(value))
+    : [];
   return buildOracleIRExecutionContext(
     {
       controllerId: caster,
@@ -34,6 +43,9 @@ function buildUncategorizedSpellIrContext(
       sourceName: spellName,
       sourceObjectType: 'spell',
       xValue: options.xValue,
+      ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
+      ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),
+      ...(dieRollResults.length > 0 ? { dieRollResults } : {}),
       ...(options.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
       ...oracleIrTargetBindingToBaseContext(targetBinding),
       selectorContext: oracleIrTargetBindingToBaseContext(targetBinding).selectorContext,
@@ -90,7 +102,9 @@ export function tryApplyInstantSorceryUncategorizedSpellFallback(
       !isOracleIrSpellPrimaryEnabled()
       && isCategorizeOpcodeRetiredUnderOracleIrPrimary(specOp)
       && legacyCategorizeSpecMissesZoneIntent(options.oracleText, options.spellSpec);
-    if (!allowDeletedResolveFallback && !allowRetiredLegacySupplement) {
+    // Target-only specs (TARGET_PERMANENT ...) make no effects; fully IR-wired text resolves via IR.
+    const allowTargetOnlyIrFallback = isTargetOnlySpellSpecOwnedByOracleIr(specOp, options.oracleText, spellName);
+    if (!allowDeletedResolveFallback && !allowRetiredLegacySupplement && !allowTargetOnlyIrFallback) {
       return 0;
     }
   }
@@ -113,6 +127,7 @@ export function tryApplyInstantSorceryUncategorizedSpellFallback(
       sourcePermanentId: String(item?.source || item?.permanentId || ''),
       sourceId: String(item?.id || card?.id || ''),
       castFromGraveyard,
+      sourceItem: item,
     },
     targetBinding,
   );

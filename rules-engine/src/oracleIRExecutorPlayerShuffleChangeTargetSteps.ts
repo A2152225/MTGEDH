@@ -101,7 +101,8 @@ export function applyExileNamedCardsFromZonesStep(
         const name = String(card?.name || card?.card?.name || '').trim().toLowerCase();
         if (name !== normalizedName) continue;
         selectedIndexes.add(index);
-        const exiledCard = { ...card, zone: 'exile' };
+        // exiledFromZone: "draws a card for each card exiled from their hand this way".
+        const exiledCard = { ...card, zone: 'exile', exiledFromZone: zone };
         zoneSelections.push(card);
         selectedCards.push(exiledCard);
         remainingSlots -= 1;
@@ -141,7 +142,7 @@ export function applyExileNamedCardsFromZonesStep(
           }, ledgerRecordedViaBridge);
         }
         nextState = commitResult.state;
-        allExiledCards.push(...commitResult.movedCards);
+        allExiledCards.push(...commitResult.movedCards.map((moved: any) => ({ ...moved, exiledFromZone: zone })));
         if (commitResult.ledgerRecordedViaBridge) {
           ledgerRecordedViaBridge = true;
         }
@@ -150,21 +151,26 @@ export function applyExileNamedCardsFromZonesStep(
       continue;
     }
 
+    // Write through the canonical zones[pid] lists (with the player mirror and counts), reading
+    // each source zone the same way the selection loop did so the indexes line up.
+    const priorZones = (nextState as any).zones;
+    const clonedPlayer: any = { ...player };
     nextState = {
       ...(nextState as any),
-      players: nextState.players.map((entry: any) => {
-        if (entry.id !== playerId) return entry;
-        const nextEntry: any = { ...entry };
-        for (const zone of step.zones) {
-          const selectedIndexes = selectedByZone.get(zone) ?? new Set<number>();
-          if (selectedIndexes.size === 0) continue;
-          const cards = Array.isArray(entry[zone]) ? entry[zone] : [];
-          nextEntry[zone] = cards.filter((_: unknown, index: number) => !selectedIndexes.has(index));
-        }
-        nextEntry.exile = [...(Array.isArray(entry.exile) ? entry.exile : []), ...selectedCards];
-        return nextEntry;
-      }),
+      players: nextState.players.map((entry: any) => (entry.id === playerId ? clonedPlayer : entry)),
+      ...(priorZones && typeof priorZones === 'object'
+        ? { zones: { ...priorZones, [playerId]: { ...(priorZones[playerId] || {}) } } }
+        : {}),
     } as GameState;
+    for (const zone of step.zones) {
+      const selectedIndexes = selectedByZone.get(zone) ?? new Set<number>();
+      if (selectedIndexes.size === 0) continue;
+      const cards = readPlayerZoneCards(nextState, playerId, clonedPlayer, zone as 'hand' | 'graveyard' | 'library');
+      writePlayerZoneCards(nextState, playerId, clonedPlayer, zone as 'hand' | 'graveyard' | 'library',
+        cards.filter((_: unknown, index: number) => !selectedIndexes.has(index)));
+    }
+    const priorExile = readPlayerZoneCards(nextState, playerId, clonedPlayer, 'exile');
+    writePlayerZoneCards(nextState, playerId, clonedPlayer, 'exile', [...priorExile, ...selectedCards]);
     log.push(`${playerId} exiled ${selectedCards.length} card(s) named ${chosenCardName}`);
     allExiledCards.push(...selectedCards);
   }
@@ -283,6 +289,8 @@ export function applyShuffleZonesIntoLibraryStep(
   const log: string[] = [];
   let ledgerRecordedViaBridge = false;
   const stepIndex = Number(ctx.currentStepIndex);
+  // "..., then draws that many cards": each player's own number of cards shuffled in.
+  const countByPlayer: Record<string, number> = {};
 
   for (const playerId of players) {
     const player = nextState.players.find(p => p.id === playerId) as any;
@@ -370,10 +378,14 @@ export function applyShuffleZonesIntoLibraryStep(
     }
     const nextLibrary = shuffleArray(readPlayerZoneCards(nextState, playerId, livePlayer, 'library'));
     writePlayerZoneCards(nextState, playerId, livePlayer, 'library', nextLibrary);
+    countByPlayer[playerId] = movingFromHand.length + movingFromGraveyard.length;
     log.push(`${playerId} shuffled ${movingFromHand.length + movingFromGraveyard.length} card(s) from hand/graveyard into their library`);
   }
 
-  return withDiscardLedgerFlags({ applied: true, state: nextState, log }, ledgerRecordedViaBridge);
+  return withDiscardLedgerFlags(
+    { applied: true, state: nextState, log, lastMovedCountByPlayer: countByPlayer },
+    ledgerRecordedViaBridge,
+  );
 }
 
 export function applyChoosePileStep(

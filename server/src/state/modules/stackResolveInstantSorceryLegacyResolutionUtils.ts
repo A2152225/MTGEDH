@@ -172,7 +172,10 @@ export function tryResolveInstantSorceryLegacyResolution(
   });
 
   const graveyardEffectiveOracleText = resolveInstantSorceryGraveyardEffectiveOracleText(item, oracleText);
+  // When the Oracle IR fallback already resolved the spell's text (target-only categorize specs such as
+  // Pulse of Murasa / Reanimate), the automation must not apply the IR-owned clauses a second time.
   applyInstantSorceryGraveyardZoneChangeAutomation(ctx, {
+    oracleIrFallbackApplied: uncategorizedSpellFallbackApplied > 0,
     controller,
     card,
     effectiveCard,

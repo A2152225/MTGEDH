@@ -6,7 +6,22 @@ import {
   applyKeywordPTMod,
   processKeywordTriggers,
   type KeywordTriggerContext,
+  type KeywordTriggerResult,
 } from './keyword-handlers.js';
+
+const KEYWORD_STUBS_DEFER_TO_IR = new Set(['persist', 'undying']);
+
+function keywordResultHasConcreteEffect(result: KeywordTriggerResult): boolean {
+  return Boolean(
+    result.countersAdded
+    || result.tokensCreated
+    || result.lifeChange
+    || result.damage
+    || result.sacrifice
+    || result.ptModification
+    || result.requiresPlayerChoice
+  );
+}
 import { debug } from '../../utils/debug.js';
 import { enqueueSupportedKeywordChoiceStep } from './triggerKeywordChoiceUtils.js';
 import { applyTriggerLifeGain, modifyTriggerEffectLife } from './triggerLifeDamageUtils.js';
@@ -267,5 +282,9 @@ export function applyKeywordTriggerFallbackFromOracle(
     }
   }
 
-  return results.length > 0;
+  // Persist/undying handlers currently only emit a chat line; they must not
+  // swallow the Oracle IR apply that actually returns the creature.
+  return results.some((result) => (
+    !KEYWORD_STUBS_DEFER_TO_IR.has(result.keyword) || keywordResultHasConcreteEffect(result)
+  ));
 }

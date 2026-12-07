@@ -22,6 +22,9 @@ import {
 } from './oracleIRExecutorCreatureStepUtils';
 import { getCounterCountOnObject, normalizeCounterName } from './oracleIRExecutorModifyPtWhereUtils';
 import { tryResolveForEachReferenceAmount } from './oracleIRExecutorForEachQuantity';
+import { resolveSacrificedPermanentReferenceAmount } from './oracleIRExecutorSacrificedCostAmount';
+import { resolveThatPlayerReferenceAmount } from './oracleIRExecutorThatPlayerAmount';
+import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
 import { tryEvaluateCombatDamageReferenceCount } from './oracleIRExecutorCombatDamageCounts';
 
 import type { OracleEffectStep } from './oracleIR';
@@ -83,10 +86,13 @@ export function resolveOracleQuantityForPlayer(
   targetPlayerId: PlayerID,
   options: ResolveOracleQuantityOptions = {},
 ): number | null {
+  const abilityTarget = ctx.selectorContext?.targetPlayerId;
   const ctxForPlayer: OracleIRExecutionContext = {
     ...ctx,
     selectorContext: {
       ...(ctx.selectorContext || {}),
+      // Keep the ability's own target player readable ("for each creature target player controls").
+      ...(abilityTarget && abilityTarget !== targetPlayerId ? { abilityTargetPlayerId: abilityTarget } : {}),
       targetPlayerId,
     },
   };
@@ -170,17 +176,24 @@ export function resolveOracleQuantity(
   const { runtime, targetCreatureId, whereX, step } = options;
 
   const evaluateWhereExpr = (exprRaw: string): number | null => {
-    const raw = normalizeOracleText(String(exprRaw || ''));
+    const raw = normalizeOracleText(String(exprRaw || '')).replace(
+      /^x(?:\s+cards?)?,?\s+where\s+x\s+is\s+/i,
+      '',
+    );
     if (!raw) return null;
     const fromCombat = tryEvaluateCombatDamageReferenceCount(state, controllerId, raw, ctx);
     if (fromCombat !== null) return Math.max(0, fromCombat);
     const fromRevealedMv = resolveGreatestManaValueAmongRevealedThisWay(raw, ctx, runtime as any);
     if (fromRevealedMv !== null) return Math.max(0, fromRevealedMv);
+    // "the mana value of target artifact or creature you control" (Fateful Handoff) reads the bound target.
+    const boundTargetId = targetCreatureId ?? (/\bof target\b/.test(raw)
+      ? String(ctx.targetCreatureId || ctx.targetPermanentId || ctx.selectorContext?.targetPermanentId || '').trim() || undefined
+      : undefined);
     const evaluated = evaluateModifyPtWhereX(
       state,
       controllerId,
       raw.startsWith('x is ') ? raw : `X is ${raw}`,
-      targetCreatureId,
+      boundTargetId,
       ctx,
       runtime,
       0,
@@ -197,14 +210,23 @@ export function resolveOracleQuantity(
   if (qty.kind === 'number') return Math.max(0, Math.floor(qty.value));
 
   if (qty.kind === 'votes_for_choice') {
-    const fromState = Number(
-      (state as any)?.lastVoteResults?.[String(qty.choice || '').toLowerCase()] ??
-        (state as any)?.voteResults?.[String(qty.choice || '').toLowerCase()]
-    );
+    const choice = String(qty.choice || '').toLowerCase();
+    const tallies =
+      ((state as any)?.lastVoteResults && typeof (state as any).lastVoteResults === 'object'
+        ? (state as any).lastVoteResults
+        : null)
+      || ((state as any)?.voteResults && typeof (state as any).voteResults === 'object'
+        ? (state as any).voteResults
+        : null);
     const multiplier = Number.isFinite(Number(qty.multiplier))
       ? Math.max(0, Math.trunc(Number(qty.multiplier)))
       : 1;
-    if (Number.isFinite(fromState)) return Math.max(0, Math.floor(fromState * multiplier));
+    // A resolved ballot that omits a label means that choice received 0 votes,
+    // not that the amount is still unknown (deal 0, draw 0, etc.).
+    if (tallies) {
+      const fromState = Number(tallies[choice] ?? 0);
+      if (Number.isFinite(fromState)) return Math.max(0, Math.floor(fromState * multiplier));
+    }
     const fromCtx = getVoteCountForChoice(ctx, qty.choice);
     return fromCtx === null ? null : Math.max(0, fromCtx * multiplier);
   }
@@ -265,6 +287,9 @@ export function resolveOracleQuantity(
       const ref = Number.isFinite(runtimeRef) ? runtimeRef : Number((ctx as any).lastReferenceAmount ?? ctx.referenceAmount);
       if (Number.isFinite(ref) && Number.isFinite(per)) return Math.max(0, per * ref);
     }
+
+    const destroyedThisWay = resolveDestroyedThisWayAmount(normalized, ctx, runtime, step);
+    if (destroyedThisWay !== null) return destroyedThisWay;
 
     const forEachAmount = tryResolveForEachReferenceAmount(state, controllerId, normalized, ctx, {
       runtime,
@@ -349,6 +374,13 @@ export function resolveOracleQuantity(
       if (Number.isFinite(xValue)) return Math.max(0, Math.floor(xValue) * 2);
     }
 
+    const timesXMatch = normalized.replace(/\s+cards?\s*$/i, '').trim().match(/^(two|three|four|five) times x$/i);
+    if (timesXMatch) {
+      const xValue = Number(ctx.xValue);
+      const factor = ({ two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[timesXMatch[1].toLowerCase()];
+      if (Number.isFinite(xValue) && factor) return Math.max(0, Math.floor(xValue) * factor);
+    }
+
     if (normalized === 'twice that much' || normalized === 'twice x') {
       const ref = quantityToNumber({ kind: 'reference_amount', raw: 'that much' }, ctx);
       return ref === null ? null : Math.max(0, ref * 2);
@@ -368,12 +400,6 @@ export function resolveOracleQuantity(
     const multiplier = Number.isFinite(Number((qty as any).multiplier))
       ? Math.max(0, Number((qty as any).multiplier))
       : 1;
-
-    const runtimeAmount = Number(runtime?.lastReferenceAmount);
-    if (Number.isFinite(runtimeAmount)) {
-      const base = Math.max(0, runtimeAmount);
-      return multiplier > 1 ? base * multiplier : base;
-    }
 
     if (normalized === 'x plus one' || normalized.replace(/\s+cards?\s*$/i, '').trim() === 'x plus one') {
       const xValue = Number(ctx.xValue);
@@ -401,6 +427,11 @@ export function resolveOracleQuantity(
       }
     }
 
+    const sacrificedAmount = resolveSacrificedPermanentReferenceAmount(normalized, readSacrificedPermanents(runtime, ctx));
+    if (sacrificedAmount !== null) return sacrificedAmount;
+    const thatPlayerAmount = resolveThatPlayerReferenceAmount(state, normalized, ctx);
+    if (thatPlayerAmount !== null) return thatPlayerAmount;
+
     if (/^cards equal to the sacrificed creature(?:'|\u2019)?s power$/i.test(normalized)) {
       const sacrificed = readSacrificedPermanents(runtime, ctx);
       const sacrificedEntry = pickSacrificedPermanentEntry(sacrificed);
@@ -418,6 +449,16 @@ export function resolveOracleQuantity(
 
     const evaluated = evaluateWhereExpr(normalized);
     if (evaluated !== null) return evaluated;
+
+    // Anaphoric leftovers only. A specified phrase like "the damage dealt to target
+    // opponent this turn" must not inherit lastReferenceAmount from a prior discard.
+    if (/^(?:that many(?: cards?)?|that much|the same number)$/i.test(normalized) || /\bthis way\b/i.test(normalized)) {
+      const runtimeAmount = Number(runtime?.lastReferenceAmount);
+      if (Number.isFinite(runtimeAmount)) {
+        const base = Math.max(0, runtimeAmount);
+        return multiplier > 1 ? base * multiplier : base;
+      }
+    }
 
     const quantity = quantityToNumber(qty, ctx);
     return quantity === null ? null : Math.max(0, quantity);

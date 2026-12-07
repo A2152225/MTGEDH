@@ -9,16 +9,16 @@ export function cleanImpulseClause(raw: string, options?: { stripBulletPrefix?: 
   let cleaned = normalizeOracleText(String(raw || '')).trim();
 
   if (options?.stripBulletPrefix) {
-    cleaned = cleaned.replace(/^[\u2022â€¢]\s+/g, '');
+    cleaned = cleaned.replace(/^[\u2022•]\s+/g, '');
   }
 
   return cleaned
     .replace(/^(?:the\s+)?defending player\s+may\b/i, 'that opponent may')
     .replace(/^then\b\s*/i, '')
     .replace(/^if you do,\s*/i, '')
-    .replace(/^if you don[â€™']t,\s*/i, '')
+    .replace(/^if you don[’']t,\s*/i, '')
     .replace(/^otherwise,?\s*/i, '')
-    .replace(/^if you don[â€™']t cast (?:it|that card|the exiled card) this way,\s*/i, '')
+    .replace(/^if you don[’']t cast (?:it|that card|the exiled card) this way,\s*/i, '')
     .replace(/,+\s*$/g, '')
     .trim();
 }

@@ -271,6 +271,11 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
         remainderRandomOrder: built.restRandomOrder,
         availableCards: built.availableCards.map(normalizeTopLibraryPromptCard),
         ...(built.lookedCount > 0 ? { contextValue: built.lookedCount } : {}),
+        // "Look at the top X" (Memory Deluge: X = mana spent): the resume re-runs the step after
+        // the spell left the stack, so carry the X actually used for the look.
+        ...(built.lookedCount > 0 && String((step as any).amount?.kind || '') === 'x'
+          ? { oracleIrXValue: built.lookedCount }
+          : {}),
         oracleIrChoiceStepJson: JSON.stringify([step]),
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,

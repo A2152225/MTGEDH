@@ -87,7 +87,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const thisSpellCantBeCountered = clause.match(/^this spell can(?:not|(?:'|â€™)t) be countered$/i);
+    const thisSpellCantBeCountered = clause.match(/^this spell can(?:not|(?:'|’)t) be countered$/i);
     if (thisSpellCantBeCountered) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -98,7 +98,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const spellsCantBeCountered = clause.match(/^(.+?\s+spells?\s+you\s+control)\s+can(?:'|â€™)?t\s+be\s+countered$/i);
+    const spellsCantBeCountered = clause.match(/^(.+?\s+spells?\s+you\s+control)\s+can(?:'|’)?t\s+be\s+countered$/i);
     if (spellsCantBeCountered) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -109,7 +109,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const spellCantBeCopied = clause.match(/^(.+?)\s+can(?:not|(?:'|â€™)t)\s+be\s+copied$/i);
+    const spellCantBeCopied = clause.match(/^(.+?)\s+can(?:not|(?:'|’)t)\s+be\s+copied$/i);
     if (spellCantBeCopied) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -186,7 +186,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const doublePowerUntilEot = clause.match(/^double\s+(.+?)(?:'|â€™)?s\s+power\s+until\s+end\s+of\s+turn$/i);
+    const doublePowerUntilEot = clause.match(/^double\s+(.+?)(?:'|’)?s\s+power\s+until\s+end\s+of\s+turn$/i);
     if (doublePowerUntilEot) {
       return withMeta({
         kind: 'modify_pt',
@@ -198,7 +198,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const excessDamageToController = clause.match(/^excess\s+damage\s+is\s+dealt\s+to\s+(.+?)(?:'|â€™)?s\s+controller\s+instead$/i);
+    const excessDamageToController = clause.match(/^excess\s+damage\s+is\s+dealt\s+to\s+(.+?)(?:'|’)?s\s+controller\s+instead$/i);
     if (excessDamageToController) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -229,7 +229,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const remainsTappedUntapRestriction = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+its\s+controller(?:'|â€™)?s\s+untap\s+step\s+for\s+as\s+long\s+as\s+(.+?)\s+remains\s+tapped$/i);
+    const remainsTappedUntapRestriction = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+its\s+controller(?:'|’)?s\s+untap\s+step\s+for\s+as\s+long\s+as\s+(.+?)\s+remains\s+tapped$/i);
     if (remainsTappedUntapRestriction) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -240,7 +240,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const staticUntapLock = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+their\s+controllers?(?:'|â€™)?\s+untap\s+steps$/i);
+    const staticUntapLock = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+their\s+controllers?(?:'|’)?\s+untap\s+steps$/i);
     if (staticUntapLock) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -273,7 +273,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const cantPlayLandsThisTurn = clause.match(/^(.+?)\s+can(?:not|(?:'|â€™)t)\s+play\s+lands\s+this\s+turn$/i);
+    const cantPlayLandsThisTurn = clause.match(/^(.+?)\s+can(?:not|(?:'|’)t)\s+play\s+lands\s+this\s+turn$/i);
     if (cantPlayLandsThisTurn) {
       return withMeta({
         kind: 'grant_temporary_ability',
@@ -285,7 +285,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
     }
 
     const nextTurnInstantSorceryLock = clause.match(
-      /^(.+?)\s+can(?:not|(?:'|â€™)t)\s+cast\s+instant\s+or\s+sorcery\s+spells\s+during\s+that\s+player(?:'|â€™)?s\s+next\s+turn$/i
+      /^(.+?)\s+can(?:not|(?:'|’)t)\s+cast\s+instant\s+or\s+sorcery\s+spells\s+during\s+that\s+player(?:'|’)?s\s+next\s+turn$/i
     );
     if (nextTurnInstantSorceryLock) {
       return withMeta({
@@ -308,7 +308,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const doublePowerToughness = clause.match(/^double\s+(.+?)(?:'|â€™)?s\s+power\s+and\s+toughness\s+until\s+end\s+of\s+turn$/i);
+    const doublePowerToughness = clause.match(/^double\s+(.+?)(?:'|’)?s\s+power\s+and\s+toughness\s+until\s+end\s+of\s+turn$/i);
     if (doublePowerToughness) {
       return withMeta({
         kind: 'modify_pt',
@@ -479,7 +479,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const alternateLandReturnCost = clause.match(/^you\s+may\s+pay\s+(\{[^}]+\})\s+and\s+return\s+(.+?)\s+to\s+its\s+owner(?:'|â€™)?s\s+hand\s+rather\s+than\s+pay\s+this\s+spell(?:'|â€™)?s\s+mana\s+cost$/i);
+    const alternateLandReturnCost = clause.match(/^you\s+may\s+pay\s+(\{[^}]+\})\s+and\s+return\s+(.+?)\s+to\s+its\s+owner(?:'|’)?s\s+hand\s+rather\s+than\s+pay\s+this\s+spell(?:'|’)?s\s+mana\s+cost$/i);
     if (alternateLandReturnCost) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -490,7 +490,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
       });
     }
 
-    const alternateTapCost = clause.match(/^if\s+you\s+control\s+a\s+(plains|island|swamp|mountain|forest),\s+you\s+may\s+tap\s+an\s+untapped\s+creature\s+you\s+control\s+rather\s+than\s+pay\s+this\s+spell(?:'|â€™)?s\s+mana\s+cost$/i);
+    const alternateTapCost = clause.match(/^if\s+you\s+control\s+a\s+(plains|island|swamp|mountain|forest),\s+you\s+may\s+tap\s+an\s+untapped\s+creature\s+you\s+control\s+rather\s+than\s+pay\s+this\s+spell(?:'|’)?s\s+mana\s+cost$/i);
     if (alternateTapCost) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -512,7 +512,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    if (/^(?:you\s+may\s+)?have\s+this\s+creature\s+assign\s+its\s+combat\s+damage\s+as\s+though\s+it\s+weren(?:'|â€™)?t\s+blocked$/i.test(clause)) {
+    if (/^(?:you\s+may\s+)?have\s+this\s+creature\s+assign\s+its\s+combat\s+damage\s+as\s+though\s+it\s+weren(?:'|’)?t\s+blocked$/i.test(clause)) {
       return withMeta({
         kind: 'grant_temporary_ability',
         target: parseObjectSelector('this creature'),
@@ -546,7 +546,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    const chooseTwoCreatures = clause.match(/^choose\s+(target\s+creature\s+you\s+control\s+and\s+target\s+creature\s+you\s+don(?:'|â€™)?t\s+control)$/i);
+    const chooseTwoCreatures = clause.match(/^choose\s+(target\s+creature\s+you\s+control\s+and\s+target\s+creature\s+you\s+don(?:'|’)?t\s+control)$/i);
     if (chooseTwoCreatures) {
       return withMeta({
         kind: 'choose_target_creature',
@@ -555,7 +555,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    const sourceDamageCantBePrevented = clause.match(/^damage\s+that\s+would\s+be\s+dealt\s+by\s+(.+?)\s+can(?:not|(?:'|â€™)t)\s+be\s+prevented$/i);
+    const sourceDamageCantBePrevented = clause.match(/^damage\s+that\s+would\s+be\s+dealt\s+by\s+(.+?)\s+can(?:not|(?:'|’)t)\s+be\s+prevented$/i);
     if (sourceDamageCantBePrevented) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -587,7 +587,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    const spellPerTurnRestriction = clause.match(/^(.+?)\s+can(?:not|(?:'|â€™)t)\s+cast\s+more\s+than\s+one\s+spell\s+each\s+turn$/i);
+    const spellPerTurnRestriction = clause.match(/^(.+?)\s+can(?:not|(?:'|’)t)\s+cast\s+more\s+than\s+one\s+spell\s+each\s+turn$/i);
     if (spellPerTurnRestriction) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -598,7 +598,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    const alternateCost = clause.match(/^(?:you\s+may\s+)?pay\s+(\{[^}]+\}(?:\s*\{[^}]+\})*)\s+rather\s+than\s+pay\s+this\s+spell(?:'|â€™)?s\s+mana\s+cost$/i);
+    const alternateCost = clause.match(/^(?:you\s+may\s+)?pay\s+(\{[^}]+\}(?:\s*\{[^}]+\})*)\s+rather\s+than\s+pay\s+this\s+spell(?:'|’)?s\s+mana\s+cost$/i);
     if (alternateCost) {
       return withMeta({
         kind: 'grant_static_ability',
@@ -694,7 +694,7 @@ export function tryParseSimpleActionTokenLifeClauses(args: SimpleActionClausePar
         });
     }
 
-    if (/^if\s+you\s+(?:don(?:'|â€™)?t|can(?:'|â€™)?t),\s*you\s+lose\s+the\s+game$/i.test(clause)) {
+    if (/^if\s+you\s+(?:don(?:'|’)?t|can(?:'|’)?t),\s*you\s+lose\s+the\s+game$/i.test(clause)) {
       return withMeta({
         kind: 'lose_game',
         raw: rawClause,

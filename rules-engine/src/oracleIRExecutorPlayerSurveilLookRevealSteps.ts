@@ -343,12 +343,14 @@ export function applyRevealTopStep(
       lastMovedCountByPlayer,
     });
     const amount =
-      typeof thatManyAmount === 'number' && Number.isFinite(thatManyAmount)
-        ? thatManyAmount
-        : resolveOracleQuantity(state, ctx.controllerId, step.amount, ctx, {
-            whereX: step.whereX,
-          });
-    if (amount === null) {
+      (step.amount as any)?.kind === 'all'
+        ? 0
+        : typeof thatManyAmount === 'number' && Number.isFinite(thatManyAmount)
+          ? thatManyAmount
+          : resolveOracleQuantity(state, ctx.controllerId, step.amount, ctx, {
+              whereX: step.whereX,
+            });
+    if (amount === null && (step.amount as any)?.kind !== 'all') {
       return {
         applied: false,
         message: `Skipped reveal-top (unknown amount): ${step.raw}`,
@@ -359,7 +361,16 @@ export function applyRevealTopStep(
 
     const player = state.players.find(entry => entry.id === playerId) as any;
     const library = readPlayerZoneCards(state, playerId, player, 'library');
-    const revealedCount = Math.max(0, Math.min(library.length, amount | 0));
+    const resolvedAmount = (step.amount as any)?.kind === 'all' ? library.length : amount;
+    if (resolvedAmount === null) {
+      return {
+        applied: false,
+        message: `Skipped reveal-top (unknown amount): ${step.raw}`,
+        reason: 'unknown_amount',
+        options: { classification: 'ambiguous' },
+      };
+    }
+    const revealedCount = Math.max(0, Math.min(library.length, resolvedAmount | 0));
     totalRevealed += revealedCount;
     if (revealedCount > 0) {
       revealedCards.push(

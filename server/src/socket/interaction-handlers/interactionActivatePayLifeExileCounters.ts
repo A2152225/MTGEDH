@@ -457,7 +457,7 @@ export async function tryHandleActivatePayLifeExileCounters(
       // no-op
     } else if (costLower.includes('remove') && costLower.includes('counter')) {
       const removeMatch = costStr.match(
-        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+([^,]+?)\s+counters?(?:\s+from\s+([^,]+))?\b/i
+        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+([^,]+?)\s+counters?(?:\s+from\s+([^,]+))?\b/i
       );
 
       if (removeMatch) {
@@ -465,8 +465,18 @@ export async function tryHandleActivatePayLifeExileCounters(
         const rawTypePhrase = String(removeMatch[2] || '').trim();
         const rawSourceRef = String(removeMatch[3] || '').trim();
 
-        const removeCount = parseWordNumber(rawCount, 1);
-        if (removeCount <= 0) {
+        // "Remove X +1/+1 counters from ~" (Auntie Blyte, Cruel Sadist, Arcbound Javelineer): X is announced with the
+        // activation (CR 601.2b / 602.2b) and may be 0; it used to fall through unmatched, so no counters were removed.
+        const xCount = /^x$/i.test(rawCount);
+        const announcedX = typeof ctx.selectedXValue === 'number' && Number.isFinite(ctx.selectedXValue)
+          ? Math.max(0, Math.floor(ctx.selectedXValue))
+          : undefined;
+        if (xCount && announcedX === undefined) {
+          socket.emit('error', { code: 'X_VALUE_REQUIRED', message: `Choose a value for X before activating ${cardName}.` });
+          return true;
+        }
+        const removeCount = xCount ? Number(announcedX) : parseWordNumber(rawCount, 1);
+        if (removeCount <= 0 && !xCount) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: invalid counter removal count.`,
@@ -521,7 +531,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           // Ensure no other non-mana cost components besides this remove-counters clause.
           const remainingNonManaCostText = costStr
             .replace(/\{[^}]+\}/g, ' ')
-            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
+            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
             .replace(/[\s,]+/g, ' ')
             .trim();
           if (remainingNonManaCostText.length > 0) {
@@ -650,7 +660,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         // Ensure no other non-mana cost components besides this remove-counters clause.
         const remainingNonManaCostText = costStr
           .replace(/\{[^}]+\}/g, ' ')
-          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
+          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
           .replace(/[\s,]+/g, ' ')
           .trim();
         if (remainingNonManaCostText.length > 0) {
@@ -686,7 +696,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         try {
           manaCost = String(manaCost || '')
             .replace(
-              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi,
+              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi,
               ' '
             )
             .replace(/^[\s,]+|[\s,]+$/g, '')

@@ -5,6 +5,7 @@ import { getActualPowerToughness } from '../utils.js';
 import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
 import { findTriggeringSpellOnStack, stackObjectIdsMatch } from './triggerCastSpellStackBinding.js';
 import { readTriggerEffectCastXValue } from './triggerSourceUtils.js';
+import { shouldBindEnteringCreatureAsChosenObject } from './oracleIrTriggerEnteringObjectBinding.js';
 
 /** Binds a triggered ability's chosen/implied targets (permanent, player, spell, X) for Oracle IR execution. */
 export function resolveTriggerTargetBinding(
@@ -203,17 +204,13 @@ export function resolveTriggerTargetBinding(
   // Attack watchers (Vengeful Ancestor "whenever a goaded creature attacks")
   // stamp the attacking creature so "it deals 1 damage to its controller" binds.
   const attackingCreatureId = String(triggerItem?.effectData?.attackingCreatureId || '').trim();
-  const effectNamesSeparateAnyTarget = /\bto any target\b/i.test(
+  // "it deals damage … to any target" and "target creature gains …" do not bind the entering
+  // creature as an implicit target (see oracleIrTriggerEnteringObjectBinding).
+  const bindEnteringCreatureAsTarget = shouldBindEnteringCreatureAsChosenObject(
     String(triggerItem?.effect || triggerItem?.description || ''),
+    normalizedTargetIds,
+    interveningSubjectPermanentId,
   );
-  const enteringCreatureWasChosen = Boolean(
-    interveningSubjectPermanentId
-    && normalizedTargetIds.some((id) => id === interveningSubjectPermanentId),
-  );
-  // "it deals damage … to any target": the entering creature is the damage
-  // source, not an implicit target. Binding it as the target hits that creature
-  // for its own power with no prompt.
-  const bindEnteringCreatureAsTarget = !effectNamesSeparateAnyTarget || enteringCreatureWasChosen;
   const chosenObjectIds = Array.from(new Set([
     ...normalizedTargetIds,
     ...(bindEnteringCreatureAsTarget && interveningSubjectPermanentId ? [interveningSubjectPermanentId] : []),

@@ -37,6 +37,9 @@ import type {
   ActivateGenericAbilityExtras,
   ActivateGenericAbilityMutationState,
 } from "./interactionActivateGenericAbilityState.js";
+import { applyDeferredCounterRemovals } from "./activationDeferredCounterRemoval.js";
+import { applyDeferredLifePayment, lifePaymentShortfall } from "./activationDeferredLifePayment.js";
+import { parseBattlefieldTargetManaValueLimit, permanentMeetsManaValueLimit, withBattlefieldTargetManaValueLimit } from "./activationBattlefieldTargetManaValue.js";
 import { detectTutorEffect, parseSearchCriteria } from "./interactionTutorSearchCriteriaParsing.js";
 import { reviewActivatedAbilityTargets } from "../../../../rules-engine/src/aiActivatedAbilityTargets.js";
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
@@ -75,6 +78,7 @@ export async function tryHandleActivateGenericNonMana(
   const tappedPermanentsForCost = mut.tappedPermanentsForCost;
   const sacrificedPermanentsForCost = mut.sacrificedPermanentsForCost;
   const pendingCounterRemovals = mut.pendingCounterRemovals;
+  const removedCountersForCost = mut.removedCountersForCost;
   const {
     io,
     socket,
@@ -112,7 +116,12 @@ export async function tryHandleActivateGenericNonMana(
         board,
         String(permanentId || ''),
       );
-      if (review.requiresTarget && review.legal.length === 0) {
+      // "target creature with mana value X or less": no creature within the limit means nothing is paid (CR 602.2b).
+      const earlyManaValueLimit = parseBattlefieldTargetManaValueLimit(removalText);
+      const legalWithinManaValue = earlyManaValueLimit
+        ? review.legal.filter((perm) => permanentMeetsManaValueLimit(perm, earlyManaValueLimit))
+        : review.legal;
+      if (review.requiresTarget && legalWithinManaValue.length === 0) {
         socket.emit('error', {
           code: 'NO_VALID_TARGETS',
           message: `${cardName}'s ability has no legal target.`,
@@ -234,8 +243,23 @@ export async function tryHandleActivateGenericNonMana(
       deferredSelfSourceCost = 'sacrifice';
     }
 
+    // "Sacrifice enchanted creature" (Bloodfire Infusion) / "Sacrifice equipped creature": the permanent this source is
+    // attached to. Only a permanent the activator controls can be sacrificed (CR 701.21a); it used to be skipped.
+    let attachedSacrificeId: string | undefined;
+    let attachedSacrificeSnapshot: Record<string, any> | undefined;
+    if (/\bsacrifice\s+(?:the\s+)?(?:enchanted|equipped)\s+(?:creature|permanent|land|artifact)\b/i.test(String(manaCost || ''))) {
+      const hostId = String((permanent as any)?.attachedTo || '').trim();
+      const host = hostId ? ((game.state.battlefield || []) as any[]).find((perm: any) => String(perm?.id || '') === hostId) : undefined;
+      if (!host || String(host.controller || '') !== String(pid)) {
+        socket.emit('error', { code: 'SACRIFICE_NOT_AVAILABLE', message: `Cannot activate ${cardName}: you don't control the permanent it's attached to.` });
+        return true;
+      }
+      attachedSacrificeId = hostId;
+    }
+
     // Check if this is a tutor effect (searches library)
-    const tutorInfo = detectTutorEffect(abilityText);
+    // The announced X is part of the search criteria ("nonland card with mana value X", CR 107.3).
+    const tutorInfo = detectTutorEffect(resolvedAbilityText);
 
     const activatedAbilityTextForStack = resolvedActivatedAbilityText;
     let autoSelectedPlayerTargetIds: string[] | undefined;
@@ -244,8 +268,20 @@ export async function tryHandleActivateGenericNonMana(
       ...(deferredSelfSourceCost ? { deferredSelfSourceCost } : null),
       ...(pendingLifePaymentForCost > 0 ? { deferredLifePaymentForCost: pendingLifePaymentForCost } : null),
       ...(Number(mut.pendingEnergyPaymentForCost || 0) > 0 ? { deferredEnergyPaymentForCost: Number(mut.pendingEnergyPaymentForCost) } : null),
+      ...(pendingCounterRemovals.length > 0 ? { deferredCounterRemovals: pendingCounterRemovals.map((entry) => ({ ...entry })) } : null),
+      ...(attachedSacrificeId ? { deferredSacrificeChoiceIds: [attachedSacrificeId] } : null),
     };
     const payDeferredSelfSourceCostNow = (): boolean => {
+      if (attachedSacrificeId) {
+        const paidHost = paySelfSourceActivationCost(game, gameId, String(pid), attachedSacrificeId, 'sacrifice', cardName);
+        if (!paidHost.ok) {
+          socket.emit('error', { code: paidHost.code, message: paidHost.message });
+          return false;
+        }
+        sacrificedPermanentsForCost.push(attachedSacrificeId);
+        attachedSacrificeSnapshot = paidHost.snapshot;
+        attachedSacrificeId = undefined;
+      }
       if (!deferredSelfSourceCost) return true;
       const paid = paySelfSourceActivationCost(game, gameId, String(pid), String(permanentId), deferredSelfSourceCost, cardName);
       if (!paid.ok) {
@@ -436,7 +472,7 @@ export async function tryHandleActivateGenericNonMana(
       let uniqueTargets = buildActivatedAbilityValidTargets(
         game,
         String(pid),
-        parsedGraveyardTargetReqs,
+        withBattlefieldTargetManaValueLimit(parsedGraveyardTargetReqs, resolvedAbilityText),
         { sourcePermanentId: String(permanentId), abilityText: resolvedAbilityText, sourceTapCost: Boolean(requiresTap) },
       ).map((target) => ({
         id: String(target.id),
@@ -530,9 +566,14 @@ export async function tryHandleActivateGenericNonMana(
     const parsedBattlefieldAbilityTargeting = parseAbilityTargeting(resolvedAbilityText);
     if (parsedBattlefieldAbilityTargeting) {
       const battlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+      const targetManaValueLimit = parseBattlefieldTargetManaValueLimit(resolvedAbilityText);
       const validTargets = battlefield
         .filter((target: any) => {
           if (!target?.id || !target?.card) {
+            return false;
+          }
+
+          if (!permanentMeetsManaValueLimit(target, targetManaValueLimit)) {
             return false;
           }
 
@@ -642,10 +683,21 @@ export async function tryHandleActivateGenericNonMana(
     if (tutorInfo.isTutor) {
       // This is a tutor effect - handle library search
       const filter = parseSearchCriteria(tutorInfo.searchCriteria || "");
-      
+
+      // "Pay N life" is part of the cost (CR 119.4): nothing is sacrificed, removed or paid unless the life can be paid.
+      const tutorLifeShortfall = lifePaymentShortfall(game, String(pid), pendingLifePaymentForCost);
+      if (tutorLifeShortfall) {
+        socket.emit('error', { code: 'INSUFFICIENT_LIFE', message: `Cannot activate ${cardName}: ${tutorLifeShortfall}` });
+        return true;
+      }
       if (!payDeferredSelfSourceCostNow()) return true;
       const tutorEnergyPaidForCost = payCommittedActivationEnergy(game.state, String(pid), mut.pendingEnergyPaymentForCost);
       mut.pendingEnergyPaymentForCost = 0;
+      // "Remove X theft counters from this enchantment: Search your library ..." pays its counters before the ability is on the stack.
+      const tutorRemovedCounters = await applyDeferredCounterRemovals(game, gameId, String(permanentId), permanent, pendingCounterRemovals);
+      removedCountersForCost.push(...tutorRemovedCounters);
+      const tutorLifePaidForCost = applyDeferredLifePayment(game, gameId, String(pid), pendingLifePaymentForCost, false);
+      pendingLifePaymentForCost = 0;
       // Put the ability on the stack first
       const stackItem = {
         id: `ability_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -686,6 +738,8 @@ export async function tryHandleActivateGenericNonMana(
         cardName,
         stackId: stackItem.id,
         searchOnResolution: true,
+        ...(tutorRemovedCounters.length > 0 ? { removedCountersForCost: tutorRemovedCounters } : null),
+        ...(tutorLifePaidForCost > 0 ? { lifePaidForCost: tutorLifePaidForCost } : null),
         ...(tutorEnergyPaidForCost > 0 ? { energyPaidForCost: tutorEnergyPaidForCost } : null),
       });
       
@@ -720,6 +774,7 @@ export async function tryHandleActivateGenericNonMana(
       activatedAbilityIndex: selectedAbilityIndex,
       ...(selfSourceLastKnown ? { sourceLastKnown: selfSourceLastKnown } : null),
       ...(selfSourceLastKnown && sacrificedPermanentsForCost.includes(String(permanentId)) ? { lastSacrificedPermanents: [selfSourceLastKnown] } : null),
+      ...(attachedSacrificeSnapshot ? { lastSacrificedPermanents: [attachedSacrificeSnapshot] } : null),
       ...(sacrificeSelfRemovalTargetId
         ? { targets: [sacrificeSelfRemovalTargetId] }
         : autoSelectedPlayerTargetIds?.length

@@ -36,7 +36,7 @@ function shouldIncludeUncategorizedSpellFallbackStep(step: OracleEffectStep): bo
 }
 
 function normalizeSelectedModeIdsFromSource(sourceItem: any): string[] | undefined {
-  const raw = sourceItem?.selectedModeIds ?? sourceItem?.chosenModes ?? sourceItem?.modeIds;
+  const raw = sourceItem?.selectedModeIds ?? sourceItem?.chosenModes ?? sourceItem?.modeIds ?? sourceItem?.selectedModes;
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   return raw.map((id: unknown) => String(id || '').trim()).filter(Boolean);
 }
@@ -59,6 +59,10 @@ function requiresUncategorizedFallbackEffectProgram(
   selectedModeIds?: readonly string[],
 ): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
+
+  // Vote (council / secret council) must stay on Pattern A so the VOTE queue
+  // bridge can collect tallies and resume follow-on draw/damage steps.
+  if (steps.some((step) => step.kind === 'vote')) return false;
 
   const hasUnresolvedChooseMode = steps.some((step) => step.kind === 'choose_mode')
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);

@@ -18,6 +18,7 @@ export function interceptDamageViaBridge(args: {
   targetPlayerId?: PlayerID;
   targetPermanentId?: string;
   targetPermanent?: unknown;
+  metadata?: Readonly<Record<string, unknown>>;
 }): {
   halted: boolean;
   effectiveAmount: number;
@@ -41,6 +42,7 @@ export function interceptDamageViaBridge(args: {
     targetPlayerId: args.targetPlayerId,
     targetPermanentId: args.targetPermanentId,
     targetPermanent: args.targetPermanent,
+    metadata: args.metadata,
   });
 
   const bridgeResult = bridge.proposeTransitions([transition]);

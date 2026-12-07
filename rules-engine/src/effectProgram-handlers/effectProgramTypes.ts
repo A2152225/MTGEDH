@@ -186,6 +186,12 @@ export interface BuildEffectProgramFromOracleIRInput {
   readonly interveningIf?: string | OracleClauseCondition;
   readonly abilityIndex?: number;
   readonly metadata?: Readonly<Record<string, unknown>>;
+  /** Bound battlefield (or other) object ids for per-target resolution choices. */
+  readonly chosenObjectIds?: readonly string[];
+  /** Controller of each bound object, used to address per-target villainous choices. */
+  readonly controllerByObjectId?: Readonly<Record<string, string>>;
+  /** Active-player-first turn order for queuing per-target choices. */
+  readonly apnapPlayerIds?: readonly string[];
 }
 
 export const ORACLE_CHOICE_STEP_KINDS = new Set<string>([

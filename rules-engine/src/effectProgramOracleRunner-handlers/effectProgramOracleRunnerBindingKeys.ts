@@ -22,3 +22,7 @@ export const LAST_MOVED_CARDS_BINDING = '__oracleLastMovedCards';
 export const LAST_REVEALED_CARD_COUNT_BINDING = '__oracleLastRevealedCardCount';
 /** Last-known snapshots of permanents sacrificed by an earlier command step ("the sacrificed creature's power"). */
 export const LAST_SACRIFICED_PERMANENTS_BINDING = '__oracleLastSacrificedPermanents';
+/** Cards exiled by an earlier command step ("for each card exiled from their hand this way"). */
+export const LAST_EXILED_CARDS_BINDING = '__oracleLastExiledCards';
+/** Anaphoric "that many" after an earlier command step applied one-at-a-time (discard, then draw). */
+export const LAST_REFERENCE_AMOUNT_BINDING = '__oracleLastReferenceAmount';

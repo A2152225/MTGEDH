@@ -295,7 +295,7 @@ export function continueVoteAfterSubmission(
     return;
   }
 
-  // All votes in â€” tally and resume Oracle IR with counts.
+  // All votes in — tally and resume Oracle IR with counts.
   const voteChoiceCounts: Record<string, number> = {};
   for (const entry of votesSubmitted) {
     const key = String(entry?.choice || '').trim().toLowerCase();

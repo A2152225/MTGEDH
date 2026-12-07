@@ -209,7 +209,7 @@ export function executeSpellEffect(
       if (perm) {
         const dmg = Math.max(0, Number((effect as any).amount ?? 0));
 
-        // Turn-tracking for intervening-if: creatureâ†’creature damage relationships, including non-combat sources.
+        // Turn-tracking for intervening-if: creature→creature damage relationships, including non-combat sources.
         // Best-effort: only records when the source is a battlefield creature and the target is a creature permanent.
         if (dmg > 0 && sourcePermanentId) {
           try {
@@ -582,7 +582,7 @@ export function executeSpellEffect(
         const step = ResolutionQueueManager.addStep(gameId, {
           type: ResolutionStepType.TARGET_SELECTION,
           playerId,
-          description: `${spellName}: Blight ${count} â€” choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
+          description: `${spellName}: Blight ${count} — choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
           mandatory: true,
           sourceId: stepSourceId,
           sourceName: spellName,
@@ -648,7 +648,7 @@ export function executeSpellEffect(
         configs.push({
           type: ResolutionStepType.TARGET_SELECTION,
           playerId: pr.id,
-          description: `${spellName}: Blight ${count} â€” choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
+          description: `${spellName}: Blight ${count} — choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
           mandatory: true,
           sourceId: stepSourceId,
           sourceName: spellName,
@@ -723,7 +723,7 @@ export function executeSpellEffect(
         configs.push({
           type: ResolutionStepType.TARGET_SELECTION,
           playerId: pr.id,
-          description: `${spellName}: Blight ${count} â€” choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
+          description: `${spellName}: Blight ${count} — choose a creature you control to put ${count} -1/-1 counter${count === 1 ? '' : 's'} on it.`,
           mandatory: true,
           sourceId: stepSourceId,
           sourceName: spellName,

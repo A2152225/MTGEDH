@@ -110,6 +110,10 @@ export function isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(
   if (isControllerMayPutLandFromHandOracleStep(step)) return true;
   // Mill-from-among free-cast queues GRAVEYARD_SELECTION, not generic Yes/No.
   if (String(step.kind || '') === 'may_cast_from_among') return true;
+  // "Copy it. You may cast the copy": the copy is made unconditionally and the cast-from-exile
+  // prompt (cast / decline, copy ceases to exist) is the may; a Yes/No before it would also gate
+  // the mandatory steps of the same clause (Narset, Enlightened Exile).
+  if (String(step.kind || '') === 'copy_spell' && (step as { optional?: boolean }).optional === true) return true;
   // Revealed-library during-resolution may-cast (Descendants' Path family).
   if (
     String(step.kind || '') === 'grant_exile_permission' &&

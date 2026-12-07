@@ -17,6 +17,7 @@ import { ResolutionQueueManager, ResolutionStepType } from '../resolution/index.
 import { inferTriggeredAbilityTargetMetadata } from './inferTriggeredAbilityTargetMetadata.js';
 import { appendQueuedResolutionPromptEvent } from './resolutionPromptEvents.js';
 import { routeOpponentChosenTriggerTargetSpec } from './opponentChosenTargetRouting.js';
+import { filterGraveyardTargetsByEffectPhrase } from './triggerGraveyardTargetTextFilter.js';
 
 function buildTriggeredAbilityGraveyardValidTargets(
   ctx: GameContext,
@@ -104,10 +105,10 @@ export function queueSelfEtbGraveyardTargetPrompt(
       String((options.enrichedMetadata as any).targetZone || '').toLowerCase() === 'graveyard';
     if (!requiresGraveyardTarget) return;
 
-    const validTargets = buildTriggeredAbilityGraveyardValidTargets(
-      ctx,
-      String(options.controller),
-      options.enrichedMetadata,
+    const validTargets = filterGraveyardTargetsByEffectPhrase(
+      (ctx as any).state,
+      options.effectText,
+      buildTriggeredAbilityGraveyardValidTargets(ctx, String(options.controller), options.enrichedMetadata),
     );
     if (validTargets.length === 0) return;
 

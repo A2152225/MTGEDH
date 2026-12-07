@@ -10,6 +10,7 @@ import { isInterveningIfSatisfied } from './triggers/intervening-if.js';
 import { buildTriggerSourcePermanentSnapshot } from './triggerSourceUtils.js';
 import { appendEvent } from '../../db/index.js';
 import { debug, debugWarn } from '../../utils/debug.js';
+import { applyDamagePreventionShieldsToPermanentDamage, applyDamagePreventionShieldsToPlayerDamage } from './preventionFollowUpQueue.js';
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -86,7 +87,13 @@ export function applyTriggerOpponentDamageFromPermanent(
     sourceCard,
     sourcePermanentId,
   });
-  const actualDamage = Math.max(0, Number(resolved.damageDealt) || 0);
+  const actualDamage = applyDamagePreventionShieldsToPlayerDamage(
+    ctxForDamage,
+    state,
+    Math.max(0, Number(resolved.damageDealt) || 0),
+    sourcePermanentId,
+    String(targetPlayerId || ''),
+  );
   if (actualDamage > 0) {
     modifyTriggerEffectLife(state, targetPlayerId, -actualDamage);
     try {
@@ -278,13 +285,22 @@ export function tryApplyTargetedDamageFromEffectText(
     if (dealt > 0 && sourcePermanentId) {
       queueDealsDamageToPlayerTriggersFromPermanent(ctx, sourcePermanentId, playerId, dealt);
     }
-    if (dealt > 0) applied = true;
+    // Handled even when prevention left 0: the damage event happened here, so no other damage path
+    // may deal it again.
+    applied = true;
   }
 
   for (const permanentId of permanentIds) {
     const permanent = battlefield.find((entry: any) => String(entry?.id || '') === permanentId);
     if (!permanent) continue;
-    const result = applyDamageToPermanentWithCounterEffects(permanent, amount, 'damageMarked', {
+    // Registered prevention shields (e.g. "you and/or permanents you control") apply first.
+    const unprevented = applyDamagePreventionShieldsToPermanentDamage(ctx, state, amount, sourcePermanentId || undefined, permanentId);
+    if (unprevented <= 0) {
+      // Fully prevented: the effect was still handled here (no fall-through to another damage path).
+      applied = true;
+      continue;
+    }
+    const result = applyDamageToPermanentWithCounterEffects(permanent, unprevented, 'damageMarked', {
       state,
       sourceId: sourcePermanentId || undefined,
       targetPlayerId: String(permanent.controller || ''),

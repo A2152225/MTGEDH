@@ -108,18 +108,34 @@ function expandVoteScaledStep(step: OracleEffectStep): OracleEffectStep {
       };
     }
 
+    const equalToVotes = normalizedRaw.match(/\bequal to the number of ([a-z0-9][a-z0-9' -]*) votes$/i);
+    if (equalToVotes) {
+      return {
+        ...step,
+        amount: createVotesForChoiceQuantity(String(equalToVotes[1] || '').trim()),
+      };
+    }
+
     const voteMatch = normalizedRaw.match(/\s+for each ([a-z0-9][a-z0-9' -]*) vote$/i);
     if (!voteMatch) return step;
     const explicitMultiplier = normalizedRaw.match(
-      /(?:gain|draw|create|investigate)\s+(\d+)\s+(?:life|cards?|tokens?)?\s*for each\b/i,
+      /(?:gain|draw|create|investigate|deals?)\s+(\d+)\s+(?:life|cards?|tokens?|damage)?\s*(?:to\b.+?\s+)?for each\b/i,
     );
     const multiplier = step.amount.kind === 'number'
       ? step.amount.value
       : Number.parseInt(String(explicitMultiplier?.[1] || '1'), 10);
-    return {
-      ...step,
-      amount: createVotesForChoiceQuantity(String(voteMatch[1] || '').trim(), multiplier),
-    };
+    const amount = createVotesForChoiceQuantity(String(voteMatch[1] || '').trim(), multiplier);
+    if (step.kind === 'deal_damage' && step.target && step.target.kind === 'raw') {
+      const cleaned = String(step.target.text || '').replace(/\s+for each [a-z0-9][a-z0-9' -]* votes?$/i, '').trim();
+      if (cleaned) {
+        return {
+          ...step,
+          amount,
+          target: { ...step.target, text: cleaned },
+        };
+      }
+    }
+    return { ...step, amount };
   }
 
   if (step.kind === 'add_counter' && step.target.kind === 'raw' && step.amount.kind === 'number') {
@@ -741,7 +757,7 @@ export function expandMoveZoneAttachUnknownAbilities(
 }
 
 function parseCreateEmblemUnknownStep(rawClause: string, cardName?: string): OracleEffectStep | null {
-  const normalized = normalizeOracleText(rawClause).replace(/^�\s*/, '').trim();
+  const normalized = normalizeOracleText(rawClause).replace(/^•\s*/, '').trim();
   if (!normalized) return null;
 
   if (!/^you get an emblem with\b/i.test(normalized)) return null;

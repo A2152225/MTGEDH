@@ -39,6 +39,11 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'surveil',
   'gain_life',
   'lose_life',
+  // "Your life total becomes N" (Form of the Dinosaur, Angel of Grace): CR 119.5 gain/loss of the difference.
+  'set_life',
+  // Earthbend N (Earth Rumble, Dai Li Agents): applyEarthbendStep animates the target land and adds counters; without
+  // this entry the legacy uncategorized-spell fallback dropped the whole spell (all-or-nothing) silently.
+  'earthbend',
   'lose_game',
   'win_game',
   'sacrifice',

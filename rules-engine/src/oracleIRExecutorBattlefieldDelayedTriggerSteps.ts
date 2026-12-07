@@ -30,7 +30,8 @@ export function applyScheduleDelayedTriggerStep(
     return {
       applied: true,
       state,
-      log: ['Queued reflexive when-you-do trigger'],
+      // The server queues it (or records a gap when it cannot); nothing is on the stack yet.
+      log: ['Deferred reflexive when-you-do trigger to server'],
     };
   }
 

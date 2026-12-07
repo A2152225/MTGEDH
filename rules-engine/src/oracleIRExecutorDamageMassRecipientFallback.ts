@@ -46,6 +46,18 @@ function resolveRecipientPart(
   if (text === 'each opponent' || text === 'each of your opponents') {
     return { playerIds: opponentIds, permanentIds: [] };
   }
+  if (text === 'each other player') {
+    const controllerId = String(ctx.controllerId || '').trim();
+    return { playerIds: [...playerIdSet(state)].filter((id) => id !== controllerId), permanentIds: [] };
+  }
+  // Disorder: "each player who controls a white creature"
+  const whoControls = text.match(/^each player who controls (?:an?|one or more) (.+)$/);
+  if (whoControls) {
+    const matching = resolveMassBattlefieldSelector(state, `each ${whoControls[1]}`, ctx);
+    if (!matching) return null;
+    const controllers = new Set(matching.map((perm: any) => String(perm?.controller || '').trim()).filter(Boolean));
+    return { playerIds: [...playerIdSet(state)].filter((id) => controllers.has(id)), permanentIds: [] };
+  }
 
   const whoDid = Array.isArray((ctx.selectorContext as any)?.playersWhoDidThisWay)
     ? ((ctx.selectorContext as any).playersWhoDidThisWay as PlayerID[]).map((id) => String(id))

@@ -165,8 +165,32 @@ function unmaskCreateTokenDescriptors(masked: string, parts: readonly string[]):
   );
 }
 
+const VOTE_BALLOT_MASK = '\uE000VBL';
+
+function maskVoteBallotLists(text: string): { readonly masked: string; readonly parts: readonly string[] } {
+  const parts: string[] = [];
+  const masked = text.replace(
+    /\bvotes?\s+for\s+(.+?)(?=,?\s+then those votes|\.|$)/gi,
+    (match) => {
+      const index = parts.length;
+      parts.push(match);
+      return `${VOTE_BALLOT_MASK}${index}${VOTE_BALLOT_MASK}`;
+    },
+  );
+  return { masked, parts };
+}
+
+function unmaskVoteBallotLists(masked: string, parts: readonly string[]): string {
+  if (parts.length === 0) return masked;
+  return masked.replace(
+    new RegExp(`${VOTE_BALLOT_MASK}(\\d+)${VOTE_BALLOT_MASK}`, 'g'),
+    (_full, indexText) => parts[Number(indexText)] ?? _full,
+  );
+}
+
 export function normalizeOracleTextSelfReferences(oracleText: string, cardName?: string): string {
   const { masked, parts } = maskCreateTokenDescriptors(oracleText);
+  const ballots = maskVoteBallotLists(masked);
   const normalized = buildSelfReferenceAliases(cardName).reduce((text, alias) => {
     if (/^ascend\s+magiccon\b/i.test(alias)) return text;
     const pattern = new RegExp(`(^|[^a-z0-9])(${escapeRegex(alias)})(?=[^a-z0-9]|$)`, 'gi');
@@ -176,8 +200,8 @@ export function normalizeOracleTextSelfReferences(oracleText: string, cardName?:
       if (singleWord && /^\s+(?:target|up to|all|each|another|any|two|three|x)\b/i.test(after)) return whole;
       return `${lead}this permanent`;
     });
-  }, masked);
-  return unmaskCreateTokenDescriptors(normalized, parts);
+  }, ballots.masked);
+  return unmaskCreateTokenDescriptors(unmaskVoteBallotLists(normalized, ballots.parts), parts);
 }
 
 function isStationThresholdActivatedLine(line: string): boolean {

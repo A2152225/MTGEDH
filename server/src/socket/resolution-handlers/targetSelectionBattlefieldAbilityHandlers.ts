@@ -347,6 +347,9 @@ export async function handleBattlefieldAbilityTargetSelection(
           : undefined,
         lifePaidForCost: Number(stepAny?.lifePaidForCost || 0) > 0 ? Number(stepAny.lifePaidForCost) : undefined,
         energyPaidForCost: Number(stepAny?.energyPaidForCost || 0) > 0 ? Number(stepAny.energyPaidForCost) : undefined,
+        removedCountersForCost: Array.isArray(stepAny?.removedCountersForCost) && stepAny.removedCountersForCost.length > 0
+          ? stepAny.removedCountersForCost.map((entry: any) => ({ ...entry }))
+          : undefined,
         exiledSelfForCost: stepAny?.exiledSelfForCost ? String(stepAny.exiledSelfForCost) : undefined,
         returnedPermanentsToHandForCost: Array.isArray(stepAny?.returnedPermanentsToHandForCost) && stepAny.returnedPermanentsToHandForCost.length > 0
           ? stepAny.returnedPermanentsToHandForCost.map((id: any) => String(id))

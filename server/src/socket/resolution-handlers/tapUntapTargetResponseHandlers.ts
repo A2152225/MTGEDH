@@ -331,7 +331,8 @@ export async function handleTapUntapTargetResponse(
           maybeResumeOracleIRStepsAfterResolution(ctx, step);
         }
       } else {
-        maybeResumeOracleIRStepsAfterResolution(ctx, step);
+        // The rest of the effect sees which permanents were chosen ("for each Gate tapped this way").
+        maybeResumeOracleIRStepsAfterResolution(ctx, { ...(step as any), response: { selections: [...targetIds] } });
       }
       game.state = ctx.state;
     }

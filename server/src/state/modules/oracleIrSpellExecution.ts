@@ -39,7 +39,7 @@ import { debug, debugWarn } from '../../utils/debug.js';
 import { normalizeOracleIrSelectedModeIds } from './oracleIrModeSelection.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { isSpellEffectOwnedByOracleIrPrimary } from './oracleIrSpellLegacyRouting.js';
-import { getAmountOfManaSpent } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
+import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
 import { applyInstantSorceryGraveyardConditionalTokenRider } from './stackResolveSpellPostCategorizeRidersUtils.js';
 import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
 import { sacrificedCostLastKnownContext } from './sacrificedCostLastKnown.js';
@@ -120,6 +120,11 @@ function buildSpellIrContext(
 ) {
   const chosenMana = chosenColorToChosenMana(params.chosenColor);
   const sourceManaSpentTotal = getAmountOfManaSpent(params.sourceItem);
+  const sourceManaColorsSpent = getManaColorsSpentList(params.sourceItem);
+  const dieRollResultsRaw = (params.sourceItem as any)?.dieRollResults ?? (params.sourceItem as any)?.card?.dieRollResults;
+  const dieRollResults = Array.isArray(dieRollResultsRaw)
+    ? dieRollResultsRaw.map(Number).filter((value: number) => Number.isFinite(value))
+    : [];
   const sourceGrantedAbilities = readSourceGrantedAbilities(params.sourceItem);
   const damageDivisionByTargetId = normalizeDamageDivisionMap(
     params.damageDivisionByTargetId
@@ -136,6 +141,8 @@ function buildSpellIrContext(
       xValue: params.xValue,
       ...(damageDivisionByTargetId ? { damageDivisionByTargetId } : {}),
       ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
+      ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),
+      ...(dieRollResults.length > 0 ? { dieRollResults } : {}),
       ...(sourceGrantedAbilities ? { sourceGrantedAbilities } : {}),
       sourceColors: params.sourceColors,
       ...(typeof params.giftPromised === 'boolean' ? { giftPromised: params.giftPromised } : {}),

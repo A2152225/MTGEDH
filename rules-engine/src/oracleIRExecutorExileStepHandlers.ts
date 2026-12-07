@@ -205,9 +205,10 @@ function resolveExileCounts(
       continue;
     }
 
+    // "until they exile ..." is counted from the library, never from a prior reference amount (e.g. a die roll).
     const resolvedCount =
-      quantityToNumber(amount, ctx) ??
-      resolveUnknownExileUntilAmountForPlayer(state, playerId, amount, ctx);
+      resolveUnknownExileUntilAmountForPlayer(state, playerId, amount, ctx) ??
+      quantityToNumber(amount, ctx);
     if (resolvedCount === null) return null;
     exileCountByPlayer.set(playerId, resolvedCount);
   }

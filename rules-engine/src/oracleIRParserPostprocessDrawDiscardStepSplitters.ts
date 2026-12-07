@@ -9,6 +9,7 @@
  * postprocess parent imports them back and remains the only caller.
  */
 import type { OracleEffectStep } from './oracleIR';
+import { villainousChoiceChooserMeta } from './oracleIRVillainousChoiceChooser';
 import { tryParseLifeAndCombatClause } from './oracleIRParserLifeAndCombatClauses';
 import { parseLifeTailStep } from './oracleIRParserPostprocessBattlefieldEntryCounterAndDrawLife';
 import { tryParseSimpleActionClause } from './oracleIRParserSimpleActionClauses';
@@ -55,7 +56,7 @@ function buildDrawThenDiscardSteps(params: {
 
 function splitDrawAndDiscardStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const body = stripTriggeredDrawPrefix(raw);
   const cardAmount = String.raw`(?:a card|a|an|\d+|x|two|three|four|five|six|seven|eight|nine|ten|[a-z]+)\s+cards?`;
 
@@ -108,7 +109,7 @@ function splitDrawAndDiscardStep(step: OracleEffectStep): readonly OracleEffectS
 
 function splitDrawUntapTailStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const cardAmount = String.raw`(?:a card|a|an|\d+|x|two|three|four|five|six|seven|eight|nine|ten|[a-z]+)\s+cards?`;
   const extract = (text: string): { drawCards: string; untapTail: string } | null => {
     const match = text.match(new RegExp(String.raw`^draws?\s+(${cardAmount}),\s+untap\s+(.+)$`, 'i'));
@@ -155,7 +156,7 @@ function splitDrawUntapTailStep(step: OracleEffectStep): readonly OracleEffectSt
 
 function splitGainLifeDrawLeadFromDrawStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match = raw.match(/^(?:you\s+)?gain (\d+) life, draw ((?:a|an|one|two|three|four|five|\d+|x)\s+cards?),?\s*$/i);
   if (!match) return null;
 
@@ -178,7 +179,7 @@ function splitGainLifeDrawLeadFromDrawStep(step: OracleEffectStep): readonly Ora
 
 function splitDrawAndCreatureBuffStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const amountRaw = step.amount?.kind === 'unknown' ? normalizeOracleText(String(step.amount.raw || '')).trim() : '';
 
   const fullMatch = raw.match(
@@ -265,6 +266,7 @@ function parseVillainousChoiceFromClause(rawClause: string): OracleEffectStep | 
       { label: optionBText, raw: optionBText, steps: [...parseModeEffectSteps(optionBText)] },
     ],
     raw: `${chooserText} faces a villainous choice - ${optionAText}, or ${optionBText}`,
+    ...villainousChoiceChooserMeta(chooserText),
   } as unknown as OracleEffectStep;
 }
 

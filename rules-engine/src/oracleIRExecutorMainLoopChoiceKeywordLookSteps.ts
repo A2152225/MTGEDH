@@ -5,6 +5,8 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { resolveSingleCreatureTargetId } from './oracleIRExecutorCreatureStepUtils';
+import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
+import { getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import {
   applyGainClassLevelStep,
   applyMonstrosityStep,
@@ -379,8 +381,68 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'choose_target_creature': {
+        const boundIds: string[] = [];
+        const seen = new Set<string>();
+        const collect = (value: unknown) => {
+          const id = typeof value === 'string' || typeof value === 'number'
+            ? String(value).trim()
+            : String((value as any)?.id || (value as any)?.permanentId || (value as any)?.cardId || '').trim();
+          if (!id || seen.has(id)) return;
+          seen.add(id);
+          boundIds.push(id);
+        };
+        for (const id of getChosenObjectIds(currentCtx)) collect(id);
+        for (const value of (Array.isArray((currentCtx as any).targetIds) ? (currentCtx as any).targetIds : [])) collect(value);
+        for (const value of (Array.isArray((currentCtx as any).targets) ? (currentCtx as any).targets : [])) collect(value);
+        // Only pre-bound ids that are legal for this choice count: creatures on the battlefield that match
+        // the controller restriction ("an opponent controls" / "you control"). Anything else (e.g. graveyard
+        // or hand ids bound by an earlier step) falls through to the normal single-target resolver.
+        {
+          const targetText = String((step.target as any)?.text || step.raw || '').toLowerCase();
+          const controllerId = String(currentCtx.controllerId || '').trim();
+          const wantOpponent = /(?:an opponent controls|you don't control|you do not control)/.test(targetText);
+          const wantYours = !wantOpponent && /you control/.test(targetText);
+          const byId = new Map<string, any>();
+          for (const permanent of ((nextState as any).battlefield || []) as any[]) {
+            const id = String(permanent?.id || '').trim();
+            if (id) byId.set(id, permanent);
+          }
+          const legal = boundIds.filter((id) => {
+            const permanent = byId.get(id);
+            if (!permanent || !isExecutorCreature(permanent)) return false;
+            const owner = String(permanent.controller || permanent.controllerId || permanent.owner || '').trim();
+            if (wantOpponent && controllerId && owner === controllerId) return false;
+            if (wantYours && controllerId && owner !== controllerId) return false;
+            return true;
+          });
+          // A single "target creature" with several candidates still bound is ambiguous; let the
+          // resolver (which applies the controller pool) pick instead of binding all of them.
+          const singular = !/\btargets\b|\bany number of\b|\bup to\b/.test(targetText);
+          boundIds.splice(0, boundIds.length, ...(singular && legal.length > 1 ? [] : legal));
+        }
+        if (boundIds.length > 0) {
+          currentCtx = {
+            ...currentCtx,
+            targetCreatureId: boundIds[0],
+            targetPermanentId: boundIds[0],
+            selectorContext: {
+              ...(currentCtx.selectorContext || {}),
+              chosenObjectIds: boundIds,
+            },
+          };
+          setLastStepOutcome(step, 'applied');
+          log.push(`Chose target${boundIds.length > 1 ? 's' : ''} ${boundIds.join(', ')}`);
+          appliedSteps.push(step);
+          break;
+        }
         const chosenTargetId = String(resolveSingleCreatureTargetId(nextState, step.target, currentCtx) || '').trim();
         if (!chosenTargetId) {
+          if ((step as any).optional === true) {
+            setLastStepOutcome(step, 'applied');
+            log.push(`Chose no targets: ${step.raw}`);
+            appliedSteps.push(step);
+            break;
+          }
           recordSkippedStep(
             step,
             `Skipped choose target creature (requires player choice): ${step.raw}`,

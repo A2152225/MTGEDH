@@ -50,3 +50,42 @@ describe('extractModalModesForSpellCast Season {P}', () => {
     }
   });
 });
+
+const HUNTED_ORACLE =
+  "Choose up to four target creatures you don't control. For each of them, that creature's controller faces a villainous choice — That creature becomes a 1/1 white Human creature and loses all abilities, or you create a token that's a copy of it.";
+
+const WILD_SHAPE_ORACLE =
+  'Choose one. Until end of turn, target creature you control has that base power and toughness, becomes that creature type, and gains that ability.\n• 1/3 Turtle with hexproof.\n• 1/5 Spider with reach.\n• 3/3 Elephant with trample.';
+
+describe('extractModalModesForSpellCast resolution vs cast modes', () => {
+  it('does not treat a per-target villainous choice as a CAST modal spell', () => {
+    const previous = process.env.ORACLE_IR_SPELL_PRIMARY;
+    process.env.ORACLE_IR_SPELL_PRIMARY = '1';
+    try {
+      expect(extractModalModesFromOracleText(HUNTED_ORACLE)).toBeUndefined();
+      expect(extractModalModesForSpellCast(HUNTED_ORACLE, 'Hunted by The Family')).toBeUndefined();
+    } finally {
+      if (previous === undefined) delete process.env.ORACLE_IR_SPELL_PRIMARY;
+      else process.env.ORACLE_IR_SPELL_PRIMARY = previous;
+    }
+  });
+
+  it('parses Wild Shape fragment modes under IR spell primary', () => {
+    const previous = process.env.ORACLE_IR_SPELL_PRIMARY;
+    process.env.ORACLE_IR_SPELL_PRIMARY = '1';
+    try {
+      const modalInfo = extractModalModesForSpellCast(WILD_SHAPE_ORACLE, 'Wild Shape');
+      expect(modalInfo?.minModes).toBe(1);
+      expect(modalInfo?.maxModes).toBe(1);
+      expect(modalInfo?.options).toHaveLength(3);
+      expect(modalInfo?.options.map((option) => option.raw)).toEqual([
+        '1/3 Turtle with hexproof.',
+        '1/5 Spider with reach.',
+        '3/3 Elephant with trample.',
+      ]);
+    } finally {
+      if (previous === undefined) delete process.env.ORACLE_IR_SPELL_PRIMARY;
+      else process.env.ORACLE_IR_SPELL_PRIMARY = previous;
+    }
+  });
+});

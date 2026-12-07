@@ -9,7 +9,8 @@
 // verbatim copies of the chain prologue.
 
 import type { OracleEffectStep } from './oracleIR';
-import { parseObjectSelector } from './oracleIRParserUtils';
+import { parseObjectSelector, parsePlayerSelector } from './oracleIRParserUtils';
+import { parseChoosesFromAmongThemTypeListClause } from './oracleIRParserChoosesFromAmongThem';
 
 export function parseResidualAttackerTokenAndMetadataGuardsOne(
   raw: string, sequence: { sequence?: 'then' }, step: OracleEffectStep
@@ -32,7 +33,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsOne(
     ...sequence,
   } as unknown as OracleEffectStep];
 
-  const attackingPlayerCreatesToken = raw.match(/^that\s+attacking\s+player\s+(may\s+)?creates?\s+a\s+(tapped\s+)?(.+?\s+token(?:\s+(?:named\s+.+?|with\s+.+?))?)(?:\s+that(?:'|�)s\s+attacking\s+that\s+opponent)?$/i);
+  const attackingPlayerCreatesToken = raw.match(/^that\s+attacking\s+player\s+(may\s+)?creates?\s+a\s+(tapped\s+)?(.+?\s+token(?:\s+(?:named\s+.+?|with\s+.+?))?)(?:\s+that(?:'|’)s\s+attacking\s+that\s+opponent)?$/i);
   if (attackingPlayerCreatesToken) {
     return [{
       kind: 'create_token',
@@ -40,7 +41,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsOne(
       amount: { kind: 'number', value: 1 },
       token: String(attackingPlayerCreatesToken[3] || '').trim(),
       ...(attackingPlayerCreatesToken[2] ? { entersTapped: true } : {}),
-      ...(/\bthat(?:'|�)s\s+attacking\s+that\s+opponent\b/i.test(raw) ? { attacking: 'defending_player' as const } : {}),
+      ...(/\bthat(?:'|’)s\s+attacking\s+that\s+opponent\b/i.test(raw) ? { attacking: 'defending_player' as const } : {}),
       ...(attackingPlayerCreatesToken[1] ? { optional: true } : {}),
       raw,
       ...sequence,
@@ -76,14 +77,14 @@ export function parseResidualAttackerTokenAndMetadataGuardsOne(
     return staticMetadata('that creature', raw);
   }
 
-  if (/^that\s+creature\s+doesn(?:'|�)t\s+untap\s+during\s+its\s+controller(?:'|�)s\s+untap\s+step\s+for\s+as\s+long\s+as\s+(?:you\s+control\s+this\s+creature|this\s+(?:creature|equipment)\s+remains\s+on\s+the\s+battlefield)$/i.test(raw)) {
+  if (/^that\s+creature\s+doesn(?:'|’)t\s+untap\s+during\s+its\s+controller(?:'|’)s\s+untap\s+step\s+for\s+as\s+long\s+as\s+(?:you\s+control\s+this\s+creature|this\s+(?:creature|equipment)\s+remains\s+on\s+the\s+battlefield)$/i.test(raw)) {
     return staticMetadata('that creature', raw);
   }
 
-  // Keep "Delirium � If �" for conditional expansion; only swallow non-If residuals.
+  // Keep "Delirium — If …" for conditional expansion; only swallow non-If residuals.
   if (
-    /^(?:democracy\b|devour\b|deworded\b|discover\b|distribute\b|divination,|do\s+this\s+x\s+times|doing\s+the\s+chosen\s+action\s+costs\b|don(?:'|�)t\s+(?:count|touch)\b|double\s+agenda\b|double\b)/i.test(raw)
-    || (/^delirium\s*-?/i.test(raw) && !/^delirium\s*[-��]?\s*if\b/i.test(raw))
+    /^(?:democracy\b|devour\b|deworded\b|discover\b|distribute\b|divination,|do\s+this\s+x\s+times|doing\s+the\s+chosen\s+action\s+costs\b|don(?:'|’)t\s+(?:count|touch)\b|double\s+agenda\b|double\b)/i.test(raw)
+    || (/^delirium\s*-?/i.test(raw) && !/^delirium\s*[-—–]?\s*if\b/i.test(raw))
   ) {
     return staticMetadata('pass26 residual', raw);
   }
@@ -144,12 +145,23 @@ export function parseResidualAttackerTokenAndMetadataGuardsTwo(
     ...sequence,
   } as unknown as OracleEffectStep];
 
+  const choosesFromAmong = parseChoosesFromAmongThemTypeListClause(raw);
+  if (choosesFromAmong) {
+    return [{
+      kind: 'player_choice',
+      choice: 'generic',
+      who: parsePlayerSelector(choosesFromAmong.chooserText),
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
+  }
+
   const pass19ResidualMetadata = /^(?:add\s+helm\s+of\s+kaldra|add\s+one\s+mana\s+of\s+that\s+color\s+unless\s+any\s+player|after\s+each\s+opponent|after\s+each\s+player|after\s+that\s+turn|after\s+this\s+phase|all\s+creatures\s+attack\s+enchanted\s+creature|all\s+creatures\s+can\s+attack|all\s+creatures\s+with\s+magnet\s+counters|all\s+incubator\s+tokens|all\s+instances\s+of\s+color\s+words|all\s+lands\s+lose|all\s+morph\s+costs|all\s+nontoken\s+permanents|all\s+permanents\s+other\s+than|all\s+slivers?\s+have\s+"?|all\s+suspected\s+creatures|all\s+targeted\s+spells|all\s+will\s+be\s+one|allons-y|am$|amass\s+|an\s+opponent\s+|and\s+before\s+the\s+game\s+begins|and\s+remember|angel\s+spells\s+and\s+human\s+spells|annihilator\s+x|annihinfect|announce\s+the\s+top|ante\s+this\s+artifact|any\s+number\s+of\s+role\s+enchantments|any\s+number\s+of\s+target\s+players\s+each$|any\s+number\s+of\s+target\s+opponents\s+each\s+sacrifice|any\s+number\s+of\s+target\s+noncreature\s+artifacts|any\s+opponent\s+may|any\s+other\s+commanders|any\s+other\s+player\s+may|any\s+player$|any\s+player\s+may|any\s+time\s+you\s+could\s+mulligan|anything\s+that\s+replaces|anything\s+that\s+could\s+have\s+changed|anywhere\s+this\s+card\s+goes|apiary,|argentum\s+is|artifact\s+creatures\s+with\s+indestructible|artifact\s+offering|artifact\s+cards\s+and\s+red\s+creature\s+cards|artifacts\s+you\s+control\s+have\s+"?\{t\}|artifacts\s+and\s+enchantments\s+you\s+own|artifacts\s+and\s+creatures\s+target\s+opponent|as\b)/i;
   if (pass19ResidualMetadata.test(raw)) {
     return staticMetadata('pass19 residual', raw);
   }
 
-  const opponentLibraryCreatureSearch = raw.match(/^search\s+target\s+opponent(?:'|�)?s\s+library\s+for\s+a\s+creature\s+card\s+and\s+put\s+that\s+card\s+onto\s+the\s+battlefield\s+under\s+your\s+control$/i);
+  const opponentLibraryCreatureSearch = raw.match(/^search\s+target\s+opponent(?:'|’)?s\s+library\s+for\s+a\s+creature\s+card\s+and\s+put\s+that\s+card\s+onto\s+the\s+battlefield\s+under\s+your\s+control$/i);
   if (opponentLibraryCreatureSearch) {
     return [{
       kind: 'search_library',
@@ -161,7 +173,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsTwo(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^search\s+its\s+controller(?:'|�)?s\s+graveyard,\s+hand,\s+and\s+library\s+for\s+all\s+cards\s+with\s+the\s+same\s+name\s+as\s+that\s+spell\s+and\s+exile\s+them$/i.test(raw)) {
+  if (/^search\s+its\s+controller(?:'|’)?s\s+graveyard,\s+hand,\s+and\s+library\s+for\s+all\s+cards\s+with\s+the\s+same\s+name\s+as\s+that\s+spell\s+and\s+exile\s+them$/i.test(raw)) {
     return [{
       kind: 'exile_named_cards_from_zones',
       who: { kind: 'controller_of_referenced_object' },
@@ -181,7 +193,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsTwo(
     return [{ kind: 'exile', target: parseObjectSelector('an enchantment they control'), raw, ...sequence } as unknown as OracleEffectStep];
   }
 
-  const revealUntilCreature = raw.match(/^(target\s+opponent|that\s+creature(?:'|�)?s\s+controller)\s+reveals\s+cards\s+from\s+the\s+top\s+of\s+their\s+library\s+until\s+they\s+reveal\s+a\s+creature\s+card$/i);
+  const revealUntilCreature = raw.match(/^(target\s+opponent|that\s+creature(?:'|’)?s\s+controller)\s+reveals\s+cards\s+from\s+the\s+top\s+of\s+their\s+library\s+until\s+they\s+reveal\s+a\s+creature\s+card$/i);
   if (revealUntilCreature) {
     const whoRaw = String(revealUntilCreature[1] || '').toLowerCase();
     return [{
@@ -205,7 +217,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsTwo(
     return staticMetadata('that token', 'gains haste');
   }
 
-  if (/^the\s+"legend\s+rule"\s+doesn(?:'|�)?t\s+apply\s+to\s+permanents\s+you\s+control$/i.test(raw)) {
+  if (/^the\s+"legend\s+rule"\s+doesn(?:'|’)?t\s+apply\s+to\s+permanents\s+you\s+control$/i.test(raw)) {
     return staticMetadata('permanents you control', 'legend rule does not apply');
   }
 
@@ -213,7 +225,7 @@ export function parseResidualAttackerTokenAndMetadataGuardsTwo(
     return staticMetadata('new target', 'must be a player');
   }
 
-  const newTargetsCantBe = raw.match(/^the\s+new\s+targets?\s+can(?:'|�)t\s+be\s+(.+)$/i);
+  const newTargetsCantBe = raw.match(/^the\s+new\s+targets?\s+can(?:'|’)t\s+be\s+(.+)$/i);
   if (newTargetsCantBe) {
     return [{
       kind: 'change_target',

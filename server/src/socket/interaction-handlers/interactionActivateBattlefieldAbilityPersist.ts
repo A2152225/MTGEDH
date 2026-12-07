@@ -8,8 +8,9 @@
  */
 
 import { notifyNoncombatPlayerDamage } from '../../state/modules/triggers/player-dealt-damage-ir.js';
-import { payLifeAmount } from "../../state/modules/batch97PayLife.js";
 import { appendEvent } from "../../db";
+import { applyDeferredCounterRemovals } from "./activationDeferredCounterRemoval.js";
+import { applyDeferredLifePayment } from "./activationDeferredLifePayment.js";
 import { payCommittedActivationEnergy } from "./activationEnergyCost.js";
 import { pushWheneverYouExertTriggersOntoStack } from "../exert-triggers.js";
 import { broadcastGame, getPlayerName } from "../util";
@@ -75,53 +76,12 @@ export async function applyActivateBattlefieldAbilityPersist(
   // Apply any deferred counter removals for activation costs now that we know the activation completed.
   // This ensures we don't remove counters if the activation later fails due to mana payment, etc.
   if (pendingCounterRemovals.length > 0) {
-    for (const entry of pendingCounterRemovals) {
-      const counterType = String(entry?.counterType || '').trim();
-      const count = Number(entry?.count || 0);
-      if (!counterType || !Number.isFinite(count) || count <= 0) continue;
-
-      try {
-        const ctx = {
-          state: game.state,
-          libraries: (game as any).libraries,
-          bumpSeq: typeof (game as any).bumpSeq === 'function' ? (game as any).bumpSeq.bind(game) : (() => {}),
-          rng: (game as any).rng,
-          gameId,
-        } as any;
-        const { updateCounters } = await import('../../state/modules/counters_tokens.js');
-        updateCounters(ctx, String(permanentId), { [counterType]: -count });
-      } catch {
-        // best-effort direct mutation fallback
-        (permanent as any).counters = (permanent as any).counters || {};
-        const next = Math.max(0, Number((permanent as any).counters[counterType] || 0) - count);
-        if (next > 0) (permanent as any).counters[counterType] = next;
-        else delete (permanent as any).counters[counterType];
-      }
-
-      removedCountersForCost.push({ permanentId: String(permanentId), counterType, count });
-    }
+    removedCountersForCost.push(...await applyDeferredCounterRemovals(game, gameId, String(permanentId), permanent, pendingCounterRemovals));
   }
 
   // Apply any deferred life payment for activation costs now that we know the activation completed.
   // This ensures we don't pay life if the activation later fails due to mana payment, etc.
-  if (pendingLifePaymentForCost > 0) {
-    try {
-      const paidLife = Math.max(0, Number(pendingLifePaymentForCost || 0));
-      const paid = payLifeAmount(game.state, String(pid), paidLife, {
-        forSpellOrNonManaAbility: isManaAbility !== true,
-        isManaAbility: isManaAbility === true,
-        skipReplacementOrder: true,
-        ctx: { state: game.state, gameId, isReplaying: Boolean((game as any).isReplaying) },
-      });
-      if (paid.paid && !paid.replaced) {
-        (game.state as any).lifeLostThisTurn = (game.state as any).lifeLostThisTurn || {};
-        (game.state as any).lifeLostThisTurn[String(pid)] =
-          Number((game.state as any).lifeLostThisTurn[String(pid)] || 0) + paidLife;
-      }
-    } catch {
-      // best-effort only
-    }
-  }
+  applyDeferredLifePayment(game, gameId, String(pid), pendingLifePaymentForCost, isManaAbility === true);
 
   // Energy validated at activation is paid now that the activation completed (CR 602.2h).
   const energyPaidForCost = Math.max(0, Math.floor(Number(mut.energyPaidForCost || 0)))

@@ -9,7 +9,9 @@ import {
 } from './oracleIRExecutorCardZoneTransitionCommit';
 import {
   getCurrentTurnNumber,
+  readPlayerZoneCards,
   stampCardsPutIntoGraveyardThisTurn,
+  writePlayerZoneCards,
 } from './oracleIRExecutorPlayerZoneAccess';
 import { applyDiscardToBattlefieldReplacements } from './discardToBattlefieldReplacement';
 import { playerProtectedFromOpponentDiscard } from './sacrificeCauseProtection';
@@ -79,6 +81,27 @@ function applyDiscardProvenanceToGraveyardCards(
   }
 }
 
+function nextStateAfterDiscardFromHand(
+  state: GameState,
+  playerId: PlayerID,
+  remainingHand: any[],
+  nextGraveyard: any[],
+): GameState {
+  const prevZones = ((state as any).zones || {}) as Record<string, any>;
+  const nextState: GameState = {
+    ...state,
+    players: state.players.map((entry) => (entry.id === playerId ? { ...entry } : entry)) as any,
+    zones: {
+      ...prevZones,
+      [playerId]: { ...(prevZones[playerId] || {}) },
+    },
+  };
+  const nextPlayer = nextState.players.find((entry) => entry.id === playerId) as any;
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'hand', remainingHand);
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'graveyard', nextGraveyard);
+  return nextState;
+}
+
 export function discardCardsForPlayer(
   state: GameState,
   playerId: PlayerID,
@@ -102,8 +125,8 @@ function discardCardsForPlayerRaw(
   const player = state.players.find(p => p.id === playerId);
   if (!player) return { state, log: [`Player not found: ${playerId}`], applied: false, needsChoice: false, discardedCount: 0, discardedCards: [] };
 
-  const hand = [...((player as any).hand || [])];
-  const graveyard = [...((player as any).graveyard || [])];
+  const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+  const graveyard = readPlayerZoneCards(state, playerId, player, 'graveyard');
 
   const n = Math.max(0, count | 0);
   if (n === 0) return { state, log, applied: true, needsChoice: false, discardedCount: 0, discardedCards: [] };
@@ -164,10 +187,12 @@ function discardCardsForPlayerRaw(
     };
   }
 
-  graveyard.push(...stampedDiscarded);
-
-  const updatedPlayers = state.players.map(p => (p.id === playerId ? { ...p, hand, graveyard } : p));
-  const nextState = { ...state, players: updatedPlayers as any };
+  const nextState = nextStateAfterDiscardFromHand(
+    state,
+    playerId,
+    hand,
+    [...graveyard, ...stampedDiscarded],
+  );
   applyDiscardProvenanceToGraveyardCards(nextState, playerId, stampedDiscarded);
   log.push(`${playerId} discards ${discarded.length} card(s)`);
   return {
@@ -220,8 +245,8 @@ function discardSpecificCardsForPlayerRaw(
   }
 
   const wantedIdSet = new Set(wantedIds);
-  const hand = [...((player as any).hand || [])];
-  const graveyard = [...((player as any).graveyard || [])];
+  const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+  const graveyard = readPlayerZoneCards(state, playerId, player, 'graveyard');
   const discarded = hand.filter((card: any) => wantedIdSet.has(String(card?.id || '').trim()));
   const missingCardIds = wantedIds.filter(id => !discarded.some((card: any) => String(card?.id || '').trim() === id));
   if (missingCardIds.length > 0) {
@@ -278,11 +303,12 @@ function discardSpecificCardsForPlayerRaw(
     };
   }
 
-  graveyard.push(...stampedDiscarded);
-  const updatedPlayers = state.players.map((p) => (
-    p.id === playerId ? { ...p, hand: remainingHand, graveyard } : p
-  ));
-  const nextState = { ...state, players: updatedPlayers as any };
+  const nextState = nextStateAfterDiscardFromHand(
+    state,
+    playerId,
+    remainingHand,
+    [...graveyard, ...stampedDiscarded],
+  );
   applyDiscardProvenanceToGraveyardCards(nextState, playerId, stampedDiscarded);
   log.push(`${playerId} discards ${discarded.length} chosen card(s)`);
   return {

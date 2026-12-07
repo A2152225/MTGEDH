@@ -8,6 +8,7 @@
 
 import { parseNumberFromText, parseSacrificeCost, type SacrificeType } from '../../../../shared/src/textUtils';
 import type { TapOtherPermanentsCost } from './activatedAbilityParserTypes';
+import { parseRemoveXCountersCost } from './removeXCountersCost';
 
 /**
  * Parse mill effects from oracle text
@@ -177,6 +178,13 @@ export function parseCostComponents(costStr: string): {
         result.xCount = xMatches.length;
       }
     }
+  }
+
+  // "Remove X +1/+1 counters from ..." is also an X cost (Auntie Blyte, Cruel Sadist).
+  const removeXCost = parseRemoveXCountersCost(costStr);
+  if (removeXCost) {
+    result.hasXCost = true;
+    if (!result.xCount) result.xCount = 1;
   }
   
   // Extract life cost

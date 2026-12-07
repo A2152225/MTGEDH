@@ -90,6 +90,11 @@ export function resolveStepAmountForPlayer(
   targetPlayerId: PlayerID | undefined,
   options?: ResolveOracleQuantityOptions & { whereX?: OracleClauseCondition },
 ): number | null {
+  if (targetPlayerId && amount?.kind === 'reference_amount' && /^that (?:many|much)\b/i.test(String(amount.raw || '').trim())) {
+    // "Each player ..., then draws that many": each player's own count from the previous step.
+    const perPlayer = Number(ctx.lastMovedCountByPlayer?.[targetPlayerId]);
+    if (Number.isFinite(perPlayer)) return Math.max(0, perPlayer);
+  }
   const resolved = targetPlayerId
     ? resolveOracleQuantityForPlayer(state, controllerId, amount, ctx, targetPlayerId, options)
     : resolveOracleQuantity(state, controllerId, amount, ctx, options);

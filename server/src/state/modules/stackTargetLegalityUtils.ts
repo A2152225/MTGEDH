@@ -52,15 +52,15 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
     return locations;
   }
 
-  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bgraveyard\b/.test(normalized)) {
+  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bgraveyards?\b/.test(normalized)) {
     locations.add('graveyard');
   }
 
-  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bexile\b/.test(normalized)) {
+  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bexiles?\b/.test(normalized)) {
     locations.add('exile');
   }
 
-  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bhand\b/.test(normalized)) {
+  if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bhands?\b/.test(normalized)) {
     locations.add('hand');
   }
 
@@ -81,13 +81,18 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
 const PERMANENT_TARGET_NOUN_RE =
   /\btarget\s+(?:[a-z'-]+,?\s+){0,5}?(?:creature|artifact|enchantment|land|planeswalker|permanent|battle|vehicle|equipment|aura)s?\b/;
 
+const TARGET_NOUN_PHRASE_END_RE =
+  /,|\s(?:gets?|gains?|has|have|deals?|becomes?|loses?|fights?|can't|cannot|doesn't|is|are|until|where|for each)\b/;
+
 function hasBattlefieldPermanentTargetClause(normalized: string): boolean {
   for (const clause of normalized.split(/[.\n\u2022;]+/)) {
     const match = clause.match(PERMANENT_TARGET_NOUN_RE);
     if (!match) continue;
-    const tail = clause.slice(match.index ?? 0);
-    if (/^target\s+[^,]*?\b(?:spells?|cards?)\b/.test(tail)) continue;
-    if (/\b(?:from|in)\b[^,]*\b(?:graveyard|hand|exile|library)\b/.test(tail)) continue;
+    // Only the target's own noun phrase decides its zone: "target creature gets +X/+0, where X is the
+    // number of creature cards in your graveyard" (Ghoul's Feast) still targets a creature on the battlefield.
+    const nounPhrase = clause.slice(match.index ?? 0).split(TARGET_NOUN_PHRASE_END_RE)[0];
+    if (/^target\s+.*?\b(?:spells?|cards?)\b/.test(nounPhrase)) continue;
+    if (/\b(?:from|in)\b[^,]*\b(?:graveyard|hand|exile|library)\b/.test(nounPhrase)) continue;
     return true;
   }
   return false;

@@ -11,6 +11,15 @@ import { grantAirbendPermissionToExiledCards } from './oracleIRExecutorBattlefie
 import { normalizeAnimatePermanentTargetText } from './oracleIRExecutorBattlefieldAnimateTargetText';
 import { annotateBattlefieldExilesWithSource } from './oracleIRExecutorBattlefieldAnnotateExiles';
 import { appendPermanentTypes } from './oracleIRExecutorBattlefieldAppendPermanentTypes';
+import {
+  animationRetainsPriorTypes,
+  collectAnimateAbilityChanges,
+  computeAnimatedTypeLine,
+  resolveAnimateSelfOrHostTargets,
+  splitAnimateAddTypes,
+} from './oracleIRExecutorAnimateCharacteristics';
+import { stampAbilityGrant, stampAbilityLoss } from './abilityEffectTimestamps';
+import { allocateTimestamp } from './permanentTimestamps';
 import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
 import {
   resolveBoundSelectorMatches,
@@ -292,7 +301,16 @@ export function applyEarthbendStep(
     const permanentId = String((permanent as any)?.id || '').trim();
     if (!targetIds.includes(permanentId)) return permanent;
 
-    const earthbendedPermanent = appendPermanentTypes(permanent, EARTHBENDED_PROPERTIES.addedTypes);
+    const typedPermanent: any = appendPermanentTypes(permanent, EARTHBENDED_PROPERTIES.addedTypes);
+    // "0/0 creature with haste that's still a land": prior types and subtypes stay (CR 205.1b).
+    const earthbendTypeLine = computeAnimatedTypeLine(
+      String((permanent as any)?.card?.type_line || (permanent as any)?.type_line || ''),
+      EARTHBENDED_PROPERTIES.addedTypes,
+      true
+    );
+    const earthbendedPermanent = earthbendTypeLine
+      ? { ...typedPermanent, type_line: earthbendTypeLine, card: { ...(typedPermanent.card || {}), type_line: earthbendTypeLine } }
+      : typedPermanent;
     const counters = { ...(((earthbendedPermanent as any)?.counters || {}) as Record<string, number>) };
     const currentCounterCount = Number(counters['+1/+1'] ?? 0);
     counters['+1/+1'] = (Number.isFinite(currentCounterCount) ? currentCounterCount : 0) + amountValue;
@@ -394,65 +412,15 @@ export function applyAnimatePermanentStep(
   const normalizedTarget = { ...(step.target as any), text: normalizedTargetText };
   const targetText = normalizedTargetText.toLowerCase();
 
-  if (
-    /^enchanted forest$/i.test(targetText) ||
-    /^enchanted mountain$/i.test(targetText) ||
-    /^enchanted forest becomes/i.test(targetText) ||
-    /^enchanted mountain becomes/i.test(targetText) ||
-    /enchanted forest becomes/i.test(String(step.raw || '')) ||
-    /enchanted mountain becomes/i.test(String(step.raw || ''))
-  ) {
-    const sourceId = String(ctx.sourceId || '').trim();
-    const aura = sourceId
-      ? battlefield.find((perm: any) => String(perm?.id || '').trim() === sourceId)
-      : undefined;
-    const hostId = String((aura as any)?.attachedTo || (aura as any)?.enchanting || '').trim();
-    const host = hostId
-      ? battlefield.find((perm: any) => String(perm?.id || '').trim() === hostId)
-      : undefined;
-    if (host) {
-      const targetIds = new Set([String((host as any)?.id || '').trim()].filter(Boolean));
-      const nextBattlefield = battlefield.map((permanent: any) => {
-        const permanentId = String((permanent as any)?.id || '').trim();
-        if (!targetIds.has(permanentId)) return permanent;
-        return appendPermanentTypes(permanent, Array.isArray(step.addTypes) && step.addTypes.length > 0 ? step.addTypes : ['Creature']);
-      });
-      return {
-        applied: true,
-        state: { ...(state as any), battlefield: nextBattlefield } as GameState,
-        log: ['Animated enchanted land into a creature'],
-      };
-    }
-    return { applied: true, state, log: ['No enchanted land host for animation'] };
-  }
-
-  if (
-    /^it$/i.test(targetText) ||
-    /^this land$/i.test(targetText) ||
-    /you may have it become a 0\/0 elemental creature until end of turn/i.test(String(step.raw || ''))
-  ) {
-    const sourceId = String(ctx.sourceId || ctx.targetPermanentId || '').trim();
-    const source = sourceId
-      ? battlefield.find((perm: any) => String(perm?.id || '').trim() === sourceId)
-      : undefined;
-    if (source) {
-      const targetIds = new Set([String((source as any)?.id || '').trim()].filter(Boolean));
-      const nextBattlefield = battlefield.map((permanent: any) => {
-        const permanentId = String((permanent as any)?.id || '').trim();
-        if (!targetIds.has(permanentId)) return permanent;
-        const typed: any = appendPermanentTypes(permanent, Array.isArray(step.addTypes) && step.addTypes.length > 0 ? step.addTypes : ['Creature']);
-        // Permanent self-animation (Opal Avenger "it becomes a 3/5 Soldier creature") sets base P/T.
-        if (step.duration !== 'static' || typeof step.power !== 'number' || typeof step.toughness !== 'number') return typed;
-        const replaced = /in addition to its other types/i.test(String(step.raw || '')) ? typed : replaceCardTypesForBecome(typed, step.addTypes);
-        return { ...replaced, power: step.power, basePower: step.power, effectivePower: undefined, toughness: step.toughness, baseToughness: step.toughness, effectiveToughness: undefined };
-      });
-      return {
-        applied: true,
-        state: { ...(state as any), battlefield: nextBattlefield } as GameState,
-        log: ['Animated source permanent into an Elemental creature'],
-      };
-    }
-    return { applied: true, state, log: ['No source land for optional animation'] };
+  // "it" / "this land" / "enchanted Swamp" resolve to the source or the Aura's host and then take the same
+  // path as every other animation (P/T, colors, abilities, end-of-turn revert; CR 205.1b type retention).
+  const selfOrHost = resolveAnimateSelfOrHostTargets(battlefield, targetText, String(step.raw || ''), ctx);
+  if (selfOrHost && selfOrHost.targets.length === 0) {
+    return {
+      applied: false,
+      message: `Skipped permanent animation (no ${selfOrHost.what} on the battlefield): ${step.raw}`,
+      reason: 'no_deterministic_target',
+    };
   }
 
   const selector = parseSimpleBattlefieldSelector(normalizedTarget as any);
@@ -467,8 +435,9 @@ export function applyAnimatePermanentStep(
   const selectorMassTargets = selector
     ? battlefield.filter((perm: any) => permanentMatchesSelector(perm, selector, ctx))
     : [];
-  const targets =
-    subtypeMassTargets && subtypeMassTargets.length > 0
+  let targets = selfOrHost
+    ? selfOrHost.targets
+    : subtypeMassTargets && subtypeMassTargets.length > 0
       ? subtypeMassTargets
       : boundMatches.length > 0
       ? boundMatches.slice(0, 1)
@@ -482,6 +451,20 @@ export function applyAnimatePermanentStep(
         : selector
           ? selectorMassTargets.slice(0, 1)
           : resolveDirectBattlefieldPermanents(battlefield, normalizedTarget as any, ctx);
+  // "For each of them, that creature becomes..." applies the animation to every bound
+  // creature target, not only the first contextual match.
+  const boundThatCreatureIds = collectBoundBattlefieldIds(ctx);
+  if (!selfOrHost && /^that (?:creature|permanent)$/i.test(normalizedTargetText) && boundThatCreatureIds.length > 1) {
+    const boundThatCreatures = battlefield.filter((perm: any) => {
+      const permanentId = String((perm as any)?.id || '').trim();
+      if (!boundThatCreatureIds.includes(permanentId)) return false;
+      if (/^that creature$/i.test(normalizedTargetText)) return permanentMatchesType(perm, 'creature');
+      return true;
+    });
+    if (boundThatCreatures.length > 0) {
+      targets = boundThatCreatures;
+    }
+  }
   const targetIds = new Set(targets.map((perm: any) => String((perm as any)?.id || '').trim()).filter(Boolean));
 
   if (targetIds.size === 0) {
@@ -501,9 +484,10 @@ export function applyAnimatePermanentStep(
     };
   }
 
-  const normalizedAbilities = Array.isArray(step.abilities)
-    ? step.abilities.map(value => String(value || '').trim().toLowerCase()).filter(Boolean)
-    : [];
+  const abilityChanges = collectAnimateAbilityChanges(step);
+  const retainsPriorTypes = animationRetainsPriorTypes(step);
+  const { types: addTypes, colors: addTypeColors } = splitAnimateAddTypes(step.addTypes);
+  const nextState: any = { ...(state as any) };
   const controllerId = (String(ctx.controllerId || '').trim() || String((targets[0] as any)?.controller || '').trim()) as PlayerID;
   const expiresOnControllerTurn = step.duration === 'until_next_turn' ? controllerId : undefined;
 
@@ -511,12 +495,18 @@ export function applyAnimatePermanentStep(
     const permanentId = String((permanent as any)?.id || '').trim();
     if (!targetIds.has(permanentId)) return permanent;
 
-    let animated: any = Array.isArray(step.addTypes) && step.addTypes.length > 0
-      ? appendPermanentTypes(permanent, step.addTypes)
-      : { ...(permanent as any) };
+    let animated: any = addTypes.length > 0 ? appendPermanentTypes(permanent, addTypes) : { ...(permanent as any) };
+    const nextTypeLine = computeAnimatedTypeLine(
+      String((permanent as any)?.card?.type_line || (permanent as any)?.type_line || ''),
+      addTypes,
+      retainsPriorTypes
+    );
+    if (nextTypeLine) {
+      animated = { ...animated, type_line: nextTypeLine, card: { ...(animated.card || {}), type_line: nextTypeLine } };
+    }
     const grantedAbilities = Array.isArray(animated.grantedAbilities) ? [...animated.grantedAbilities] : [];
-    for (const ability of normalizedAbilities) {
-      if (!grantedAbilities.some((entry: unknown) => String(entry || '').trim().toLowerCase() === ability)) {
+    for (const ability of abilityChanges.granted) {
+      if (!grantedAbilities.some((entry: unknown) => String(entry || '').trim().toLowerCase() === ability.toLowerCase())) {
         grantedAbilities.push(ability);
       }
     }
@@ -530,12 +520,16 @@ export function applyAnimatePermanentStep(
         ...(expiresOnControllerTurn ? { expiresOnControllerTurn } : {}),
         sourceId: String(ctx.sourceId || '').trim() || undefined,
         sourceName: String(ctx.sourceName || '').trim() || undefined,
-        ...(normalizedAbilities.length > 0 ? { grantedAbilities: normalizedAbilities } : {}),
+        ...(abilityChanges.granted.length > 0 ? { grantedAbilities: abilityChanges.granted } : {}),
+        // Layer 6 "loses flying" / "loses all abilities" ends with the effect; its timestamp orders it against grants.
+        ...(abilityChanges.removed.length > 0 ? { removedKeywords: abilityChanges.removed, ceTimestamp: allocateTimestamp(nextState) } : {}),
         ...(step.duration === 'end_of_turn' ? { animateRevert: buildAnimateRevertSnapshot(permanent) } : {}),
       } as any);
     }
 
-    const animateColors = Array.isArray(step.colors) && step.colors.length > 0 ? [...step.colors] : null;
+    const animateColors = Array.isArray(step.colors) && step.colors.length > 0
+      ? [...step.colors]
+      : addTypeColors.length > 0 ? addTypeColors : null;
     animated = {
       ...animated,
       ...(animateColors ? { colors: animateColors, card: { ...((animated as any).card || {}), colors: animateColors } } : {}),
@@ -543,16 +537,25 @@ export function applyAnimatePermanentStep(
       ...(typeof step.toughness === 'number' ? { toughness: step.toughness, baseToughness: step.toughness, effectiveToughness: undefined } : {}),
       ...(grantedAbilities.length > 0 ? { grantedAbilities } : {}),
       ...(temporaryEffects.length > 0 ? { temporaryEffects } : {}),
+      ...(animated.abilityGrantTimestamps ? { abilityGrantTimestamps: { ...animated.abilityGrantTimestamps } } : {}),
+      ...(animated.abilityLossTimestamps ? { abilityLossTimestamps: { ...animated.abilityLossTimestamps } } : {}),
     };
+    for (const ability of abilityChanges.granted) stampAbilityGrant(nextState, animated, ability);
+    if (step.duration === 'static' && abilityChanges.removed.length > 0) {
+      const removedKeywords = Array.isArray(animated.removedKeywords) ? [...animated.removedKeywords] : [];
+      for (const keyword of abilityChanges.removed) if (!removedKeywords.includes(keyword)) removedKeywords.push(keyword);
+      animated = { ...animated, removedKeywords, ...(abilityChanges.removed.includes('all abilities') ? { losesAllAbilities: true } : {}) };
+      for (const keyword of abilityChanges.removed) stampAbilityLoss(nextState, animated, keyword);
+    }
 
     return animated as BattlefieldPermanent;
   });
 
-  const processedBattlefield = getProcessedBattlefield({ ...(state as any), battlefield: nextBattlefield } as GameState);
+  const processedBattlefield = getProcessedBattlefield({ ...nextState, battlefield: nextBattlefield } as GameState);
 
   return {
     applied: true,
-    state: { ...(state as any), battlefield: processedBattlefield } as GameState,
+    state: { ...nextState, battlefield: processedBattlefield } as GameState,
     log: [`Animated ${targetIds.size} permanent(s)`],
   };
 }
@@ -567,21 +570,3 @@ function buildAnimateRevertSnapshot(permanent: any): any {
   };
 }
 
-const CARD_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'kindred', 'land', 'planeswalker', 'tribal'];
-const SUPERTYPES = ['basic', 'legendary', 'snow', 'world', 'ongoing'];
-/** CR 205.1a: "becomes a [N/N] [type] creature" (without "in addition to its other types") replaces old card types and their subtypes. */
-function replaceCardTypesForBecome(permanent: any, addTypes: unknown): any {
-  const adds = (Array.isArray(addTypes) ? addTypes : []).map((t) => String(t || '').trim()).filter(Boolean);
-  if (!adds.some((t) => t.toLowerCase() === 'creature')) return permanent;
-  const line = String(permanent?.card?.type_line || permanent?.type_line || '');
-  if (!line) return permanent;
-  const [left, right = ''] = line.split(/\s+(?:-|\u2014)\s+/);
-  const leftWords = left.split(/\s+/).filter(Boolean);
-  const wasCreature = leftWords.some((w) => w.toLowerCase() === 'creature');
-  const supers = leftWords.filter((w) => SUPERTYPES.includes(w.toLowerCase()));
-  const newCardTypes = adds.filter((t) => CARD_TYPES.includes(t.toLowerCase())).map((t) => t[0].toUpperCase() + t.slice(1).toLowerCase());
-  const subs = [...(wasCreature ? right.split(/\s+/).filter(Boolean) : []), ...adds.filter((t) => !CARD_TYPES.includes(t.toLowerCase()))];
-  const uniqSubs = subs.filter((s, i) => subs.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
-  const next = [...supers, ...newCardTypes].join(' ') + (uniqSubs.length ? ' - ' + uniqSubs.join(' ') : '');
-  return { ...permanent, ...(permanent?.type_line !== undefined ? { type_line: next } : {}), card: { ...(permanent?.card || {}), type_line: next } };
-}

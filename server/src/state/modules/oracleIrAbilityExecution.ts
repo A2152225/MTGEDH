@@ -494,6 +494,10 @@ export function tryApplyOracleIRToActivatedAbility(
         sourceId: sourcePermanentId || undefined,
         sourceName: params.sourceName,
         sourceObjectType: 'ability',
+        // X chosen on activation (a loyalty cost of −X, an {X} cost): CR 107.3m.
+        ...(Number.isFinite(Number((params.sourceItem as any)?.xValue)) && (params.sourceItem as any)?.xValue !== null && (params.sourceItem as any)?.xValue !== ''
+          ? { xValue: Math.max(0, Math.floor(Number((params.sourceItem as any).xValue))) }
+          : {}),
         ...(typeof params.teamworkWasPaid === 'boolean' ? { teamworkWasPaid: params.teamworkWasPaid } : {}),
         ...(typeof params.giftPromised === 'boolean' ? { giftPromised: params.giftPromised } : {}),
         ...(Array.isArray((params.sourceItem as any)?.lastSacrificedPermanents)

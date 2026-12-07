@@ -200,7 +200,7 @@ function tryParseGenericUntilNextTurnResidualGrant(
   }
 
   const prefixCantAttackOrBlock = raw.match(
-    /^until your next turn,\s*(.+?)\s+can(?:'|�)t attack or block\.?$/i,
+    /^until your next turn,\s*(.+?)\s+can(?:'|’)t attack or block\.?$/i,
   );
   if (prefixCantAttackOrBlock) {
     return [{
@@ -214,7 +214,7 @@ function tryParseGenericUntilNextTurnResidualGrant(
   }
 
   const suffixCantAttackOrBlock = raw.match(
-    /^(.+?)\s+can(?:'|�)t attack or block until your next turn\.?$/i,
+    /^(.+?)\s+can(?:'|’)t attack or block until your next turn\.?$/i,
   );
   if (suffixCantAttackOrBlock) {
     return [{

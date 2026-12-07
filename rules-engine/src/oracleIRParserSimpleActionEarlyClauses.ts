@@ -362,7 +362,7 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
   }
 
   const addManaEqualToEnchantedPermanentManaCost = clause.match(
-    new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+mana\\s+equal\\s+to\\s+enchanted\\s+permanent(?:'|â€™)?s\\s+mana\\s+cost\\s*$`, 'i')
+    new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+mana\\s+equal\\s+to\\s+enchanted\\s+permanent(?:'|’)?s\\s+mana\\s+cost\\s*$`, 'i')
   );
   if (addManaEqualToEnchantedPermanentManaCost) {
     return withMeta({
@@ -458,6 +458,24 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
       return withMeta({
         kind: 'skip_next_turn',
         who: parsePlayerSelector(skipThatTurn[1]),
+        raw: rawClause,
+      });
+    }
+
+    const skipNextCombat = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}skip(?:s)?\\s+(?:your|their|his or her)\\s+next\\s+combat\\s+phase$`, 'i'));
+    if (skipNextCombat) {
+      return withMeta({
+        kind: 'skip_next_combat_phase',
+        who: parsePlayerSelector(skipNextCombat[1]),
+        raw: rawClause,
+      });
+    }
+    const lifeTotalBecomes = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}life total becomes (\\d+)$`, 'i'));
+    if (lifeTotalBecomes) {
+      return withMeta({
+        kind: 'set_life',
+        who: parsePlayerSelector(lifeTotalBecomes[1]),
+        amount: parseQuantity(String(lifeTotalBecomes[2] || '').trim()),
         raw: rawClause,
       });
     }
@@ -730,6 +748,26 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
         sides: Number.parseInt(String(rollDie[1] || '0'), 10),
         raw: rawClause,
         });
+    }
+  }
+
+  {
+    const rollCountDie = clause.match(
+      /^roll\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+d(\d+)(?:\s+and\s+choose\s+one\s+result)?$/i
+    );
+    if (rollCountDie) {
+      const count = parseSmallNumber(rollCountDie[1]);
+      const sides = Number.parseInt(String(rollCountDie[2] || '0'), 10);
+      if (count && count > 0 && sides > 0) {
+        return withMeta({
+          kind: 'roll_die',
+          who: { kind: 'you' },
+          sides,
+          ...(count > 1 ? { count } : {}),
+          ...(/choose\s+one\s+result/i.test(clause) ? { chooseOneResult: true } : {}),
+          raw: rawClause,
+        });
+      }
     }
   }
 

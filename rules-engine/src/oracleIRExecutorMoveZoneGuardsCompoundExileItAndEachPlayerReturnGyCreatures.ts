@@ -712,7 +712,9 @@ export function tryApplyMoveZoneGuardsFromCompoundExileItAndEachPlayerReturnGyCr
           ? moveTargetedCardFromGraveyard(workingState, location.playerId, cardId, { cardType: 'any' }, 'hand')
           : location.zone === 'hand'
             ? { kind: 'applied' as const, state: workingState, log: [] }
-            : moveTargetedCardFromExile(workingState, location.playerId, cardId, 'any', 'hand');
+            : location.zone === 'library'
+              ? moveContextualCardToDestination(workingState, location, cardId, 'hand', { controllerId })
+              : moveTargetedCardFromExile(workingState, location.playerId, cardId, 'any', 'hand');
       if (result.kind !== 'applied') continue;
       workingState = result.state;
       combinedLog.push(...(result.log || []));

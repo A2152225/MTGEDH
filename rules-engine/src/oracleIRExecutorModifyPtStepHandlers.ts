@@ -345,21 +345,27 @@ export function applyModifyPtStep(
     };
   }
 
+  const whereClause =
+    step.condition?.kind === 'where'
+      ? step.condition
+      : (step as any).whereX?.kind === 'where'
+        ? (step as any).whereX
+        : null;
   let whereXValue: number | null = null;
-  const conditionRaw = step.condition?.kind === 'where' ? String(step.condition.raw || '') : '';
+  const conditionRaw = whereClause ? String(whereClause.raw || '') : '';
   const perTargetWhereX =
-    step.condition?.kind === 'where' &&
+    Boolean(whereClause) &&
     (/\bon it\b/i.test(conditionRaw) ||
       /\bits (?:power|toughness)\b/i.test(conditionRaw));
-  const usesWhereForX = step.condition?.kind === 'where';
+  const usesWhereForX = Boolean(whereClause);
 
-  if (step.condition) {
-    if (step.condition.kind === 'where') {
+  if (step.condition || whereClause) {
+    if (whereClause) {
       if (!perTargetWhereX) {
         whereXValue = evaluateWhereX(
           state,
           controllerId,
-          step.condition.raw,
+          whereClause.raw,
           targetCreatureIds[0],
           ctx,
           runtime
@@ -526,11 +532,11 @@ export function applyModifyPtStep(
   let appliedCount = 0;
   for (const targetCreatureId of targetCreatureIds) {
     let targetWhereX = whereXValue;
-    if (perTargetWhereX && step.condition?.kind === 'where') {
+    if (perTargetWhereX && whereClause) {
       targetWhereX = evaluateWhereX(
         state,
         controllerId,
-        step.condition.raw,
+        whereClause.raw,
         targetCreatureId,
         ctx,
         runtime

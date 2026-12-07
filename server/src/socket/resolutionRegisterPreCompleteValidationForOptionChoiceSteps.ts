@@ -305,7 +305,8 @@ export async function validateOptionChoicePayCostPromptsBeforeComplete(
       socket.emit('error', { code: 'INVALID_CHOICE', message: `You may pay at most ${maxTimes} time(s).` });
       return false;
     }
-    if (amount <= 0 || amount > available) {
+    const zeroXPayment = amount === 0 && stepAny?.reflexiveManaPaymentPayX === true;
+    if ((amount <= 0 && !zeroXPayment) || amount > available) {
       socket.emit('error', {
         code: 'INSUFFICIENT_MANA',
         message: amount <= 0

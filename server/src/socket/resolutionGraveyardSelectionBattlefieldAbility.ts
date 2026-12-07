@@ -139,6 +139,7 @@ export async function handleGraveyardSelectionBattlefieldAbility(
           : undefined,
         lifePaidForCost: Number(stepData?.lifePaidForCost || 0) > 0 ? Number(stepData.lifePaidForCost) : undefined,
         energyPaidForCost: Number(stepData?.energyPaidForCost || 0) > 0 ? Number(stepData.energyPaidForCost) : undefined,
+        removedCountersForCost: Array.isArray(stepData?.removedCountersForCost) && stepData.removedCountersForCost.length > 0 ? stepData.removedCountersForCost.map((entry: any) => ({ ...entry })) : undefined,
         sacrificedPermanents: Array.isArray(stepData?.sacrificedPermanentsForCost) && stepData.sacrificedPermanentsForCost.length > 0 ? [...stepData.sacrificedPermanentsForCost] : undefined,
         lastSacrificedPermanents: Array.isArray(stepData?.lastSacrificedPermanents) && stepData.lastSacrificedPermanents.length > 0 ? stepData.lastSacrificedPermanents.map((entry: any) => ({ ...entry })) : undefined,
         exiledSelfForCost: stepData?.exiledSelfForCost ? String(stepData.exiledSelfForCost) : undefined,

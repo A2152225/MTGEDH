@@ -1,0 +1,112 @@
+/**
+ * "if its <power|toughness|mana value> is <comparison> <amount>" where "its"
+ * is the bound target / referenced object (Ghastly Demise: "... if its
+ * toughness is less than or equal to the number of cards in your graveyard").
+ *
+ * Returns undefined when the clause is not this shape, null when the object or
+ * the amount can't be determined (recorded as an unsupported condition, never
+ * guessed), otherwise the comparison result.
+ */
+import type { EvaluateConditionalWrapperConditionParams } from './oracleIRExecutorConditionalStepSupportHelpers.js';
+import {
+  countYourGraveyardCards,
+  getReferencedConditionalObject,
+  parseSmallNumberWord,
+} from './oracleIRExecutorConditionalStepSupportHelpers.js';
+import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
+import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
+
+const ITS_STAT_COMPARISON =
+  /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (less than or equal to|greater than or equal to|less than|greater than|equal to) (.+?)\.?$/;
+const ITS_STAT_OR_LESS =
+  /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (\d+|one|two|three|four|five|six|seven|eight|nine|ten) or (less|greater|more)\.?$/;
+
+function readStat(object: any, stat: string): number | null {
+  if (!object) return null;
+  if (stat === 'mana value') return getCardManaValue(object?.card || object);
+  const effectiveKey = stat === 'power' ? 'effectivePower' : 'effectiveToughness';
+  for (const candidate of [object?.[effectiveKey], object?.[stat], object?.card?.[stat]]) {
+    const numeric = Number(candidate);
+    if (candidate !== undefined && candidate !== null && candidate !== '' && Number.isFinite(numeric)) {
+      const counters = (object?.counters || {}) as Record<string, unknown>;
+      const adjust = typeof object?.[effectiveKey] === 'number'
+        ? 0
+        : Number(counters['+1/+1'] ?? 0) - Number(counters['-1/-1'] ?? 0);
+      return numeric + adjust;
+    }
+  }
+  return null;
+}
+
+function resolveAmount(
+  params: EvaluateConditionalWrapperConditionParams,
+  amountText: string,
+): number | null {
+  const text = amountText.trim();
+  if (/^\d+$/.test(text)) return Number(text);
+  const word = parseSmallNumberWord(text);
+  if (typeof word === 'number' && Number.isFinite(word)) return word;
+  if (/^the number of cards in your graveyard$/.test(text)) {
+    return countYourGraveyardCards({
+      nextState: params.nextState,
+      controllerId: params.controllerId,
+      ctx: params.ctx,
+    });
+  }
+  const typedGraveyard = text.match(/^the number of (\w+) cards in your graveyard$/);
+  if (typedGraveyard) {
+    return countYourGraveyardCards({
+      nextState: params.nextState,
+      controllerId: params.controllerId,
+      typeName: typedGraveyard[1],
+      ctx: params.ctx,
+    });
+  }
+  return null;
+}
+
+function compare(value: number, op: string, amount: number): boolean {
+  switch (op) {
+    case 'less than or equal to':
+    case 'less':
+      return value <= amount;
+    case 'greater than or equal to':
+    case 'greater':
+    case 'more':
+      return value >= amount;
+    case 'less than':
+      return value < amount;
+    case 'greater than':
+      return value > amount;
+    default:
+      return value === amount;
+  }
+}
+
+export function tryEvaluateConditionalItsStatComparison(
+  params: EvaluateConditionalWrapperConditionParams & { readonly normalizedRaw: string },
+): boolean | null | undefined {
+  const normalizedRaw = String(params.normalizedRaw || '').trim().toLowerCase();
+  const full = normalizedRaw.match(ITS_STAT_COMPARISON);
+  const short = full ? null : normalizedRaw.match(ITS_STAT_OR_LESS);
+  if (!full && !short) return undefined;
+
+  const stat = String((full || short)![1]);
+  const op = full ? String(full[2]) : String(short![3]);
+  const amount = full ? resolveAmount(params, String(full[3])) : resolveAmount(params, String(short![2]));
+  if (amount === null) return null;
+
+  const referenced = getReferencedConditionalObject(
+    params.nextState,
+    getProcessedBattlefield(params.nextState),
+    params.ctx,
+  );
+  if (!referenced) return null;
+  const id = String((referenced as any)?.id || '').trim();
+  const processed = id
+    ? (getProcessedBattlefield(params.nextState) as any[]).find((perm: any) => String(perm?.id || '').trim() === id)
+    : undefined;
+  const value = readStat(processed || referenced, stat);
+  if (value === null) return null;
+  return compare(value, op, amount);
+}

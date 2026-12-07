@@ -62,6 +62,14 @@ export type OracleEffectStepB =
       readonly power?: number;
       readonly toughness?: number;
       readonly abilities?: readonly string[];
+      /** Quoted abilities the permanent gains ("with \"{B}: This creature gets +1/+1 until end of turn.\""). */
+      readonly grantedAbilityTexts?: readonly string[];
+      /** Keywords it loses ("and loses flying"). */
+      readonly removeAbilities?: readonly string[];
+      /** "and loses all abilities" (layer 6). */
+      readonly losesAllAbilities?: boolean;
+      /** "that's still a land" / "It's still a land.": prior types are kept (CR 205.1b). */
+      readonly retainTypes?: readonly string[];
       readonly duration: 'static' | 'end_of_turn' | 'until_next_turn';
       readonly optional?: boolean;
       readonly sequence?: 'then';
@@ -507,6 +515,14 @@ export type OracleEffectStepB =
       readonly who: OraclePlayerSelector;
       readonly amount: OracleQuantity;
       readonly whereX?: OracleClauseCondition;
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      readonly kind: 'set_life';
+      readonly who: OraclePlayerSelector;
+      readonly amount: OracleQuantity;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

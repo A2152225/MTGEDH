@@ -236,6 +236,21 @@ export function executeTriggerEffect(
     return;
   }
 
+  if (triggerIrOutcome.shadowWouldHandle && !isOracleIrTriggerPrimaryEnabled()) {
+    const fallbackIrOutcome = tryResolveTriggerViaOracleIR(ctx, {
+      controller,
+      sourceName,
+      effectText: String(normalizedDescription || '').trim(),
+      triggerItem,
+      forceApply: true,
+    });
+    if (fallbackIrOutcome.handled) {
+      tryApplyRoomDoorStateFromResolvedEffect(ctx, controller, normalizedDescription, triggerItem);
+      emitFirebendingResolved(ctx, controller, triggerItem);
+      return;
+    }
+  }
+
   const legacyBodyResult = tryApplyTriggerEffectLegacyBodyHandlers(
     ctx,
     controller,

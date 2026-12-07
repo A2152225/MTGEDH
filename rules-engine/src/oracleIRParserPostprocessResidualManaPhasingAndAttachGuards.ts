@@ -104,7 +104,7 @@ export function parseResidualManaPhasingAndAttachGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^attacking doesn(?:'|�)t cause creatures you control to tap this combat(?: if this permanent is untapped)?$/i.test(raw)) {
+  if (/^attacking doesn(?:'|’)t cause creatures you control to tap this combat(?: if this permanent is untapped)?$/i.test(raw)) {
     return temporaryMetadata(
       'creatures you control',
       "attacking doesn't cause creatures you control to tap this combat",
@@ -112,7 +112,7 @@ export function parseResidualManaPhasingAndAttachGuardsOne(
     );
   }
 
-  if (/^it isn(?:'|�)t an equipment$/i.test(raw)) {
+  if (/^it isn(?:'|’)t an equipment$/i.test(raw)) {
     return staticMetadata('it', "isn't an Equipment");
   }
   return null;
@@ -174,7 +174,7 @@ export function parseResidualManaPhasingAndAttachGuardsTwo(
   }
 
   // Reckless Detective-style: "draw a card and this creature gets +2/+0 until end of turn"
-  // Also accept the residual after a stripped leading "draw": "a card and this creature gets �"
+  // Also accept the residual after a stripped leading "draw": "a card and this creature gets …"
   const drawAndSelfPt = raw.match(
     /^(?:draw\s+)?(?:a|one)\s+cards?\s+and\s+(this creature|this permanent|it)\s+gets\s+([+-]\d+)\/([+-]\d+)\s+until end of turn$/i,
   );
@@ -802,7 +802,7 @@ export function parseResidualManaPhasingAndAttachGuardsSeven(
     return temporaryMetadata('each creature you control', 'double power and toughness', 'end_of_turn');
   }
 
-  if (/^(?:each\s+player\s+chooses\s+.+|each\s+player(?:'|�)?s\s+life\s+total\s+becomes\s+.+|if\s+(?:a\s+creature\s+dying|a\s+permanent\s+entering)\s+causes\s+a\s+triggered\s+ability\s+of\s+a\s+permanent\s+you\s+control\s+to\s+trigger,\s+that\s+ability\s+triggers\s+an\s+additional\s+time|if\s+this\s+permanent\s+is\s+your\s+commander,\s+choose\s+a\s+color\s+before\s+the\s+game\s+begins)$/i.test(raw)) {
+  if (/^(?:each\s+player\s+chooses\s+.+|each\s+player(?:'|’)?s\s+life\s+total\s+becomes\s+.+|if\s+(?:a\s+creature\s+dying|a\s+permanent\s+entering)\s+causes\s+a\s+triggered\s+ability\s+of\s+a\s+permanent\s+you\s+control\s+to\s+trigger,\s+that\s+ability\s+triggers\s+an\s+additional\s+time|if\s+this\s+permanent\s+is\s+your\s+commander,\s+choose\s+a\s+color\s+before\s+the\s+game\s+begins)$/i.test(raw)) {
     return staticMetadata('static ability', raw);
   }
 

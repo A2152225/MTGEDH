@@ -264,6 +264,9 @@ let counterPlacedDetectionScope: WeakMap<object, CounterPlacedTrigger[]> | null 
 /** Inside a scope: permanents (per battlefield array + controller) that have any counter-placed trigger. */
 let counterPlacedWatcherScope: Map<string, { battlefield: unknown; length: number; perms: any[] }> | null = null;
 
+/** Inside a scope: permanents whose printed oracle text mentions "counter" (per battlefield array). */
+let counterTextWatcherScope: { battlefield: unknown; length: number; perms: any[] } | null = null;
+
 export function runWithCounterPlacedDetectionScope<R>(fn: () => R): R {
   if (counterPlacedDetectionScope) return fn();
   counterPlacedDetectionScope = new WeakMap();
@@ -273,7 +276,19 @@ export function runWithCounterPlacedDetectionScope<R>(fn: () => R): R {
   } finally {
     counterPlacedDetectionScope = null;
     counterPlacedWatcherScope = null;
+    counterTextWatcherScope = null;
   }
+}
+
+function counterTextWatchers(battlefield: any[]): any[] {
+  const cached = counterTextWatcherScope;
+  if (counterPlacedDetectionScope && cached && cached.battlefield === battlefield && cached.length === battlefield.length) {
+    return cached.perms;
+  }
+  // A counter_placed event line needs the word "counter" in the watcher's oracle text.
+  const perms = battlefield.filter((permanent: any) => permanent?.card && /counter/i.test(String(permanent.card.oracle_text || '')));
+  if (counterPlacedDetectionScope) counterTextWatcherScope = { battlefield, length: battlefield.length, perms };
+  return perms;
 }
 
 function detectCounterPlacedTriggersScoped(permanent: any, state: any): CounterPlacedTrigger[] {
@@ -366,10 +381,7 @@ export function getCounterPlacedTriggers(
   // Read-only scan of every watcher: one quoted-grant source pass for this battlefield.
   const endGrantScan = beginScopedGrantScan(ctx.state);
   try {
-  for (const permanent of battlefield) {
-    if (!permanent?.card) continue;
-    // A counter_placed event line needs the word "counter" in this oracle text.
-    if (!/counter/i.test(String(permanent.card.oracle_text || ''))) continue;
+  for (const permanent of counterTextWatchers(battlefield)) {
     for (const line of collectMatchingParsedEventLines({
       ctx,
       oracleText: String(permanent.card.oracle_text || ''),

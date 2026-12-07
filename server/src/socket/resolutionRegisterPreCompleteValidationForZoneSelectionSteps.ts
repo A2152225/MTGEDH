@@ -82,15 +82,35 @@ export function validateHandSelectionStepsBeforeComplete(
         return false;
       }
 
-      if (selectedIds.length !== discardCount) {
+      // Any-number / "up to N" discards: any count from minDiscardCount to maxDiscardCount.
+      const anyNumber = stepAny.anyNumberDiscard === true;
+      const minCount = Math.max(0, Number(stepAny.minDiscardCount ?? 0) || 0);
+      const maxCount = Number.isFinite(Number(stepAny.maxDiscardCount))
+        ? Number(stepAny.maxDiscardCount)
+        : (Array.isArray(stepAny.hand) ? stepAny.hand.length : 0);
+      if (anyNumber && (selectedIds.length < minCount || selectedIds.length > maxCount)) {
         socket.emit("error", {
           code: "INVALID_SELECTION",
-          message: `Must select exactly ${discardCount} card${discardCount === 1 ? '' : 's'} to discard`,
+          message: `Select between ${minCount} and ${maxCount} cards to discard`,
         });
         return false;
       }
 
-      if (discardCount > 0) {
+      // "Discard your hand" / "discard N" when N exceeds the hand: do as much as possible
+      // (the whole hand). An unclamped sentinel such as 9999 must not be required.
+      const handSizeForCount = Array.isArray(stepAny.hand) ? stepAny.hand.length : 0;
+      const requiredCount = anyNumber
+        ? selectedIds.length
+        : Math.min(Math.max(0, discardCount), handSizeForCount);
+      if (!anyNumber && selectedIds.length !== requiredCount) {
+        socket.emit("error", {
+          code: "INVALID_SELECTION",
+          message: `Must select exactly ${requiredCount} card${requiredCount === 1 ? '' : 's'} to discard`,
+        });
+        return false;
+      }
+
+      if (discardCount > 0 || (anyNumber && selectedIds.length > 0)) {
         const hand = Array.isArray(stepAny.hand) ? stepAny.hand : [];
         const handIds = buildResolutionHandIdSet(hand);
         if (!selectedIds.every((id) => handIds.has(normalizeResolutionCardId(id)))) {

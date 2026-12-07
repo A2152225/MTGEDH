@@ -24,6 +24,7 @@ import {
   parseReflexiveAnyAmountManaPayment,
 } from '../reflexive-triggers.js';
 import { parseReflexiveRepeatCostPayment, withRepeatCostPaymentRider } from '../reflexiveRepeatCostPayment.js';
+import { parseReflexivePayXWhenYouDo } from '../reflexivePayXWhenYouDo.js';
 
 export function maybeQueueReflexiveAnyAmountManaPayment(
   ctx: GameContext,
@@ -39,7 +40,8 @@ export function maybeQueueReflexiveAnyAmountManaPayment(
   ]);
   const repeat = parseReflexiveRepeatCostPayment(description);
   const parsed: any = parseReflexiveAnyAmountManaPayment(description)
-    || (repeat ? { paymentUnit: repeat.cost, followupText: repeat.followupText, maxTimes: repeat.maxTimes } : null);
+    || (repeat ? { paymentUnit: repeat.cost, followupText: repeat.followupText, maxTimes: repeat.maxTimes } : null)
+    || parseReflexivePayXWhenYouDo(description);
   if (!parsed) return false;
 
   if ((ctx as any).isReplaying) {
@@ -51,7 +53,8 @@ export function maybeQueueReflexiveAnyAmountManaPayment(
     getAvailableReflexiveManaAmountFromPool((ctx as any).state, String(triggerController), parsed.paymentUnit),
     Number(parsed.maxTimes || Number.MAX_SAFE_INTEGER),
   );
-  if (maxAmount <= 0) {
+  // "Pay {X}": X can be 0, so the prompt is offered even with no mana available.
+  if (maxAmount <= 0 && parsed.payX !== true) {
     debug(2, `[resolveTopOfStack] Reflexive any-amount payment for ${sourceName}: no payable mana available`);
     return true;
   }
@@ -68,11 +71,19 @@ export function maybeQueueReflexiveAnyAmountManaPayment(
     sourceId: promptSourceId || undefined,
     sourceName,
     sourceImage: (item as any)?.card?.image_uris?.small || (item as any)?.card?.image_uris?.normal,
-    description: parsed.maxTimes
+    description: parsed.payX === true
+      ? `${sourceName}: You may pay {X} (choose X).`
+      : parsed.maxTimes
       ? `${sourceName}: You may pay ${paymentUnitLabel} up to ${maxAmount} time(s).`
       : `${sourceName}: You may pay any amount of ${paymentUnitLabel}.`,
     mandatory: false,
-    options: buildReflexivePaymentAmountOptions(maxAmount, parsed.paymentUnit),
+    options: parsed.payX === true
+      ? [
+          { id: 'pay_0', label: 'Pay {0}', description: 'Trigger the reflexive follow-up with X = 0.' },
+          ...buildReflexivePaymentAmountOptions(Math.max(0, maxAmount), parsed.paymentUnit),
+        ]
+      : buildReflexivePaymentAmountOptions(maxAmount, parsed.paymentUnit),
+    ...(parsed.payX === true ? { reflexiveManaPaymentPayX: true } : null),
     minSelections: 1,
     maxSelections: 1,
     reflexiveManaPaymentChoice: true,

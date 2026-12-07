@@ -238,7 +238,7 @@ export function tryEvaluateExtendedCycledCardClause(params: ExtendedConditionalP
   }
 
   {
-    const toughnessGteMatch = normalizedRaw.match(/^that creature has toughness (\d+) or greater$/);
+    const toughnessGteMatch = normalizedRaw.match(/^(?:target |that )?(?:creature|permanent) has toughness (\d+) or greater$/);
     if (toughnessGteMatch) {
       const threshold = Number.parseInt(String(toughnessGteMatch[1] || ''), 10);
       const ref = getReferencedObject(nextState, ctx);

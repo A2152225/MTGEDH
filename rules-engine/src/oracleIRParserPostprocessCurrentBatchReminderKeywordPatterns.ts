@@ -27,9 +27,9 @@ export function isCurrentBatchReminderKeywordPattern(normalizedText: string, nor
     /^enchant (?:permanent|artifact(?: or creature)?|artifact|creature(?: you control)?|land|player)$/i.test(normalizedText) ||
     /^do this only once each turn\.?$/i.test(normalizedText) ||
     /^as a siege enters,.+$/i.test(normalizedText) ||
-    /^threshold\s*[-�]\s*as long as there are (?:seven|\d+) or more cards in your graveyard,.+$/i.test(normalizedText) ||
+    /^threshold\s*[-—]\s*as long as there are (?:seven|\d+) or more cards in your graveyard,.+$/i.test(normalizedText) ||
     /^return this card transformed under its owner's control(?:\.\s*craft only as a sorcery\.?)?$/i.test(normalizedText) ||
-    /^spell mastery\s*[-�]\s*if there are two or more instant and\/or sorcery cards in your graveyard,.+$/i.test(normalizedText) ||
+    /^spell mastery\s*[-—]\s*if there are two or more instant and\/or sorcery cards in your graveyard,.+$/i.test(normalizedText) ||
     /^gift a card\s*\(.+$/i.test(normalizedText) ||
     /^devoid \(this card has no color\)?$/i.test(normalizedText) ||
     /^gain the next level as a sorcery to add its ability$/i.test(normalizedText) ||
@@ -108,8 +108,8 @@ export function isCurrentBatchReminderKeywordPattern(normalizedText: string, nor
     /^then choose one of them$/i.test(normalizedText) ||
     /^you choose one of those cards$/i.test(normalizedText) ||
     /^for each (?:opponent|player),?\s+choose\b.+$/i.test(normalizedText) ||
-    // As-enters choose color/type/name/basic-land are executable IR steps � do not drop them.
-    // Broad "choose N �" headers are platform/reminder fragments, but "choose one at random"
+    // As-enters choose color/type/name/basic-land are executable IR steps — do not drop them.
+    // Broad "choose N …" headers are platform/reminder fragments, but "choose one at random"
     // with a shared create/mode body is executable modal IR (e.g. Outlaws' Merriment).
     (/^choose (?:up to )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b.+$/i.test(normalizedText)
       && !/^choose one at random\b/i.test(normalizedText)) ||
@@ -237,7 +237,7 @@ export function isCurrentBatchReminderKeywordPattern(normalizedText: string, nor
     /^exile (?:it|this (?:card|creature)) haunting target creature\.?$/i.test(normalizedText) ||
     /^it phases in before you untap during your next untap step$/i.test(normalizedText) ||
     /^it phases in before its controller untaps during their next untap step\)?$/i.test(normalizedText) ||
-    /^treat phased-out permanents and anything attached to them as though they don(?:'|�)?t exist until their controller(?:'|�)?s next turn$/i.test(normalizedText) ||
+    /^treat phased-out permanents and anything attached to them as though they don(?:'|’)?t exist until their controller(?:'|’)?s next turn$/i.test(normalizedText) ||
     /^a creature destroyed this way can(?:not|'t) be regenerated$/i.test(normalizedText) ||
     /^casualty\s+\d+\s*\(as you cast this spell, you may sacrifice a creature with power \d+ or greater$/i.test(normalizedText) ||
     /^if life was paid, this planeswalker enters with two fewer loyalty counters$/i.test(normalizedText) ||

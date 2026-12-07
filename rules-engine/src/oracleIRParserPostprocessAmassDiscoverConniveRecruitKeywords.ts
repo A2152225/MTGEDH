@@ -283,7 +283,7 @@ function isRedundantAmassSubtypeReminderUnknownStep(
   if (/^(?:to\s+)?amass(?:\s+[a-z][a-z' -]*)?\s+(?:\d+|x),\s*put\s+(?:\d+|x|one|two|three|four|five|six|seven|eight|nine|ten)\s+\+1\/\+1\s+counters?\s+on\s+an\s+army\s+you\s+control$/i.test(normalizedStep)) {
     return hasLoweredAmass || normalizedAbilityText.includes('amass');
   }
-  if (!/^it(?:'|�)?s also (?:a|an) [a-z][a-z' -]*$/i.test(normalizedStep)) {
+  if (!/^it(?:'|’)?s also (?:a|an) [a-z][a-z' -]*$/i.test(normalizedStep)) {
     return false;
   }
   if (normalizedAbilityText.includes('amass')) {
@@ -328,10 +328,10 @@ export function pruneRedundantAmassSubtypeReminderUnknownAbilities(
 function buildDiscoverKeywordSteps(amountText: string, sequence?: 'then'): readonly OracleEffectStep[] {
   const normalizedAmountText = String(amountText || '').trim();
   const displayAmountText = /^x$/i.test(normalizedAmountText) ? 'X' : normalizedAmountText;
-  const quantityText = /^that spell(?:'|�)?s mana value$/i.test(normalizedAmountText)
+  const quantityText = /^that spell(?:'|’)?s mana value$/i.test(normalizedAmountText)
     ? "that spell's mana value"
-    : /^that creature(?:'|�)?s (?:power|toughness)$/i.test(normalizedAmountText)
-      ? normalizedAmountText.replace(/�/g, "'")
+    : /^that creature(?:'|’)?s (?:power|toughness)$/i.test(normalizedAmountText)
+      ? normalizedAmountText.replace(/’/g, "'")
       : displayAmountText;
 
   return [
@@ -365,9 +365,9 @@ function getDiscoverKeywordAmountFromUnknownStep(step: OracleEffectStep): string
   if (!match) return null;
   const where = String(match[2] || '').trim().replace(/[.)]+$/g, '');
   if (where) {
-    if (/^that spell(?:'|�)?s mana value$/i.test(where)) return "that spell's mana value";
-    if (/^that creature(?:'|�)?s power$/i.test(where)) return "that creature's power";
-    if (/^that creature(?:'|�)?s toughness$/i.test(where)) return "that creature's toughness";
+    if (/^that spell(?:'|’)?s mana value$/i.test(where)) return "that spell's mana value";
+    if (/^that creature(?:'|’)?s power$/i.test(where)) return "that creature's power";
+    if (/^that creature(?:'|’)?s toughness$/i.test(where)) return "that creature's toughness";
     return null;
   }
   return /where\s+x\s+is\s+that\s+spell/i.test(normalized)
@@ -533,13 +533,19 @@ function normalizeConniveReminderRaw(raw: string): string {
 function isConniveReminderDrawStep(step: OracleEffectStep): boolean {
   if (step.kind !== 'draw') return false;
   const normalized = normalizeConniveReminderRaw(String(step.raw || ''));
-  return /^draw (?:a card|\d+ cards?)$/i.test(normalized);
+  return /^(?:then )?draw (?:a card|\d+ cards?|x cards?)$/i.test(normalized);
 }
 
 function isConniveReminderDiscardStep(step: OracleEffectStep): boolean {
   if (step.kind !== 'discard') return false;
   const normalized = normalizeConniveReminderRaw(String(step.raw || ''));
-  return /^discard (?:a card|\d+ cards?)$/i.test(normalized);
+  return /^(?:then )?discard (?:a card|\d+ cards?|x cards?)$/i.test(normalized);
+}
+
+function isConniveReminderCounterStep(step: OracleEffectStep): boolean {
+  if (step.kind !== 'add_counter') return false;
+  const normalized = normalizeConniveReminderRaw(String(step.raw || ''));
+  return /^put (?:a|\d+|x) \+1\/\+1 counters? on (?:this|that) creature(?: for each nonland cards? discarded this way)?$/i.test(normalized);
 }
 
 function isConniveReminderCounterConditionalStep(step: OracleEffectStep): boolean {
@@ -600,7 +606,10 @@ export function pruneRedundantConniveReminderAbilities(
           && lookAhead + 1 < ability.steps.length
           && isConniveReminderDiscardStep(ability.steps[lookAhead + 1]!)
           && lookAhead + 2 < ability.steps.length
-          && isConniveReminderCounterConditionalStep(ability.steps[lookAhead + 2]!)
+          && (
+            isConniveReminderCounterConditionalStep(ability.steps[lookAhead + 2]!)
+            || isConniveReminderCounterStep(ability.steps[lookAhead + 2]!)
+          )
         ) {
           index += 3;
           continue;

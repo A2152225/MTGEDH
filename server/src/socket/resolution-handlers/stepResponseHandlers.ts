@@ -59,6 +59,8 @@ import { resumePlayerSpellCastAfterPayment } from "./spellCastPaymentResumeHandl
 import { handleTargetSelectionResponse } from "./targetSelectionResponseHandlers.js";
 import { handleSpecialCombatDamageAssignmentResponse } from "../resolutionSpecialCombatDamageResponseHandlers.js";
 import { processPendingOracleIrCompoundResume } from "../resolutionProcessPendingHandlers.js";
+import { clearAnsweredPlayerChoiceGaps, clearAnsweredPromptKindGaps } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js";
+import { stampAnsweredCountReferenceAmount } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredCountReference.js";
 
 export async function handleStepResponse(
   io: Server,
@@ -67,6 +69,16 @@ export async function handleStepResponse(
   step: ResolutionStep,
   response: ResolutionStepResponse
 ): Promise<void> {
+  // An Oracle IR choice step deferred to this prompt is answered now: its player_choice record is not
+  // a skipped step any more. Cleared before the handler runs, so a step that still can't be applied
+  // records a fresh gap.
+  // Declining an optional prompt is a choice too.
+  if (response?.cancelled !== true || (step as any)?.mandatory === false) {
+    clearAnsweredPlayerChoiceGaps(game?.state, step as any);
+    clearAnsweredPromptKindGaps(game?.state, step as any);
+  }
+  // "..., then draw that many cards" resumed after this prompt counts what the player chose.
+  stampAnsweredCountReferenceAmount(step as any, response);
   try {
     await handleStepResponseBody(io, game, gameId, step, response);
   } finally {

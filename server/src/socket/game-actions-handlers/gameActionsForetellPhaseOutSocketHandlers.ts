@@ -141,7 +141,7 @@ export async function handleForetellCardRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `=��� ${getPlayerName(game, playerId)} foretells a card.`,
+      message: `🔮 ${getPlayerName(game, playerId)} foretells a card.`,
       ts: Date.now(),
     });
 
@@ -295,7 +295,7 @@ export async function handlePhaseOutPermanentsRequest(
         id: `m_${Date.now()}`,
         gameId,
         from: "system",
-        message: `G�� ${getPlayerName(game, playerId)}'s permanents phase out: ${phasedOut.join(', ')}`,
+        message: `✨ ${getPlayerName(game, playerId)}'s permanents phase out: ${phasedOut.join(', ')}`,
         ts: Date.now(),
       });
 

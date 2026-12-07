@@ -70,8 +70,9 @@ export function triggeredSourceExilesSpellCastThisWay(effectText: string): boole
     .replace(/\s+/g, ' ')
     .trim();
 
-  return /\bif\s+(?:a|that|this)\s+(?:card|spell)\s+would\s+be\s+put\s+into\s+your\s+graveyard\s*,?\s*exile\s+it\s+instead\b/.test(normalized)
-    || /\bif\s+(?:a|that|this)\s+(?:card|spell)\s+cast\s+this\s+way\s+would\s+be\s+put\s+into\s+your\s+graveyard\s*,?\s*exile\s+it\s+instead\b/.test(normalized);
+  // "your graveyard" (own-graveyard casts) or "a graveyard" (Halo Forager: any graveyard).
+  return /\bif\s+(?:a|that|this)\s+(?:card|spell)\s+would\s+be\s+put\s+into\s+(?:your|a)\s+graveyard\s*,?\s*exile\s+it\s+instead\b/.test(normalized)
+    || /\bif\s+(?:a|that|this)\s+(?:card|spell)\s+cast\s+this\s+way\s+would\s+be\s+put\s+into\s+(?:your|a)\s+graveyard\s*,?\s*exile\s+it\s+instead\b/.test(normalized);
 }
 
 export function getNextEndStepFireTurnNumberForResolution(state: any): number {

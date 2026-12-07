@@ -31,6 +31,10 @@ export interface OracleIRExecutionOptions {
    * interactive step kinds so callers can queue UI and resume the tail later.
    */
   readonly haltOnPlayerChoiceRequired?: boolean;
+  /** Mode chosen for a single bound creature in a per-target villainous choice. */
+  readonly villainousTargetId?: string;
+  /** Chosen mode id keyed by bound permanent id for per-target villainous choices. */
+  readonly villainousPerTargetChoices?: Readonly<Record<string, string>>;
 }
 
 export interface OracleIRSelectorContext {
@@ -38,6 +42,8 @@ export interface OracleIRSelectorContext {
   readonly lifeRedistributionByPlayerId?: Readonly<Record<string, number>>;
   /** Bound target for selectors parsed as target player. */
   readonly targetPlayerId?: PlayerID;
+  /** The ability's target player while targetPlayerId names the player an amount is resolved for. */
+  readonly abilityTargetPlayerId?: PlayerID;
   /** Owner of the bound targeted object (may differ from controller). */
   readonly targetOwnerId?: PlayerID;
   /** Bound target for selectors parsed as target opponent. */
@@ -305,6 +311,8 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
   readonly xValue?: number;
   /** Mana spent to cast the resolving source when the popped stack item is no longer findable. */
   readonly sourceManaSpentTotal?: number;
+  /** Distinct colors of mana spent to cast the resolving source (converge / sunburst). */
+  readonly sourceManaColorsSpent?: readonly string[];
   /** Keywords granted to a resolving spell after it left the stack ("that spell gains deathtouch"). */
   readonly sourceGrantedAbilities?: readonly string[];
   /** CR 608.2h: the source's last battlefield state once it has left (death / leaves triggers). */
@@ -329,6 +337,12 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
   readonly lastExiledCards?: readonly any[];
   /** Internal runtime carry-over for nested follow-up steps that reference cards moved by prior steps. */
   readonly lastMovedCards?: readonly any[];
+  /** Prior oracle step outcome, carried across Effect Program one-step applies and resumes. */
+  readonly lastActionOutcome?: {
+    readonly kind: 'applied' | 'choice_required' | 'impossible' | 'unsupported';
+    readonly stepKind: string;
+    readonly count?: number;
+  } | null;
   /** Internal runtime carry-over for nested follow-up steps that reference cards discarded by prior steps. */
   readonly lastDiscardedCards?: readonly any[];
   readonly lastDiscardedCardId?: string;
@@ -557,9 +571,15 @@ export interface OracleIRExecutionResult {
   /** Step carry-over for chained selectors (e.g. reveal_top → move_zone "those cards"). */
   readonly lastMovedCards?: readonly any[];
   readonly lastMilledCards?: readonly any[];
+  /** Cards exiled during this execution, tagged with `exiledFromZone` when known. */
+  readonly lastExiledCards?: readonly any[];
   /** Last-known snapshots of permanents sacrificed during this execution ("the sacrificed creature's power"). */
   readonly lastSacrificedPermanents?: readonly any[];
   readonly lastRevealedCardCount?: number;
+  /** Cards discarded this invocation; 0 is a legal "that many" after an optional discard. */
+  readonly lastDiscardedCardCount?: number;
+  /** Anaphoric "that many" / "that much" amount after a counting step in this invocation. */
+  readonly lastReferenceAmount?: number;
   /** Per-player "that many" amounts (Warp World) when a later prompt resumes after shuffle. */
   readonly lastMovedCountByPlayer?: Readonly<Record<string, number>>;
   /** Permanents named by the most recent mass effect, for a following "them" / "those creatures". */

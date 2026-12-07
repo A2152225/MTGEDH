@@ -10,6 +10,7 @@
  */
 import { getPlayableExileCardsForPlayer } from "../../state/modules/playable-from-exile.js";
 import type { SpellCastSourceZone } from "./gameActionsCastCostReduction.js";
+import { getGrantedOtherGraveyardCards } from "../../state/modules/castFromAnyGraveyard.js";
 
 export function getPlayerLibraryCards(game: any, playerId: string): any[] {
   return Array.isArray((game.libraries as any)?.get?.(playerId))
@@ -36,7 +37,11 @@ export function getPlayerSpellSourceCards(game: any, playerId: string, sourceZon
     case 'exile':
       return getPlayableExileCardsForPlayer(game?.state, playerId as any);
     case 'graveyard':
-      return Array.isArray((zones as any).graveyard) ? (zones as any).graveyard : [];
+      // Own graveyard plus cards in other graveyards this player was granted to cast (Halo Forager).
+      return [
+        ...(Array.isArray((zones as any).graveyard) ? (zones as any).graveyard : []),
+        ...getGrantedOtherGraveyardCards(game?.state, playerId),
+      ];
     case 'library':
       return getPlayerLibraryCards(game, playerId);
     case 'command':

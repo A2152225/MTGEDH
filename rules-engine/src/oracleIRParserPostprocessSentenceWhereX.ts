@@ -1,0 +1,181 @@
+/**
+ * "Where X is ..." defines X for its whole sentence.
+ *
+ * "Each opponent loses X life and you gain X life, where X is the number of creatures in your
+ * party." splits into lose_life (amount X) and gain_life (amount X, whereX = party size). Only the
+ * last clause carries the where-X definition, so the first X is left unknown. Copy the definition
+ * onto the earlier steps of the same sentence whose amount is X and that have none of their own.
+ * Public entry: shareSentenceWhereXDefinitions.
+ */
+import type { OracleIRAbility } from './oracleIR';
+import { parsePlayerSelector } from './oracleIRParserUtils';
+
+function comparable(text: unknown): string {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9+/]+/g, ' ').trim();
+}
+
+function sentencesOf(text: string): string[] {
+  return String(text || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map(comparable)
+    .filter(Boolean);
+}
+
+function sentenceIndexOf(sentences: readonly string[], raw: unknown): number {
+  const probe = comparable(raw);
+  if (!probe) return -1;
+  return sentences.findIndex((sentence) => sentence.includes(probe));
+}
+
+function usesXWithoutDefinition(step: any): boolean {
+  if (step?.whereX) return false;
+  if (step?.amount?.kind === 'x') return true;
+  if (Boolean(step?.powerUsesX) || Boolean(step?.toughnessUsesX)) return true;
+  return false;
+}
+
+function extractTrailingWhereX(raw: unknown): { kind: 'where'; raw: string } | null {
+  const text = String(raw || '').trim();
+  const match = text.match(/,?\s*where\s+x\s+is\s+(.+)$/i);
+  if (!match) return null;
+  const whereRaw = String(match[1] || '').trim().replace(/[.;:,!?]+$/g, '').trim();
+  return whereRaw ? { kind: 'where', raw: whereRaw } : null;
+}
+
+function extractWhereXFromSteps(steps: readonly any[]): { kind: 'where'; raw: string } | null {
+  for (const step of steps) {
+    if (step?.whereX?.kind === 'where' && String(step.whereX.raw || '').trim()) {
+      return step.whereX;
+    }
+    const fromRaw = extractTrailingWhereX(step?.raw);
+    if (fromRaw) return fromRaw;
+    const effectText = Array.isArray(step?.effectText) ? step.effectText.join(' ') : String(step?.effectText || '');
+    const fromEffect = extractTrailingWhereX(effectText);
+    if (fromEffect) return fromEffect;
+  }
+  return null;
+}
+
+function leftoversRestateEarlierCompound(earlierSteps: readonly any[], leftoverSteps: readonly any[]): boolean {
+  const leftoverRaw = comparable(leftoverSteps.map((step) => step?.raw).join(' '));
+  const leftoverPrefix = leftoverRaw.replace(/\s*where x is .*$/, '').trim();
+  if (!leftoverPrefix) return false;
+  // Compare against each earlier clause, not the concatenated ability (which often starts
+  // with a choose step that the leftover sentence does not repeat).
+  return earlierSteps.some((step) => {
+    const clause = comparable(step?.raw);
+    if (!clause || /^choose /.test(clause)) return false;
+    const probe = clause.slice(0, Math.min(24, clause.length));
+    return probe.length >= 12 && leftoverPrefix.includes(probe);
+  });
+}
+
+/**
+ * A leftover ability is often the same "You draw X ... where X is ..." sentence after earlier
+ * steps already captured the clauses without the definition. Attach that definition and drop the
+ * leftover so the effect is not applied twice.
+ */
+function attachTrailingWhereXLeftoverAbilities(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  if (abilities.length < 2) return [...abilities];
+  const next: OracleIRAbility[] = [];
+  for (let index = 0; index < abilities.length; index += 1) {
+    const ability = abilities[index]!;
+    const leftover = abilities[index + 1];
+    const steps = Array.isArray(ability.steps) ? ability.steps : [];
+    const leftoverSteps = leftover && Array.isArray(leftover.steps) ? leftover.steps : [];
+    const whereX = leftover ? extractWhereXFromSteps(leftoverSteps) : null;
+    if (
+      leftover &&
+      whereX &&
+      leftover.type === ability.type &&
+      steps.some(usesXWithoutDefinition) &&
+      leftoversRestateEarlierCompound(steps, leftoverSteps)
+    ) {
+      next.push({
+        ...ability,
+        steps: steps.map((step: any) => (usesXWithoutDefinition(step) ? { ...step, whereX } : step)),
+      } as OracleIRAbility);
+      index += 1;
+      continue;
+    }
+    next.push(ability);
+  }
+  return next;
+}
+
+/**
+ * "Target player draws X cards and loses X life, where X is ..." sometimes leaves only a bare
+ * "draw X cards" step. Rebuild both clauses from the ability text when the lose-life half is
+ * missing.
+ */
+function repairDrawAndLoseLifeWhereXFromAbilityText(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  return abilities.map((ability) => {
+    const text = String((ability as any).effectText || (ability as any).text || '');
+    const match = text.match(
+      /(?:^|[.!?]\s+)((target player|target opponent|that player|that opponent|each opponent|each player|you)\s+draws?\s+x\s+cards?\s+and\s+loses?\s+x\s+life,\s*where\s+x\s+is\s+(.+?))(?:[.!?][\s\S]*|$)/i,
+    );
+    if (!match) return ability;
+    const whoRaw = String(match[2] || '').trim();
+    const whereRaw = String(match[3] || '').trim().replace(/[.;:,!?]+$/g, '').trim();
+    if (!whoRaw || !whereRaw) return ability;
+    const who = parsePlayerSelector(whoRaw);
+    const whereX = { kind: 'where' as const, raw: whereRaw };
+    const drawVerb = /^you$/i.test(whoRaw) ? 'draw' : 'draws';
+    const loseVerb = /^you$/i.test(whoRaw) ? 'lose' : 'loses';
+    const drawStep = {
+      kind: 'draw',
+      who,
+      amount: { kind: 'x' as const },
+      whereX,
+      raw: `${whoRaw} ${drawVerb} X cards`,
+    };
+    const lifeStep = {
+      kind: 'lose_life',
+      who,
+      amount: { kind: 'x' as const },
+      whereX,
+      raw: `${whoRaw} ${loseVerb} X life`,
+    };
+    const steps = Array.isArray(ability.steps) ? [...ability.steps] : [];
+    const hasComplete =
+      steps.some((step: any) => step?.kind === 'draw' && step?.amount?.kind === 'x' && step?.whereX) &&
+      steps.some((step: any) => step?.kind === 'lose_life' && step?.amount?.kind === 'x' && step?.whereX);
+    if (hasComplete) return ability;
+    const drawIndex = steps.findIndex((step: any) => step?.kind === 'draw' && step?.amount?.kind === 'x');
+    if (drawIndex >= 0) {
+      const next = [...steps];
+      const loseIndex = next.findIndex((step: any, index) => index > drawIndex && step?.kind === 'lose_life');
+      if (loseIndex >= 0) {
+        next[drawIndex] = { ...next[drawIndex], who, amount: { kind: 'x' }, whereX, raw: drawStep.raw };
+        next[loseIndex] = { ...next[loseIndex], who, amount: { kind: 'x' }, whereX, raw: lifeStep.raw };
+      } else {
+        next.splice(drawIndex, 1, drawStep, lifeStep);
+      }
+      return { ...ability, steps: next } as OracleIRAbility;
+    }
+    return { ...ability, steps: [...steps, drawStep, lifeStep] } as OracleIRAbility;
+  });
+}
+
+export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  const shared = abilities.map((ability) => {
+    const steps = Array.isArray(ability.steps) ? ability.steps : [];
+    if (steps.length < 2 || !steps.some((step: any) => step?.whereX)) return ability;
+    const sentences = sentencesOf(String((ability as any).effectText || (ability as any).text || ''));
+    if (sentences.length === 0) return ability;
+    let changed = false;
+    const next = steps.map((step: any, index) => {
+      if (!usesXWithoutDefinition(step)) return step;
+      const sentence = sentenceIndexOf(sentences, step.raw);
+      if (sentence < 0) return step;
+      const definer = steps.slice(index + 1).find((later: any) =>
+        later?.whereX && sentenceIndexOf(sentences, later.raw) === sentence) as any;
+      if (!definer) return step;
+      changed = true;
+      return { ...step, whereX: definer.whereX };
+    });
+    return changed ? ({ ...ability, steps: next } as OracleIRAbility) : ability;
+  });
+  return repairDrawAndLoseLifeWhereXFromAbilityText(attachTrailingWhereXLeftoverAbilities(shared));
+}

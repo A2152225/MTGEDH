@@ -380,6 +380,8 @@ function hasDamageStepInTree(steps: readonly OracleEffectStep[] | undefined): bo
   for (const step of steps) {
     if (step.kind === 'deal_damage' || step.kind === 'modify_damage') return true;
     if (hasDamageStepInTree((step as any).steps)) return true;
+    // "If ..., X. Otherwise, ... deals N damage ..." (Klothys): the damage lives in the else branch.
+    if (hasDamageStepInTree((step as any).elseSteps)) return true;
     if (Array.isArray((step as any).modes)) {
       for (const mode of (step as any).modes) {
         if (hasDamageStepInTree(mode?.steps)) return true;

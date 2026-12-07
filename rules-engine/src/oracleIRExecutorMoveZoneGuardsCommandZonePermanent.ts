@@ -290,13 +290,17 @@ export function tryApplyMoveZoneGuardsFromCommandZonePermanent(args: MoveZoneGua
     for (const cardId of candidateIds) {
       const location = findBoundCardZoneLocation(workingState, cardId);
       if (!location || location.zone !== 'graveyard') continue;
+      const battlefieldControllerId =
+        step.battlefieldController?.kind === 'owner_of_moved_cards'
+          ? location.playerId
+          : controllerId;
       const result = moveTargetedCardFromGraveyard(
         workingState,
         location.playerId,
         cardId,
         { cardType: 'any' },
         'battlefield',
-        controllerId,
+        battlefieldControllerId,
         step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed,
         undefined,
         undefined,

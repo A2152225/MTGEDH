@@ -126,6 +126,9 @@ export function parseStaticEffectSpecsFromOraclePermanent(
   // The parse is a pure function of the permanent, so it is memoized on the permanent's full
   // serialized form (every field it could read); hits return deep copies. Replays re-derive the
   // whole board on every death, which made this the dominant reload cost.
+  // Every parser below (core, station lines, phase-5 supplement) needs oracle text; skip
+  // serializing the permanent for the memo key when there is none (vanilla tokens).
+  if (!String((perm as any)?.card?.oracle_text || (perm as any)?.oracle_text || '').trim()) return [];
   let key: string | undefined;
   try { key = JSON.stringify(perm); } catch { key = undefined; }
   const cached = key !== undefined ? STATIC_SPEC_PARSE_CACHE.get(key) : undefined;

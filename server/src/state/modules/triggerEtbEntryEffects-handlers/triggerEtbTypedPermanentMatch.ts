@@ -36,8 +36,8 @@ function normalizeTypeLineForMatching(typeLine: string): string {
   // Replace em dash separators and normalize to spaces so word-boundary matching works.
   return String(typeLine || '')
     .toLowerCase()
-    .replace(/[â€™]/g, "'")
-    .replace(/â€”/g, ' ')
+    .replace(/[’]/g, "'")
+    .replace(/—/g, ' ')
     .replace(/[^a-z0-9\s-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

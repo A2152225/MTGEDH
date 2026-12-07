@@ -244,7 +244,7 @@ function getTurnBoundaryKey(stateAny: any): string {
   if (phaseRaw === 'pre_game' || phaseRaw === 'pre-game' || phaseRaw === '') {
     return 'turn:pre_game';
   }
-  // No numeric turn yet â€” keep a distinct unknown bucket so we do not merge every
+  // No numeric turn yet — keep a distinct unknown bucket so we do not merge every
   // live turn into a single `turn:live` key (that made step/phase/turn counts match).
   return 'turn:unknown';
 }
@@ -252,7 +252,7 @@ function getTurnBoundaryKey(stateAny: any): string {
 /**
  * Single canonical key per boundary kind. Previously returned multiple aliases
  * (`turn:N` plus `turn:live`), and live lookup preferred the alias that spanned
- * the whole game â€” collapsing smart-undo counts across scopes.
+ * the whole game — collapsing smart-undo counts across scopes.
  *
  * Step/phase aliases are normalized so restart/restore (which may surface
  * BEGIN_COMBAT while older stamps used beginCombat) still share one chunk.
@@ -343,7 +343,7 @@ function eventHasAnyBoundaryMetadata(event: PersistedEvent): boolean {
 function hasPersistedBoundaryMetadata(events: PersistedEvent[]): boolean {
   // Prefer the fast metadata path whenever we have enough stamped events.
   // Requiring *every* row used to fail (and fall back to a slow/fragile probe)
-  // whenever a single append missed stamping â€” which collapsed smart-undo counts.
+  // whenever a single append missed stamping — which collapsed smart-undo counts.
   if (!Array.isArray(events) || events.length === 0) return false;
   let stamped = 0;
   for (const event of events) {

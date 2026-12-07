@@ -22,7 +22,7 @@ import { tryParseZoneAndRemovalClause } from './oracleIRParserZoneAndRemovalActi
 
 function parseForEachLifePairUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match = raw.match(/^for\s+each\s+(.+?),\s+(.+?)\s+loses?\s+(that much|that many|\d+|x|[a-z]+)\s+life\s+and\s+(.+?)\s+gains?\s+(that much|that many|\d+|x|[a-z]+)\s+life$/i);
   if (!match) return null;
   const context = String(match[1] || '').trim();
@@ -45,7 +45,7 @@ function parseForEachLifePairUnknownStep(step: OracleEffectStep): readonly Oracl
 function parseLifePairUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'unknown') return null;
   const raw = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .replace(/^then\s+/i, '')
     .trim();
   const reversedMatch = raw.match(/^(that much|that many|\d+|x|[a-z]+)\s+life\s+and\s+you\s+gain\s+(that much|that many|\d+|x|[a-z]+)\.?$/i);
@@ -117,7 +117,7 @@ function parseForAnyNumberOpponentsDestroyUnknownStep(step: OracleEffectStep): O
 }
 
 function parseDestroyClauseFallback(rawClause: string): OracleEffectStep | null {
-  const normalized = normalizeOracleText(rawClause).replace(/[.)"�]+$/g, '').trim();
+  const normalized = normalizeOracleText(rawClause).replace(/[.)"”]+$/g, '').trim();
   if (!/^destroy\b/i.test(normalized)) return null;
   const parsed = tryParseZoneAndRemovalClause({
     clause: normalizeClauseForParse(normalized).clause,
@@ -147,7 +147,7 @@ function isDestroyReminderFragment(candidate: string): boolean {
 
 function parseWrappedDestroyUnknownStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const candidates: string[] = [];
 
   const parenthetical = raw.match(/\((destroy\s+[^)]+)\)/i);
@@ -175,7 +175,7 @@ function parseWrappedDestroyUnknownStep(step: OracleEffectStep): OracleEffectSte
   const forEach = raw.match(/^for\s+each\s+opponent,\s+(destroy\s+.+)$/i);
   if (forEach) candidates.push(String(forEach[1] || '').trim());
 
-  const stickerPrefix = raw.match(/^(?:\{[^}]+\}\s*)+[-��]\s+(?:(?:when|whenever)\b.+?,\s+)?(?:you\s+may\s+)?(destroy\s+.+)$/i);
+  const stickerPrefix = raw.match(/^(?:\{[^}]+\}\s*)+[-–—]\s+(?:(?:when|whenever)\b.+?,\s+)?(?:you\s+may\s+)?(destroy\s+.+)$/i);
   if (stickerPrefix) candidates.push(String(stickerPrefix[1] || '').trim());
 
   const direct = raw.match(/^(destroy\s+.+)$/i);
@@ -276,22 +276,22 @@ function normalizeLibrarySearchCriteria(rawCriteria: string): {
 function parseLibrarySearchUnknownStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'unknown') return null;
   const raw = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .replace(/[.)]+$/g, '')
     .trim();
   if (!raw || /\bcan't\b[\s\S]*\bsearch\b/i.test(raw)) return null;
 
-  // Do not pull bare search_library out of ability-word / If � instead � lines �
+  // Do not pull bare search_library out of ability-word / If … instead … lines —
   // those must stay intact for conditional expansion (Traverse the Ulvenwald).
-  const withoutAbilityWord = raw.replace(/^[A-Z][A-Za-z' -]{1,40}\s*[-��]\s+/u, '').trim();
+  const withoutAbilityWord = raw.replace(/^[A-Z][A-Za-z' -]{1,40}\s*[-—–]\s+/u, '').trim();
   if (/^if\b/i.test(withoutAbilityWord) || /\binstead\s+search\b/i.test(raw)) {
     return null;
   }
 
-  const searchStart = raw.match(/\b((?:(?:you|each player|its controller|that player|that opponent)\s+(?:may\s+)?)?search(?:es)?\s+(?:your|their|that player's|that player�s|target player's|target player�s|that opponent's|that opponent�s|its controller's|its owner's)\s+library[\s\S]*)$/i);
+  const searchStart = raw.match(/\b((?:(?:you|each player|its controller|that player|that opponent)\s+(?:may\s+)?)?search(?:es)?\s+(?:your|their|that player's|that player’s|target player's|target player’s|that opponent's|that opponent’s|its controller's|its owner's)\s+library[\s\S]*)$/i);
   if (!searchStart) return null;
   const searchClause = String(searchStart[1] || '').trim();
-  const searchMatch = searchClause.match(/^(?:(you|each player|its controller|that player|that opponent)\s+(?:may\s+)?)?search(?:es)?\s+(your|their|that player's|that player�s|target player's|target player�s|that opponent's|that opponent�s|its controller's|its owner's)\s+library(?:\s+(?:and\/or|and)\s+graveyard)?\s+for\s+([\s\S]+)$/i);
+  const searchMatch = searchClause.match(/^(?:(you|each player|its controller|that player|that opponent)\s+(?:may\s+)?)?search(?:es)?\s+(your|their|that player's|that player’s|target player's|target player’s|that opponent's|that opponent’s|its controller's|its owner's)\s+library(?:\s+(?:and\/or|and)\s+graveyard)?\s+for\s+([\s\S]+)$/i);
   if (!searchMatch) return null;
 
   const subject = String(searchMatch[1] || '').trim();
@@ -353,9 +353,9 @@ function parseLibrarySearchUnknownStep(step: OracleEffectStep): OracleEffectStep
 
 function parsePrefixedDestroyUnknownStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const body = raw
-    .replace(/^\+\s*(?:\{[^}]+\}\s*)+[-��]\s*/i, '')
+    .replace(/^\+\s*(?:\{[^}]+\}\s*)+[-–—]\s*/i, '')
     .replace(/^[A-Za-z][A-Za-z0-9 ',\-]+\s+-\s+(?:\{[^}]+\}\s+-\s+)?/i, '')
     .trim();
   if (body === raw || !/^destroy\b/i.test(body)) return null;

@@ -117,7 +117,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   const stateAny: any = state as any;
 
   {
-    const m = raw.match(/^x is the amount of life your opponents(?:['Ã¢â‚¬â„¢])?(?: have)? gained(?: this turn)?$/i);
+    const m = raw.match(/^x is the amount of life your opponents(?:['’])?(?: have)? gained(?: this turn)?$/i);
     if (m) {
       return firstNonNull([
         sumOpponentsValue(stateAny.lifeGainedThisTurn, state, controllerId),
@@ -139,7 +139,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the amount of life your opponents(?:['Ã¢â‚¬â„¢])?(?: have)? lost(?: this turn)?$/i);
+    const m = raw.match(/^x is the amount of life your opponents(?:['’])?(?: have)? lost(?: this turn)?$/i);
     if (m) {
       return firstNonNull([
         sumOpponentsValue(stateAny.lifeLostThisTurn, state, controllerId),
@@ -150,7 +150,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the amount of life (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) lost(?: this turn)?$/i);
+    const m = raw.match(/^x is the amount of life (?:you(?:['’]ve| have)|you) lost(?: this turn)?$/i);
     if (m) {
       return firstNonNull([
         readControllerValue(stateAny.lifeLostThisTurn, controllerId, true),
@@ -194,7 +194,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of cards? (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) discarded this turn$/i);
+    const m = raw.match(/^x is the number of cards? (?:you(?:['’]ve| have)|you) discarded this turn$/i);
     if (m) {
       return firstNonNull([
         readControllerValue(stateAny.cardsDiscardedThisTurn, controllerId, true),
@@ -216,7 +216,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of cards? (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) drawn this turn$|^x is the number of cards? you drew this turn$/i);
+    const m = raw.match(/^x is the number of cards? (?:you(?:['’]ve| have)|you) drawn this turn$|^x is the number of cards? you drew this turn$/i);
     if (m) {
       return firstNonNull([
         readControllerValue(stateAny.cardsDrawnThisTurn, controllerId, true),
@@ -238,7 +238,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of spells? (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) cast this turn$|^x is the number of spells? you cast this turn$/i);
+    const m = raw.match(/^x is the number of spells? (?:you(?:['’]ve| have)|you) cast this turn$|^x is the number of spells? you cast this turn$/i);
     if (m) {
       return firstNonNull([
         readControllerValue(stateAny.spellsCastThisTurn, controllerId, true),
@@ -271,7 +271,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of lands? (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) played this turn$|^x is the number of lands? you played this turn$/i);
+    const m = raw.match(/^x is the number of lands? (?:you(?:['’]ve| have)|you) played this turn$|^x is the number of lands? you played this turn$/i);
     if (m) {
       return firstNonNull([
         readControllerValue(stateAny.landsPlayedThisTurn, controllerId, true),
@@ -475,7 +475,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of creatures that died under (?:(?:your )?opponents(?:['Ã¢â‚¬â„¢])?|an opponent(?:['Ã¢â‚¬â„¢]s)?) control(?: this turn)?$/i);
+    const m = raw.match(/^x is the number of creatures that died under (?:(?:your )?opponents(?:['’])?|an opponent(?:['’]s)?) control(?: this turn)?$/i);
     if (m) {
       return sumOpponentsValue(stateAny.creaturesDiedThisTurnByController, state, controllerId);
     }
@@ -496,7 +496,7 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of permanents (?:you(?:['Ã¢â‚¬â„¢]ve| have)|you) sacrificed(?: this turn)?$/i);
+    const m = raw.match(/^x is the number of permanents (?:you(?:['’]ve| have)|you) sacrificed(?: this turn)?$/i);
     if (m) {
       return readControllerValue(stateAny.permanentsSacrificedThisTurn, controllerId, true);
     }

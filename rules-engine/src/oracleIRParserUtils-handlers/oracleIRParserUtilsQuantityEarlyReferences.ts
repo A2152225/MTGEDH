@@ -332,7 +332,7 @@ export function tryParseQuantityEarlyReferences(
   if (/^until\s+you\s+exile\s+a\s+nonland\s+card\s+whose\s+mana\s+value\s+is\s+less\s+than\s+this\s+spell(?:'|’)?s\s+mana\s+value$/i.test(trimmed)) {
     return { kind: 'reference_amount', raw: trimmed.toLowerCase() };
   }
-  if (/^the\s+number\s+of\s+cards\s+in\s+that\s+player(?:'|â€™)?s\s+hand$/i.test(trimmed)) {
+  if (/^the\s+number\s+of\s+cards\s+in\s+that\s+player(?:'|’)?s\s+hand$/i.test(trimmed)) {
     return { kind: 'reference_amount', raw: "the number of cards in that player's hand" };
   }
   if (/^the\s+number\s+of\s+mountains\s+you\s+control$/i.test(trimmed)) {
@@ -390,8 +390,7 @@ export function tryParseQuantityEarlyReferences(
   if (/^the sacrificed creature'?s toughness$/i.test(trimmed)) {
     return { kind: 'object_stat', subject: 'the_sacrificed_creature', stat: 'toughness' };
   }
-  if (/^any number$/i.test(trimmed)) return { kind: 'any_number' };
-  if (/^any number of land cards$/i.test(trimmed)) return { kind: 'any_number' };
+  if (/^any number(?:\s+of\s+.+)?$/i.test(trimmed)) return { kind: 'any_number' };
   if (/^two cards at random$/i.test(trimmed)) return { kind: 'number', value: 2 };
   if (/^three cards at random$/i.test(trimmed)) return { kind: 'number', value: 3 };
   if (/^each$/i.test(trimmed)) return { kind: 'all' };

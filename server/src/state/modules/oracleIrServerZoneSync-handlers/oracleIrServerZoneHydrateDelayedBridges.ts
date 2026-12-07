@@ -28,6 +28,7 @@ import { delayedUpkeepDrawIsUpToFromStep } from '../triggerDelayedDrawUpToUtils.
 import { enrichTokenCardImages } from '../../../services/tokens.js';
 import { lookupLocalCardByNameSync } from '../../../services/localCardLookup.js';
 import { debugWarn } from '../../../utils/debug.js';
+import { isStaleEmptiedHandMirror } from './oracleIrServerStaleHandMirror.js';
 import {
   flattenZoneCardForBattlefield,
   isUsableCardDisplayName,
@@ -206,7 +207,9 @@ export function hydrateOracleIRPlayerZonesFromContext(ctx: GameContext, state: a
     if (chosenGraveyard) {
       player.graveyard = chosenGraveyard.map((card: any) => ({ ...card, zone: card?.zone || 'graveyard' }));
     }
-    const chosenHand = pickPopulatedZoneArray(playerZones.hand, player.hand);
+    const chosenHand = isStaleEmptiedHandMirror(playerZones, player.hand, mapLibrary)
+      ? playerZones.hand
+      : pickPopulatedZoneArray(playerZones.hand, player.hand);
     if (chosenHand) {
       player.hand = chosenHand.map((card: any) => ({ ...card, zone: card?.zone || 'hand' }));
     }

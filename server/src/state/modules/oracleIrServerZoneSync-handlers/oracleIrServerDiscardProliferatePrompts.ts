@@ -29,6 +29,88 @@ type MutableOracleIRExecutionResult = {
   -readonly [K in keyof OracleIRExecutionResult]: OracleIRExecutionResult[K];
 };
 
+function dropQueuedDiscardChoiceGaps(
+  state: any,
+  result: OracleIRExecutionResult,
+  step: { kind?: string; raw?: string },
+  ctx?: GameContext,
+): void {
+  const raw = String((step as any).raw || '').trim();
+  const matches = (gap: any): boolean =>
+    String(gap?.stepKind || '') === 'discard' && String(gap?.raw || '').trim() === raw;
+  const mutable = result as MutableOracleIRExecutionResult;
+  if (Array.isArray(mutable.automationGaps)) {
+    const next = mutable.automationGaps.filter((gap: any) => !matches(gap));
+    mutable.automationGaps.splice(0, mutable.automationGaps.length, ...next);
+  }
+  const holders = [state, (ctx as any)?.state, (result as any)?.state].filter(Boolean);
+  const seen = new Set<any>();
+  for (const holder of holders) {
+    const list = holder.oracleAutomationGaps;
+    if (!Array.isArray(list) || seen.has(list)) continue;
+    seen.add(list);
+    const next = list.filter((gap: any) => !matches(gap));
+    list.splice(0, list.length, ...next);
+    holder.oracleAutomationGaps = list;
+  }
+}
+
+function pendingDiscardSelectionsForSource(
+  gameId: string,
+  playerId: string,
+  sourceId: string | undefined,
+  sourceName: string,
+  raw: string,
+): boolean {
+  try {
+    return ResolutionQueueManager.getStepsForPlayer(gameId, playerId).some((candidate) => {
+      if (candidate.type !== ResolutionStepType.DISCARD_SELECTION) return false;
+      const stepSource = String((candidate as any)?.sourceId || '');
+      const stepName = String((candidate as any)?.sourceName || '');
+      const desc = String((candidate as any)?.description || '');
+      if (sourceId && stepSource === sourceId) return true;
+      if (raw && desc.includes(raw)) return true;
+      if (sourceName && stepName === sourceName) return true;
+      return false;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function dropDiscardChoiceGapsMatchingPendingPrompts(
+  ctx: GameContext,
+  state: any,
+  result: OracleIRExecutionResult,
+  params: { controller: PlayerID; sourceId?: string; sourceName: string },
+): void {
+  const gameId = String((ctx as any).gameId || '').trim();
+  if (!gameId || gameId === 'unknown') return;
+  const sourceId = String(params.sourceId || '').trim() || undefined;
+  const sourceName = String(params.sourceName || '').trim();
+  const holders: any[] = [result, state, (ctx as any)?.state].filter(Boolean);
+  const seen = new Set<any>();
+  const gaps: any[] = [];
+  for (const holder of holders) {
+    for (const gap of (holder.automationGaps || holder.oracleAutomationGaps || [])) {
+      if (seen.has(gap) || seen.has(gap?.id)) continue;
+      if (gap?.id) seen.add(gap.id);
+      seen.add(gap);
+      gaps.push(gap);
+    }
+  }
+  for (const gap of gaps) {
+    if (!isOracleIrPlayerChoiceGap(gap)) continue;
+    if (String(gap.stepKind || '') !== 'discard') continue;
+    const raw = String(gap.raw || '').trim();
+    if (!pendingDiscardSelectionsForSource(gameId, params.controller, sourceId, sourceName, raw)
+      && !pendingDiscardSelectionsForSource(gameId, params.controller, String(gap.sourceId || '').trim() || sourceId, String(gap.sourceName || sourceName), raw)) {
+      continue;
+    }
+    dropQueuedDiscardChoiceGaps(state, result, { kind: 'discard', raw }, ctx);
+  }
+}
+
 export function queueDiscardChoicePromptsFromOracleIRResult(
   ctx: GameContext,
   state: any,
@@ -41,17 +123,25 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
   }
 ): void {
   const gameId = String((ctx as any).gameId || '').trim();
-  if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return;
+  if (!gameId || gameId === 'unknown') return;
+  const replaying = (ctx as any).isReplaying === true;
 
   const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
   const sourceId = String(params.sourceId || '').trim() || undefined;
   const queuedKeys = new Set<string>();
 
-  for (const gap of result.automationGaps || []) {
+  for (const gap of [...(result.automationGaps || [])]) {
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
     if (String(gap.stepKind || '') !== 'discard') continue;
 
     const step = findSkippedOracleStep(result, gap);
+    const gapStep = (step && step.kind === 'discard')
+      ? step
+      : { kind: 'discard', raw: String(gap.raw || '') };
+    if (pendingDiscardSelectionsForSource(gameId, params.controller, sourceId, sourceName, String((gapStep as any).raw || ''))) {
+      dropQueuedDiscardChoiceGaps(state, result, gapStep, ctx);
+      if (!step || step.kind !== 'discard' || replaying) continue;
+    }
     if (!step || step.kind !== 'discard') continue;
 
     const builtPrompts = collectDiscardSelectionOptionsForStep(state, step, params.irCtx);
@@ -74,7 +164,10 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
               String((candidate as any)?.sourceId || '') === sourceId &&
               String((candidate as any)?.description || '').includes(String((step as any).raw || ''))
           );
-        if (existing) continue;
+        if (existing || replaying) {
+          dropQueuedDiscardChoiceGaps(state, result, step, ctx);
+          continue;
+        }
       } catch {
         // ignore
       }
@@ -102,8 +195,14 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
         sourceId,
         queuedResolutionStep: queuedStep,
       });
+      dropQueuedDiscardChoiceGaps(state, result, step, ctx);
     }
   }
+  dropDiscardChoiceGapsMatchingPendingPrompts(ctx, state, result, {
+    controller: params.controller,
+    sourceId,
+    sourceName,
+  });
 }
 
 export function queueProliferateChoicePromptsFromOracleIRResult(

@@ -263,6 +263,7 @@ export function parseQuantity(raw: string | undefined): OracleQuantity {
   if (/^the highest number$/i.test(trimmed)) return { kind: 'reference_amount', raw: 'the highest number' };
   if (/^the chosen player$/i.test(trimmed)) return { kind: 'reference_amount', raw: 'the chosen player' };
   if (/^that result$/i.test(trimmed)) return { kind: 'reference_amount', raw: 'that result' };
+  if (/^the other result$/i.test(trimmed)) return { kind: 'reference_amount', raw: 'the other result' };
   if (/^that many cards plus (?:one|four) instead$/i.test(trimmed)) return { kind: 'reference_amount', raw: trimmed.toLowerCase() };
   if (/^that many cards" until end of turn$/i.test(trimmed)) return { kind: 'reference_amount', raw: trimmed.toLowerCase() };
   if (/^(?:two|three) for each (?:color of mana spent to cast it|creature that convoked it|time it was kicked|other nontoken human you control|time you(?:'|')?ve cast your commander from the command zone this game)$/i.test(trimmed)) {

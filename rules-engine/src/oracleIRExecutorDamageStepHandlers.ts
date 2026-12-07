@@ -29,7 +29,7 @@ import {
 } from './oracleIRExecutorPermanentUtils';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import { adjustLife, adjustPlayerCounter, getCardManaValue, getCardTypeLineLower, quantityToNumber, resolvePlayers, resolvePlayersFromDamageTarget } from './oracleIRExecutorPlayerUtils';
-import { buildEffectBridgeOptions, interceptDamageViaBridge } from './oracleIRExecutorDamageTransitionCommit';
+import { resolveBridgedDamageAmount } from './oracleIRExecutorBridgedDamageAmount';
 import { resolveSinglePermanentDamageTargetId } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePermanentTarget';
 import { findSourceObject } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionLookups';
 import type { PreventDamageStepHandlerResult } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionStepTypes';
@@ -625,40 +625,6 @@ function resolveMixedDamagePlayers(
   return [...playerIds];
 }
 
-function resolveBridgedDamageAmount(
-  state: GameState,
-  amount: number,
-  ctx: OracleIRExecutionContext,
-  target: {
-    targetPlayerId?: PlayerID;
-    targetPermanentId?: string;
-    targetPermanent?: unknown;
-  },
-): { amount: number; halted: boolean; usesBridge: boolean } {
-  const bridgeOptions = buildEffectBridgeOptions(ctx, 'deal_damage');
-  if (!bridgeOptions) {
-    return { amount, halted: false, usesBridge: false };
-  }
-
-  const intercepted = interceptDamageViaBridge({
-    state,
-    amount,
-    stepIndex: Number(bridgeOptions.stepIndex),
-    stepKind: 'deal_damage',
-    cause: 'oracle_ir:deal_damage',
-    ctx: bridgeOptions.ctx,
-    targetPlayerId: target.targetPlayerId,
-    targetPermanentId: target.targetPermanentId,
-    targetPermanent: target.targetPermanent,
-  });
-
-  return {
-    amount: intercepted.effectiveAmount,
-    halted: intercepted.halted,
-    usesBridge: true,
-  };
-}
-
 export function applyDealDamageStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
@@ -734,7 +700,9 @@ export function applyDealDamageStep(
         };
       }
 
-      const bridged = resolveBridgedDamageAmount(nextState, playerAmount, ctx, { targetPlayerId: playerId });
+      const bridged = resolveBridgedDamageAmount(nextState, playerAmount, ctx, { targetPlayerId: playerId }, damageSourceId);
+      nextState = bridged.state;
+      log.push(...bridged.log);
       if (bridged.halted) {
         return { applied: true, state: nextState, log, count: 0, excessDamageDealtThisWay: 0 };
       }
@@ -792,7 +760,9 @@ export function applyDealDamageStep(
     const bridged = resolveBridgedDamageAmount(nextState, amount, ctx, {
       targetPermanentId: singlePermanentId,
       targetPermanent,
-    });
+    }, damageSourceId);
+    nextState = bridged.state;
+    log.push(...bridged.log);
     if (bridged.halted) {
       return { applied: true, state: nextState, log, count: 0, excessDamageDealtThisWay: 0 };
     }
@@ -838,7 +808,9 @@ export function applyDealDamageStep(
       const bridged = resolveBridgedDamageAmount(nextState, amount, ctx, {
         targetPermanentId: singleCreatureId,
         targetPermanent,
-      });
+      }, damageSourceId);
+      nextState = bridged.state;
+      log.push(...bridged.log);
       if (bridged.halted) {
         return { applied: true, state: nextState, log, count: 0, excessDamageDealtThisWay: 0 };
       }

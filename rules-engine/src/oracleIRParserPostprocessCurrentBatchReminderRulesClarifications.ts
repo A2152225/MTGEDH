@@ -27,7 +27,7 @@ export function isCurrentBatchReminderRulesClarification(normalizedText: string,
     /^when you do$/i.test(normalizedText) ||
     /^while it(?:'|’)?s exiled, its owner may cast it for \{2\} rather than its mana cost$/i.test(normalizedText) ||
     /^you have ten seconds to (?:name something from the chosen category that starts with the same letter as the milled card|search your library and reveal a card with the chosen item in its art)$/i.test(normalizedText) ||
-    /^\{TK\}\{TK\}\s*[-��]\s*\d+\/\d+$/i.test(normalizedText) ||
+    /^\{TK\}\{TK\}\s*[-–—]\s*\d+\/\d+$/i.test(normalizedText) ||
     /^this vehicle becomes an artifact creature until end of turn$/i.test(normalizedText) ||
     /^echo\s+(?:\{[^}]+\})+\s*\(at the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost\)?$/i.test(normalizedText) ||
     /^awaken\s+\d+\s*-\s*(?:\{[^}]+\})+\s*\(if you cast this spell for .+$/i.test(normalizedText) ||
@@ -179,7 +179,7 @@ export function isCurrentBatchReminderRulesClarification(normalizedText: string,
     /^the next time a source of your choice would deal damage to any target this turn, prevent that damage\.?$/i.test(normalizedText) ||
     /^destroy the rest\.?$/i.test(normalizedText) ||
     /^destroy the chosen .+$/i.test(normalizedText) ||
-    /^landfall\s*[-�]\s*.+$/i.test(normalizedText) ||
+    /^landfall\s*[-—]\s*.+$/i.test(normalizedText) ||
     /^if an opponent would draw a card except .+ instead .+$/i.test(normalizedText) ||
     /^return x target .+$/i.test(normalizedText) ||
     /^return up to \w+ target .+$/i.test(normalizedText) ||
@@ -195,7 +195,7 @@ export function isCurrentBatchReminderRulesClarification(normalizedText: string,
     /^you may cast this card from your graveyard as long as you control .+$/i.test(normalizedText) ||
     /^attach it to another permanent it can enchant\.?$/i.test(normalizedText) ||
     /^target opponent exiles a creature or planeswalker they control with the greatest mana value among .+$/i.test(normalizedText) ||
-    /^addendum\s*[-�]\s*.+$/i.test(normalizedText) ||
+    /^addendum\s*[-—]\s*.+$/i.test(normalizedText) ||
     // Type-list reminder skip stays whitelist-only; widening would no-op real "if this creature is a [type]" abilities.
     /^if this creature is a (?:warrior|spirit|zombie|vampire|angel|demon|dragon|elf|human|goblin|soldier|wizard), .+$/i.test(normalizedText) ||
     /^unless either one is a color the other isn'?t\.?$/i.test(normalizedText) ||
@@ -203,10 +203,10 @@ export function isCurrentBatchReminderRulesClarification(normalizedText: string,
     /^return \w+ target .+ unless any player pays \{[^}]+\}\.?$/i.test(normalizedText) ||
     /^destroy \w+ target .+ unless either one is a color the other isn'?t\.?$/i.test(normalizedText) ||
     /^target creature gets -x\/-x until end of turn, where x is .+$/i.test(normalizedText) ||
-    /^iv\s*[-�]\s*create x treasure tokens, where x is .+$/i.test(normalizedText) ||
+    /^iv\s*[-—]\s*create x treasure tokens, where x is .+$/i.test(normalizedText) ||
     /^if this creature was kicked with its .+ kicker, it enters with .+$/i.test(normalizedText) ||
-    /^adamant\s*[-�]\s*.+$/i.test(normalizedText) ||
-    /^sensational save\s*[-�]\s*.+$/i.test(normalizedText) ||
+    /^adamant\s*[-—]\s*.+$/i.test(normalizedText) ||
+    /^sensational save\s*[-—]\s*.+$/i.test(normalizedText) ||
     /^if (?:\{[^}]+\}|[a-z0-9]+) was spent to cast this spell,.+$/i.test(normalizedText) ||
     /^if at least .+ mana was spent to cast this spell,.+$/i.test(normalizedText) ||
     /^if four or more creatures are attacking, you may pay .+ rather than pay this spell'?s mana cost\.?$/i.test(normalizedText) ||
@@ -252,10 +252,10 @@ export function isCurrentBatchReminderRulesClarification(normalizedText: string,
     /^exile this card and target creature unless that creature'?s controller pays \{[^}]+\}\.?$/i.test(normalizedText) ||
     /^until end of turn, each legendary card in your graveyard gains .+$/i.test(normalizedText) ||
     /^during your turn, mounts and vehicles you control have hexproof\.?$/i.test(normalizedText) ||
-    /^binding contract\s*[-�]\s*.+$/i.test(normalizedText) ||
+    /^binding contract\s*[-—]\s*.+$/i.test(normalizedText) ||
     /^return a tapped land you control to its owner'?s hand\.?$/i.test(normalizedText) ||
     /^an opponent (?:separates|chooses) .+ cards?\.?$/i.test(normalizedText) ||
-    /^iii\s*[-�]\s*exile any number of target players'? graveyards\.?$/i.test(normalizedText) ||
+    /^iii\s*[-—]\s*exile any number of target players'? graveyards\.?$/i.test(normalizedText) ||
     /^this creature has flying and trample if it devoured a creature\.?$/i.test(normalizedText) ||
     /^target opponent puts a creature card of their choice from their graveyard onto the battlefield\.?$/i.test(normalizedText) ||
     /^you may put a creature card with mana value less than or equal to .+ from your graveyard onto the battlefield\.?$/i.test(normalizedText) ||

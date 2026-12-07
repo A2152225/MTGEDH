@@ -32,7 +32,7 @@ export const MODIFY_PT_WHERE_ALIASES: Record<string, string> = {
   "x is the toughness of the discarded card": "x is that card's toughness",
   "x is the discarded card's mana value": "x is that card's mana value",
   "x is the tapped creature's power": "x is that creature's power",
-  "x is the tapped creatureâ€™s power": "x is that creature's power",
+  "x is the tapped creature\u2019s power": "x is that creature's power",
   "x is the amount of life you have gained this turn": "x is the amount of life you gained this turn",
   "x is the amount of life you've gained this turn": "x is the amount of life you gained this turn",
   "x is the amount of life you have gained": "x is the amount of life you gained",
@@ -67,13 +67,13 @@ export const MODIFY_PT_WHERE_ALIASES: Record<string, string> = {
   "x is the amount of mana spent to cast that creature": "x is the amount of mana spent to cast that spell",
   "x is the number of bobbleheads you control as you activate this ability": "x is the number of bobbleheads you control",
   "x is the number of cards in target opponent's hand": "x is the number of cards in their hand",
-  "x is the number of cards in target opponentâ€™s hand": "x is the number of cards in their hand",
+  "x is the number of cards in target opponent\u2019s hand": "x is the number of cards in their hand",
   "x is the number of cards in target opponent's graveyard": "x is the number of cards in their graveyard",
-  "x is the number of cards in target opponentâ€™s graveyard": "x is the number of cards in their graveyard",
+  "x is the number of cards in target opponent\u2019s graveyard": "x is the number of cards in their graveyard",
   "x is the number of cards in target opponent's library": "x is the number of cards in their library",
-  "x is the number of cards in target opponentâ€™s library": "x is the number of cards in their library",
+  "x is the number of cards in target opponent\u2019s library": "x is the number of cards in their library",
   "x is the number of cards in target opponent's exile": "x is the number of cards in their exile",
-  "x is the number of cards in target opponentâ€™s exile": "x is the number of cards in their exile",
+  "x is the number of cards in target opponent\u2019s exile": "x is the number of cards in their exile",
   "x is the number of cards in all graveyards with the same name as the spell": "x is the number of cards in all graveyards with the same name as that spell",
   "x is the number of cards in all graveyards with the same name as this spell": "x is the number of cards in all graveyards with the same name as that spell",
   "x is the mana value of the sacrificed artifact": "x is the sacrificed artifact's mana value",
@@ -110,12 +110,21 @@ export const MODIFY_PT_WHERE_ALIASES: Record<string, string> = {
 
 export function normalizeModifyPtWhereRaw(whereRaw: string): string {
   let raw = normalizeOracleText(whereRaw);
+  raw = raw.replace(/^where\s+/i, '');
+  if (raw && !/^x is\b/i.test(raw)) {
+    raw = `x is ${raw}`;
+  }
   raw = MODIFY_PT_WHERE_ALIASES[raw] || raw;
   raw = raw.replace(/[,\s]+(?:as|when)\s+.{3,80}?\b(?:resolves?|begins?\s+to\s+apply)\s*$/i, '');
   raw = raw.replace(/\s+as\s+you\s+(?:cast|activate)\s+(?:this\b.*|that\b.*)$/i, '');
   raw = raw.replace(/\s+and\s+y\s+is\b.*$/i, '');
   raw = raw.replace(/,\s+then\s+.+$/i, '');
   raw = MODIFY_PT_WHERE_ALIASES[raw] || raw;
+  // "the mana value of target artifact or creature you control" (Fateful Handoff): the bound target
+  // permanent. Cards and spells keep their own aliases.
+  if (/^x is the mana value of (?:target|that) (?:(?:artifact|creature|enchantment|land|planeswalker|battle|permanent|nonland permanent)(?:, | or | and\/or |, or )?)+(?: you control| an opponent controls| you don't control)?$/i.test(raw)) {
+    raw = "x is that permanent's mana value";
+  }
   raw = raw.replace(/\bfive\b/g, '5');
   raw = raw.replace(/\bsix\b/g, '6');
   raw = raw.replace(/\bseven\b/g, '7');
@@ -170,7 +179,7 @@ export function getCreatureSubtypeKeys(obj: any, typeLineLower: (obj: any) => st
 
   const typeLine = typeLineLower(obj);
   if (!typeLine.includes('creature')) return [];
-  const delimiterMatch = typeLine.match(/\s+(?:-|—|–|â€”|â€“|ï¿½|\ufffd)\s+/);
+  const delimiterMatch = typeLine.match(/\s+(?:-|\u2014|\u2013|\u00e2\u20ac\u201d|\u00e2\u20ac\u201c|\u00ef\u00bf\u00bd|\ufffd)\s+/);
   if (!delimiterMatch || typeof delimiterMatch.index !== 'number') return [];
   const suffix = typeLine.slice(delimiterMatch.index + delimiterMatch[0].length).trim();
   if (!suffix) return [];

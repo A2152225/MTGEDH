@@ -55,7 +55,7 @@ export function parseResidualCombatCounterAndPaymentGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  if (/^those\s+creatures\s+don(?:'|�)?t\s+untap\s+during\s+their\s+controllers(?:'|�)?\s+next\s+untap\s+steps$/i.test(raw)) {
+  if (/^those\s+creatures\s+don(?:'|’)?t\s+untap\s+during\s+their\s+controllers(?:'|’)?\s+next\s+untap\s+steps$/i.test(raw)) {
     return [{
       kind: 'skip_next_untap',
       target: parseObjectSelector('those creatures'),

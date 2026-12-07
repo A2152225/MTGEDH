@@ -691,7 +691,7 @@ export function tryParseLifeAndCombatClause(args: {
     }
 
     const skipNextUntap = clause.match(
-      /^((?:(?:all|(?:up to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?target|that|those|this|enchanted|equipped)\s+.+|it|them))\s+do(?:es)?(?:n't|\s+not)\s+untap during (?:its|their) controller(?:'|â€™)?s next untap step$/i
+      /^((?:(?:all|(?:up to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?target|that|those|this|enchanted|equipped)\s+.+|it|them))\s+do(?:es)?(?:n't|\s+not)\s+untap during (?:its|their) controller(?:'|’)?s next untap step$/i
     );
     if (skipNextUntap) {
       return withMeta({
@@ -723,7 +723,7 @@ export function tryParseLifeAndCombatClause(args: {
       });
     }
 
-    const staticUntapRestriction = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+(?:your|its\s+controller(?:'|â€™)?s)\s+untap\s+step(?:\s+for\s+as\s+long\s+as\s+you\s+control\s+this\s+creature)?$/i);
+    const staticUntapRestriction = clause.match(/^(.+?)\s+do(?:es)?(?:n't|\s+not)\s+untap\s+during\s+(?:your|its\s+controller(?:'|’)?s)\s+untap\s+step(?:\s+for\s+as\s+long\s+as\s+you\s+control\s+this\s+creature)?$/i);
     if (staticUntapRestriction) {
       return withMeta({
         kind: 'grant_static_ability',

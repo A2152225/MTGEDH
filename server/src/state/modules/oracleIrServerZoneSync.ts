@@ -553,6 +553,19 @@ function buildOracleIrResumeContextFromResolutionStep(step: any): {
   }
 
   const selectionIds = extractOracleIrSelectionIds(step?.response?.selections);
+  const answeredDiscard =
+    step?.type === ResolutionStepType.DISCARD_SELECTION
+    || step?.anyNumberDiscard === true
+    || Object.prototype.hasOwnProperty.call(step || {}, 'minDiscardCount');
+  if (answeredDiscard && step?.response) {
+    return {
+      chosenObjectIds: selectionIds,
+      selectorContext: {
+        chosenObjectIds: selectionIds,
+        discardSelectionAnswered: true,
+      },
+    };
+  }
   if (selectionIds.length === 0) {
     return {};
   }

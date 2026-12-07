@@ -141,9 +141,27 @@ import {
 
 import { tryApplyMoveZoneEarlyGuardSteps } from './oracleIRExecutorMoveZoneEarlyGuardSteps';
 import { tryApplyMoveZoneSeventhFromTop } from './oracleIRExecutorMoveZoneSeventhFromTop';
+import { tryApplyMoveZoneDiedSourceItToLibraryOrHand } from './oracleIRExecutorMoveZoneDiedSourceToLibrary';
 import { tryApplyMoveZoneBeneathTopX } from './oracleIRExecutorMoveZoneBeneathTopX';
 import { tryApplyMoveZoneStackSpellToExile } from './oracleIRExecutorMoveZoneStackSpellToExile';
 import { tryApplyMoveZoneStackSpellToHand } from './oracleIRExecutorMoveZoneStackSpellToHand';
+
+function snapshotBattlefieldPermanentsById(state: GameState, permanentIds: readonly string[]): any[] {
+  const wanted = new Set(permanentIds.map((id) => String(id || '').trim()).filter(Boolean));
+  return ((state.battlefield || []) as any[]).filter((perm) => wanted.has(String((perm as any)?.id || '').trim()));
+}
+
+function moveBattlefieldPermanentsByIdToOwnersHandsWithSnapshots(
+  state: GameState,
+  permanentIds: readonly string[],
+  ctx?: OracleIRExecutionContext,
+): ReturnType<typeof moveBattlefieldPermanentsByIdToOwnersHands> & { lastMovedCards: any[]; movedCards: any[] } {
+  // Snapshot before the move: the server-bridge path mutates the incoming state, so a
+  // post-move wrapper would no longer see tapped/counters on the battlefield.
+  const snapshots = snapshotBattlefieldPermanentsById(state, permanentIds);
+  const result = moveBattlefieldPermanentsByIdToOwnersHands(state, permanentIds, ctx);
+  return { ...result, lastMovedCards: snapshots, movedCards: snapshots };
+}
 
 export function applyMoveZoneStep(
   state: GameState,
@@ -168,6 +186,9 @@ export function applyMoveZoneStep(
 
   const seventhFromTopResult = tryApplyMoveZoneSeventhFromTop(state, step, ctx);
   if (seventhFromTopResult) return seventhFromTopResult;
+
+  const diedSourceResult = tryApplyMoveZoneDiedSourceItToLibraryOrHand(state, step, ctx);
+  if (diedSourceResult) return diedSourceResult;
 
   const beneathTopXResult = tryApplyMoveZoneBeneathTopX(state, step, ctx);
   if (beneathTopXResult) return beneathTopXResult;
@@ -383,7 +404,7 @@ export function applyMoveZoneStep(
       if (hasDirectBattlefieldTarget) {
         const result =
           step.to === 'hand'
-            ? moveBattlefieldPermanentsByIdToOwnersHands(nextState, [directBattlefieldTargetId], ctx)
+            ? moveBattlefieldPermanentsByIdToOwnersHandsWithSnapshots(nextState, [directBattlefieldTargetId], ctx)
             : moveBattlefieldPermanentsByIdToOwnersLibraries(
                 nextState,
                 [directBattlefieldTargetId],
@@ -398,7 +419,7 @@ export function applyMoveZoneStep(
     if (selfBattlefieldPermanentId) {
       const result =
         step.to === 'hand'
-          ? moveBattlefieldPermanentsByIdToOwnersHands(nextState, [selfBattlefieldPermanentId], ctx)
+          ? moveBattlefieldPermanentsByIdToOwnersHandsWithSnapshots(nextState, [selfBattlefieldPermanentId], ctx)
           : moveBattlefieldPermanentsByIdToOwnersLibraries(
               nextState,
               [selfBattlefieldPermanentId],
@@ -413,7 +434,7 @@ export function applyMoveZoneStep(
       if (enchantedPermanentId) {
         const result =
           step.to === 'hand'
-            ? moveBattlefieldPermanentsByIdToOwnersHands(nextState, [enchantedPermanentId], ctx)
+            ? moveBattlefieldPermanentsByIdToOwnersHandsWithSnapshots(nextState, [enchantedPermanentId], ctx)
             : moveBattlefieldPermanentsByIdToOwnersLibraries(
                 nextState,
                 [enchantedPermanentId],
@@ -440,7 +461,7 @@ export function applyMoveZoneStep(
           const preferredMatches = targetIds.filter(id => preferred.includes(id));
           targetIds = preferredMatches.length > 0 ? preferredMatches.slice(0, 1) : targetIds.slice(0, 1);
         }
-        const result = moveBattlefieldPermanentsByIdToOwnersHands(nextState, targetIds, ctx);
+        const result = moveBattlefieldPermanentsByIdToOwnersHandsWithSnapshots(nextState, targetIds, ctx);
         return finalizeAppliedResult(result);
       }
     }

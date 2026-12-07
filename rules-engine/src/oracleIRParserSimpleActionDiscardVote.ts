@@ -9,6 +9,7 @@ import { parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracl
 import { normalizeCounterName } from './oracleIRParserSacrificeHelpers';
 import { PLAYER_SUBJECT_PREFIX, parseManaOptionGroupList } from './oracleIRParserSimpleActionHelpers';
 import type { SimpleActionClauseParseArgs } from './oracleIRParserSimpleActionHelpers';
+import { tryParseShuffleHandAndOwnedPermanentsClause } from './oracleIRParserShuffleHandAndOwnedPermanents';
 
 export function tryParseSimpleActionDiscardVoteClauses(args: SimpleActionClauseParseArgs): OracleEffectStep | null {
   const { clause, rawClause, withMeta } = args;
@@ -27,14 +28,21 @@ export function tryParseSimpleActionDiscardVoteClauses(args: SimpleActionClauseP
   }
 
   {
+    const shuffleHandAndOwned = tryParseShuffleHandAndOwnedPermanentsClause(clause);
+    if (shuffleHandAndOwned) {
+      return withMeta(shuffleHandAndOwned);
+    }
+  }
+
+  {
     const shuffleZones = clause.match(
-      new RegExp(`^${PLAYER_SUBJECT_PREFIX}shuffles?\\s+(?:your|their|his or her)\\s+hand\\s+and\\s+graveyard\\s+into\\s+(?:your|their|his or her)\\s+library$`, 'i')
+      new RegExp(`^${PLAYER_SUBJECT_PREFIX}shuffles?\\s+(?:(?:the|all)\\s+cards\\s+(?:from|in)\\s+)?(?:your|their|his or her)\\s+hand(\\s+and\\s+graveyard)?\\s+into\\s+(?:your|their|his or her)\\s+library$`, 'i')
     );
     if (shuffleZones) {
       return withMeta({
         kind: 'shuffle_zones_into_library',
         who: parsePlayerSelector(shuffleZones[1]),
-        zones: ['hand', 'graveyard'],
+        zones: shuffleZones[2] ? ['hand', 'graveyard'] : ['hand'],
         raw: rawClause,
         });
     }

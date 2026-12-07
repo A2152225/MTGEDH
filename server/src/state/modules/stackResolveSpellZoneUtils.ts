@@ -13,12 +13,14 @@ import {
   wasSpellCastFromGraveyard,
 } from './stackResolveSpellCopyChoiceUtils.js';
 import { repairCardIdAwayFromZones } from './stackReplayUtils.js';
+import { moveResolvedSpellBySelfMove, takeResolvingSpellSelfMove } from './stackResolveSpellSelfMove.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { applyOracleIRStepsOnServer } from './oracleIrServerZoneSync-handlers/oracleIrServerApplyOnServer.js';
 import { collectSpellResolutionEffectSteps } from './trigger-runtime-wiring.js';
 import { buildOracleIRExecutionContext } from '../../../../rules-engine/src/oracleIRExecutor.js';
+import { withoutCastFromGraveyardGrant } from './castFromAnyGraveyard.js';
 
-type ResolvedInstantOrSorceryDestination = 'graveyard' | 'exile' | 'library' | 'ceased';
+type ResolvedInstantOrSorceryDestination = 'graveyard' | 'exile' | 'library' | 'hand' | 'ceased';
 
 function persistMoveResolvedInstantOrSorceryEvent(
   ctx: GameContext,
@@ -26,6 +28,9 @@ function persistMoveResolvedInstantOrSorceryEvent(
     controller: PlayerID;
     card: any;
     destination: ResolvedInstantOrSorceryDestination;
+    libraryPosition?: 'top' | 'bottom' | 'shuffle';
+    /** CR 400.3: owner whose graveyard/exile received the card when it differs from the controller. */
+    zoneOwner?: PlayerID;
   },
 ): void {
   if ((ctx as any).isReplaying) return;
@@ -58,6 +63,8 @@ function persistMoveResolvedInstantOrSorceryEvent(
         playerId: options.controller,
         cardId,
         destination: options.destination,
+        ...(options.libraryPosition ? { libraryPosition: options.libraryPosition } : {}),
+        ...(options.zoneOwner && String(options.zoneOwner) !== String(options.controller) ? { zoneOwner: options.zoneOwner } : {}),
         card: { ...options.card },
       },
     );
@@ -210,7 +217,7 @@ export function moveResolvedInstantOrSorceryAfterResolution(
 ): void {
   const state = (ctx as any).state;
   const controller = options.controller;
-  const card = options.card;
+  const card = withoutCastFromGraveyardGrant(options.card);
   const effectiveCard = options.effectiveCard;
   const item = options.item;
   const oracleText = String(options.oracleText || '');
@@ -218,6 +225,11 @@ export function moveResolvedInstantOrSorceryAfterResolution(
   const zones = state?.zones || {};
   const playerZones = zones[controller];
   if (!playerZones) return;
+  // CR 400.3: a resolved spell goes to its OWNER's graveyard (or exile, via replacement),
+  // e.g. a card cast from an opponent's graveyard (Halo Forager).
+  const cardOwner = String(card?.owner || '').trim();
+  const zoneOwner = (cardOwner && cardOwner !== String(controller) && zones[cardOwner] ? cardOwner : String(controller)) as PlayerID;
+  const ownerZones = zones[zoneOwner];
 
   const layout = (card as any)?.layout;
   const wasAdventure = item?.castAsAdventure === true;
@@ -248,6 +260,26 @@ export function moveResolvedInstantOrSorceryAfterResolution(
   const firstParadigmResolution = Boolean(
     hasParadigm && normalizedParadigmName && controllerParadigmNames[normalizedParadigmName] !== true,
   );
+
+  // CR 608.2n: "Exile ~" / "Shuffle ~ into its owner's library" moved the spell itself.
+  // Flashback-style "exile instead" still wins (CR 702.34a), and a copy still ceases to exist.
+  const selfMove = takeResolvingSpellSelfMove(state, [card?.id, effectiveCard?.id, item?.id, item?.card?.id]);
+  if (selfMove && (card as any)?.ceaseOnResolution !== true && !(layout === 'adventure' && wasAdventure)
+    && !shouldExileAfterResolutionFromGraveyardAbility) {
+    const moved = moveResolvedSpellBySelfMove(ctx, String(controller), card, selfMove);
+    const movedCardId = String(card?.id || '').trim();
+    if (movedCardId) {
+      const away = ['hand', 'graveyard', 'library', 'exile'].filter((zone) => zone !== moved.destination);
+      repairCardIdAwayFromZones(ctx, String(controller), movedCardId, away as any);
+    }
+    persistMoveResolvedInstantOrSorceryEvent(ctx, {
+      controller,
+      card: moved.card,
+      destination: moved.destination,
+      ...(moved.libraryPosition ? { libraryPosition: moved.libraryPosition } : {}),
+    });
+    return;
+  }
 
   if ((card as any)?.ceaseOnResolution === true) {
     debug(2, `[moveResolvedInstantOrSorceryAfterResolution] Copied spell ${effectiveCard?.name || 'unnamed'} ceased to exist after resolution`);
@@ -312,25 +344,26 @@ export function moveResolvedInstantOrSorceryAfterResolution(
   }
 
   if (shouldExileAfterResolutionFromGraveyardAbility) {
-    playerZones.exile = playerZones.exile || [];
-    (playerZones.exile as any[]).push({
+    ownerZones.exile = ownerZones.exile || [];
+    (ownerZones.exile as any[]).push({
       ...card,
       zone: 'exile',
     });
-    playerZones.exileCount = (playerZones.exile as any[]).length;
+    ownerZones.exileCount = (ownerZones.exile as any[]).length;
     const resolvedCardId = String(card?.id || '').trim();
     if (resolvedCardId) {
-      repairCardIdAwayFromZones(ctx, String(controller), resolvedCardId, [
+      repairCardIdAwayFromZones(ctx, String(zoneOwner), resolvedCardId, [
         'hand',
         'graveyard',
         'library',
       ]);
     }
-    debug(2, `[moveResolvedInstantOrSorceryAfterResolution] ${castWithAbility || 'graveyard-cast'} spell ${effectiveCard?.name || 'unnamed'} exiled for ${controller} after resolution`);
+    debug(2, `[moveResolvedInstantOrSorceryAfterResolution] ${castWithAbility || 'graveyard-cast'} spell ${effectiveCard?.name || 'unnamed'} exiled for ${zoneOwner} after resolution`);
     persistMoveResolvedInstantOrSorceryEvent(ctx, {
       controller,
       card: { ...card, zone: 'exile' },
       destination: 'exile',
+      zoneOwner,
     });
     return;
   }
@@ -360,23 +393,24 @@ export function moveResolvedInstantOrSorceryAfterResolution(
     return;
   }
 
-  playerZones.graveyard = playerZones.graveyard || [];
-  if (pushCardToPlayerGraveyardWithReplacements(ctx, controller, card, playerZones.graveyard)) {
-    playerZones.graveyardCount = (playerZones.graveyard as any[]).length;
+  ownerZones.graveyard = ownerZones.graveyard || [];
+  if (pushCardToPlayerGraveyardWithReplacements(ctx, zoneOwner, card, ownerZones.graveyard)) {
+    ownerZones.graveyardCount = (ownerZones.graveyard as any[]).length;
     const resolvedCardId = String(card?.id || '').trim();
     if (resolvedCardId) {
       // Cast can leave a same-id ghost in hand/library (zones.library especially).
-      repairCardIdAwayFromZones(ctx, String(controller), resolvedCardId, [
+      repairCardIdAwayFromZones(ctx, String(zoneOwner), resolvedCardId, [
         'hand',
         'exile',
         'library',
       ]);
     }
-    debug(2, `[moveResolvedInstantOrSorceryAfterResolution] Spell ${card?.name || 'unnamed'} resolved and moved to graveyard for ${controller}`);
+    debug(2, `[moveResolvedInstantOrSorceryAfterResolution] Spell ${card?.name || 'unnamed'} resolved and moved to graveyard for ${zoneOwner}`);
     persistMoveResolvedInstantOrSorceryEvent(ctx, {
       controller,
       card: { ...card, zone: 'graveyard' },
       destination: 'graveyard',
+      zoneOwner,
     });
   } else {
     debug(2, `[moveResolvedInstantOrSorceryAfterResolution] ${card?.name} self-shuffled into library instead of graveyard for ${controller}`);

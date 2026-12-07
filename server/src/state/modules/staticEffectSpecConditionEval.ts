@@ -26,11 +26,11 @@ export type StaticConditionState = {
     ringBearerPermanentId?: string;
     attackedThisTurn?: boolean;
   }[];
-  /** Player-id â†’ attacked this turn (boolean / truthy). */
+  /** Player-id → attacked this turn (boolean / truthy). */
   attackedThisTurn?: Record<string, unknown>;
-  /** Player-id â†’ creatures that attacked this turn. */
+  /** Player-id → creatures that attacked this turn. */
   creaturesAttackedThisTurn?: Record<string, number>;
-  /** Player-id â†’ city's blessing (Ascend). */
+  /** Player-id → city's blessing (Ascend). */
   cityBlessing?: Record<string, unknown>;
 };
 

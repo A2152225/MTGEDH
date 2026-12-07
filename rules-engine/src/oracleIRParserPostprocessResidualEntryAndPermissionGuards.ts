@@ -125,7 +125,7 @@ export function parseResidualEntryAndPermissionGuardsTwo(
       {
         kind: 'create_token',
         optional: true,
-        token: { name: 'Treasure', type_line: 'Artifact � Treasure', power: 0, toughness: 0 },
+        token: { name: 'Treasure', type_line: 'Artifact — Treasure', power: 0, toughness: 0 },
         amount: { kind: 'number', value: 1 },
         raw: 'create a Treasure token',
         ...sequence,
@@ -277,7 +277,7 @@ export function parseResidualEntryAndPermissionGuardsFour(
     return staticMetadata('choice', raw);
   }
 
-  if (/^activated\s+abilities\s+of\s+sources\s+with\s+the\s+chosen\s+name\s+cost\s+\{2\}\s+more\s+to\s+activate\s+unless\s+they(?:'|�)?re\s+mana\s+abilities$/i.test(raw)) {
+  if (/^activated\s+abilities\s+of\s+sources\s+with\s+the\s+chosen\s+name\s+cost\s+\{2\}\s+more\s+to\s+activate\s+unless\s+they(?:'|’)?re\s+mana\s+abilities$/i.test(raw)) {
     return staticMetadata('activated abilities of sources with the chosen name', "cost {2} more to activate unless they're mana abilities");
   }
 
@@ -285,7 +285,7 @@ export function parseResidualEntryAndPermissionGuardsFour(
     return staticMetadata('Aura cards', 'do the same');
   }
 
-  if (/^(?:then\s+)?each\s+opponent\s+who\s+didn(?:'|�)?t\s+draws\s+a\s+card$/i.test(raw)) {
+  if (/^(?:then\s+)?each\s+opponent\s+who\s+didn(?:'|’)?t\s+draws\s+a\s+card$/i.test(raw)) {
     return [{
       kind: 'conditional',
       condition: { kind: 'if', raw: "each opponent who didn't" },
@@ -345,7 +345,7 @@ export function parseResidualEntryAndPermissionGuardsFour(
     return [{ kind: 'choose_card_name', raw, ...sequence } as unknown as OracleEffectStep];
   }
 
-  if (/^(?:then\s+)?that\s+player\s+puts\s+the\s+exiled\s+cards\s+that\s+weren(?:'|�)?t\s+cast\s+this\s+way\s+on\s+the\s+bottom\s+of\s+their\s+library\s+in\s+a\s+random\s+order$/i.test(raw)) {
+  if (/^(?:then\s+)?that\s+player\s+puts\s+the\s+exiled\s+cards\s+that\s+weren(?:'|’)?t\s+cast\s+this\s+way\s+on\s+the\s+bottom\s+of\s+their\s+library\s+in\s+a\s+random\s+order$/i.test(raw)) {
     return staticMetadata('exiled cards not cast this way', 'put on the bottom of their library in a random order');
   }
 
@@ -390,7 +390,7 @@ export function parseResidualEntryAndPermissionGuardsFour(
     return staticMetadata('turn structure', raw);
   }
 
-  if (/^they\s+don(?:'|�)?t\s+untap\s+during\s+their\s+controller(?:'|�)?s\s+next\s+untap\s+step$/i.test(raw)) {
+  if (/^they\s+don(?:'|’)?t\s+untap\s+during\s+their\s+controller(?:'|’)?s\s+next\s+untap\s+step$/i.test(raw)) {
     return [{ kind: 'skip_next_untap', target: parseObjectSelector('they'), raw, ...sequence } as unknown as OracleEffectStep];
   }
   return null;
@@ -767,7 +767,7 @@ export function parseResidualEntryAndPermissionGuardsTen(
     return staticMetadata('drafted cards this way', raw);
   }
 
-  if (/^add or subtract 1 from target creature(?:'|�)s power, target player(?:'|�)s life total, or target die roll(?:'|�)s result$/i.test(raw)) {
+  if (/^add or subtract 1 from target creature(?:'|’)s power, target player(?:'|’)s life total, or target die roll(?:'|’)s result$/i.test(raw)) {
     return staticMetadata(
       "target creature's power, target player's life total, or target die roll's result",
       'add or subtract 1'
@@ -792,11 +792,11 @@ export function parseResidualEntryAndPermissionGuardsEleven(
     return staticMetadata('creature spells you cast', raw);
   }
 
-  if (/^creature\s+spells\s+(?:you\s+cast\s+this\s+turn|you\s+control\s+with\s+power\s+.+?)\s+can(?:not|'|�)t\s+be\s+countered$/i.test(raw)) {
+  if (/^creature\s+spells\s+(?:you\s+cast\s+this\s+turn|you\s+control\s+with\s+power\s+.+?)\s+can(?:not|'|’)t\s+be\s+countered$/i.test(raw)) {
     return staticMetadata('creature spells', raw);
   }
 
-  if (/^creatures\s+(?:can(?:not|'|�)t\s+be\s+the\s+targets\s+of\s+spells|don(?:'|�)t\s+untap\s+during\s+target\s+player(?:'|�)s\s+next\s+untap\s+step|enter\s+to\s+the\s+left\s+or\s+right\s+of\s+the\s+volcano|entering\s+or\s+dying\s+don(?:'|�)t\s+cause\s+abilities\s+to\s+trigger|in\s+each\s+sector\s+can\s+be\s+blocked\b.*|it\s+was\s+blocking\s+.+?\s+become\s+unblocked|lose\s+all\s+abilities|of\s+the\s+creature\s+type\s+of\s+your\s+choice\s+attack\s+this\s+turn\s+if\s+able)$/i.test(raw)) {
+  if (/^creatures\s+(?:can(?:not|'|’)t\s+be\s+the\s+targets\s+of\s+spells|don(?:'|’)t\s+untap\s+during\s+target\s+player(?:'|’)s\s+next\s+untap\s+step|enter\s+to\s+the\s+left\s+or\s+right\s+of\s+the\s+volcano|entering\s+or\s+dying\s+don(?:'|’)t\s+cause\s+abilities\s+to\s+trigger|in\s+each\s+sector\s+can\s+be\s+blocked\b.*|it\s+was\s+blocking\s+.+?\s+become\s+unblocked|lose\s+all\s+abilities|of\s+the\s+creature\s+type\s+of\s+your\s+choice\s+attack\s+this\s+turn\s+if\s+able)$/i.test(raw)) {
     return staticMetadata('creatures', raw);
   }
 

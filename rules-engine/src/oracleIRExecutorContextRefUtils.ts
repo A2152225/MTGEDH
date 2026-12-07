@@ -19,13 +19,23 @@ export function getContextSourceObject(
 ): any | null {
   const sourceId = getContextSourceId(ctx);
   const found = sourceId ? findObjectById(sourceId) : null;
-  if (found) return found;
+  const colors = Array.isArray(ctx?.sourceManaColorsSpent)
+    ? ctx.sourceManaColorsSpent.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
   const spent = Number(ctx?.sourceManaSpentTotal);
-  if (!Number.isFinite(spent)) return null;
+  const spentOk = Number.isFinite(spent);
+  const colorPatch = colors.length > 0 ? { manaColorsSpent: colors } : {};
+  const spentPatch = spentOk ? { manaSpentTotal: Math.max(0, spent) } : {};
+  if (found) {
+    if (!colors.length && !spentOk) return found;
+    return { ...found, ...spentPatch, ...colorPatch };
+  }
+  if (!spentOk && colors.length === 0) return null;
   return {
     id: sourceId || undefined,
     name: ctx?.sourceName,
-    manaSpentTotal: Math.max(0, spent),
+    ...spentPatch,
+    ...colorPatch,
   };
 }
 

@@ -28,6 +28,7 @@ import {
 } from './oracleIRExecutorZoneOpsSingleTargetMatchers';
 import { moveTargetedCardFromGraveyard } from './oracleIRExecutorZoneOpsTargetedMovers';
 import { getCardTypeLineLower } from './oracleIRExecutorZoneOpsThisWayParsers';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 
 const stripImpulsePermissionMarkers = stripPlayableFromExileTags;
 
@@ -409,13 +410,14 @@ export function moveAllMatchingFromHand(
   playerId: PlayerID,
   cardType: SimpleCardType,
   destination: 'graveyard' | 'exile'
-): { state: GameState; log: string[] } {
+): { state: GameState; log: string[]; movedCards?: any[] } {
   const player = state.players.find(p => p.id === playerId) as any;
   if (!player) return { state, log: [] };
 
-  const hand = Array.isArray(player.hand) ? [...player.hand] : [];
-  const graveyard = Array.isArray(player.graveyard) ? [...player.graveyard] : [];
-  const exile = Array.isArray(player.exile) ? [...player.exile] : [];
+  // Zone-aware reads/writes: a later bridged draw reads state.zones, not just the player mirror.
+  const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+  const graveyard = readPlayerZoneCards(state, playerId, player, 'graveyard');
+  const exile = readPlayerZoneCards(state, playerId, player, 'exile');
 
   const kept: any[] = [];
   const moved: any[] = [];
@@ -427,19 +429,25 @@ export function moveAllMatchingFromHand(
 
   if (moved.length === 0) return { state, log: [] };
 
-  const nextPlayer: any = { ...(player as any), hand: kept };
+  const nextPlayer: any = { ...(player as any) };
+  const updatedPlayers = state.players.map(p => (p.id === playerId ? nextPlayer : p));
+  const nextState = { ...state, players: updatedPlayers as any } as any;
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'hand', kept);
   if (destination === 'graveyard') {
-    nextPlayer.graveyard = [...graveyard, ...stampCardsPutIntoGraveyardThisTurn(state, moved)];
+    writePlayerZoneCards(nextState, playerId, nextPlayer, 'graveyard', [
+      ...graveyard,
+      ...stampCardsPutIntoGraveyardThisTurn(state, moved),
+    ]);
   } else {
-    nextPlayer.exile = [...exile, ...moved];
+    writePlayerZoneCards(nextState, playerId, nextPlayer, 'exile', [...exile, ...moved]);
   }
 
-  const updatedPlayers = state.players.map(p => (p.id === playerId ? nextPlayer : p));
   const verb = destination === 'graveyard' ? 'puts' : 'exiles';
   const where = destination === 'graveyard' ? 'graveyard' : 'exile';
   return {
-    state: { ...state, players: updatedPlayers as any } as any,
+    state: nextState,
     log: [`${playerId} ${verb} ${moved.length} card(s) from hand to ${where}`],
+    movedCards: moved,
   };
 }
 

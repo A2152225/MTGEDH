@@ -30,6 +30,7 @@ import {
   isOracleIrPlayerChoiceGap,
   normalizeTopLibraryPromptCard,
 } from '../oracleIrServerPromptResumeUtils.js';
+import { buildChooseExactlyNPermanentPrompt } from './oracleIrServerChooseExactlyNPermanentPrompts.js';
 import {
   readAppliedStepKindsFromState,
   readStepLedgerFromState,
@@ -389,6 +390,19 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
       } as any, result, { ...params, controller: params.controller }) as any);
+      continue;
+    }
+
+    const exactPermanentPrompt = buildChooseExactlyNPermanentPrompt(
+      state,
+      step,
+      { controller: params.controller, sourceName, sourceId },
+    );
+    if (exactPermanentPrompt) {
+      ResolutionQueueManager.addStep(
+        gameId,
+        attachOracleIrResumeMetadata(exactPermanentPrompt, result, params) as any,
+      );
       continue;
     }
 

@@ -266,7 +266,7 @@ export async function handlePassPriorityRequest(
       // Resume pending phase skip incrementally after intermediate trigger stops resolve.
       tryResumePendingPhaseSkipAfterPass();
     } else if ((game.state as any).pendingPhaseSkip) {
-      // Stack already empty (e.g. trigger order finished) � continue pending skip without resolving.
+      // Stack already empty (e.g. trigger order finished) — continue pending skip without resolving.
       tryResumePendingPhaseSkipAfterPass();
     }
 

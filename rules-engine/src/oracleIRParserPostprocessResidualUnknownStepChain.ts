@@ -97,7 +97,7 @@ import { stripLeadingCastKeywordPrefix, stripTrailingCastKeywordSuffix } from '.
 function parseCurrentResidualUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'unknown') return null;
   const rawNormalized = normalizeOracleText(String(step.raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .replace(/[.)"]+$/g, '')
     .trim();
   const sequence = step.sequence ? { sequence: step.sequence } : {};

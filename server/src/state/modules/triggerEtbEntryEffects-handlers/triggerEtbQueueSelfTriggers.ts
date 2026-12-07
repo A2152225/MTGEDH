@@ -174,8 +174,10 @@ export function queueSelfETBTriggersForPermanent(
     // path (tryBuildTypedPermanentEtbStackItem) does. Otherwise no target is ever chosen and the
     // IR attach step silently stalls on an ambiguous "target creature you control".
     const selfEffectText = String(trigger.effect || trigger.description || '');
+    // Any "target ..." self-ETB should use the generic tryDefer prompt path
+    // (Magister Sphinx / Stonehorn Dignitary), not only typed/named-or-another
+    // enters triggers. Modal choose-one/two still skip, so modes are chosen first.
     const inferTypedEtbTarget = trigger.requiresTarget !== true
-      && (isNamedOrAnotherTypedEtbTrigger(triggerType) || isTypedPermanentEtbTrigger(triggerType))
       && !isModalChooseModesEffectText(selfEffectText)
       && /\btarget\b/i.test(selfEffectText);
     const enrichedMetadata = (trigger.requiresTarget || (trigger as any)?.targetZone || inferTypedEtbTarget)
@@ -187,8 +189,8 @@ export function queueSelfETBTriggersForPermanent(
         } as any)
       : ({} as ReturnType<typeof inferTriggeredAbilityTargetMetadata>);
 
-    const effectiveRequiresTarget = trigger.requiresTarget === true
-      || (inferTypedEtbTarget && Boolean(enrichedMetadata.targetType || enrichedMetadata.targetZone));
+    const effectiveRequiresTarget = (trigger.requiresTarget === true || inferTypedEtbTarget)
+      && enrichedMetadata.requiresTarget === true;
 
     const discoverXValue = resolveEnteringCreatureDiscoverXValue(trigger, permanent, state);
 
@@ -204,7 +206,7 @@ export function queueSelfETBTriggersForPermanent(
       permanentId: permanent.id,
       effect: trigger.effect || trigger.description,
       requiresChoice: trigger.requiresChoice,
-      requiresTarget: effectiveRequiresTarget || trigger.requiresTarget,
+      requiresTarget: effectiveRequiresTarget,
       targetType: enrichedMetadata.targetType || trigger.targetType,
       targetConstraint: enrichedMetadata.targetConstraint || trigger.targetConstraint,
       needsTargetSelection: effectiveRequiresTarget || false,
@@ -271,7 +273,7 @@ export function queueSelfETBTriggersForPermanent(
           effect: trigger.effect || trigger.description,
           mandatory: trigger.mandatory,
           requiresChoice: trigger.requiresChoice,
-          requiresTarget: effectiveRequiresTarget || trigger.requiresTarget,
+          requiresTarget: effectiveRequiresTarget,
           targetType: enrichedMetadata.targetType || trigger.targetType,
           targetConstraint: enrichedMetadata.targetConstraint || trigger.targetConstraint,
           needsTargetSelection: effectiveRequiresTarget || false,

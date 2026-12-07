@@ -311,13 +311,15 @@ export function parseSearchCriteria(criteria: string): {
   // Card types
   // ============================================
   const types: string[] = [];
-  if (text.includes('creature')) types.push('creature');
+  // "nonland card" / "noncreature" / "nonartifact" exclude the type; they must not also select it (types are OR'd).
+  const hasType = (word: string): boolean => new RegExp(`(?<!non-?)${word}`).test(text);
+  if (hasType('creature')) types.push('creature');
   if (text.includes('planeswalker')) types.push('planeswalker');
-  if (text.includes('artifact')) types.push('artifact');
-  if (text.includes('enchantment')) types.push('enchantment');
+  if (hasType('artifact')) types.push('artifact');
+  if (hasType('enchantment')) types.push('enchantment');
   if (text.includes('instant')) types.push('instant');
   if (text.includes('sorcery')) types.push('sorcery');
-  if (text.includes('land')) types.push('land');
+  if (hasType('land')) types.push('land');
   if (text.includes('tribal') || text.includes('kindred')) types.push('tribal'); // Tribal/Kindred type
   if (text.includes('battle')) types.push('battle'); // New type from March of the Machine
   if (text.includes('dungeon')) types.push('dungeon');

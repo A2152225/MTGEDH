@@ -132,7 +132,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
       });
     }
 
-    const addGuildColorsMana = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+one\\s+mana\\s+of\\s+your\\s+guild(?:'|â€™)?s\\s+colors\\s*$`, 'i'));
+    const addGuildColorsMana = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+one\\s+mana\\s+of\\s+your\\s+guild(?:'|’)?s\\s+colors\\s*$`, 'i'));
     if (addGuildColorsMana) {
       return withMeta({
         kind: 'add_mana',
@@ -190,7 +190,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
     }
 
     const addAnyColorFromReferenceMana = clause.match(
-      new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+one\\s+mana\\s+of\\s+(?:any\\s+of\\s+the\\s+exiled\\s+(?:card(?:'|â€™)?s|cards(?:'|â€™)?)\\s+colors|any\\s+color\\s+among\\s+.+)\\s*$`, 'i')
+      new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+one\\s+mana\\s+of\\s+(?:any\\s+of\\s+the\\s+exiled\\s+(?:card(?:'|’)?s|cards(?:'|’)?)\\s+colors|any\\s+color\\s+among\\s+.+)\\s*$`, 'i')
     );
     if (addAnyColorFromReferenceMana) {
       return withMeta({
@@ -278,7 +278,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
       }
     }
 
-    const addAmountEqualToPower = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+an\\s+amount\\s+of\\s+(\\{[^}]+\\})\\s+equal\\s+to\\s+(.+?)(?:'|â€™)?s\\s+power\\s*$`, 'i'));
+    const addAmountEqualToPower = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+an\\s+amount\\s+of\\s+(\\{[^}]+\\})\\s+equal\\s+to\\s+(.+?)(?:'|’)?s\\s+power\\s*$`, 'i'));
     if (addAmountEqualToPower) {
       return withMeta({
         kind: 'add_mana',
@@ -316,7 +316,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
       });
     }
 
-    const addAmountEqualToManaValue = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+an\\s+amount\\s+of\\s+(\\{[^}]+\\})\\s+equal\\s+to\\s+(.+?)(?:'|â€™)?s\\s+mana\\s+value\\s*$`, 'i'));
+    const addAmountEqualToManaValue = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+an\\s+amount\\s+of\\s+(\\{[^}]+\\})\\s+equal\\s+to\\s+(.+?)(?:'|’)?s\\s+mana\\s+value\\s*$`, 'i'));
     if (addAmountEqualToManaValue) {
       return withMeta({
         kind: 'add_mana',
@@ -486,7 +486,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
 
     const addAnyCombinationGuildColors = clause.match(
       new RegExp(
-        `^${PLAYER_SUBJECT_PREFIX}adds?\\s+(${COUNTER_AMOUNT_PATTERN}|that\\s+much)\\s+mana\\s+in\\s+any\\s+combination\\s+of\\s+your\\s+guild(?:'|â€™)?s\\s+colors\\s*$`,
+        `^${PLAYER_SUBJECT_PREFIX}adds?\\s+(${COUNTER_AMOUNT_PATTERN}|that\\s+much)\\s+mana\\s+in\\s+any\\s+combination\\s+of\\s+your\\s+guild(?:'|’)?s\\s+colors\\s*$`,
         'i'
       )
     );
@@ -649,7 +649,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
       });
     }
 
-    if (/^(?:then\s+)?choose\s+(?:any\s+|a\s+|an\s+)?(?:creature\s+)?card\s+name$/i.test(clause)) {
+    if (/^(?:then\s+)?choose\s+(?:any\s+|a\s+|an\s+)?(?:(?!card\s+name).+\s+)?card\s+name$/i.test(clause)) {
       return withMeta({
         kind: 'choose_card_name',
         raw: rawClause,
@@ -689,7 +689,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
 
   {
     const chooseCardName = clause.match(
-      /^(?:secretly\s+)?choose\s+a\s+(?:nonland\s+)?card\s+name(?:\s+other\s+than\s+a\s+basic\s+land\s+card\s+name)?\s*$/i
+      /^(?:secretly\s+)?choose\s+(?:any\s+|a\s+|an\s+)?(?:(?!card\s+name).+\s+)?card\s+name(?:\s+other\s+than\s+.+)?\s*$/i
     );
     if (chooseCardName) {
       return withMeta({

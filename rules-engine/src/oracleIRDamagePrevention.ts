@@ -3,6 +3,8 @@ import { cardHasCreatureType } from '../../shared/src/creatureTypes';
 import { getColorsFromObject } from './oracleIRExecutorManaUtils';
 import { getStackItems } from './stackOperations';
 import { protectionPreventsDamageToPermanent } from './oracleIRDamageProtection';
+import { LAST_REGISTERED_PREVENTION_EFFECT_ID_KEY, recordPreventionFollowUpFiring } from './damagePreventionFollowUps';
+import { shieldCoversRecipient } from './damagePreventionRecipientScope';
 
 function getCurrentTurnNumber(state: GameState): number {
   const turnNumber = Number((state as any)?.turnNumber ?? (state as any)?.turn ?? 0);
@@ -184,12 +186,22 @@ export function registerDamagePreventionEffect(
     ? [ ...((state as any).damagePreventionEffects as DamagePreventionEffect[]) ]
     : [];
 
-  const nextEffects = existing.filter((entry) => String(entry?.id || '').trim() !== String(effect.id || '').trim());
-  nextEffects.push(effect);
+  // A shield that already carries "prevented this way" follow-ups is a separate effect: a second
+  // copy registered this turn gets its own id instead of replacing it.
+  let effectToRegister = effect;
+  const baseId = String(effect.id || '').trim();
+  if (existing.some((entry: any) => String(entry?.id || '').trim() === baseId && Array.isArray(entry?.followUps) && entry.followUps.length > 0)) {
+    let n = 2;
+    while (existing.some((entry) => String(entry?.id || '').trim() === `${baseId}#${n}`)) n += 1;
+    effectToRegister = { ...effect, id: `${baseId}#${n}` };
+  }
+  const nextEffects = existing.filter((entry) => String(entry?.id || '').trim() !== String(effectToRegister.id || '').trim());
+  nextEffects.push(effectToRegister);
 
   return {
     ...(state as any),
     damagePreventionEffects: nextEffects,
+    [LAST_REGISTERED_PREVENTION_EFFECT_ID_KEY]: effectToRegister.id,
   } as GameState;
 }
 
@@ -285,10 +297,7 @@ export function previewPreventedDamage(
   for (const effect of activeEffects) {
     const targetSourceId = String(effect?.targetSourceId || '').trim();
     if (targetSourceId !== '*' && targetSourceId !== normalizedSourceId) continue;
-    const effectTargetPlayerId = String(effect?.targetPlayerId || '').trim() as PlayerID;
-    if (effectTargetPlayerId && effectTargetPlayerId !== normalizedTargetPlayerId) continue;
-    const effectTargetPermanentId = String(effect?.targetPermanentId || '').trim();
-    if (effectTargetPermanentId && effectTargetPermanentId !== normalizedTargetPermanentId) continue;
+    if (!shieldCoversRecipient(state, effect, normalizedTargetPlayerId, normalizedTargetPermanentId)) continue;
     const expiresAtTurn = Number((effect as any)?.expiresAtTurn);
     if (Number.isFinite(expiresAtTurn) && expiresAtTurn !== currentTurn) continue;
     if (effect?.combatOnly === true && options?.combatDamage !== true) continue;
@@ -336,6 +345,15 @@ export function previewPreventedDamage(
         damagePreventionEffects: nextEffects,
       } as GameState;
     }
+
+    // "If damage is prevented this way, ... that much ..." follow-ups armed on this shield.
+    const followUpBase = nextState ?? state;
+    const withFollowUps = recordPreventionFollowUpFiring(followUpBase, effect, prevented, {
+      damageSourceId: normalizedSourceId || undefined,
+      damageSourceColors: sourceColors,
+      damageSourceControllerId: String((sourceObject as any)?.controller || '').trim() || undefined,
+    });
+    if (withFollowUps !== followUpBase) nextState = withFollowUps;
 
     const staticPrevented = initialAmount - amountToApply;
     return {

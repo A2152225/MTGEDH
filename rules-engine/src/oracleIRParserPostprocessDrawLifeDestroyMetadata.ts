@@ -441,9 +441,9 @@ function annotateDestroyMetadataOnStep(step: OracleEffectStep): OracleEffectStep
       .map((effectText) => parseDestroyMetadataStep(effectText))
       .filter((parsed): parsed is OracleEffectStep => Boolean(parsed));
     const rawParsed = parseDestroyMetadataStep(step.raw);
-    const rawTarget = String(((rawParsed as any)?.target as any)?.text || '').replace(/[\s."�]+$/g, '').trim();
+    const rawTarget = String(((rawParsed as any)?.target as any)?.text || '').replace(/[\s."”]+$/g, '').trim();
     if (rawParsed && !metadataSteps.some((parsed) => {
-      const parsedTarget = String(((parsed as any).target as any)?.text || '').replace(/[\s."�]+$/g, '').trim();
+      const parsedTarget = String(((parsed as any).target as any)?.text || '').replace(/[\s."”]+$/g, '').trim();
       return parsed.kind === rawParsed.kind && parsedTarget === rawTarget;
     })) {
       metadataSteps.push(rawParsed);

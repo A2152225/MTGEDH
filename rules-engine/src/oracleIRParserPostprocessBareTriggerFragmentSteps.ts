@@ -111,7 +111,7 @@ function parseConditionalAttachFragmentSteps(
 
 export function parseBareTriggerEffectFragmentSteps(raw: string): readonly OracleEffectStep[] | null {
   const normalized = normalizeOracleText(String(raw || ''))
-    .replace(/^�\s*/, '')
+    .replace(/^•\s*/, '')
     .replace(/[.)"]+$/g, '')
     .trim();
   if (!normalized) return null;

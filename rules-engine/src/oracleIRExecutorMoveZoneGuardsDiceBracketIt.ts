@@ -21,7 +21,7 @@ import {
   cardMatchesType,
   parseMoveZoneExileItFromTheirGraveyardWithStash,
 } from './oracleIRExecutorZoneOps';
-import { findBoundCardZoneLocation, getChosenObjectIds, getTargetPlayerId } from './oracleIRExecutorMoveZoneReferenceResolvers';
+import { cardMatchesSourceIdentity, findBoundCardZoneLocation, getChosenObjectIds, getTargetPlayerId } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import {
   getLibraryPlacement,
   moveStepShufflesIntoLibrary,
@@ -38,9 +38,10 @@ import {
   parseWarpWorldSelectorMaps,
   trySkipCommanderLibraryChoice,
 } from './oracleIRExecutorWarpWorldInteractive';
+import { parseMoveZoneHandAndOwnedPermanents } from './oracleIRParserShuffleHandAndOwnedPermanents';
 
 export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
-  const { state, step, ctx, runtime, nextState, log, controllerId, effectiveWithCounters, battlefieldEntryOverrides, finalizeAppliedResult, attachmentResolution, boundTargetObjectId, sourceCardZone, whatText, parsedDiceBracketIt } = args;
+  const { state, step, ctx, runtime, nextState, log, controllerId, effectiveWithCounters, battlefieldEntryOverrides, finalizeAppliedResult, attachmentResolution, boundTargetObjectId, sourceCardZone, contextualBoundCardZone, whatText, parsedDiceBracketIt } = args;
   const {
     parsedShuffleGyIntoLibrary,
     parsedYourGraveyardAndHand,
@@ -83,9 +84,11 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
     }
   }
 
-  if (parsedAllPermanentsYouOwn && step.to === 'library') {
+  const parsedHandAndOwned = parseMoveZoneHandAndOwnedPermanents(step.what as any);
+  if ((parsedAllPermanentsYouOwn || parsedHandAndOwned) && step.to === 'library') {
+    const ownership = parsedHandAndOwned?.ownership || parsedAllPermanentsYouOwn;
     const eachOwnerOwnsTheirOwn =
-      parsedAllPermanentsYouOwn === 'they_own' || step.who?.kind === 'each_player';
+      ownership === 'they_own' || step.who?.kind === 'each_player';
     const playerIds: PlayerID[] = eachOwnerOwnsTheirOwn
       ? ((nextState.players || []) as any[])
           .map((player: any) => String(player?.id || '').trim())
@@ -144,12 +147,33 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
       }
 
       const player = workingState.players.find((entry: any) => entry.id === playerId) as any;
+      let extraZoneCount = 0;
       if (player) {
-        const library = shuffleCardArray(readPlayerZoneCards(workingState, playerId, player, 'library'));
+        const extraZoneCards: any[] = [];
+        if (parsedHandAndOwned?.includeHand) {
+          extraZoneCards.push(...readPlayerZoneCards(workingState, playerId, player, 'hand'));
+          writePlayerZoneCards(workingState, playerId, player, 'hand', []);
+        }
+        if (parsedHandAndOwned?.includeGraveyard) {
+          extraZoneCards.push(...readPlayerZoneCards(workingState, playerId, player, 'graveyard'));
+          writePlayerZoneCards(workingState, playerId, player, 'graveyard', []);
+        }
+        extraZoneCount = extraZoneCards.length;
+        const stamped = extraZoneCards.map((card: any) => ({ ...card, zone: 'library', ownerId: playerId, owner: playerId }));
+        const library = shuffleCardArray([
+          ...readPlayerZoneCards(workingState, playerId, player, 'library'),
+          ...stamped,
+        ]);
         writePlayerZoneCards(workingState, playerId, player, 'library', library);
+        movedCardSnapshots.push(...stamped);
       }
 
-      combinedLog.push(`${playerId} shuffled ${totalOwnedCount} owned permanent(s) into their library`);
+      movedCountByPlayer[playerId] = totalOwnedCount + extraZoneCount;
+      combinedLog.push(
+        `${playerId} shuffled ${totalOwnedCount} owned permanent(s)`
+        + (extraZoneCount ? ` and ${extraZoneCount} card(s) from hand/graveyard` : '')
+        + ' into their library',
+      );
     }
 
     const totalMovedCount = Object.values(movedCountByPlayer).reduce((sum, count) => sum + count, 0);
@@ -425,7 +449,8 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
     });
   }
 
-  if (step.to === 'battlefield' && isSelfBattlefieldReference(whatText)) {
+  const returnZone = sourceCardZone || contextualBoundCardZone;
+  if (step.to === 'battlefield' && (isSelfBattlefieldReference(whatText) || parsedDiceBracketIt)) {
     const selfBattlefieldPermanentId = resolveSelfBattlefieldPermanentId(nextState, whatText, ctx);
     if (selfBattlefieldPermanentId) {
       return buildAppliedResult({
@@ -434,15 +459,33 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
         movedBattlefieldPermanentIds: [selfBattlefieldPermanentId],
       });
     }
-    if (sourceCardZone) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const sourceName = String(ctx.sourceName || '').trim().toLowerCase();
+    const alreadyReturned = ((nextState.battlefield || []) as any[]).find((perm: any) => {
+      if (sourceId && cardMatchesSourceIdentity(perm, sourceId)) return true;
+      const name = String(perm?.card?.name || perm?.name || '').trim().toLowerCase();
+      return Boolean(sourceName && name === sourceName);
+    });
+    // "it" bound to another card waiting in a graveyard/exile (Luminous Broodmoth, Dread Slaver:
+    // the creature that died) is that card, not the source that is still on the battlefield.
+    const itIsAnotherBoundCard = Boolean(contextualBoundCardZone) && !sourceCardZone;
+    if (alreadyReturned && !itIsAnotherBoundCard) {
+      const alreadyId = String(alreadyReturned.id || sourceId).trim();
+      return buildAppliedResult({
+        state: nextState,
+        log: [`Source already on battlefield for return: ${step.raw}`],
+        movedBattlefieldPermanentIds: alreadyId ? [alreadyId] : [],
+      });
+    }
+    if (returnZone) {
       const battlefieldControllerId =
-        step.battlefieldController?.kind === 'you' ? controllerId : sourceCardZone.playerId;
+        step.battlefieldController?.kind === 'you' ? controllerId : returnZone.playerId;
       const sourceToBattlefieldResult =
-        sourceCardZone.zone === 'graveyard'
+        returnZone.zone === 'graveyard'
           ? moveTargetedCardFromGraveyard(
               nextState,
-              sourceCardZone.playerId,
-              sourceCardZone.cardId,
+              returnZone.playerId,
+              returnZone.cardId,
               { cardType: 'any' },
               'battlefield',
               battlefieldControllerId,
@@ -451,11 +494,11 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
               undefined,
               battlefieldEntryOverrides
             )
-          : sourceCardZone.zone === 'hand'
+          : returnZone.zone === 'hand'
             ? moveTargetedCardFromHand(
                 nextState,
-                sourceCardZone.playerId,
-                sourceCardZone.cardId,
+                returnZone.playerId,
+                returnZone.cardId,
                 'any',
                 'battlefield',
                 battlefieldControllerId,
@@ -465,8 +508,8 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
               )
             : moveTargetedCardFromExile(
                 nextState,
-                sourceCardZone.playerId,
-                sourceCardZone.cardId,
+                returnZone.playerId,
+                returnZone.cardId,
                 'any',
                 'battlefield',
                 battlefieldControllerId,

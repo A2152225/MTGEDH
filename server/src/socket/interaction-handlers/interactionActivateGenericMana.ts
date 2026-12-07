@@ -39,6 +39,7 @@ import {
   addRestrictedManaToPool,
 } from "../util";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
+import { resolveAnnouncedXMana } from "./activationAnnouncedXMana.js";
 import {
   getManaAbilityLifeEffect,
   persistAbilityActivatedTriggerPushes,
@@ -92,6 +93,7 @@ export async function tryHandleActivateGenericMana(
     pid,
     permanentId,
     abilityId,
+    selectedXValue,
     permanent,
     card,
     cardName,
@@ -241,14 +243,16 @@ export async function tryHandleActivateGenericMana(
     const selectedManaAbilityText = String(
       selectedAbilityOracleLine || selectedAbilityFullText || resolvedActivatedAbilityText || resolvedAbilityText || abilityText || '',
     );
-    const creatureCountMana = shouldSkipScalingManaForColorlessTap({
+    // "Add X mana of any one color" / "an amount of {C} equal to X plus one" with X announced in the cost (CR 107.3k).
+    const announcedXMana = resolveAnnouncedXMana(selectedManaAbilityText, selectedXValue);
+    const creatureCountMana = announcedXMana ?? (shouldSkipScalingManaForColorlessTap({
       cardName,
       abilityId,
       selectedAbilityText: selectedManaAbilityText,
       oracleText: String(card?.oracle_text || ''),
     })
       ? null
-      : getCreatureCountManaAmount(game.state, permanent, pid);
+      : getCreatureCountManaAmount(game.state, permanent, pid));
     const activatedManaAbilities = getManaAbilitiesForPermanent(game.state, permanent, pid);
     const restrictionAbility = activatedManaAbilities.find((entry) => entry.id === abilityId) || activatedManaAbilities[0];
     const spendRestrictionFields = getManaSpendRestrictionSelectionFields(permanent, restrictionAbility);

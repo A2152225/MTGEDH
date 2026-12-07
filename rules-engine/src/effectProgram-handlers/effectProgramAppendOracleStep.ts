@@ -11,6 +11,10 @@ import { isPerPlayerOptionalOracleStep } from '../oracleIRPerPlayerOptional';
 import { sacrificeSelectorRequiresPlayerChoice } from '../oracleIRExecutorBattlefieldStepHandlers';
 import { discardSelectorRequiresPlayerChoice } from '../oracleIRExecutorPlayerStepHandlers';
 import { readOptionalStepChoiceWho } from '../effectProgramOptionalChoicePlayer';
+import { isAnyNumberTapOrUntapStep } from '../oracleIRExecutorTapAnyNumberSelection';
+import { parseChooseExactlyNPermanentChoice } from '../oracleIRChooseExactlyNPermanentChoice';
+import { appendVillainousPerTargetModeSteps } from '../effectProgramAppendVillainousPerTargetMode';
+import { shouldSkipResolvedTargetInstruction } from '../effectProgramSkipResolvedTargetInstruction';
 import type {
   BuildEffectProgramFromOracleIRInput,
   EffectProgram,
@@ -157,6 +161,10 @@ function appendOracleStepToEffectProgram(args: {
       return;
     }
 
+    if (shouldSkipResolvedTargetInstruction(oracleStep, input)) {
+      return;
+    }
+
     let guard: EffectProgramStepGuard | undefined;
     if (oracleStepOptionalRequiresChoice(oracleStep)) {
       const bindingKey = `${baseId}:may`;
@@ -186,6 +194,17 @@ function appendOracleStepToEffectProgram(args: {
         },
       });
       guard = { bindingKey, selectionIncludes: 'yes', onFalse: 'skip' };
+    }
+
+    if (appendVillainousPerTargetModeSteps({
+      input,
+      steps,
+      oracleStep,
+      clause,
+      baseId,
+      guard,
+    })) {
+      return;
     }
 
     if (appendChooseModePerModePlayerTargetSteps({
@@ -359,6 +378,8 @@ function oracleStepOptionalRequiresChoice(step: OracleEffectStep): boolean {
   if (isPerPlayerOptionalOracleStep(step)) return false;
 
   const kind = String((step as any).kind || '');
+  // "You may cast the copy": the server's cast-from-exile prompt is the may choice.
+  if (kind === 'copy_spell') return false;
   // unless_pays/unless_discards/unless_sacrifices already queue their own pay-or-decline choice; a
   // preceding may-choice duplicates Rhystic Study-style "you may … unless … pays" as
   // two Always Yes prompts.
@@ -373,7 +394,9 @@ function oracleStepOptionalRequiresChoice(step: OracleEffectStep): boolean {
     kind === 'modify_graveyard_permissions' ||
     kind === 'look_choose_from_top' ||
     kind === 'look_select_top' ||
-    kind === 'tap_matching_permanents'
+    kind === 'tap_matching_permanents' ||
+    // "You may tap any number of untapped Gates": the selection prompt already lets the player choose none.
+    isAnyNumberTapOrUntapStep(step)
   );
 }
 
@@ -649,6 +672,10 @@ function oracleStepNeedsChoice(
     ));
   }
 
+  if (kind === 'player_choice' && parseChooseExactlyNPermanentChoice(String((step as any).raw || ''))) {
+    return true;
+  }
+
   return false;
 }
 
@@ -657,6 +684,28 @@ function buildChoiceRequestForOracleStep(
   step: OracleEffectStep
 ): EffectProgramChoiceRequest {
   const kind = String((step as any).kind || '');
+  const exactChoice = kind === 'player_choice'
+    ? parseChooseExactlyNPermanentChoice(String((step as any).raw || ''))
+    : null;
+  if (exactChoice) {
+    return {
+      type: ChoiceEventType.TARGET_SELECTION,
+      playerId: input.controllerId,
+      description: `${input.sourceName || 'Ability'}: ${(step as any).raw || kind}`,
+      mandatory: (step as any).optional !== true,
+      sourceId: input.sourceId,
+      sourceName: input.sourceName,
+      sourceImage: input.sourceImage,
+      payload: {
+        oracleStepKind: kind,
+        oracleStep: step,
+        minTargets: exactChoice.count,
+        maxTargets: exactChoice.count,
+        targetTypes: exactChoice.permanentKind === 'creature' ? ['creature'] : ['permanent'],
+        targetDescription: String((step as any).raw || ''),
+      },
+    };
+  }
   const choiceType = mapOracleStepKindToChoiceType(kind);
 
   return {

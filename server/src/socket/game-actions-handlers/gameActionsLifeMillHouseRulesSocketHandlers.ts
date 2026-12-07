@@ -99,11 +99,11 @@ export async function handleAdjustLifeRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `${targetName} ${actionType} ${actionAmount} life. (${currentLife} G�� ${newLife})`,
+      message: `${targetName} ${actionType} ${actionAmount} life. (${currentLife} → ${newLife})`,
       ts: Date.now(),
     });
 
-    debug(2, `[adjustLife] ${targetName} ${actionType} ${actionAmount} life (${currentLife} G�� ${newLife}) in game ${gameId}`);
+    debug(2, `[adjustLife] ${targetName} ${actionType} ${actionAmount} life (${currentLife} → ${newLife}) in game ${gameId}`);
 
     // Check for lifegain triggers (Ratchet, Ajani's Pridemate, etc.)
     if (delta > 0) {
@@ -523,7 +523,7 @@ export async function handleSetHouseRulesRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `=��� ${getPlayerName(game, playerId)} updated house rules. ${rulesMessage}`,
+      message: `🏠 ${getPlayerName(game, playerId)} updated house rules. ${rulesMessage}`,
       ts: Date.now(),
     });
 

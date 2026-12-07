@@ -66,9 +66,9 @@ export function tryPromptCastSpellModalOverloadLifeFromHand(
 
       
       // Check if this spell is a modal spell (Choose one/two/three - e.g., Austere Command, Cryptic Command)
-      // Pattern: "Choose two G��" or "Choose one G��" followed by bullet points
+      // Pattern: "Choose two —" or "Choose one —" followed by bullet points
       // IMPORTANT: Only apply to INSTANTS and SORCERIES, not to permanents with triggered abilities
-      // Permanents like Glorious Sunrise have "At the beginning of combat on your turn, choose one G��" which is a TRIGGER, not a modal spell
+      // Permanents like Glorious Sunrise have "At the beginning of combat on your turn, choose one —" which is a TRIGGER, not a modal spell
       const modalSpellInfo = isInstantOrSorcery && !spellOracleUsesTeamworkChooseBoth(baseOracleText)
         ? restrictModalModesToLegalTargets(
           adjustModalSpellInfoForCurrentCast(extractModalModesForSpellCast(baseOracleText, String(cardInHand.name || '')), game.state, String(playerId), baseOracleText),

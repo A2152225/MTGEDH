@@ -441,9 +441,9 @@ export function createColorChoiceEvent(
     mandatory: true,
     timestamp: Date.now(),
     colors: [
-      { id: 'W', label: 'White', description: 'âšª' },
+      { id: 'W', label: 'White', description: '⚪' },
       { id: 'U', label: 'Blue', description: 'ðŸ”µ' },
-      { id: 'B', label: 'Black', description: 'âš«' },
+      { id: 'B', label: 'Black', description: '⚫' },
       { id: 'R', label: 'Red', description: 'ðŸ”´' },
       { id: 'G', label: 'Green', description: 'ðŸŸ¢' },
     ],

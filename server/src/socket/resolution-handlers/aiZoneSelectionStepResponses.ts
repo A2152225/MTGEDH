@@ -270,6 +270,19 @@ export function buildAiZoneSelectionStepResponse(
         return { stepId: step.id, playerId: step.playerId, selections: [], cancelled: true, timestamp: Date.now() };
       }
 
+      const minDiscardCount = Math.max(0, Number(discardStep.minDiscardCount ?? 0) || 0);
+      const maxDiscardCountRaw = Number(discardStep.maxDiscardCount);
+      const anyNumberDiscard =
+        discardStep.anyNumberDiscard === true
+        || (Number(discardStep.discardCount) === 0 && minDiscardCount === 0);
+      const maxAllowed =
+        Number.isFinite(maxDiscardCountRaw) && maxDiscardCountRaw > 0
+          ? Math.floor(maxDiscardCountRaw)
+          : hand.length;
+      const desiredCount = anyNumberDiscard
+        ? (hand.length === 0 ? 0 : Math.min(Math.max(minDiscardCount, 1), maxAllowed, hand.length))
+        : discardCount;
+
       // Score cards - higher score = discard first
       const scoredHand = hand.map((card: any) => {
         const cmc = card.cmc || 0;
@@ -292,7 +305,7 @@ export function buildAiZoneSelectionStepResponse(
       scoredHand.sort((a: any, b: any) => b.score - a.score);
 
       const toDiscard = scoredHand
-        .slice(0, discardCount)
+        .slice(0, desiredCount)
         .map((sc: any) => normalizeResolutionCardId(sc.card?.id))
         .filter(Boolean);
 

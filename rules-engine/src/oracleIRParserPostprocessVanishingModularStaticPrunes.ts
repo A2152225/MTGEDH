@@ -443,12 +443,25 @@ function isRedundantStillLandUnknownStep(step: OracleEffectStep): boolean {
   return /^it(?:'|’)s still a land[.)]*$/i.test(normalized);
 }
 
+/**
+ * Drops the separate "It's still a land." sentence and records it on the ability's animation instead
+ * (Mishra's Factory, Celestial Colonnade, Genju): the animated permanent keeps its prior types (CR 205.1b).
+ */
 export function pruneRedundantStillLandUnknownAbilities(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
   return abilities.map((ability) => {
-    const nextSteps = ability.steps.filter(step => !isRedundantStillLandUnknownStep(step));
-    return nextSteps.length === ability.steps.length ? ability : { ...ability, steps: nextSteps };
+    const filtered = ability.steps.filter(step => !isRedundantStillLandUnknownStep(step));
+    const stillLand = /\bit(?:'|\u2019)s still a land\b/i.test(String(ability.effectText || ability.text || ''));
+    let annotated = false;
+    const nextSteps = stillLand
+      ? filtered.map((step) => {
+        if (step.kind !== 'animate_permanent' || (Array.isArray(step.retainTypes) && step.retainTypes.length > 0)) return step;
+        annotated = true;
+        return { ...step, retainTypes: ['Land'] };
+      })
+      : filtered;
+    return nextSteps.length === ability.steps.length && !annotated ? ability : { ...ability, steps: nextSteps };
   });
 }
 

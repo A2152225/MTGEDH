@@ -19,6 +19,7 @@ import {
   parseTargetRequirementStatKeywordFilters,
   stripTargetTypeRestrictionSuffix,
 } from './targetingParseTargetRequirementRestrictions.js';
+import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause } from './targetingGraveyardCardClauseMatch.js';
 
 export {
   parseTargetRequirementStatKeywordFilters,
@@ -591,7 +592,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: 'your', ...manaValueConstraint };
   }
 
-  const anyGraveyardUpToMatch = t.match(/up\s+to\s+(\w+)\s+target\s+(?:(.+?)\s+)?card((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(your|a|any|an\s+opponent['’]?s?)\s+graveyard/i);
+  const anyGraveyardUpToMatch = matchAnyGraveyardUpToTargetClause(t);
   if (anyGraveyardUpToMatch) {
     const numWord = String(anyGraveyardUpToMatch[1] || '').toLowerCase();
     const rawTargetType = String(anyGraveyardUpToMatch[2] || '').trim().toLowerCase();
@@ -605,7 +606,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope, ...manaValueConstraint };
   }
 
-  const anyGraveyardMatch = t.match(/target\s+(?:(.+?)\s+)?card((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(your|a|any|an\s+opponent['’]?s?)\s+graveyard/i);
+  const anyGraveyardMatch = matchAnyGraveyardTargetClause(t);
   if (anyGraveyardMatch) {
     const rawTargetType = String(anyGraveyardMatch[1] || '').trim().toLowerCase();
     const manaValueConstraint = buildManaValueConstraintFromClause(anyGraveyardMatch[2], manaValueContext);
@@ -632,7 +633,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   }
   
   // Check for "X target" patterns (e.g., "two target creatures")
-  const multiTargetMatch = t.match(/(\w+)\s+target\s+([^.]+?)(?:\.|,|$)/i);
+  const multiTargetMatch = t.match(/(\w+)\s+(?:other\s+)?target\s+([^.]+?)(?:\.|,|$)/i);
   if (multiTargetMatch) {
     const numWord = String(multiTargetMatch[1] || '').toLowerCase();
     const rawTargetType = String(multiTargetMatch[2] || '').trim().toLowerCase();

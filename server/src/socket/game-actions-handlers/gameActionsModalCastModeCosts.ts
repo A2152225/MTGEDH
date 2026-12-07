@@ -109,7 +109,7 @@ export function adjustModalSpellInfoForCurrentCast(
 ): ReturnType<typeof extractModalModesForSpellCast> {
   if (!modalSpellInfo) return modalSpellInfo;
 
-  const normalizedOracleText = String(oracleText || '').replace(/[�]/g, "'");
+  const normalizedOracleText = String(oracleText || '').replace(/[’]/g, "'");
   if (!/\bif you control a commander as you cast this spell, you may choose both instead\b/i.test(normalizedOracleText)) {
     return modalSpellInfo;
   }
@@ -152,7 +152,7 @@ function getEscalateAdditionalCost(oracleText: string, selectedModes?: unknown):
 
   if (selectedModeIds.length <= 1) return undefined;
 
-  const escalateMatch = String(oracleText || '').match(/\bEscalate\s*[�\-]?\s*((?:\{[^}]+\}\s*)+)\s*(?:\(|$)/i);
+  const escalateMatch = String(oracleText || '').match(/\bEscalate\s*[—\-]?\s*((?:\{[^}]+\}\s*)+)\s*(?:\(|$)/i);
   if (!escalateMatch) return undefined;
 
   const perModeCost = String(escalateMatch[1] || '').replace(/\s+/g, '').trim();

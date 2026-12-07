@@ -17,6 +17,7 @@ import {
 } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 import type { SimpleCardType } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 import { shufflePlayerGraveyardIntoLibrary } from './oracleIRExecutorZoneOpsShuffleIntoLibrary';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { parseMoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSingleTargetCriteria';
 import type { MoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSingleTargetCriteria';
 import { normalizeBoundPlayerZoneSelectorText } from './oracleIRExecutorZoneOpsGraveyardCountParsers';
@@ -448,11 +449,11 @@ export function shuffleSelectedCardsFromHandIntoLibrary(
   state: GameState,
   playerId: PlayerID,
   preferredIds: readonly string[] = []
-): { readonly state: GameState; readonly log: readonly string[] } {
+): { readonly state: GameState; readonly log: readonly string[]; readonly moved?: readonly any[] } {
   const player = state.players.find(p => p.id === playerId) as any;
   if (!player) return { state, log: [] };
 
-  const hand = Array.isArray(player.hand) ? [...player.hand] : [];
+  const hand = readPlayerZoneCards(state, playerId, player, 'hand');
   const preferred = new Set(preferredIds.map(id => String(id || '').trim()).filter(Boolean));
   const selected =
     preferred.size > 0
@@ -464,14 +465,21 @@ export function shuffleSelectedCardsFromHandIntoLibrary(
     selected.map((card: any) => String(card?.id || '').trim()).filter(Boolean)
   );
   const keptHand = hand.filter((card: any) => !selectedIds.has(String(card?.id || '').trim()));
-  const library = Array.isArray(player.library) ? [...player.library] : [];
+  const library = readPlayerZoneCards(state, playerId, player, 'library');
   const updatedPlayers = state.players.map(p =>
     p.id === playerId ? ({ ...(p as any), hand: keptHand, library: [...library, ...selected] } as any) : p
   );
+  const nextState = { ...state, players: updatedPlayers as any } as GameState;
+  // Keep the zone record in step: a later step that finds this player's hand empty must not read
+  // the cards just shuffled away back out of state.zones.
+  const nextPlayer = nextState.players.find(p => p.id === playerId) as any;
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'hand', keptHand);
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'library', [...library, ...selected]);
 
   return {
-    state: { ...state, players: updatedPlayers as any } as GameState,
+    state: nextState,
     log: [`${playerId} shuffles ${selected.length} card(s) from hand into library`],
+    moved: selected,
   };
 }
 export function parseMoveZoneShuffleSourceArtifactAndGraveyard(what: {

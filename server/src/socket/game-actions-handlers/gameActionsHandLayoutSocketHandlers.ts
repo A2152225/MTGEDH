@@ -17,7 +17,7 @@ import { appendGameEvent, broadcastGame, ensureGame } from "../util";
 import type { EnsureInGameRoom } from "./gameActionsSocketRoomGuard.js";
 
 
-// Shuffle player's hand (server-authoritative) G�� randomize order of cards in hand.
+// Shuffle player's hand (server-authoritative) — randomize order of cards in hand.
 export async function handleShuffleHandRequest(
   io: Server,
   socket: Socket,

@@ -138,7 +138,11 @@ function sourcePermanentIdDamagedDyingCreatureThisTurn(ctx: GameContext, sourceP
 }
 
 function sourceDamagedDyingCreatureThisTurn(ctx: GameContext, sourcePermanent: any, dyingCreature: any): boolean {
-  return sourcePermanentIdDamagedDyingCreatureThisTurn(ctx, String(sourcePermanent?.id || ''), dyingCreature);
+  return sourcePermanentIdDamagedDyingCreatureThisTurn(
+    ctx,
+    String(sourcePermanent?.boundPermanentId || sourcePermanent?.id || ''),
+    dyingCreature,
+  );
 }
 
 function equippedCreatureDamagedDyingCreatureThisTurn(ctx: GameContext, sourcePermanent: any, dyingCreature: any): boolean {
@@ -685,7 +689,13 @@ export function printedDeathLineIsIrOwned(permanent: any): boolean {
   const oracleText = String(permanent?.card?.oracle_text || permanent?.oracle_text || '');
   // "Return that card to the battlefield" (Scythe of the Wretched, Vraska, Lim-Dul) needs the legacy
   // bound-graveyard-card metadata, which the parsed_dies path does not carry; keep the legacy detector.
-  if (/\breturn (?:that card|that creature|it|the card)\b[^.]*\b(?:to|onto) the battlefield\b/i.test(oracleText)) return false;
+  if (/\breturn (?:that card|that creature|it|the card)\b[^.]*\b(?:to|onto) the battlefield\b/i.test(oracleText)) {
+    // Persist/undying return the source itself with a PT counter; do not keep a
+    // second legacy reminder trigger alongside the keyword/self-dies line.
+    const persistOrUndying = /\b(?:persist|undying)\b/i.test(oracleText)
+      || /\bif it had no [+-]?\d+\/[+-]?\d+ counters(?: on it)?, return it to the battlefield\b/i.test(oracleText);
+    if (!persistOrUndying) return false;
+  }
   const lines = parsedEventLinesFor(
     oracleText,
     ['dies', 'put_into_graveyard'],

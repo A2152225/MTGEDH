@@ -7,6 +7,7 @@ import { getMarkedDamage } from '../../shared/src/markedDamage.js';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
+import { orderedChosenCreatureIds } from './oracleIRExecutorOrderedChosenCreatureIds';
 import { readCharacteristicNumber } from './oracleIRExecutorBattlefieldCharacteristicNumber';
 import { buildContextualBattlefieldTargetIds } from './oracleIRExecutorBattlefieldContextualTargets';
 import { resolveBoundSelectorMatches } from './oracleIRExecutorBattlefieldContextualResolvers';
@@ -610,26 +611,20 @@ export function resolveDestroyTargets(
   }
 
   if (/^the creature you chose$/i.test(targetText)) {
-    const controllerId = String(ctx.controllerId || '').trim();
-    const boundIds = collectBoundBattlefieldIds(ctx);
-    const match = battlefield.find((perm: any) => {
-      const id = String((perm as any)?.id || '').trim();
-      if (!boundIds.includes(id)) return false;
-      if (String((perm as any)?.controller || '').trim() !== controllerId) return false;
-      return permanentMatchesType(perm, 'creature');
-    });
+    const chosenId = orderedChosenCreatureIds(ctx, battlefield)[0];
+    const match = chosenId
+      ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === chosenId)
+      : undefined;
     return match ? [match] : [];
   }
 
   if (/^the creature your opponent chose$/i.test(targetText)) {
     const opponentId = String(ctx.selectorContext?.targetOpponentId || 'p2').trim();
-    const boundIds = collectBoundBattlefieldIds(ctx);
-    const boundMatch = battlefield.find((perm: any) => {
-      const id = String((perm as any)?.id || '').trim();
-      if (!boundIds.includes(id)) return false;
-      if (String((perm as any)?.controller || '').trim() !== opponentId) return false;
-      return permanentMatchesType(perm, 'creature');
-    });
+    const orderedChosen = orderedChosenCreatureIds(ctx, battlefield);
+    const opponentChosenId = orderedChosen[1];
+    const boundMatch = opponentChosenId
+      ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === opponentChosenId)
+      : undefined;
     if (boundMatch) return [boundMatch];
     const fallback = battlefield.find(
       (perm: any) =>

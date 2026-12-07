@@ -19,6 +19,8 @@ export type StepApplyResult = {
   readonly lastScryLookedAtCount?: number;
   readonly lastDiscardedCardCount?: number;
   readonly lastGreatestDiscardedCardCount?: number;
+  /** Per-player counts when several players acted ("each player discards ..., then draws that many"). */
+  readonly lastMovedCountByPlayer?: Readonly<Record<string, number>>;
   readonly lastDiscardedCards?: readonly any[];
   readonly lastMilledCards?: readonly any[];
   readonly lastMovedCards?: readonly any[];

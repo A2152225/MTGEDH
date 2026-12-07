@@ -1,5 +1,6 @@
 import { recordDilemmaFaced } from './triggers/trekPlayerEventTriggers.js';
 import { normalizeDamageDivisionMap } from './dividedDamageDivision.js';
+import { giftPromisedTriggerContext } from './oracleIrTriggerGiftPromised.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import {
@@ -7,6 +8,7 @@ import {
   buildOracleIRExecutionContext,
   type OracleIRExecutionResult,
 } from '../../../../rules-engine/src/oracleIRExecutor.js';
+import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
 import type { GameContext } from '../context.js';
 import { ResolutionQueueManager } from '../resolution/index.js';
 import {
@@ -36,13 +38,14 @@ import { recordDoThisOnlyOnceEachTurnOnAccept } from './triggerDoThisOnlyOnceEac
 import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
 import { debug, debugWarn } from '../../utils/debug.js';
 import { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
-import { isTriggerEffectOwnedByOracleIrPrimary } from './oracleIrTriggerLegacyRouting.js';
+import { isLastKnownSourceCounterAmountEffect, isPersistOrUndyingReturnEffect, isTriggerEffectFullyIrWired, isTriggerEffectOwnedByOracleIrPrimary } from './oracleIrTriggerLegacyRouting.js';
 import {
   isJoinForcesTriggerEffect,
   queueJoinForcesResolutionSteps,
 } from './joinForcesResolutionQueue.js';
 import { normalizeTriggerEffectDescriptionForExecution } from './trigger-runtime-wiring.js';
 import { resolveTriggerTargetBinding } from './oracleIrTriggerTargetBinding.js';
+import { sourceIdsReferToSamePermanent } from '../../../../rules-engine/src/oracleIRExecutorSourceLastKnown.js';
 
 export { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
 
@@ -52,6 +55,8 @@ export interface TryResolveTriggerViaOracleIRParams {
   readonly effectText: string;
   readonly triggerItem?: any;
   readonly sourceImage?: string;
+  /** Apply even when trigger IR primary is off (legacy fallback after a keyword stub declines). */
+  readonly forceApply?: boolean;
 }
 
 export interface TryResolveTriggerViaOracleIRResult {
@@ -72,7 +77,7 @@ function lastKnownSourceFromTriggerItem(triggerItem: any, sourcePermanentId: str
   for (const candidate of candidates) {
     if (!candidate || typeof candidate !== 'object') continue;
     const candidateId = String(candidate.id || '').trim();
-    if (sourcePermanentId && candidateId && candidateId !== sourcePermanentId) continue;
+    if (sourcePermanentId && candidateId && !sourceIdsReferToSamePermanent(candidateId, sourcePermanentId)) continue;
     return {
       ...candidate,
       ...(candidate.counters && typeof candidate.counters === 'object' ? { counters: { ...candidate.counters } } : {}),
@@ -207,6 +212,20 @@ function buildTriggerIrContext(
       || boundStackSpell?.card?.castWithoutPayingManaCost === true)
       ? true
       : undefined);
+  // Converge / sunburst on ETB: colors spent to cast this spell live on the
+  // entering permanent (copied from the stack item) or a last-known snapshot.
+  const sourceManaColorsSpent = getManaColorsSpentList(sourcePermanent)
+    || getManaColorsSpentList(sourceLastKnownPermanent)
+    || getManaColorsSpentList(params.triggerItem)
+    || getManaColorsSpentList((params.triggerItem as any)?.card)
+    || getManaColorsSpentList((params.triggerItem as any)?.sourceItem)
+    || getManaColorsSpentList((params.triggerItem as any)?.stackItem);
+  const sourceManaSpentTotal = getAmountOfManaSpent(sourcePermanent)
+    ?? getAmountOfManaSpent(sourceLastKnownPermanent)
+    ?? getAmountOfManaSpent(params.triggerItem)
+    ?? getAmountOfManaSpent((params.triggerItem as any)?.card)
+    ?? getAmountOfManaSpent((params.triggerItem as any)?.sourceItem)
+    ?? getAmountOfManaSpent((params.triggerItem as any)?.stackItem);
   const irCtx = buildOracleIRExecutionContext(
     {
       controllerId: params.controller,
@@ -214,6 +233,8 @@ function buildTriggerIrContext(
       sourceName: params.sourceName,
       sourceObjectType: 'ability',
       xValue: binding.xValue,
+      ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
+      ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),
       ...(normalizeDamageDivisionMap(
         params.triggerItem?.damageDivisionByTargetId
         || (params.triggerItem as any)?.card?.damageDivisionByTargetId
@@ -224,6 +245,7 @@ function buildTriggerIrContext(
       ...(enteredFromZone ? { enteredFromZone } : {}),
       ...(castFromZone ? { castFromZone } : {}),
       ...(wasKicked ? { wasKicked: true } : {}),
+      ...giftPromisedTriggerContext(params.triggerItem, sourcePermanent, sourceLastKnownPermanent),
       ...(typeof binding.referenceAmount === 'number' ? { referenceAmount: binding.referenceAmount } : {}),
       ...(attackingPlayerId ? { attackingPlayerId } : {}),
       ...(createdTokenIds.length > 0
@@ -420,7 +442,10 @@ export function tryResolveTriggerViaOracleIR(
     return { handled: false, applied: 0, shadowWouldHandle: false };
   }
 
-  const primary = isOracleIrTriggerPrimaryEnabled();
+  const primary = isOracleIrTriggerPrimaryEnabled()
+    || Boolean(params.forceApply)
+    || isPersistOrUndyingReturnEffect(effectText)
+    || isLastKnownSourceCounterAmountEffect(effectText);
   const state = (ctx as any).state;
   const binding = resolveTriggerTargetBinding(ctx, params.triggerItem, params.controller);
 
@@ -512,7 +537,9 @@ export function tryResolveTriggerViaOracleIR(
     }
   }
 
-  if (!isTriggerEffectOwnedByOracleIrPrimary(effectText, params.sourceName) && !canApplyPreselectedChooseMode) {
+  const irWiredForApply = isTriggerEffectOwnedByOracleIrPrimary(effectText, params.sourceName)
+    || (Boolean(params.forceApply) && isTriggerEffectFullyIrWired(effectText, params.sourceName));
+  if (!irWiredForApply && !canApplyPreselectedChooseMode) {
     return { handled: false, applied: 0, shadowWouldHandle: false };
   }
 
@@ -605,7 +632,7 @@ export function tryResolveTriggerViaOracleIR(
 
     if (
       handled
-      && !isTriggerEffectOwnedByOracleIrPrimary(effectText, params.sourceName)
+      && !irWiredForApply
       && !canApplyPreselectedChooseMode
     ) {
       handled = false;

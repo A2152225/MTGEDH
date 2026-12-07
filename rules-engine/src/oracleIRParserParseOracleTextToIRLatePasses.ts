@@ -275,6 +275,9 @@ export function applyParseOracleTextToIRLatePasses(params: {
   abilities = lowerCurrentResidualUnknownAbilities(abilities);
   abilities = extractQuotedAbilityRiderSteps(abilities);
   abilities = repairCurrentBatchSurfaceSteps(abilities, parsingOracleText);
+  // Residual lowering (and recovery) can materialize If/Otherwise as
+  // conditional + trailing otherwise after the earlier otherwise-fold pass.
+  abilities = expandOtherwiseConditionalUnknownAbilities(abilities);
   abilities = lowerRecruitKeywordAbilities(abilities);
   abilities = lowerEmpowerJaceKeywordAbilities(abilities);
   abilities = pruneRedundantEmpowerJaceReminderUnknownAbilities(abilities);

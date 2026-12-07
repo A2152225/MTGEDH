@@ -25,6 +25,7 @@ import {
   applyDestroyStep,
   applyScheduleDelayedTriggerStep,
 } from './oracleIRExecutorBattlefieldStepHandlers';
+import { LEFT_BATTLEFIELD_PERMANENTS_CTX_KEY, permanentsThatLeftBattlefield } from './oracleIRExecutorActedThisWayCounts';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -611,12 +612,16 @@ export function tryApplyMainLoopCopyDestroySteps(
         break;
       }
       case 'destroy': {
+        const battlefieldBeforeDestroy = nextState.battlefield;
         const result = applyDestroyStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
             lastMovedCards = [...appliedResult.lastMovedCards];
             currentCtx = { ...currentCtx, lastMovedCards };
           }
+          // Last-known state of what was destroyed ("the number of counters on that creature").
+          const left = permanentsThatLeftBattlefield(battlefieldBeforeDestroy, (appliedResult.state as any)?.battlefield);
+          if (left.length > 0) currentCtx = { ...currentCtx, [LEFT_BATTLEFIELD_PERMANENTS_CTX_KEY]: left } as any;
         });
         break;
       }

@@ -34,7 +34,38 @@ export function tryParseTemporaryAbilityClause(args: {
   withMeta: WithMeta;
 }): OracleEffectStep | null {
   const { clause, rawClause, withMeta } = args;
-  const workingClause = normalizeOracleText(clause).replace(/^[\u2022â€¢]\s+/, '').trim();
+  const workingClause = normalizeOracleText(clause).replace(/^[\u2022•]\s+/, '').trim();
+
+  {
+    const untilEotBasePtTypeAbility = workingClause.match(
+      /^(?:until end of turn,\s+)?(.+?)\s+ha(?:s|ve)\s+(?:the\s+)?base\s+power\s+and\s+toughness\s+(\d+)\s*\/\s*(\d+)\s*,\s*becomes?\s+(?:an?\s+)?([A-Za-z][A-Za-z'-]*)\s*,\s*and\s+gains?\s+(.+?)(?:\s+until end of turn)?\.?$/i,
+    );
+    if (untilEotBasePtTypeAbility && (/^until end of turn,/i.test(workingClause) || /\buntil end of turn\b/i.test(workingClause))) {
+      const target = parseObjectSelector(String(untilEotBasePtTypeAbility[1] || '').trim());
+      const power = Number.parseInt(String(untilEotBasePtTypeAbility[2] || '0'), 10);
+      const toughness = Number.parseInt(String(untilEotBasePtTypeAbility[3] || '0'), 10);
+      const creatureType = String(untilEotBasePtTypeAbility[4] || '').trim();
+      const abilityText = String(untilEotBasePtTypeAbility[5] || '').trim().replace(/\.+$/g, '');
+      const abilities = abilityText
+        ? abilityText.split(/\s*,\s*|\s+and\s+/i).map(part => part.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const addTypes = ['Creature', creatureType].filter((type, index, all) => (
+        type && all.findIndex(other => other.toLowerCase() === type.toLowerCase()) === index
+      ));
+      if (Number.isFinite(power) && Number.isFinite(toughness) && creatureType) {
+        return withMeta({
+          kind: 'animate_permanent',
+          target,
+          power,
+          toughness,
+          addTypes,
+          ...(abilities.length > 0 ? { abilities } : {}),
+          duration: 'end_of_turn',
+          raw: rawClause,
+        });
+      }
+    }
+  }
 
   {
     const normalized = workingClause;

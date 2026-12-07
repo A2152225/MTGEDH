@@ -325,7 +325,7 @@ export function pruneObsoleteResolutionQueueAfterReplay(
         continue;
       }
 
-      // Spell-cast X selection often has no pendingSpellCasts effectId — drop it once the
+      // Spell-cast X selection often has no pendingSpellCasts effectId â€” drop it once the
       // card has left its cast source zone and is no longer on the stack.
       if (
         stepType === ResolutionStepType.X_VALUE_SELECTION

@@ -307,13 +307,15 @@ export function evaluateBatch371BulkConditionalClause(params: Batch371BulkParams
   }
 
   if (normalizedRaw === 'it was tapped') {
+    // Prefer the pre-move battlefield snapshot: after a bounce, getReferencedObject often
+    // finds the hand card, which no longer carries tapped.
     const ref =
-      params.getReferencedObject(nextState, ctx) ??
       params.movedCardsFrom(params)[0] ??
+      params.getReferencedObject(nextState, ctx) ??
       params.getConditionalSubjectCard(params);
     if (!ref) return null;
-    if ((ref as any)?.tapped === true) return true;
-    if ((ref as any)?.tapped === false) return false;
+    if ((ref as any)?.tapped === true || (ref as any)?.isTapped === true) return true;
+    if ((ref as any)?.tapped === false || (ref as any)?.isTapped === false) return false;
     return null;
   }
 

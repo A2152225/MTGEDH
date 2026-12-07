@@ -17,6 +17,7 @@ import { grantedSaddleFor } from '../grantedMountSaddle';
 import { additionalManaAbilityLifeCostFromCard } from '../manaAbilityAdditionalLife';
 import type { ParsedActivatedAbility } from './activatedAbilityParserTypes';
 import { parseCostComponents, parseMillEffect } from './parseActivatedAbilityCostAndMill';
+import { parseRemoveXCountersCost } from './removeXCountersCost';
 import { parseManaProduction } from './parseManaProduction';
 import { appendKeywordCostAbilities } from './parseKeywordCostAbilities';
 import {
@@ -836,9 +837,10 @@ export function parseActivatedAbilities(
     const lifeCostMatch = cost.match(/pay\s+(\d+)\s+life/i);
     const lifeCost = lifeCostMatch ? parseInt(lifeCostMatch[1], 10) : undefined;
     
-    // Check for X in cost
-    const hasXCost = /\{x\}/i.test(cost);
-    const xCount = hasXCost ? (cost.match(/\{x\}/gi) || []).length : 0;
+    // Check for X in cost: mana {X} or "Remove X ... counters"
+    const removeXCost = parseRemoveXCountersCost(cost);
+    const hasXCost = /\{x\}/i.test(cost) || !!removeXCost;
+    const xCount = /\{x\}/i.test(cost) ? (cost.match(/\{x\}/gi) || []).length : (removeXCost ? 1 : 0);
     
     // Build ability ID based on effect type
     let abilityType = 'ability';

@@ -187,13 +187,13 @@ function parseLifeChangeAmount(
 }
 
 const PLAYER_SUBJECT_PREFIX =
-  "(?:(you|you and that player|you and target player|you and that opponent|you and target opponent|each player|each other player|each opponent|each of those opponents|any number of target opponents|any number of target players other than that player|any number of target players|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 ,.'â€™-]*?(?:'s|â€™s)? (?:controller|owner)|[a-z0-9][a-z0-9 ,.'â€™-]*?(?:'s|â€™s) (?:controller|owner))\\s+)?";
+  "(?:(you|you and that player|you and target player|you and that opponent|you and target opponent|each player|each other player|each opponent|each of those opponents|any number of target opponents|any number of target players other than that player|any number of target players|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 ,.'’-]*?(?:'s|’s)? (?:controller|owner)|[a-z0-9][a-z0-9 ,.'’-]*?(?:'s|’s) (?:controller|owner))\\s+)?";
 
 const SELF_DAMAGE_SOURCE_SUBJECT_PATTERN =
-  "(?:it|he|she|this (?:permanent|spell|creature|artifact|enchantment|planeswalker|battle|land|card|emblem|token|aura|equipment|class|saga|spacecraft|vehicle)|enchanted creature|equipped creature|each creature(?: you control)?(?: that[^,]+?)?|up to [a-z0-9 -]+ target creatures? you control|that [a-z0-9][a-z0-9 ,.'â€™-]*|target [a-z0-9][a-z0-9 ,.'â€™-]*|another target [a-z0-9][a-z0-9 ,.'â€™-]*)";
+  "(?:it|he|she|this (?:permanent|spell|creature|artifact|enchantment|planeswalker|battle|land|card|emblem|token|aura|equipment|class|saga|spacecraft|vehicle)|enchanted creature|equipped creature|each creature(?: you control)?(?: that[^,]+?)?|up to [a-z0-9 -]+ target creatures? you control|that [a-z0-9][a-z0-9 ,.'’-]*|target [a-z0-9][a-z0-9 ,.'’-]*|another target [a-z0-9][a-z0-9 ,.'’-]*)";
 
 const NAMED_DAMAGE_SOURCE_PATTERN =
-  "[A-Z0-9][A-Za-z0-9'â€™/-]*(?: [A-Z0-9][A-Za-z0-9'â€™/-]*)*(?:, [A-Z0-9][A-Za-z0-9'â€™/-]*(?: [A-Z0-9][A-Za-z0-9'â€™/-]*)*)?";
+  "[A-Z0-9][A-Za-z0-9'’/-]*(?: [A-Z0-9][A-Za-z0-9'’/-]*)*(?:, [A-Z0-9][A-Za-z0-9'’/-]*(?: [A-Z0-9][A-Za-z0-9'’/-]*)*)?";
 
 const DAMAGE_AMOUNT_PATTERN = "that much|that many|twice\\s+x|x|\\d+|[a-z]+";
 
@@ -239,7 +239,7 @@ function normalizeDamageClauseForParse(clause: string): string {
   const triggerBody = working.match(/^(?:(?:when|whenever)\b.+?|at the beginning of\b.+?),\s+(.+)$/i);
   if (triggerBody) working = String(triggerBody[1] || '').trim();
 
-  const mayHave = working.match(/^(?:(?:you|any opponent|any player|that player|that opponent|its controller|that [a-z0-9][a-z0-9 ,'â€™-]*?(?:'s|â€™s)? controller)\s+may\s+)?have\s+(.+?)\s+deal\s+(.+)$/i);
+  const mayHave = working.match(/^(?:(?:you|any opponent|any player|that player|that opponent|its controller|that [a-z0-9][a-z0-9 ,'’-]*?(?:'s|’s)? controller)\s+may\s+)?have\s+(.+?)\s+deal\s+(.+)$/i);
   if (mayHave) {
     working = `${String(mayHave[1] || '').trim()} deals ${String(mayHave[2] || '').trim()}`;
   }

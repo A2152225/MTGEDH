@@ -16,7 +16,10 @@ import { queueCopySpellStackPushFromOracleIRResult } from './oracleIrServerCopyS
 import { queueLifegainTriggers } from './triggers/lifegain.js';
 import { queueLifeLossTriggers } from './triggers/life-loss.js';
 import { queueOracleIrReflexiveSacrificeDamageFollowups } from './triggerReflexiveSacrificeDamageQueueUtils.js';
+import { queuePendingPreventionFollowUps } from './preventionFollowUpQueue.js';
 import { persistEffectProgramReplayMutationsFromRun } from '../effects/effectProgramReplayMutationPersistence.js';
+import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToLibraryPrompts.js';
+import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToExilePrompts.js';
 
 export interface EffectProgramOracleIrBridgeConfig {
   readonly irCtx: OracleIRExecutionContext;
@@ -122,8 +125,20 @@ export function bridgeOracleIrEffectProgramRunEvents(
       sourceId: bridge.sourceId || bridge.irCtx.sourceId,
       triggerItem: bridge.triggerItem,
     });
+    // Hand-card choices ("exile a card from your hand face down", "put a card from your hand on
+    // top") inside an Effect Program get the same prompts as the direct Oracle IR path.
+    const handPromptParams = {
+      controller: bridge.controller,
+      sourceName: String(bridge.sourceName || bridge.irCtx.sourceName || '').trim() || 'Ability',
+      sourceId: String(bridge.sourceId || bridge.irCtx.sourceId || '').trim() || undefined,
+      irCtx: bridge.irCtx,
+    };
+    queueHandCardToLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
+    queueHandCardToExileChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
     emitLifeChangeTriggersFromEffectProgramExecution(ctx, typed.execution.replayMutations);
   }
+  // Shields that prevented damage during this run put their "that much" follow-ups on the stack.
+  queuePendingPreventionFollowUps(ctx, state);
 }
 
 function emitLifeChangeTriggersFromEffectProgramExecution(

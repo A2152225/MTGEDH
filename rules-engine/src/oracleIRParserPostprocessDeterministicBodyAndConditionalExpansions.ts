@@ -428,7 +428,7 @@ export function wrapIfYouDoConditionOnParsedAbilities(
         raw: innerRaw,
         ...(inheritedWhereX && !(step as { whereX?: OracleClauseCondition }).whereX ? { whereX: inheritedWhereX } : {}),
       } as OracleEffectStep;
-      // Re-expand unknown "If you do, �" bodies through the residual unknown parser so
+      // Re-expand unknown "If you do, …" bodies through the residual unknown parser so
       // compound P/T+keyword / mana clauses parse the same as top-level effects.
       const residualInner =
         innerBase.kind === 'unknown'
@@ -506,19 +506,102 @@ export function expandYouMayTransformIfYouDoAbilities(
   });
 }
 
+function extractOtherwiseBody(raw: string): string | null {
+  const match = normalizeOracleText(String(raw || '')).trim().match(/^otherwise,?\s*(.+)$/i);
+  const body = String(match?.[1] || '').trim();
+  return body || null;
+}
+
+function parseOtherwiseBodySteps(source: OracleEffectStep, body: string): OracleEffectStep[] | null {
+  const parsed = parseDeterministicUnknownBodySteps(source, body);
+  if (parsed && parsed.length > 0) return [...parsed];
+  return null;
+}
+
+function attachOtherwiseElseStepsToConditional(
+  conditional: Extract<OracleEffectStep, { kind: 'conditional' }>,
+  otherwiseStep: OracleEffectStep,
+): Extract<OracleEffectStep, { kind: 'conditional' }> | null {
+  if (Array.isArray((conditional as { elseSteps?: readonly OracleEffectStep[] }).elseSteps)
+    && (conditional as { elseSteps?: readonly OracleEffectStep[] }).elseSteps!.length > 0) {
+    return null;
+  }
+  const body = extractOtherwiseBody(String(otherwiseStep.raw || ''));
+  if (!body) return null;
+  const elseSteps = parseOtherwiseBodySteps(otherwiseStep, body);
+  if (!elseSteps || elseSteps.length === 0) return null;
+  return { ...conditional, elseSteps };
+}
+
+function foldOtherwiseStepsIntoPrecedingConditionals(steps: readonly OracleEffectStep[]): OracleEffectStep[] | null {
+  const next: OracleEffectStep[] = [];
+  let changed = false;
+  for (const step of steps) {
+    const previous = next[next.length - 1];
+    // Prefer the explicit inverted conditional ("Otherwise" -> "if it was not a land") when the
+    // condition can be negated (Klothys); fold into elseSteps only when it can't (Blood Lust).
+    const inverted = parseOtherwiseConditionalUnknownStep(step, previous);
+    if (inverted) {
+      next.push(inverted);
+      changed = true;
+      continue;
+    }
+    if (previous?.kind === 'conditional' && extractOtherwiseBody(String(step.raw || ''))) {
+      const attached = attachOtherwiseElseStepsToConditional(previous, step);
+      if (attached) {
+        next[next.length - 1] = attached;
+        changed = true;
+        continue;
+      }
+    }
+    next.push(step);
+  }
+  return changed ? next : null;
+}
+
 export function expandOtherwiseConditionalUnknownAbilities(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
-  return abilities.map((ability) => {
-    let changed = false;
-    const expandedSteps = ability.steps.map((step, index, steps) => {
-      const expanded = parseOtherwiseConditionalUnknownStep(step, steps[index - 1]);
-      if (!expanded) return step;
+  let changed = false;
+  const nextAbilities: OracleIRAbility[] = [];
+  for (const ability of abilities) {
+    const folded = foldOtherwiseStepsIntoPrecedingConditionals(ability.steps);
+    if (folded) {
       changed = true;
-      return expanded;
-    });
+      nextAbilities.push({ ...ability, steps: folded });
+    } else {
+      nextAbilities.push(ability);
+    }
+  }
 
-    return changed ? { ...ability, steps: expandedSteps } : ability;
-  });
+  // "If COND, THEN. Otherwise, ELSE." can be split into a second spell ability
+  // (Blood Lust). Fold that trailing otherwise into the preceding conditional.
+  const merged: OracleIRAbility[] = [];
+  for (const ability of nextAbilities) {
+    const previous = merged[merged.length - 1];
+    const otherwiseStep = ability.steps[0];
+    const previousConditional = previous?.steps[previous.steps.length - 1];
+    if (
+      previous
+      && previousConditional?.kind === 'conditional'
+      && ability.steps.length >= 1
+      && extractOtherwiseBody(String(otherwiseStep?.raw || ''))
+    ) {
+      const attached = attachOtherwiseElseStepsToConditional(previousConditional, otherwiseStep);
+      if (attached) {
+        const remaining = ability.steps.slice(1);
+        merged[merged.length - 1] = {
+          ...previous,
+          steps: [...previous.steps.slice(0, -1), attached],
+        };
+        if (remaining.length > 0) merged.push({ ...ability, steps: remaining });
+        changed = true;
+        continue;
+      }
+    }
+    merged.push(ability);
+  }
+
+  return changed ? merged : [...abilities];
 }
 

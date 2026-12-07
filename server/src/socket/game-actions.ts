@@ -541,7 +541,7 @@ export function registerGameActions(io: Server, socket: Socket) {
     houseRules?: unknown;
   }) => handleSetHouseRulesRequest(io, socket, ensureInGameRoom, payload));
 
-  // Legacy Miracle socket handlers removed � Miracle is handled via the Resolution Queue.
+  // Legacy Miracle socket handlers removed — Miracle is handled via the Resolution Queue.
 
   // Legacy modeSelectionConfirm handler removed - now handled via Resolution Queue (mode_selection).
 

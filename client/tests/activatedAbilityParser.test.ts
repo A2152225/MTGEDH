@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { getConditionalManaAbilityStatus, parseActivatedAbilities } from '../src/utils/activatedAbilityParser';
 import { stampAnyPlayerMayActivate } from '../src/utils/activatedAbilityParser-handlers/stampAnyPlayerMayActivate';
 import type { KnownCardRef } from '../../shared/src';
+import {
+  countMatchingCountersOnPermanent,
+  parseRemoveXCountersCost,
+  removeXCountersPickerProps,
+} from '../src/utils/activatedAbilityParser-handlers/removeXCountersCost';
 
 describe('parseActivatedAbilities station parsing', () => {
   it('parses Station when the threshold is on the next line', () => {
@@ -592,5 +597,66 @@ describe('any-player activated abilities', () => {
       card.oracle_text,
     );
     expect(abilities[0]?.anyPlayerMayActivate).toBe(true);
+  });
+
+  it('marks Remove X +1/+1 counters activation costs as having X so the picker opens', () => {
+    const cruel: KnownCardRef = {
+      id: 'cruel-sadist-1',
+      name: 'Cruel Sadist',
+      type_line: 'Creature — Human Assassin',
+      oracle_text:
+        '{B}, {T}, Pay 1 life: Put a +1/+1 counter on Cruel Sadist.\n{2}{B}, {T}, Remove X +1/+1 counters from Cruel Sadist: It deals X damage to target creature.',
+    };
+    const auntie: KnownCardRef = {
+      id: 'auntie-blyte-1',
+      name: 'Auntie Blyte, Bad Influence',
+      type_line: 'Legendary Creature — Devil Advisor',
+      oracle_text:
+        'Whenever you are dealt damage, put that many +1/+1 counters on Auntie Blyte.\n{1}{R}, {T}, Remove X +1/+1 counters from Auntie Blyte: It deals X damage to any target.',
+    };
+
+    const cruelAbilities = parseActivatedAbilities(cruel);
+    const cruelRemove = cruelAbilities.find((ability) => /remove\s+x/i.test(ability.cost));
+    expect(cruelRemove).toBeTruthy();
+    expect(cruelRemove?.hasXCost).toBe(true);
+    expect(cruelRemove?.xCount).toBe(1);
+    expect(cruelAbilities.find((ability) => /pay 1 life/i.test(ability.cost))?.hasXCost).toBeFalsy();
+
+    const auntieAbilities = parseActivatedAbilities(auntie);
+    const auntieRemove = auntieAbilities.find((ability) => /remove\s+x/i.test(ability.cost));
+    expect(auntieRemove).toBeTruthy();
+    expect(auntieRemove?.hasXCost).toBe(true);
+    expect(auntieRemove?.xCount).toBe(1);
+  });
+
+  it('does not treat a fixed Remove-N counters cost as an X cost', () => {
+    const card: KnownCardRef = {
+      id: 'pentad-1',
+      name: 'Pentad Prism',
+      type_line: 'Artifact',
+      oracle_text: 'Sunburst\nRemove two charge counters from Pentad Prism: Add one mana of any color.',
+    };
+    const abilities = parseActivatedAbilities(card);
+    const remove = abilities.find((ability) => /remove two charge/i.test(ability.cost));
+    expect(remove).toBeTruthy();
+    expect(remove?.hasXCost).toBeFalsy();
+  });
+});
+
+describe('removeXCountersCost', () => {
+  it('parses the kind and prompt and counts matching counters, including aliases', () => {
+    expect(parseRemoveXCountersCost('{2}{B}, {T}, Remove X +1/+1 counters from Cruel Sadist')).toEqual({
+      kind: '+1/+1',
+      promptText: 'Remove X +1/+1 counters',
+    });
+    expect(parseRemoveXCountersCost('Remove two charge counters from Pentad Prism')).toBeNull();
+    expect(countMatchingCountersOnPermanent({ '+1/+1': 3 }, '+1/+1')).toBe(3);
+    expect(countMatchingCountersOnPermanent({ p1p1: 4 }, '+1/+1')).toBe(4);
+    expect(countMatchingCountersOnPermanent({ charge: 2 }, 'charge')).toBe(2);
+    expect(countMatchingCountersOnPermanent({}, '+1/+1')).toBe(0);
+    expect(removeXCountersPickerProps('Remove X +1/+1 counters from Cruel Sadist', { '+1/+1': 3 })).toEqual({
+      maxValue: 3,
+      titleText: 'Remove X +1/+1 counters',
+    });
   });
 });

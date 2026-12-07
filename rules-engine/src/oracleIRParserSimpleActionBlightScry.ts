@@ -5,6 +5,8 @@
  */
 
 import type { OracleEffectStep } from './oracleIR';
+import { parseAnimateTypeWords } from './oracleIRParserAnimateTypeText';
+import { parseBecomesPtCreatureParts } from './oracleIRParserBecomesPtCreature';
 import { parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
 import {
   buildQuantityStepFromClauseParts,
@@ -281,7 +283,7 @@ export function tryParseSimpleActionBlightScryClauses(args: SimpleActionClausePa
     }
 
     const equippedPermanentCreatureType = clause.match(
-      /^(equipped\s+permanent)\s+isn(?:'|â€™)t\s+a\s+planeswalker\s+and\s+is\s+a\s+creature\s+in\s+addition\s+to\s+its\s+other\s+types$/i
+      /^(equipped\s+permanent)\s+isn(?:'|’)t\s+a\s+planeswalker\s+and\s+is\s+a\s+creature\s+in\s+addition\s+to\s+its\s+other\s+types$/i
     );
     if (equippedPermanentCreatureType) {
       return withMeta({
@@ -294,7 +296,7 @@ export function tryParseSimpleActionBlightScryClauses(args: SimpleActionClausePa
     }
 
     const globalColorlessMatch = clause.match(
-      /^(all\s+cards\s+that\s+aren(?:'|â€™)?t\s+on\s+the\s+battlefield,\s+spells,\s+and\s+permanents)\s+are\s+colorless$/i
+      /^(all\s+cards\s+that\s+aren(?:'|’)?t\s+on\s+the\s+battlefield,\s+spells,\s+and\s+permanents)\s+are\s+colorless$/i
     );
     if (globalColorlessMatch) {
       return withMeta({
@@ -307,7 +309,7 @@ export function tryParseSimpleActionBlightScryClauses(args: SimpleActionClausePa
     }
 
     const globalChosenColorMatch = clause.match(
-      /^(all\s+cards\s+that\s+aren(?:'|â€™)?t\s+on\s+the\s+battlefield,\s+spells,\s+and\s+permanents)\s+are\s+the\s+chosen\s+color\s+in\s+addition\s+to\s+their\s+other\s+colors$/i
+      /^(all\s+cards\s+that\s+aren(?:'|’)?t\s+on\s+the\s+battlefield,\s+spells,\s+and\s+permanents)\s+are\s+the\s+chosen\s+color\s+in\s+addition\s+to\s+their\s+other\s+colors$/i
     );
     if (globalChosenColorMatch) {
       return withMeta({
@@ -384,14 +386,92 @@ export function tryParseSimpleActionBlightScryClauses(args: SimpleActionClausePa
       });
     }
 
+    const hasBasePtBecomesTypeGains = clause.match(
+      /^(?:until end of turn,\s+)?(.+?)\s+ha(?:s|ve)\s+(?:the\s+)?base\s+power\s+and\s+toughness\s+(\d+)\s*\/\s*(\d+)\s*,\s*becomes?\s+(?:an?\s+)?([A-Za-z][A-Za-z'-]*)\s*,\s*and\s+gains?\s+(.+?)(?:\s+until end of turn)?\.?$/i,
+    );
+    if (hasBasePtBecomesTypeGains && (/^until end of turn,/i.test(clause) || /\buntil end of turn\b/i.test(clause))) {
+      const target = parseObjectSelector(String(hasBasePtBecomesTypeGains[1] || '').trim());
+      const power = Number.parseInt(String(hasBasePtBecomesTypeGains[2] || '0'), 10);
+      const toughness = Number.parseInt(String(hasBasePtBecomesTypeGains[3] || '0'), 10);
+      const creatureType = String(hasBasePtBecomesTypeGains[4] || '').trim();
+      const abilityText = String(hasBasePtBecomesTypeGains[5] || '').trim().replace(/\.+$/g, '');
+      const abilities = abilityText
+        ? abilityText.split(/\s*,\s*|\s+and\s+/i).map((part) => part.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const addTypes = ['Creature', creatureType].filter((type, index, all) => (
+        type && all.findIndex((other) => other.toLowerCase() === type.toLowerCase()) === index
+      ));
+      if (Number.isFinite(power) && Number.isFinite(toughness) && creatureType) {
+        return withMeta({
+          kind: 'animate_permanent',
+          target,
+          power,
+          toughness,
+          addTypes,
+          ...(abilities.length > 0 ? { abilities } : {}),
+          duration: 'end_of_turn',
+          raw: rawClause,
+        });
+      }
+    }
+
     const targetBecomesPtType = clause.match(/^(.+?)\s+becomes\s+(?:an?\s+)?(\d+)\s*\/\s*(\d+)\s+(.+?)(?:\s+for\s+as\s+long\s+as\s+.+)?$/i);
     if (targetBecomesPtType) {
+      const target = parseObjectSelector(String(targetBecomesPtType[1] || '').trim());
+      const power = Number.parseInt(String(targetBecomesPtType[2] || '0'), 10);
+      const toughness = Number.parseInt(String(targetBecomesPtType[3] || '0'), 10);
+      const descriptor = String(targetBecomesPtType[4] || '').trim();
+      // A reminder-text shard "(Target land ... becomes a 0/0 creature ...)" (earthbend) is pruned
+      // later as an opaque grant; never turn it into a second, real animation step.
+      const isReminderShard = /^\(/.test(String(targetBecomesPtType[1] || '').trim());
+      const animateParts = /\bcreature\b/i.test(descriptor) && !isReminderShard
+        ? parseBecomesPtCreatureParts(String(targetBecomesPtType[1] || ''), descriptor, rawClause)
+        : null;
+      if (animateParts) {
+        return withMeta({
+          kind: 'animate_permanent',
+          target: parseObjectSelector(animateParts.targetText),
+          power,
+          toughness,
+          addTypes: animateParts.addTypes,
+          ...(animateParts.colors.length > 0 ? { colors: animateParts.colors } : {}),
+          ...(animateParts.abilities.length > 0 ? { abilities: animateParts.abilities } : {}),
+          ...(animateParts.grantedAbilityTexts.length > 0 ? { grantedAbilityTexts: animateParts.grantedAbilityTexts } : {}),
+          ...(animateParts.removeAbilities.length > 0 ? { removeAbilities: animateParts.removeAbilities } : {}),
+          ...(animateParts.losesAllAbilities ? { losesAllAbilities: true } : {}),
+          ...(animateParts.retainTypes.length > 0 ? { retainTypes: animateParts.retainTypes } : {}),
+          duration: animateParts.duration,
+          raw: rawClause,
+        });
+      }
+      if (/\bcreature\b/i.test(descriptor) && !isReminderShard && !/^until end of turn,/i.test(String(targetBecomesPtType[1] || '').trim())) {
+        const typeWords = descriptor
+          .replace(/\s+and\s+loses\s+all\s+abilities$/i, '')
+          .replace(/\s+creature$/i, '')
+          .trim();
+        const parsed = parseAnimateTypeWords(typeWords);
+        const addTypes = [
+          ...parsed.addTypes,
+          'Creature',
+        ].filter((type, index, all) => all.findIndex((other) => other.toLowerCase() === type.toLowerCase()) === index);
+        return withMeta({
+          kind: 'animate_permanent',
+          target,
+          power,
+          toughness,
+          addTypes,
+          ...(parsed.colors.length > 0 ? { colors: parsed.colors } : {}),
+          ...(/\s+and\s+loses\s+all\s+abilities$/i.test(descriptor) ? { losesAllAbilities: true } : {}),
+          duration: 'static',
+          raw: rawClause,
+        });
+      }
       return withMeta({
         kind: 'grant_static_ability',
-        target: parseObjectSelector(String(targetBecomesPtType[1] || '').trim()),
-        power: Number.parseInt(String(targetBecomesPtType[2] || '0'), 10),
-        toughness: Number.parseInt(String(targetBecomesPtType[3] || '0'), 10),
-        effectText: [`becomes ${String(targetBecomesPtType[4] || '').trim()}`],
+        target,
+        power,
+        toughness,
+        effectText: [`becomes ${descriptor}`],
         duration: 'static',
         raw: rawClause,
       });

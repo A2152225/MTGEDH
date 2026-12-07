@@ -9,8 +9,25 @@ import {
 import { normalizeOracleText, parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
 import { tryParseAnyPlayerMayCompoundClause } from './oracleIRAnyPlayerMay';
 import { tryParseCounterUnlessPaysClause } from './oracleIRParserCounterUnlessPays';
+import { tryParseTargetActionIfItsStatClause } from './oracleIRParserTargetActionIfItsStat';
 
 type WithMeta = <T extends OracleEffectStep>(step: T) => T;
+
+function splitMoveZonePutOntoBattlefieldClause(clause: string): { readonly whatRaw: string; readonly toRaw: string } | null {
+  const normalized = normalizeOracleText(clause).trim();
+  const match = normalized.match(/^(?:you\s+may\s+)?puts?\s+(.+?)\s+onto\s+the\s+battlefield(\s+.+)?$/i);
+  if (!match) return null;
+  const whatRaw = String(match[1] || '').trim();
+  if (!whatRaw) return null;
+  // "put all cards revealed this way that weren't put onto the battlefield into your graveyard":
+  // "onto the battlefield" belongs to the relative clause, not the destination.
+  if (/\b(?:weren't|were not|wasn't|was not)\s+put$/i.test(whatRaw)) return null;
+  const rest = String(match[2] || '').trim();
+  // Split destinations ("put two of them onto the battlefield tapped and the other/rest into your hand",
+  // Viewpoint Synchronization / Verdant Mastery) stay one compound move the split handlers own.
+  if (/\band\s+the\s+(?:other|rest|others)\b/i.test(rest)) return null;
+  return { whatRaw, toRaw: rest ? `the battlefield ${rest}` : 'the battlefield' };
+}
 
 function splitMoveZoneReturnClause(clause: string): { readonly whatRaw: string; readonly toRaw: string } | null {
   const normalized = normalizeOracleText(clause);
@@ -75,7 +92,7 @@ function parseMoveZoneBattlefieldCounters(to: OracleZone, toRaw: string): Record
   const normalized = normalizeOracleText(toRaw).trim();
   if (!/\bwith\b/i.test(normalized) || !/\bcounters?\b/i.test(normalized)) return undefined;
 
-  const match = normalized.match(/\bwith\s+((?:a\s+number\s+of|number\s+of|a|an|\d+|x|[a-z]+))\s+([^,.]+?)\s+counters?\s+on\s+it\b/i);
+  const match = normalized.match(/\bwith\s+((?:a\s+number\s+of|number\s+of|a|an|\d+|x|[a-z]+))\s+([^,.]+?)\s+counters?(?:\s+on\s+(?:it|them))?\b/i);
   if (!match) return undefined;
   if (/\bof your choice\b/i.test(match[0])) return undefined;
 
@@ -140,7 +157,8 @@ function parseMoveZoneStep(args: {
   const entersTransformed =
     to === 'battlefield' && oracleTextInstructsEnterTransformedOrConverted(`${rawClause} ${effectiveToRaw}`) ? true : undefined;
   const entersFaceDown = parseMoveZoneEntersFaceDown(to, effectiveToRaw);
-  const withCounters = parseMoveZoneBattlefieldCounters(to, effectiveToRaw);
+  const withCounters = parseMoveZoneBattlefieldCounters(to, effectiveToRaw)
+    ?? parseMoveZoneBattlefieldCounters(to, rawClause);
   let moveStep: OracleEffectStep = withMeta({
     kind: 'move_zone',
     what,
@@ -216,6 +234,11 @@ export function tryParseZoneAndRemovalClause(args: {
   const counterUnlessPays = tryParseCounterUnlessPaysClause({ clause, rawClause, withMeta });
   if (counterUnlessPays) {
     return counterUnlessPays;
+  }
+
+  const destroyIfItsStat = tryParseTargetActionIfItsStatClause({ clause, rawClause, withMeta });
+  if (destroyIfItsStat) {
+    return destroyIfItsStat;
   }
 
   const destroyMatch = clause.match(/^destroy\s+(.+)$/i);
@@ -374,7 +397,7 @@ export function tryParseZoneAndRemovalClause(args: {
   }
 
   const chooseFromGraveyardOrHandAndExileMatch = clause.match(
-    /^you\s+choose\s+(.+?)\s+from\s+that\s+player(?:'|â€™)?s\s+graveyard\s+or\s+hand\s+and\s+exile\s+it$/i
+    /^you\s+choose\s+(.+?)\s+from\s+that\s+player(?:'|’)?s\s+graveyard\s+or\s+hand\s+and\s+exile\s+it$/i
   );
   if (chooseFromGraveyardOrHandAndExileMatch) {
     return withMeta({
@@ -442,7 +465,7 @@ export function tryParseZoneAndRemovalClause(args: {
   }
 
   const sacrificeMatch = clause.match(
-    /^(?:(you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 -]*['ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¾ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢]s (?:controller|owner))\s+)?sacrifices?\s+(.+)$/i
+    /^(?:(you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 -]*['’]s (?:controller|owner))\s+)?sacrifices?\s+(.+)$/i
   );
   if (sacrificeMatch) {
     const parsedObject = splitSacrificeObjectAndCondition(String(sacrificeMatch[2] || '').trim());
@@ -472,6 +495,16 @@ export function tryParseZoneAndRemovalClause(args: {
     return parseMoveZoneStep({
       whatRaw: returnParts.whatRaw,
       toRaw: returnParts.toRaw,
+      rawClause,
+      withMeta,
+    });
+  }
+
+  const putOntoParts = splitMoveZonePutOntoBattlefieldClause(clause);
+  if (putOntoParts) {
+    return parseMoveZoneStep({
+      whatRaw: putOntoParts.whatRaw,
+      toRaw: putOntoParts.toRaw,
       rawClause,
       withMeta,
     });
@@ -634,7 +667,7 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
-  const subjectOwnerShufflesIntoLibraryMatch = clause.match(/^(this\s+creature|this\s+permanent|that\s+creature|it)(?:'|â€™)?s\s+owner\s+shuffles?\s+(?:it|him|her|them|this\s+permanent|this\s+creature)\s+into\s+their\s+library$/i);
+  const subjectOwnerShufflesIntoLibraryMatch = clause.match(/^(this\s+creature|this\s+permanent|that\s+creature|it)(?:'|’)?s\s+owner\s+shuffles?\s+(?:it|him|her|them|this\s+permanent|this\s+creature)\s+into\s+their\s+library$/i);
   if (subjectOwnerShufflesIntoLibraryMatch) {
     return parseMoveZoneStep({
       whatRaw: String(subjectOwnerShufflesIntoLibraryMatch[1] || 'it').trim(),
@@ -644,7 +677,7 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
-  const targetOwnerShufflesIntoLibraryMatch = clause.match(/^(target\s+.+?)(?:'|â€™)?s\s+owner\s+shuffles?\s+it\s+into\s+their\s+library$/i);
+  const targetOwnerShufflesIntoLibraryMatch = clause.match(/^(target\s+.+?)(?:'|’)?s\s+owner\s+shuffles?\s+it\s+into\s+their\s+library$/i);
   if (targetOwnerShufflesIntoLibraryMatch) {
     return parseMoveZoneStep({
       whatRaw: String(targetOwnerShufflesIntoLibraryMatch[1] || 'it').trim(),
@@ -666,7 +699,7 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
-  const revealAndShuffleIntoOwnerLibraryMatch = clause.match(/^reveal\s+(.+?)\s+and\s+shuffle\s+(it|them|that card|this permanent)\s+into\s+its\s+owner(?:'|â€™)?s\s+library$/i);
+  const revealAndShuffleIntoOwnerLibraryMatch = clause.match(/^reveal\s+(.+?)\s+and\s+shuffle\s+(it|them|that card|this permanent)\s+into\s+its\s+owner(?:'|’)?s\s+library$/i);
   if (revealAndShuffleIntoOwnerLibraryMatch) {
     return parseMoveZoneStep({
       whatRaw: String(revealAndShuffleIntoOwnerLibraryMatch[2] || revealAndShuffleIntoOwnerLibraryMatch[1] || 'it').trim(),
@@ -686,13 +719,14 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
-  const revealedThisWayRestMatch = clause.match(
-    /^(?:then\s+)?put all cards revealed this way that weren't put onto the battlefield on the bottom of your library in a random order$/i
+  const revealedThisWayRestMatch = normalizeOracleText(clause).trim().match(
+    /^(?:then\s+)?put all cards revealed this way that (?:weren't|were not) put onto the battlefield (on the bottom of your library in a random order|into your graveyard)$/i
   );
   if (revealedThisWayRestMatch) {
+    // Knickknack Ouphe (library bottom) / Saheeli's Directive (graveyard).
     return parseMoveZoneStep({
       whatRaw: "all cards revealed this way that weren't put onto the battlefield",
-      toRaw: 'the bottom of your library in a random order',
+      toRaw: /graveyard$/i.test(revealedThisWayRestMatch[1]) ? 'your graveyard' : 'the bottom of your library in a random order',
       rawClause,
       withMeta,
     });

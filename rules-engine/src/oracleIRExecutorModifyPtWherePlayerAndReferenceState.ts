@@ -280,12 +280,13 @@ export function tryEvaluateModifyPtWherePlayerAndReferenceState(args: {
         if (Number.isFinite(n)) return Math.max(0, n);
       }
 
-      return null;
+      // A player with no experience counter recorded has none.
+      return controller ? 0 : null;
     }
   }
 
   {
-    const m = raw.match(/^x is the result$/i);
+    const m = raw.match(/^x is (?:that |the )?result$/i);
     if (m) {
       const stateAny: any = state as any;
 
@@ -308,6 +309,22 @@ export function tryEvaluateModifyPtWherePlayerAndReferenceState(args: {
         if (result !== null) return Math.max(0, result);
       }
 
+      return null;
+    }
+  }
+
+  {
+    const other = raw.match(/^x is (?:the )?other result$/i);
+    if (other) {
+      const stateAny: any = state as any;
+      const toFinite = (value: unknown): number | null => {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+      };
+      const perPlayer = toFinite(stateAny?.lastDieRollByPlayer?.[controllerId]?.otherResult);
+      if (perPlayer !== null) return Math.max(0, perPlayer);
+      const globalLast = toFinite(stateAny?.lastDieRoll?.otherResult);
+      if (globalLast !== null) return Math.max(0, globalLast);
       return null;
     }
   }

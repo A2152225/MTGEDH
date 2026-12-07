@@ -12,9 +12,9 @@ export function isCurrentBatchReminderTargetOrDeckPattern(normalizedText: string
     /^destroy this creature and target creature it'?s blocking\.?$/i.test(normalizedText) ||
     /^attach this aura to target creature other than enchanted creature\.?$/i.test(normalizedText) ||
     /^return all exiled cards with aegis counters on them to the battlefield under their owners'? control\.?$/i.test(normalizedText) ||
-    /^iii\s*[-�]\s*exile a creature with the greatest power among creatures target opponent controls\.?$/i.test(normalizedText) ||
+    /^iii\s*[-—]\s*exile a creature with the greatest power among creatures target opponent controls\.?$/i.test(normalizedText) ||
     /^exile all but the bottom card of target player'?s library\.?$/i.test(normalizedText) ||
-    /^ii\s*[-�]\s*return target sorcery card from your graveyard to your hand\.?$/i.test(normalizedText) ||
+    /^ii\s*[-—]\s*return target sorcery card from your graveyard to your hand\.?$/i.test(normalizedText) ||
     /^destroy it at the beginning of the next end step if it didn'?t attack this turn\.?$/i.test(normalizedText) ||
     /^an opponent separates those cards into two piles\b.+/i.test(normalizedText) ||
     /^an opponent chooses (?:one of those piles|two of those cards)\b.+/i.test(normalizedText) ||
@@ -53,7 +53,7 @@ export function isCurrentBatchReminderTargetOrDeckPattern(normalizedText: string
     /^instant and sorcery spells you cast this turn cost .+ less to cast\.?$/i.test(normalizedText) ||
     /^this creature becomes a copy of target creature card in your graveyard with mana value x\b.+/i.test(normalizedText) ||
     /^target creature attacks or blocks this turn if able\.?$/i.test(normalizedText) ||
-    /^iv\s*[-�]\s*historic spells you cast this turn cost .+ less to cast\.?$/i.test(normalizedText) ||
+    /^iv\s*[-—]\s*historic spells you cast this turn cost .+ less to cast\.?$/i.test(normalizedText) ||
     /^until end of turn, .+ becomes a copy of target creature you control\.?$/i.test(normalizedText) ||
     /^choose a background(?:\s*\(.*\))?\.?$/i.test(normalizedText) ||
     /^.+\s+can be your commander\.?$/i.test(normalizedText) ||
@@ -85,7 +85,7 @@ export function isCurrentBatchReminderTargetOrDeckPattern(normalizedText: string
     /^basic landcycling\s+(?:\{[^}]+\})+\s*\(/i.test(normalizedText) ||
     /^cycling\s+(?:\{[^}]+\})+\s*\(/i.test(normalizedText) ||
     /^enchant .+$/i.test(normalizedText) ||
-    /^max speed\s*[-�]\s*.+$/i.test(normalizedText) ||
+    /^max speed\s*[-—]\s*.+$/i.test(normalizedText) ||
     /^partner with .+$/i.test(normalizedText) ||
     /^partner-[\w\s&]+(?:\s*\(.+)?$/i.test(normalizedText) ||
     /^squad\s+(?:\{[^}]+\})+\s*(?:\(|$)/i.test(normalizedText) ||

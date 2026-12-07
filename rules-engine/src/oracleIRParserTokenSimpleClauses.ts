@@ -143,7 +143,7 @@ function createTokenCombatEntryModifiers(clauseText: string): {
 
 function buildSimpleCreateTokenLeadPattern(): RegExp {
   const playerSubjectPrefixNoCapture =
-    "(?:(?:you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|that attacking player|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 ,.'â€™-]*?(?:'s|â€™s)? (?:controller|owner))\\s+)?";
+    "(?:(?:you|each player|each opponent|each of those opponents|target player|target opponent|that player|that opponent|that attacking player|defending player|the defending player|he or she|they|its controller|its owner|that [a-z0-9][a-z0-9 ,.'’-]*?(?:'s|’s)? (?:controller|owner))\\s+)?";
   return new RegExp(
     `^(${playerSubjectPrefixNoCapture}create(?:s)?\\s+${TOKEN_AMOUNT_PATTERN}\\s+(?:tapped\\s+)?(?:.+?)\\s+tokens?(?:\\s+tapped\\b)?(?:\\s+with\\s+[^,.]+?\\s+counters?\\s+on\\s+(?:it|them))?(?:\\s+attached\\s+to\\s+(?:it|that creature))?)\\s+and\\s+(.+)$`,
     'i'

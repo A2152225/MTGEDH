@@ -17,7 +17,7 @@ export interface TriggerUpkeepSacrificeParams {
 export function queueUpkeepSacrificeCreatureOrSelfFromTrigger(
   params: TriggerUpkeepSacrificeParams,
 ): boolean {
-  const desc = String(params.description || '').replace(/[â€™]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+  const desc = String(params.description || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
   const triggerTypeFromItem = params.triggerItem?.triggerType;
   const isMetadataUpkeepSacrifice = triggerTypeFromItem === 'sacrifice_creature_or_self';
   const isDescUpkeepSacrifice = (

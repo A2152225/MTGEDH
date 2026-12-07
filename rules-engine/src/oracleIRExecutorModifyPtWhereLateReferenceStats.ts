@@ -101,7 +101,7 @@ export function tryEvaluateModifyPtWhereLateReferenceStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the difference between those players['Ã¢â‚¬â„¢] life totals?$/i);
+    const m = raw.match(/^x is the difference between those players['’] life totals?$/i);
     if (m) {
       const ids: readonly string[] = Array.isArray(ctx?.selectorContext?.eachOfThoseOpponents)
         ? (ctx?.selectorContext?.eachOfThoseOpponents || []).map(id => String(id || '').trim()).filter(Boolean)

@@ -60,6 +60,7 @@ import {
   resolveAddCounterMassSelector,
   resolveAddCounterUpToNTargets,
 } from './oracleIRExecutorBattlefieldAddCounterMassSelector';
+import { tryApplyAddCounterEachOfThem } from './oracleIRExecutorBattlefieldAddCounterEachOfThem';
 import {
   addCountersToZoneCardsById,
   isContextualMovedCardReference,
@@ -159,7 +160,6 @@ import {
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import {
   getCardManaValue,
-  getCardTypeLineLower,
   normalizeOracleText,
   quantityToNumber,
   resolvePlayers,
@@ -620,49 +620,8 @@ export function applyAddCounterStep(
     };
   }
 
-  if (/^each of them$/i.test(rawTargetText) || /^each of them$/i.test(normalizedTargetText)) {
-    const contextualCards = Array.isArray(runtime?.lastExiledCards) && runtime.lastExiledCards.length > 0
-      ? runtime.lastExiledCards
-      : Array.isArray(runtime?.lastMovedCards)
-        ? runtime.lastMovedCards
-        : [];
-    if (contextualCards.length === 0) {
-      return { applied: true, state, log: ['No contextual cards for each-of-them counters'] };
-    }
-    const stepRaw = String(step.raw || '');
-    const wantsLoyalty = /loyalty counter/i.test(stepRaw);
-    let workingState = state;
-    const logs: string[] = [];
-    const creatureIds = contextualCards
-      .filter((card: any) => getCardTypeLineLower(card).includes('creature'))
-      .map((card: any) => String(card?.id || '').trim())
-      .filter(Boolean);
-    if (creatureIds.length > 0) {
-      const creatureUpdate = addCountersToZoneCardsById(workingState, creatureIds, counterName, amountValue);
-      workingState = creatureUpdate.state;
-      if (creatureUpdate.updatedCount > 0) {
-        logs.push(`Added ${amountValue} ${counterName} counter(s) to ${creatureUpdate.updatedCount} creature(s)`);
-      }
-    }
-    if (wantsLoyalty) {
-      const planeswalkerIds = contextualCards
-        .filter((card: any) => getCardTypeLineLower(card).includes('planeswalker'))
-        .map((card: any) => String(card?.id || '').trim())
-        .filter(Boolean);
-      if (planeswalkerIds.length > 0) {
-        const loyaltyUpdate = addCountersToZoneCardsById(workingState, planeswalkerIds, 'loyalty', amountValue);
-        workingState = loyaltyUpdate.state;
-        if (loyaltyUpdate.updatedCount > 0) {
-          logs.push(`Added ${amountValue} loyalty counter(s) to ${loyaltyUpdate.updatedCount} planeswalker(s)`);
-        }
-      }
-    }
-    return {
-      applied: true,
-      state: workingState,
-      log: logs.length > 0 ? logs : ['Applied each-of-them enters-with counters'],
-    };
-  }
+  const eachOfThemResult = tryApplyAddCounterEachOfThem(state, step, ctx, runtime, counterName, amountValue);
+  if (eachOfThemResult) return eachOfThemResult;
 
   const recentTokenTargets = resolveRecentlyCreatedTokenPermanents(
     (state.battlefield || []) as BattlefieldPermanent[],

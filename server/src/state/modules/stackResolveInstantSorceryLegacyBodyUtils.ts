@@ -19,6 +19,8 @@ import { applyInstantSorcerySpecialAndRemovalRiders } from './stackResolveSpellL
 import { applySimpleTargetedTemporarySpellEffects } from './oracleIrSpellLegacyTargetBuffUtils.js';
 import { handleDispatch } from './oracleIrSpellLegacyDispatchUtils.js';
 import { shouldSkipLegacySpellBodyHandlers } from './oracleIrSpellLegacyRouting.js';
+import { isTargetOnlySpellSpecOwnedByOracleIr, isUncategorizedSpellOwnedByOracleIr } from './oracleIrSpellTargetOnlyLegacyOwnership.js';
+import { categorizeSpell } from '../../rules-engine/targeting.js';
 import type { InstantSorceryPrefaceContinuation } from './stackResolveSharedTypes.js';
 
 export type InstantSorceryLegacyBodyResult = {
@@ -58,7 +60,12 @@ export function tryApplyInstantSorceryLegacyBodyHandlers(
   } = preface;
   const spellName = effectiveCard.name || 'spell';
 
-  if (oracleIrSpellHandled && shouldSkipLegacySpellBodyHandlers(oracleText, spellName)) {
+  const categorizeOp = String(categorizeSpell(spellName, oracleText)?.op || '');
+  const targetOnlyResolvedByIr = uncategorizedSpellFallbackApplied > 0
+    && isTargetOnlySpellSpecOwnedByOracleIr(categorizeOp, oracleText, spellName);
+  const uncategorizedResolvedByIr = uncategorizedSpellFallbackApplied > 0
+    && isUncategorizedSpellOwnedByOracleIr(categorizeOp, oracleText, spellName);
+  if ((oracleIrSpellHandled && shouldSkipLegacySpellBodyHandlers(oracleText, spellName)) || targetOnlyResolvedByIr || uncategorizedResolvedByIr) {
     applyInstantSorceryGraveyardConditionalTokenRider(ctx, {
       controller,
       card,

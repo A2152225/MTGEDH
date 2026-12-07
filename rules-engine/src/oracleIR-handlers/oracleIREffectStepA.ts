@@ -56,6 +56,7 @@ export type OracleEffectStepA =
       readonly who: OraclePlayerSelector;
       readonly sides: number;
       readonly count?: number;
+      readonly chooseOneResult?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -264,6 +265,13 @@ export type OracleEffectStepA =
     }
   | {
       readonly kind: 'skip_next_draw_step';
+      readonly who: OraclePlayerSelector;
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      readonly kind: 'skip_next_combat_phase';
       readonly who: OraclePlayerSelector;
       readonly optional?: boolean;
       readonly sequence?: 'then';

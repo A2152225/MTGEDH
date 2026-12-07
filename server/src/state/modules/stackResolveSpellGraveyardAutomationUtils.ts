@@ -32,8 +32,11 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
     targets: any[];
     graveyardEffectiveOracleText: string;
     executeTriggerEffect: ExecuteTriggerEffectFn;
+    /** The Oracle IR fallback already applied the move, life and +1/+1 counter clauses. */
+    oracleIrFallbackApplied?: boolean;
   },
 ): void {
+  const irOwned = options.oracleIrFallbackApplied === true;
   const controller = options.controller;
   const card = options.card;
   const effectiveCard = options.effectiveCard;
@@ -79,6 +82,13 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
       .split(/(?<=\.)\s+/)
       .map((s) => s.trim())
       .filter(Boolean);
+    // Targets the spell's own resolution already moved out of every graveyard: a targeted
+    // graveyard sentence has nothing left to act on, and re-running it would pick other cards.
+    const isTargetStillInGraveyard = (tid: string) =>
+      Object.values(((ctx as any).state?.zones || {}) as Record<string, any>).some((playerZones: any) =>
+        (Array.isArray(playerZones?.graveyard) ? playerZones.graveyard : [])
+          .some((entry: any) => String(entry?.id || '') === tid));
+    const targetedSentencesAlreadyApplied = ![...targetIdSet].some(isTargetStillInGraveyard);
     const fakeTriggerItem: any = {
       targets,
       card: effectiveCard,
@@ -92,6 +102,8 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
       // Cast-side IR already applied exile-from-graveyard clauses. Re-running them
       // as trigger effects can resolve the same bound id through a different selector.
       if (/^exile\b/i.test(sentence)) continue;
+      if (targetedSentencesAlreadyApplied && /\btarget\b/i.test(sentence)) continue;
+      if (irOwned) continue;
       options.executeTriggerEffect(
         ctx,
         controller,
@@ -102,7 +114,7 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
     }
 
     const gainLifeMatch = /you\s+gain\s+(\d+)\s+life/i.exec(graveyardEffectiveOracleText);
-    if (gainLifeMatch) {
+    if (gainLifeMatch && !irOwned) {
       const lifeGain = Number(gainLifeMatch[1] || 0);
       if (lifeGain > 0) {
         executeSpellEffectRecorded(
@@ -119,7 +131,8 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
     }
 
     if (
-      targetManaValues.length > 0
+      !irOwned
+      && targetManaValues.length > 0
       && /you\s+lose\s+life\s+equal\s+to\s+its\s+mana\s+value/i.test(graveyardEffectiveOracleText)
     ) {
       const lifeLoss = targetManaValues.reduce((sum, n) => sum + Math.max(0, n), 0);
@@ -140,7 +153,7 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
     const spellMasteryMatch = /spell\s+mastery\s*[\u2014\-:]\s*if\s+there\s+are\s+two\s+or\s+more\s+instant\s+and\/or\s+sorcery\s+cards\s+in\s+your\s+graveyard,\s+that\s+creature\s+enters\s+with\s+(one|two|three|four|\d+)\s+additional\s+\+1\/\+1\s+counters?/i.exec(
       graveyardEffectiveOracleText.replace(/[\u2019]/g, "'"),
     );
-    if (spellMasteryMatch && targetIdSet.size > 0 && hasSpellMastery(ctx, controller as string)) {
+    if (!irOwned && spellMasteryMatch && targetIdSet.size > 0 && hasSpellMastery(ctx, controller as string)) {
       const numWord = String(spellMasteryMatch[1] || '').toLowerCase();
       const wordToNumber: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
       const bonus = (wordToNumber[numWord] ?? Number(numWord)) || 0;

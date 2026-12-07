@@ -793,7 +793,8 @@ export function queueCastableCopiedSpellPromptsFromOracleIRResult(
       undefined,
       copy,
       {
-        declineDestination: 'exile',
+        // CR 704.5e: a copy of a card outside the stack/battlefield ceases to exist.
+        declineDestination: 'cease_to_exist',
         description: `${sourceName}: You may cast ${String(copy?.name || 'the copy')} without paying its mana cost.`,
       },
     );

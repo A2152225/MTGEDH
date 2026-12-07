@@ -611,7 +611,7 @@ export function tryParseSimpleActionDrawTurnClauses(args: SimpleActionClausePars
     }
   }
 
-    const chooseTwoTargetCreatures = clause.match(/^choose\s+(target\s+creature\s+you\s+control\s+and\s+target\s+creature\s+(?:an\s+opponent\s+controls|you\s+don(?:'|â€™)?t\s+control))$/i);
+    const chooseTwoTargetCreatures = clause.match(/^choose\s+(target\s+creature\s+you\s+control\s+and\s+target\s+creature\s+(?:an\s+opponent\s+controls|you\s+don(?:'|’)?t\s+control))$/i);
     if (chooseTwoTargetCreatures) {
       return withMeta({
         kind: 'choose_target_creature',

@@ -2,6 +2,85 @@ import { inferManaValueConstraintFromText, type DynamicManaValueContext } from '
 import { parseBattlefieldCounterClause } from './triggerDelayedEffectUtils.js';
 import { evaluateModifyPtWhereX } from '../../../../rules-engine/src/oracleIRExecutorModifyPtWhereEvaluator.js';
 
+export interface TriggerTargetSlot {
+  readonly targetType: string;
+  readonly targetConstraint?: 'you' | 'opponent';
+  readonly description: string;
+  readonly excludeSource?: boolean;
+  readonly differentPlayers?: boolean;
+}
+
+const SLOT_TYPE_RE = '(?:(?:non(?:land|creature)\\s+)?(?:creature|land|artifact|enchantment|planeswalker|permanent)s?)';
+
+function slotTypeFromPhrase(phrase: string): string {
+  const lower = String(phrase || '').trim().toLowerCase();
+  if (/\bcreatures?\b/.test(lower)) return 'creature';
+  if (/\blands?\b/.test(lower)) return 'land';
+  if (/\bartifacts?\b/.test(lower)) return 'artifact';
+  if (/\benchantments?\b/.test(lower)) return 'enchantment';
+  if (/\bplaneswalkers?\b/.test(lower)) return 'planeswalker';
+  return 'permanent';
+}
+
+function slotConstraintFromPhrase(phrase: string): 'you' | 'opponent' | undefined {
+  const lower = String(phrase || '').trim().toLowerCase();
+  if (/\byou control\b/.test(lower)) return 'you';
+  if (/\ban? opponent controls\b/.test(lower) || /\byou don'?t control\b/.test(lower)) return 'opponent';
+  return undefined;
+}
+
+/** Two distinct "target A and target B" slots (Vedalken Plotter and similar). */
+export function parseTwoDistinctTargetSlots(effectText: string): TriggerTargetSlot[] | undefined {
+  const lower = String(effectText || '').toLowerCase();
+  const match = lower.match(
+    new RegExp(
+      `\\btarget\\s+(${SLOT_TYPE_RE}(?:\\s+(?:you control|an? opponent controls))?)\\s+and\\s+target\\s+(${SLOT_TYPE_RE}(?:\\s+(?:you control|an? opponent controls))?)`,
+      'i',
+    ),
+  );
+  if (!match) return parseCountedTargetSlots(effectText);
+  const first = String(match[1] || '').trim();
+  const second = String(match[2] || '').trim();
+  if (!first || !second) return parseCountedTargetSlots(effectText);
+  return [
+    { targetType: slotTypeFromPhrase(first), targetConstraint: slotConstraintFromPhrase(first), description: `target ${first}` },
+    { targetType: slotTypeFromPhrase(second), targetConstraint: slotConstraintFromPhrase(second), description: `target ${second}` },
+  ];
+}
+
+const COUNTED_TARGET_WORDS: Record<string, number> = {
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
+/** "two other target creatures controlled by different players" -> sequential slots. */
+export function parseCountedTargetSlots(effectText: string): TriggerTargetSlot[] | undefined {
+  const lower = String(effectText || '').toLowerCase();
+  const match = lower.match(
+    new RegExp(`\\b(two|three|four|five|six|seven|eight|nine|ten)\\s+(?:other\\s+)?target\\s+(${SLOT_TYPE_RE})`, 'i'),
+  );
+  if (!match) return undefined;
+  const count = COUNTED_TARGET_WORDS[String(match[1] || '').toLowerCase()] || 0;
+  if (count < 2) return undefined;
+  const phrase = String(match[2] || '').trim();
+  if (!phrase) return undefined;
+  // "up to four target permanents" is one variable-count choice, not four mandatory slots.
+  if (/\bup to\s*$/.test(lower.slice(0, match.index ?? 0))) return undefined;
+  const excludeSource = /\b(?:other|another)\s+target\b/.test(lower);
+  const differentPlayers = /\b(?:controlled by )?different players\b/.test(lower)
+    || /\bdifferent controllers\b/.test(lower);
+  // Plain "two target permanents" is one multi-target choice (min = max = 2); sequential slots are
+  // only needed when the targets constrain each other or exclude the source.
+  if (!excludeSource && !differentPlayers) return undefined;
+  const targetType = slotTypeFromPhrase(phrase);
+  const description = `${excludeSource ? 'another target' : 'target'} ${phrase}`;
+  return Array.from({ length: count }, () => ({
+    targetType,
+    description,
+    ...(excludeSource ? { excludeSource: true } : {}),
+    ...(differentPlayers ? { differentPlayers: true } : {}),
+  }));
+}
+
 /** UI42: "up to X target ..., where X is <count>" -> the computed X (null when it can't be evaluated). */
 export function evaluateUpToXTargetCount(lowerEffectText: string, context?: DynamicManaValueContext): number | null {
   const where = String(lowerEffectText || '').match(/\bwhere (x is [^.;]+)/i);
@@ -25,6 +104,34 @@ export function isModalChooseModesEffectText(effectText: string): boolean {
   const text = String(effectText || '');
   if (!/[\u2022•]/.test(text)) return false;
   return /\b(?:you may )?choose (?:one|two|three|\d+|one or more|any number)(?:\s*[.\u2014\u2013-]| at random)/i.test(text);
+}
+
+
+/** True when "in [scope] graveyard" is a target phrase, not a count definition
+ *  (e.g. "where X is the number of creature cards in your graveyard"). */
+export function effectTextHasInGraveyardTarget(effectText: string): boolean {
+  const lower = String(effectText || '').toLowerCase().replace(/[\u2019]/g, "'");
+  const inGraveyard = /\bin (?:your|a|any|(?:an |target )?opponent's|target player's|that player's)\s+graveyard\b/g;
+  for (const match of lower.matchAll(inGraveyard)) {
+    const start = Math.max(0, Number(match.index) - 100);
+    const window = lower.slice(start, Number(match.index));
+    if (/\b(?:the number of|where x is|for each|equal to(?: the number of)?)\b/.test(window)) continue;
+    if (/\btarget\b/.test(window)) return true;
+  }
+  return false;
+}
+
+/**
+ * Reflexive follow-ups (CR 603.12) — "When you do, ... target ..." or
+ * "When you discard ... this way, ... target ..." — choose their targets only
+ * after the preceding action happens. They must not stamp requiresTarget on
+ * the original triggered ability, or tryDefer will intercept before the
+ * optional discard/action can be offered.
+ */
+export function effectTextWithoutReflexiveFollowup(effectText: string): string {
+  const text = String(effectText || '');
+  const cut = text.search(/\b(?:when|if) you (?:do(?: so)?|discard\b[\s\S]{0,240}?\bthis way)\b/i);
+  return cut >= 0 ? text.slice(0, cut).trim() : text;
 }
 
 export function inferTriggeredAbilityTargetMetadata(effectText: string, context?: DynamicManaValueContext): {
@@ -53,12 +160,14 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
   targetCombatRole?: 'attacking' | 'blocking' | 'attacking_or_blocking';
   minTargets?: number;
   maxTargets?: number;
+  targetSlots?: readonly TriggerTargetSlot[];
 } {
   if (isModalChooseModesEffectText(effectText)) {
     return { requiresTarget: false };
   }
 
-  const lower = String(effectText || '').toLowerCase();
+  const effectTextForTargets = effectTextWithoutReflexiveFollowup(effectText);
+  const lower = String(effectTextForTargets || '').toLowerCase();
   const requiresTarget = lower.includes('target');
   let targetType: string | undefined;
   let targetZone: 'graveyard' | undefined;
@@ -82,9 +191,10 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
   let targetCombatRole: 'attacking' | 'blocking' | 'attacking_or_blocking' | undefined;
   let minTargets: number | undefined;
   let maxTargets: number | undefined;
+  const targetSlots = parseTwoDistinctTargetSlots(effectTextForTargets);
 
   if (requiresTarget) {
-    const manaValueConstraint = inferManaValueConstraintFromText(effectText, context);
+    const manaValueConstraint = inferManaValueConstraintFromText(effectTextForTargets, context);
     targetFilterExactManaValue = manaValueConstraint.targetFilterExactManaValue;
     targetFilterMinManaValue = manaValueConstraint.targetFilterMinManaValue;
     targetFilterMaxManaValue = manaValueConstraint.targetFilterMaxManaValue;
@@ -114,35 +224,35 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       lower.includes('from your graveyard')
       || lower.includes('from a graveyard')
       || lower.includes('from any graveyard')
-      || /from (?:an |target )?opponent['â€™]s graveyard/.test(lower)
-      || lower.includes('in your graveyard')
+      || /from (?:an |target )?opponent['’]s graveyard/.test(lower)
+      || effectTextHasInGraveyardTarget(lower)
     ) {
       targetZone = 'graveyard';
       targetGraveyardScope = lower.includes('from your graveyard') || lower.includes('in your graveyard')
         ? 'your'
-        : /from (?:an |target )?opponent['â€™]s graveyard/.test(lower)
+        : /from (?:an |target )?opponent['’]s graveyard/.test(lower)
           ? 'opponent'
           : 'any';
       if (lower.includes('cast target')) {
         targetAction = 'cast';
         targetCastWithoutPayingManaCost = lower.includes('without paying its mana cost');
         targetCastIsOptional = lower.includes('you may cast target');
-      } else if (/to its owner['â€™]s hand/.test(lower)) {
+      } else if (/to its owner['’]s hand/.test(lower)) {
         targetDestination = 'hand';
         destinationUsesSelectedCardOwner = true;
       } else if (lower.includes('to your hand')) {
         targetDestination = 'hand';
-      } else if (/under its owner['â€™]s control/.test(lower)) {
+      } else if (/under its owner['’]s control/.test(lower)) {
         targetDestination = 'battlefield';
         battlefieldControllerMode = 'owner';
       } else if (lower.includes('to the battlefield')) {
         targetDestination = 'battlefield';
-      } else if (/on top of its owner['â€™]s library/.test(lower)) {
+      } else if (/on top of its owner['’]s library/.test(lower)) {
         targetDestination = 'library_top';
         destinationUsesSelectedCardOwner = true;
       } else if (lower.includes('on top of your library')) {
         targetDestination = 'library_top';
-      } else if (/on the bottom of its owner['â€™]s library/.test(lower)) {
+      } else if (/on the bottom of its owner['’]s library/.test(lower)) {
         targetDestination = 'library_bottom';
         destinationUsesSelectedCardOwner = true;
       } else if (lower.includes('on the bottom of your library')) {
@@ -170,7 +280,7 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       }
 
       if (targetDestination === 'battlefield') {
-        battlefieldCounters = parseBattlefieldCounterClause(effectText);
+        battlefieldCounters = parseBattlefieldCounterClause(effectTextForTargets);
       }
 
       if (lower.includes('target nonland permanent card')) {
@@ -193,13 +303,20 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
         } else {
           const requiredTypeCreatureMatch = lower.match(/target\s+([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*)\s+creature\s+card/);
           if (requiredTypeCreatureMatch) {
-            targetFilterTypes = ['creature'];
-            targetFilterRequiredTypeWords = String(requiredTypeCreatureMatch[1] || '')
+            const qualifierWords = String(requiredTypeCreatureMatch[1] || '')
               .trim()
               .toLowerCase()
               .split(/\s+/)
               .map((word) => word.trim())
               .filter(Boolean);
+            if (qualifierWords.includes('or') || qualifierWords.includes('and/or')) {
+              // "target artifact or creature card" is a disjunction of card types (Restoration
+              // Gearsmith, Dukhara Scavenger, Dune Drifter), not a creature that must also be "artifact or".
+              targetFilterTypes = [...qualifierWords.filter((word) => word !== 'or' && word !== 'and/or'), 'creature'];
+            } else {
+              targetFilterTypes = ['creature'];
+              targetFilterRequiredTypeWords = qualifierWords;
+            }
           }
         }
 
@@ -316,7 +433,11 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
     } else if (/\bone or two targets?\b/.test(lower)) {
       minTargets = 1;
       maxTargets = 2;
-    } else if (/\btwo target\b/.test(lower)) {
+    } else if (/\btwo(?:\s+other)?\s+target\b/.test(lower)) {
+      minTargets = 2;
+      maxTargets = 2;
+    } else if (/\btarget\b[\s\S]{0,160}?\band\s+(?:another\s+)?target\b/.test(lower)) {
+      // "exchange control of target land you control and target land an opponent controls"
       minTargets = 2;
       maxTargets = 2;
     }
@@ -365,6 +486,13 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
         break;
       }
     }
+    // Two-slot exchanges must keep both controllers legal in one prompt.
+    if (
+      /\btarget\b[^.]{0,160}\byou control\b/.test(lower)
+      && /\btarget\b[^.]{0,160}\ban? opponent controls\b/.test(lower)
+    ) {
+      targetConstraint = undefined;
+    }
   }
 
   return {
@@ -392,6 +520,7 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
     targetCombatRole,
     minTargets,
     maxTargets,
+    ...(targetSlots ? { targetSlots } : {}),
   };
 }
 

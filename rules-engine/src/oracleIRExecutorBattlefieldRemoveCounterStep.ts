@@ -237,6 +237,8 @@ export function applyRemoveCounterStep(
         return {
           applied: true,
           state: { ...(state as any), players } as GameState,
+          // "Draw a card for each counter removed this way" reads this count.
+          count: removedTotal,
           log: [`Removed ${removedTotal} counter(s) from player ${targetPlayerId}`],
         };
       }
@@ -336,6 +338,7 @@ export function applyRemoveCounterStep(
       return {
         applied: true,
         state: { ...(state as any), battlefield } as GameState,
+        count: removedTotal,
         log: [`Removed ${removedTotal} counter(s) from ${String((battlefieldTarget as any).id || 'permanent')}`],
       };
     }

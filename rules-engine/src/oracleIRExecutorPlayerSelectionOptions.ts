@@ -19,6 +19,7 @@ import {
   parseLookChooseSelectionLimits,
 } from './oracleIRExecutorPlayerLookChooseLimits';
 import { cardMatchesLookChooseSelector } from './oracleIRExecutorPlayerLookChooseSelector';
+import { parseChoosesFromAmongThemTypeListClause } from './oracleIRParserChoosesFromAmongThem';
 import {
   getSearchLibraryMatches,
   isOptionalSearchLibraryStep,
@@ -382,6 +383,31 @@ export function buildPlayerChoiceAmongThemSelectionOptions(
 } | null {
   const raw = String(step.raw || '').trim();
   if (!/\bfrom among them\b/i.test(raw)) return null;
+
+  const typeList = parseChoosesFromAmongThemTypeListClause(raw);
+  if (typeList) {
+    let pool = resolveAntecedentContextualCards(ctx) as any[];
+    if (pool.length === 0) {
+      const controllerId = String(ctx.controllerId || '').trim();
+      const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === controllerId);
+      pool = readPlayerZoneCards(state, controllerId, player as any, 'library') as any[];
+    }
+    if (pool.length === 0) return null;
+    const selectable = pool.filter((card) =>
+      typeList.typePhrases.some((phrase) => cardMatchesLookChooseSelector(card, phrase)),
+    );
+    if (selectable.length === 0) return null;
+    const chooserIds = step.who ? resolvePlayers(state, step.who, ctx) : [ctx.controllerId];
+    const playerId = (String(chooserIds[0] || ctx.controllerId).trim() || ctx.controllerId) as PlayerID;
+    return {
+      playerId,
+      availableCards: pool,
+      selectableCardIds: selectable.map((card) => String(card?.id || '').trim()).filter(Boolean),
+      minSelections: typeList.typePhrases.length,
+      maxSelections: typeList.typePhrases.length,
+      filter: buildLookChooseLibrarySearchFilter(typeList.typePhrases.join(' or ')),
+    };
+  }
 
   const pool = resolveAntecedentContextualCards(ctx) as any[];
   if (pool.length === 0) return null;

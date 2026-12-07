@@ -711,7 +711,7 @@ export function buildResolutionEventDataFromGameState(
     attackingPlayerId: normalizeId(p?.attackingPlayerId),
     defendingPlayerId: normalizeId(p?.defendingPlayerId) ?? normalizeId(p?.attacking),
     types: String((p?.card?.type_line || '') as any)
-      .split(/[\sâ€”-]+/)
+      .split(/[\s—-]+/)
       .map(t => t.trim())
       .filter(Boolean),
   }));

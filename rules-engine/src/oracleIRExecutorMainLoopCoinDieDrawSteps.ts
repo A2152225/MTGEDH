@@ -14,6 +14,7 @@ import {
 } from './coinFlipIgnoreOneReplacement';
 import { shouldForceFirstFlipHeadsAndWin, markCoinFlipEventThisTurn } from './batch97CoinFlipForce';
 import { performDieRoll, performMultipleDieRolls } from './dieRoll';
+import { applyRollDieOracleStep } from './oracleIRExecutorRollDieStep';
 import { applyRegenerateStep } from './oracleIRExecutorBattlefieldStepHandlers';
 import { opponentsHaveCantWinEffect, playerHasCantLoseEffect } from './winEffectCards';
 import {
@@ -414,66 +415,26 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         break;
       }
       case 'roll_die': {
-        const players = step.who.kind === 'you' && controllerId ? [controllerId] : [];
-        if (players.length !== 1) {
+        const rollDieApplied = applyRollDieOracleStep(nextState, step, controllerId, currentCtx);
+        nextState = rollDieApplied.state;
+        log.push(...rollDieApplied.log);
+        if (!rollDieApplied.applied) {
           recordSkippedStep(
             step,
-            `Skipped roll die step (unsupported player selector): ${step.raw}`,
-            'unsupported_player_selector',
-            {
-              classification: 'ambiguous',
-            }
+            rollDieApplied.message || `Skipped roll die step: ${step.raw}`,
+            rollDieApplied.reason || 'unknown',
+            rollDieApplied.options,
           );
           break;
         }
-
-        const count = Math.max(1, Math.trunc(Number(step.count ?? 1)) || 1);
-        const forcedResult = Number(currentCtx.dieRollResult);
-        const rolls =
-          count === 1 && Number.isFinite(forcedResult) && forcedResult >= 1 && forcedResult <= step.sides
-            ? [{ result: forcedResult }]
-            : count === 1
-              ? [performDieRoll(players[0], step.sides)]
-              : [...performMultipleDieRolls(players[0], step.sides, count)];
-        const baseResults = rolls.map(roll => Number((roll as any).result)).filter(result => Number.isFinite(result));
-        const dieAdvantage = rolls.length === 1 && (rolls[0] as any) !== undefined && !(count === 1 && Number.isFinite(forcedResult) && forcedResult >= 1 && forcedResult <= step.sides)
-          ? countDieRollAdvantage(nextState, players[0]) : 0;
-        const results = dieAdvantage > 0
-          ? applyDieRollAdvantage(baseResults, dieAdvantage, () => Number((performDieRoll(players[0], step.sides) as any).result)).kept
-          : baseResults;
-        const total = results.reduce((sum, result) => sum + result, 0);
-        const displayedResult = count === 1 ? (results[0] ?? 0) : total;
-        const timestamp = Date.now();
-        const stateAny: any = nextState as any;
-        stateAny.lastDieRoll = {
-          playerId: players[0],
-          sides: step.sides,
-          count,
-          result: displayedResult,
-          results,
-          timestamp,
-        };
-        stateAny.lastDieRollByPlayer = stateAny.lastDieRollByPlayer || {};
-        stateAny.lastDieRollByPlayer[players[0]] = {
-          sides: step.sides,
-          count,
-          result: displayedResult,
-          results,
-          timestamp,
-        };
-        stateAny.dieRollsThisTurn = stateAny.dieRollsThisTurn || {};
-        const rollRecord = { sides: step.sides, count, result: displayedResult, results, timestamp };
-        stateAny.dieRollsThisTurn[players[0]] = Array.isArray(stateAny.dieRollsThisTurn[players[0]])
-          ? [...stateAny.dieRollsThisTurn[players[0]], rollRecord]
-          : [rollRecord];
-        nextState = stateAny as GameState;
         setLastStepOutcome(step, 'applied');
-        log.push(
-          count === 1
-            ? `[oracle-ir] ${players[0]} rolled d${step.sides}: ${displayedResult}`
-            : `[oracle-ir] ${players[0]} rolled ${count}d${step.sides}: ${results.join(', ')} (total ${total})`
-        );
         appliedSteps.push(step);
+        // "that many" / "that much" after a roll is the result (Atomwheel Acrobats, Dissatisfied Customer).
+        const rolled = controllerId ? getLastDieRollResultForPlayer(nextState, controllerId) : null;
+        if (rolled !== null && Number.isFinite(rolled)) {
+          lastReferenceAmount = rolled;
+          currentCtx = { ...currentCtx, referenceAmount: rolled };
+        }
         break;
       }
       case 'die_roll_results': {

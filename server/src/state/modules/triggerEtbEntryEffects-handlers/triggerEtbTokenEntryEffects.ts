@@ -160,7 +160,7 @@ export function triggerETBEffectsForToken(
         pendingExternalEtbTriggers.push(stackItem);
         recordTurnLimitedEtbTriggerQueued(state, trigger, String(perm.id || ''));
         
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
       }
 
       if (trigger.triggerType === 'chosen_type_creature_etb' && isCreature) {
@@ -187,7 +187,7 @@ export function triggerETBEffectsForToken(
           interveningIfSubjectSnapshot: buildInterveningIfSubjectSnapshot(token),
         } as any;
         pendingExternalEtbTriggers.push(stackItem);
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s chosen-type ETB trigger for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s chosen-type ETB trigger for token: ${trigger.description}`);
       }
 
       if (trigger.triggerType === 'chosen_type_creature_etb_or_attack' && isCreature) {
@@ -214,7 +214,7 @@ export function triggerETBEffectsForToken(
           interveningIfSubjectSnapshot: buildInterveningIfSubjectSnapshot(token),
         } as any;
         pendingExternalEtbTriggers.push(stackItem);
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s chosen-type enters-or-attacks trigger for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s chosen-type enters-or-attacks trigger for token: ${trigger.description}`);
       }
 
       if (trigger.triggerType === 'commander_you_control_etb_or_attack') {
@@ -318,7 +318,7 @@ export function triggerETBEffectsForToken(
         } as any;
         pendingExternalEtbTriggers.push(stackItem);
         
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
       }
       
       // permanent_etb triggers (Altar of the Brood style - triggers on ANY permanent)
@@ -375,7 +375,7 @@ export function triggerETBEffectsForToken(
         } as any;
         pendingExternalEtbTriggers.push(stackItem);
         
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s triggered ability for token: ${trigger.description}`);
       }
       
       // opponent_creature_etb triggers (Suture Priest, Authority of the Consuls)
@@ -437,7 +437,7 @@ export function triggerETBEffectsForToken(
           } as any;
           pendingExternalEtbTriggers.push(stackItem);
           
-          debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s opponent creature ETB trigger: ${trigger.description}`);
+          debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s opponent creature ETB trigger: ${trigger.description}`);
         }
       }
 
@@ -450,7 +450,7 @@ export function triggerETBEffectsForToken(
       );
       if (typedEtbStackItem) {
         pendingExternalEtbTriggers.push(typedEtbStackItem);
-        debug(2, `[triggerETBEffectsForToken] âš¡ ${trigger.cardName}'s typed ETB trigger for token: ${trigger.description}`);
+        debug(2, `[triggerETBEffectsForToken] ⚡ ${trigger.cardName}'s typed ETB trigger for token: ${trigger.description}`);
       }
     }
   }

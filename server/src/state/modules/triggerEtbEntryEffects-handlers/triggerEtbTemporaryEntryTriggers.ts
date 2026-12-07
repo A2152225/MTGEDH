@@ -137,6 +137,6 @@ export function queueTemporaryEtbTriggersForEntry(
     pushTriggerDoublerCopies(state, stackItem);
     persistTriggeredAbilityPush(ctx, stackItem);
 
-    debug(2, `[queueTemporaryEtbTriggersForEntry] âš¡ ${stackItem.sourceName}: ${stackItem.description}`);
+    debug(2, `[queueTemporaryEtbTriggersForEntry] ⚡ ${stackItem.sourceName}: ${stackItem.description}`);
   }
 }

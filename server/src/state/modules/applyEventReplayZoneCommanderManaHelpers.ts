@@ -40,9 +40,9 @@ export function replayAddCreatureType(permanent: any, typeToAdd: string): void {
   if (currentTypeLine.toLowerCase().includes(formattedType.toLowerCase())) {
     return;
   }
-  permanent.card.type_line = currentTypeLine.includes('â€”')
+  permanent.card.type_line = currentTypeLine.includes('—')
     ? `${currentTypeLine} ${formattedType}`
-    : `${currentTypeLine} â€” ${formattedType}`;
+    : `${currentTypeLine} — ${formattedType}`;
 }
 
 export function markReplayPermanentEnteredFromZone(permanent: any, zone: string): void {

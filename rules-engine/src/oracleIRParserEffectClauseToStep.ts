@@ -8,6 +8,7 @@
 //   isSimpleSelfEntersTappedReplacementEffect
 
 import type { OracleEffectStep } from './oracleIR';
+import { villainousChoiceChooserMeta } from './oracleIRVillainousChoiceChooser';
 import { buildAbilityClauses } from './oracleIRParserAbilityClauses';
 import { tryParseChooseModeHeaderOnly } from './oracleIRParserChooseMode';
 import { tryParseDelayedBattlefieldActionClause } from './oracleIRParserDelayedBattlefieldActions';
@@ -217,6 +218,15 @@ export function parseEffectClauseToStep(rawClause: string): OracleEffectStep {
   }
 
   {
+    // "gains trample and \"Whenever ..., draw ...\"" must not be claimed by the
+    // draw simple-action parser, which would see the verb inside the quote.
+    if (/\bgains?\b/i.test(clause) && /"[^"]+"/i.test(clause)) {
+      const parsed = tryParseTemporaryAbilityClause({ clause, rawClause, withMeta });
+      if (parsed) return parsed;
+    }
+  }
+
+  {
     const parsed = tryParseSimpleActionClause({ clause, rawClause, withMeta });
     if (parsed) return parsed;
   }
@@ -368,6 +378,7 @@ export function tryParseVillainousChoiceStep(
       },
     ],
     raw: `${chooserText} faces a villainous choice - ${optionAText}, or ${optionBText}`,
+    ...villainousChoiceChooserMeta(chooserText),
   };
 }
 

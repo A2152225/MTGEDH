@@ -583,7 +583,7 @@ export function applyDealCombatDamageTriggerQueue(
     }
 
     try {
-      collectRecipientVariantCombatDamageTriggers(ctx, battlefield, result as any, pendingCombatDamageTriggerEntries as any, shouldUsePersistedCombatDamageTriggersDuringReplay(ctx));
+      collectRecipientVariantCombatDamageTriggers(ctx, battlefield, result, pendingCombatDamageTriggerEntries as any, shouldUsePersistedCombatDamageTriggersDuringReplay(ctx));
     } catch (err) {
       debugWarn(1, ts() + ' [dealCombatDamage] Failed to queue recipient-variant combat damage triggers:', err);
     }

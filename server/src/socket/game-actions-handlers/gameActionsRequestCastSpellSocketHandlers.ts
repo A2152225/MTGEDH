@@ -94,7 +94,7 @@ export async function handleRequestCastSpellRequest(
     clearHumanAutoPassPauseOnAction(game as any, playerId, 'requestCastSpell');
 
     // STEP_ADDED already emits resolutionStepPrompt via the per-socket queue handler.
-    // Avoid a second emit of the same step � it re-opens CastSpellModal during loop replay
+    // Avoid a second emit of the same step — it re-opens CastSpellModal during loop replay
     // after the first prompt was already auto-answered.
     return;
   } catch (err: any) {

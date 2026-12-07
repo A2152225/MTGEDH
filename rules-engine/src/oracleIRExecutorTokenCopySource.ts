@@ -660,13 +660,35 @@ function resolveCopyTokenSource(
       if (referenceText === 'that artifact') return typeLine.includes('artifact');
       return typeLine.includes('creature');
     });
-    if (contextualCreatures.length === 1) {
-      return { kind: 'resolved', sourceObject: contextualCreatures[0] };
+    const uniqueContextualCreatures: any[] = [];
+    const seenContextualIds = new Set<string>();
+    for (const card of contextualCreatures) {
+      const id = String((card as any)?.id || (card as any)?.card?.id || '').trim();
+      if (id && seenContextualIds.has(id)) continue;
+      if (id) seenContextualIds.add(id);
+      uniqueContextualCreatures.push(card);
     }
-    if (contextualCreatures.length > 1) {
+    if (uniqueContextualCreatures.length === 1) {
+      return { kind: 'resolved', sourceObject: uniqueContextualCreatures[0] };
+    }
+    if (uniqueContextualCreatures.length > 1) {
+      const preferredIds = new Set(
+        [
+          ...chosenObjectIds,
+          String(ctx.targetCreatureId || ''),
+          String(ctx.targetPermanentId || ''),
+          String(ctx.selectorContext?.targetCreatureId || ''),
+          String(ctx.selectorContext?.targetPermanentId || ''),
+        ].map((id) => String(id || '').trim()).filter(Boolean),
+      );
+      const preferred = uniqueContextualCreatures.filter((card) =>
+        preferredIds.has(String((card as any)?.id || '').trim())
+        || preferredIds.has(String((card as any)?.card?.id || '').trim())
+      );
+      if (preferred.length === 1) return { kind: 'resolved', sourceObject: preferred[0] };
       return {
         kind: 'player_choice_required',
-        availableIds: contextualCreatures
+        availableIds: uniqueContextualCreatures
           .map((card) => String((card as any)?.id || '').trim())
           .filter(Boolean),
       };
@@ -680,7 +702,27 @@ function resolveCopyTokenSource(
         ? battlefieldIds.filter(id => chosenObjectIds.includes(id))
         : battlefieldIds
       : chosenObjectIds;
-    if (candidateIds.length !== 1) {
+    const objectMatchesThatReference = (object: any): boolean => {
+      if (!object) return false;
+      if (referenceText === 'that artifact') return typeLineHasWord(object, 'artifact');
+      if (referenceText === 'that permanent') return true;
+      return typeLineHasWord(object, 'creature');
+    };
+    const resolveCopyObjectById = (id: string): any | null => {
+      const normalizedId = String(id || '').trim();
+      if (!normalizedId) return null;
+      return (
+        (state.battlefield || []).find((perm) => String((perm as any)?.id || '').trim() === normalizedId)
+        || findSourceObjectByIdAcrossState(state, normalizedId)
+        || contextualCards.find((card) => String((card as any)?.id || '').trim() === normalizedId)
+        || null
+      );
+    };
+    const typedCandidateIds = candidateIds.filter((id) => objectMatchesThatReference(resolveCopyObjectById(id)));
+    const effectiveCandidateIds = Array.from(new Set(
+      (typedCandidateIds.length > 0 ? typedCandidateIds : candidateIds).map((id) => String(id || '').trim()).filter(Boolean),
+    ));
+    if (effectiveCandidateIds.length !== 1) {
       if (referenceText === 'that creature' || referenceText === 'that permanent') {
         const preferredTargetId = String(
           ctx.targetCreatureId ||
@@ -688,25 +730,22 @@ function resolveCopyTokenSource(
             ctx.selectorContext?.targetCreatureId ||
             ctx.selectorContext?.targetPermanentId ||
             ctx.selectorContext?.combatOpponentCreatureId ||
+            chosenObjectIds[0] ||
             ''
         ).trim();
         if (preferredTargetId) {
-          const preferredPermanent = (state.battlefield || []).find(
-            (perm) => String((perm as any)?.id || '').trim() === preferredTargetId
-          );
-          if (preferredPermanent) return { kind: 'resolved', sourceObject: preferredPermanent };
+          const preferredObject = resolveCopyObjectById(preferredTargetId);
+          if (preferredObject && objectMatchesThatReference(preferredObject)) {
+            return { kind: 'resolved', sourceObject: preferredObject };
+          }
         }
       }
-      return candidateIds.length > 1
-        ? { kind: 'player_choice_required', availableIds: candidateIds }
+      return effectiveCandidateIds.length > 1
+        ? { kind: 'player_choice_required', availableIds: effectiveCandidateIds }
         : { kind: 'unavailable' };
     }
-    const permanent = (state.battlefield || []).find(perm => String((perm as any)?.id || '').trim() === candidateIds[0]);
-    if (permanent) return { kind: 'resolved', sourceObject: permanent };
-    const offBattlefield = contextualCards.find(
-      (card) => String((card as any)?.id || '').trim() === candidateIds[0]
-    );
-    return offBattlefield ? { kind: 'resolved', sourceObject: offBattlefield } : { kind: 'unavailable' };
+    const resolvedObject = resolveCopyObjectById(effectiveCandidateIds[0]!);
+    return resolvedObject ? { kind: 'resolved', sourceObject: resolvedObject } : { kind: 'unavailable' };
   }
 
   if (referenceText === 'equipped creature') {

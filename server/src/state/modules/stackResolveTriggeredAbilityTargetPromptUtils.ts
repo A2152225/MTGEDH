@@ -14,10 +14,11 @@ import {
   type TriggeredBattlefieldTargetFilterMetadata,
 } from './triggeredAbilityBattlefieldTargetMatch.js';
 import { canPermanentBeTargetedByPlayer } from '../../rules-engine/targeting.js';
-import { inferTriggeredAbilityTargetMetadata } from './inferTriggeredAbilityTargetMetadata.js';
+import { inferTriggeredAbilityTargetMetadata, parseTwoDistinctTargetSlots } from './inferTriggeredAbilityTargetMetadata.js';
 import { isPermanentCardTypeLine } from './stackResolvePermanentSpellTypeUtils.js';
 import { stampMissingTargetMetadataAfterOptionalAccept } from './stackResolveTriggeredAbilityMissingTargetSafetyNet.js';
 import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
+import { permanentWithinReflexiveTargetBounds } from './reflexiveTargetBounds.js';
 
 /** Damage the trigger will deal, for the target prompt ("deals 3 damage", "deals damage equal to its power"). */
 function resolveTriggeredTargetDamagePreview(state: any, item: any, effectText: string): number | undefined {
@@ -58,7 +59,7 @@ function matchesTriggeredGraveyardTarget(card: any, metadata: {
     return false;
   }
 
-  const rawEffectText = String(metadata.rawEffectText || '').replace(/[â€™]/g, "'").toLowerCase();
+  const rawEffectText = String(metadata.rawEffectText || '').replace(/[’]/g, "'").toLowerCase();
   const artifactOrManaValueMatch = rawEffectText.match(
     /target\s+creature\s+card\s+in\s+your\s+graveyard\s+that'?s\s+an?\s+artifact\s+or\s+that\s+has\s+mana\s+value\s+(\d+)\s+or\s+less/,
   );
@@ -164,6 +165,20 @@ export function tryDeferTriggeredAbilityTargetSelection(
     return false;
   }
 
+  // "Tap or untap target permanent" (Merrow Reejerey) is owned by the special prompt that
+  // follows the target with the tap/untap choice; the generic prompt would drop that choice.
+  if (String(description || '').toLowerCase().includes('tap or untap target permanent')) {
+    return false;
+  }
+
+  // Modal "choose one" trigger (Junji): the mode is chosen first; target metadata inferred
+  // from one mode's text must not prompt before (or regardless of) the mode choice.
+  if ((item as any).requiresChoice === true
+    && Array.isArray((item as any).modalOptions)
+    && (item as any).modalOptions.length > 0) {
+    return false;
+  }
+
   const isReplaying = !!(ctx as any).isReplaying;
   const battlefield = state.battlefield || [];
   const targetZone = String((item as any).targetZone || '').toLowerCase();
@@ -265,7 +280,7 @@ export function tryDeferTriggeredAbilityTargetSelection(
         mandatory: true,
         effectId: String((item as any).id || sourceId || uid('graveyard_trigger')),
         cardName: sourceName,
-        title: `${sourceName} â€” Select from graveyard`,
+        title: `${sourceName} — Select from graveyard`,
         targetPlayerId: graveyardOwners.length === 1 ? String(graveyardOwners[0] || '') : '',
         minTargets: minSelectionCount,
         maxTargets: maxSelectionCount,
@@ -316,6 +331,13 @@ export function tryDeferTriggeredAbilityTargetSelection(
       debug(2, `[resolveTopOfStack] ${triggerType} requires graveyard target selection for ${sourceName}`);
       return true;
     }
+    if (minSelectionCount >= 1) {
+      // CR 603.3d / 608.2b: a triggered ability whose required graveyard target has no legal
+      // choice (Halo Forager after paying an X no card matches) does nothing; the IR fallback
+      // would only record a bogus "needs player choice" gap.
+      debug(2, `[resolveTopOfStack] ${triggerType} for ${sourceName} has no legal graveyard target; removed`);
+      return true;
+    }
   }
 
   // Graveyard-card targets are not also battlefield creatures.
@@ -327,8 +349,10 @@ export function tryDeferTriggeredAbilityTargetSelection(
     const targetFilterTypes = Array.isArray((item as any).targetFilterTypes) ? (item as any).targetFilterTypes : undefined;
     const targetFilterRequiredTypeWords = Array.isArray((item as any).targetFilterRequiredTypeWords) ? (item as any).targetFilterRequiredTypeWords : undefined;
     const targetFilterExcludeTypes = Array.isArray((item as any).targetFilterExcludeTypes) ? (item as any).targetFilterExcludeTypes : undefined;
-    const normalizedTargetType = String(targetType || '').toLowerCase();
-    const targetsBattlefield = PERMANENT_TRIGGER_TARGET_TYPES.has(normalizedTargetType) || normalizedTargetType === 'any';
+    const inferredTargetCounts = inferTriggeredAbilityTargetMetadata(String((item as any).effect || description || ''));
+    const twoSlots = inferredTargetCounts.targetSlots ?? parseTwoDistinctTargetSlots(String((item as any).effect || description || ''));
+    const normalizedTargetType = String(targetType || inferredTargetCounts.targetType || twoSlots?.[0]?.targetType || '').toLowerCase();
+    const targetsBattlefield = PERMANENT_TRIGGER_TARGET_TYPES.has(normalizedTargetType) || normalizedTargetType === 'any' || Boolean(twoSlots && twoSlots.length >= 2);
     const targetsPlayers = ['player', 'opponent', 'any', 'any target', 'any_target'].includes(normalizedTargetType);
     const validPermanentTargets = targetsBattlefield
       ? battlefield
@@ -357,6 +381,8 @@ export function tryDeferTriggeredAbilityTargetSelection(
             }
             // Hexproof/shroud (printed, equipment/aura, static and runtime grants).
             if (!canPermanentBeTargetedByPlayer(permanent, state, String(triggerController) as PlayerID)) return false;
+            // Reflexive bounds ("that player controls", tapped creature's power LKI).
+            if (!permanentWithinReflexiveTargetBounds(item, permanent)) return false;
             if (String((item as any).targetConstraint || '').toLowerCase() === 'opponent') {
               return String(permanent.controller || '') !== String(triggerController);
             }
@@ -387,7 +413,6 @@ export function tryDeferTriggeredAbilityTargetSelection(
           }))
       : [];
     const validTargets = [...validPermanentTargets, ...validPlayerTargets];
-    const inferredTargetCounts = inferTriggeredAbilityTargetMetadata(String((item as any).effect || description || ''));
     const minSelectionCount = Math.max(0, Number((item as any).minTargets ?? inferredTargetCounts.minTargets ?? 1));
     const requestedMaxSelectionCount = Math.max(minSelectionCount, Number((item as any).maxTargets ?? inferredTargetCounts.maxTargets ?? minSelectionCount));
     const maxSelectionCount = Math.min(validTargets.length, requestedMaxSelectionCount);
@@ -404,6 +429,93 @@ export function tryDeferTriggeredAbilityTargetSelection(
         ? 'any target'
         : `target ${targetType || 'object'}`),
     );
+
+    if ((targetsBattlefield || targetsPlayers) && twoSlots && twoSlots.length >= 2) {
+      const slotPrompts: any[] = [];
+      let slotsLegal = true;
+      for (const slot of twoSlots) {
+        const slotType = String(slot.targetType || 'permanent');
+        const slotTargets = battlefield
+          .filter((permanent: any) => {
+            if (!permanent) return false;
+            const typeLine = String(permanent.card?.type_line || '').toLowerCase();
+            if (!matchesTriggeredBattlefieldTarget(
+              slotType,
+              typeLine,
+              {
+                targetFilterTypes,
+                targetFilterRequiredTypeWords,
+                targetFilterExcludeTypes,
+                targetFilterRequiresOneOrMoreColors: (item as any).targetFilterRequiresOneOrMoreColors === true,
+                targetCombatRole: resolveTriggeredTargetCombatRole(item),
+              },
+              permanent,
+              state,
+            )) return false;
+            if (!canPermanentBeTargetedByPlayer(permanent, state, String(triggerController) as PlayerID)) return false;
+            if (slot.excludeSource && String(sourceId || '').trim() && String(permanent.id || '') === String(sourceId || '').trim()) return false;
+            if (slot.targetConstraint === 'opponent') {
+              return String(permanent.controller || '') !== String(triggerController);
+            }
+            if (slot.targetConstraint === 'you') {
+              return String(permanent.controller || '') === String(triggerController);
+            }
+            return true;
+          })
+          .map((permanent: any) => ({
+            id: permanent.id,
+            label: permanent.card?.name || 'Permanent',
+            description: permanent.card?.type_line || 'Permanent',
+            image: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
+          }));
+        if (slotTargets.length < 1) {
+          slotsLegal = false;
+          break;
+        }
+        slotPrompts.push({
+          type: ResolutionStepType.TARGET_SELECTION,
+          playerId: triggerController as PlayerID,
+          description: `${sourceName}: Choose ${slot.description || `target ${slotType}`}`,
+          mandatory: true,
+          sourceId,
+          sourceName,
+          validTargets: slotTargets,
+          targetTypes: [slotType],
+          minTargets: 1,
+          maxTargets: 1,
+          targetDescription: slot.description || `target ${slotType}`,
+          targetedTriggeredAbility: true,
+          triggerItem: item,
+          action: (item as any).action,
+          targetedTriggeredAbilitySourceName: sourceName,
+          targetedTriggeredAbilityDescription: description,
+          targetedTriggeredAbilityController: String(triggerController),
+          triggerStackItemId: String((item as any).id || ''),
+          ...(slot.excludeSource ? { excludeSource: true } : {}),
+          ...(slot.differentPlayers ? { differentPlayers: true } : {}),
+        });
+      }
+      if (slotsLegal && twoSlots.some((slot) => slot.differentPlayers)) {
+        const controllers = new Set(
+          slotPrompts[0]?.validTargets?.map((entry: any) => {
+            const permanent = battlefield.find((perm: any) => String(perm?.id || '') === String(entry?.id || ''));
+            return String(permanent?.controller || '').trim();
+          }).filter(Boolean) || [],
+        );
+        if (controllers.size < 2) slotsLegal = false;
+      }
+      if (slotsLegal && slotPrompts.length >= 2) {
+        const damagePreview = resolveTriggeredTargetDamagePreview(state, item, String((item as any).effect || description || ''));
+        for (const prompt of slotPrompts) {
+          queueResolveTopOfStackPrompt(ctx, {
+            ...prompt,
+            ...(typeof damagePreview === 'number' ? { damagePreview } : {}),
+          } as any);
+        }
+        debug(2, `[resolveTopOfStack] ${triggerType} requires ${slotPrompts.length} target slots for ${sourceName}`);
+        return true;
+      }
+    }
 
     if ((targetsBattlefield || targetsPlayers) && validTargets.length >= minSelectionCount) {
       const damagePreview = resolveTriggeredTargetDamagePreview(state, item, String((item as any).effect || description || ''));
@@ -425,6 +537,7 @@ export function tryDeferTriggeredAbilityTargetSelection(
         targetedTriggeredAbilitySourceName: sourceName,
         targetedTriggeredAbilityDescription: description,
         targetedTriggeredAbilityController: String(triggerController),
+        triggerStackItemId: String((item as any).id || ''),
         ...(typeof damagePreview === 'number' ? { damagePreview } : {}),
       } as any);
 

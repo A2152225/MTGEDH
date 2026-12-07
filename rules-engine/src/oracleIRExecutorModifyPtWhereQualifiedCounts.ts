@@ -64,7 +64,7 @@ export function tryEvaluateModifyPtWhereQualifiedCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of (.+) cards? in its controller['Ã¢â‚¬â„¢]?s graveyard$/i);
+    const m = raw.match(/^x is the number of (.+) cards? in its controller['’]?s graveyard$/i);
     if (m) {
       const classes = parseCardClassList(String(m[1] || ''));
       if (!classes) return null;
@@ -80,7 +80,7 @@ export function tryEvaluateModifyPtWhereQualifiedCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of (.+) cards? in target (?:opponent|player)['Ã¢â‚¬â„¢]?s (graveyard|hand|library|exile)$/i);
+    const m = raw.match(/^x is the number of (.+) cards? in target (?:opponent|player)['’]?s (graveyard|hand|library|exile)$/i);
     if (m) {
       const classes = parseCardClassList(String(m[1] || ''));
       if (!classes) return null;

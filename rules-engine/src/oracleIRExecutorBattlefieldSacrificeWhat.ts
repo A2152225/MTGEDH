@@ -290,8 +290,8 @@ export function parseSacrificeWhat(what: { readonly kind: string; readonly text?
 
   {
     const mentionsOpponentControl =
-      /^(?:your\s+)?opponents?['â€™]s?\s+/i.test(normalized) ||
-      /^opponent['â€™]s?\s+/i.test(normalized) ||
+      /^(?:your\s+)?opponents?['’]s?\s+/i.test(normalized) ||
+      /^opponent['’]s?\s+/i.test(normalized) ||
       /\b(?:your opponents|opponents)\s+control\b/i.test(normalized) ||
       /\b(?:an opponent|each opponent)\s+controls\b/i.test(normalized) ||
       /\byou\s+(?:don'?t|do not)\s+control\b/i.test(normalized);

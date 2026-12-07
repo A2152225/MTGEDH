@@ -54,7 +54,7 @@ export function tryEvaluateModifyPtWhereNegatedAndHybridCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of (other )?non[- ]?([a-z][a-z-]*) creatures (?:your opponents control|an opponent controls|you don['â€™]?t control|you do not control)$/i);
+    const m = raw.match(/^x is the number of (other )?non[- ]?([a-z][a-z-]*) creatures (?:your opponents control|an opponent controls|you don['’]?t control|you do not control)$/i);
     if (m) {
       const isOther = Boolean(String(m[1] || '').trim());
       const excludedQualifier = String(m[2] || '').toLowerCase();
@@ -84,7 +84,7 @@ export function tryEvaluateModifyPtWhereNegatedAndHybridCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of (other )?non[- ]?([a-z][a-z-]*) permanents (?:your opponents control|an opponent controls|you don['â€™]?t control|you do not control)$/i);
+    const m = raw.match(/^x is the number of (other )?non[- ]?([a-z][a-z-]*) permanents (?:your opponents control|an opponent controls|you don['’]?t control|you do not control)$/i);
     if (m) {
       const isOther = Boolean(String(m[1] || '').trim());
       const excludedQualifier = String(m[2] || '').toLowerCase();

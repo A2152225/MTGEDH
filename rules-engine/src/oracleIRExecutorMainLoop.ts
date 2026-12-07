@@ -33,6 +33,10 @@ import { tryApplyMainLoopCopyDestroySteps } from './oracleIRExecutorMainLoopCopy
 import { tryApplyMainLoopLateSteps } from './oracleIRExecutorMainLoopLateSteps';
 import { matchOptionalHandOrBattlefieldInsteadChoice } from './oracleIRExecutorOptionalDestinationChoice';
 import { lookedAtAntecedentMetadata } from './oracleIRExecutorOptionalAntecedent';
+import { isThatManyFollowupOfDeferredChoice } from './oracleIRExecutorThatManyAfterChoice';
+import { attachPreventionFollowUpStep } from './damagePreventionFollowUps';
+import { clearPerformedPlayerChoiceGaps } from './oracleIRPerformedChoiceGapClear';
+import { isAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -44,6 +48,7 @@ const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'exile',
   'explore',
   'flip_coin',
+  'roll_die',
   'look_choose_from_top',
   'look_select_top',
   'library_chaos_exchange',
@@ -146,16 +151,17 @@ export function applyOracleIRStepsToGameStateImpl(
   let lastClashWon = typeof ctx.lastClashWon === 'boolean' ? ctx.lastClashWon : undefined;
   let lastCollectedEvidence = typeof ctx.lastCollectedEvidence === 'boolean' ? ctx.lastCollectedEvidence : undefined;
   let lastSetInMotionScheme = (ctx as any).lastSetInMotionScheme;
+  const inheritedOutcome = (ctx as any).lastActionOutcome ?? (ctx as any).lastStepOutcome ?? null;
   let lastStepOutcome: {
     readonly kind: StepOutcomeKind;
     readonly stepKind: OracleEffectStep['kind'];
     readonly count?: number;
-  } | null = null;
+  } | null = inheritedOutcome;
   let lastActionOutcome: {
     readonly kind: StepOutcomeKind;
     readonly stepKind: OracleEffectStep['kind'];
     readonly count?: number;
-  } | null = null;
+  } | null = inheritedOutcome;
   let lastConditionalEvaluation: boolean | null = null;
   let replayMutations: OracleIRReplayMutation[] = [];
   // A conditional whose condition was false contributes no effect, so it is only worth recording in
@@ -279,7 +285,9 @@ export function applyOracleIRStepsToGameStateImpl(
     if (
       options.haltOnPlayerChoiceRequired === true &&
       reasonCode === 'player_choice_required' &&
-      HALT_ON_PLAYER_CHOICE_STEP_KINDS.has(String(step.kind || ''))
+      (HALT_ON_PLAYER_CHOICE_STEP_KINDS.has(String(step.kind || ''))
+        // A handler can ask to halt for one prompt of a kind that otherwise continues (any-number tap).
+        || skipOptions.metadata?.haltForPlayerChoice === true)
     ) {
       haltedForPlayerChoice = true;
     }
@@ -545,6 +553,18 @@ export function applyOracleIRStepsToGameStateImpl(
     if (step.kind !== 'conditional') {
       lastConditionalEvaluation = null;
     }
+    if (isThatManyFollowupOfDeferredChoice(step, lastStepOutcome)) {
+      // "... then draw that many cards" waits for the deferred choice it counts.
+      pendingContinuationSteps = [...(pendingContinuationSteps ?? []), ...steps.slice(relativeIndex)] as OracleEffectStep[];
+      break;
+    }
+    const armedPreventionState = attachPreventionFollowUpStep(nextState, step, currentCtx);
+    if (armedPreventionState) {
+      nextState = armedPreventionState;
+      appliedSteps.push(step);
+      log.push(`[oracle-ir] Prevention follow-up armed: ${(step as any).raw ?? step.kind}`);
+      continue;
+    }
     const isOptional = Boolean((step as any).optional);
     const optionalLookLibraryStep =
       isOptional &&
@@ -555,6 +575,11 @@ export function applyOracleIRStepsToGameStateImpl(
       currentCtx.interactivePlayerChoices === true &&
       step.kind === 'discard' &&
       (step as any).amount?.kind === 'any_number';
+    // "You may tap any number of ..." asks which ones; choosing none is declining, so no separate may prompt.
+    const optionalAnyNumberTapStep =
+      isOptional &&
+      currentCtx.interactivePlayerChoices === true &&
+      isAnyNumberTapOrUntapStep(step);
     const optionalGrantGraveyardDuringResolutionStep =
       isOptional &&
       step.kind === 'grant_graveyard_permission' &&
@@ -615,7 +640,13 @@ export function applyOracleIRStepsToGameStateImpl(
       pendingContinuationSteps = steps.slice(relativeIndex + 2) as OracleEffectStep[];
       break;
     }
-    if (isOptional && !options.allowOptional && !optionalLookLibraryStep && !optionalAnyNumberDiscardStep) {
+    if (
+      isOptional
+      && !options.allowOptional
+      && !optionalLookLibraryStep
+      && !optionalAnyNumberDiscardStep
+      && !optionalAnyNumberTapStep
+    ) {
       if (options.declineOptionalSteps) {
         log.push(`Declined optional step: ${(step as any).raw ?? step.kind}`);
         setLastStepOutcome(step, 'choice_required');
@@ -690,6 +721,7 @@ export function applyOracleIRStepsToGameStateImpl(
       case 'prevent_library_search':
       case 'skip_next_draw_step':
       case 'skip_next_turn':
+      case 'skip_next_combat_phase':
       case 'end_turn':
       case 'end_combat_phase':
       case 'gain_control':
@@ -774,6 +806,7 @@ export function applyOracleIRStepsToGameStateImpl(
       case 'register_lose_game_replacement':
       case 'gain_life':
       case 'lose_life':
+      case 'set_life':
       case 'add_player_counter':
       case 'pay_energy':
       case 'double_player_counters':
@@ -840,7 +873,7 @@ export function applyOracleIRStepsToGameStateImpl(
     }
   }
 
-  nextState = appendOracleAutomationGapRecords(nextState, localAutomationGaps);
+  nextState = appendOracleAutomationGapRecords(clearPerformedPlayerChoiceGaps(nextState, appliedSteps, ctx), localAutomationGaps);
   if (stepLedger.size > 0) {
     (nextState as any).oracleIrStepLedger = snapshotStepLedger(stepLedger);
   }
@@ -865,8 +898,10 @@ export function applyOracleIRStepsToGameStateImpl(
       : {}),
     ...(lastMovedCards.length > 0 ? { lastMovedCards } : {}),
     ...(lastMilledCards.length > 0 ? { lastMilledCards } : {}),
+    ...(lastExiledCards.length > 0 ? { lastExiledCards } : {}),
     ...(lastSacrificedPermanents.length > 0 ? { lastSacrificedPermanents } : {}),
     ...(lastRevealedCardCount > 0 ? { lastRevealedCardCount } : {}),
+    ...(Number.isFinite(lastReferenceAmount) ? { lastReferenceAmount } : {}),
     ...(lastMovedCountByPlayer ? { lastMovedCountByPlayer } : {}),
     ...(replayMutations.length > 0 ? { replayMutations } : {}),
     ...(Array.isArray(currentCtx.lastAntecedentBattlefieldPermanentIds)

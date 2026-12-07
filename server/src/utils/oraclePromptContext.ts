@@ -400,6 +400,12 @@ export function extractModalModesForSpellCast(
       | undefined;
     for (const ability of ir.abilities || []) {
       for (const step of ability.steps || []) {
+        // "X faces a villainous choice — A, or B" is a resolution choice
+        // (often per target, by that object's controller), not a Choose-one
+        // modal spell. Treating it as CAST mode_selection skips targeting.
+        if (step?.kind === 'choose_mode' && /\bfaces a villainous choice\b/i.test(String((step as { raw?: string }).raw || ''))) {
+          continue;
+        }
         if (step?.kind === 'choose_mode') {
           chooseModeStep = step as typeof chooseModeStep;
           break;
@@ -411,6 +417,9 @@ export function extractModalModesForSpellCast(
     const irModes = Array.isArray(chooseModeStep?.modes) ? chooseModeStep.modes : [];
     if (irModes.length < 2) {
       return legacy;
+    }
+    if (/\bfaces a villainous choice\b/i.test(oracleText) && !legacy) {
+      return undefined;
     }
 
     // IR mode raw text swaps the card name for "this permanent"; show the printed bullet.

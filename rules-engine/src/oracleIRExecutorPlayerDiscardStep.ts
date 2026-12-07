@@ -27,7 +27,14 @@ import {
   resolvePlayers as resolvePlayersUnfiltered,
 } from './oracleIRExecutorPlayerUtils';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { discardUpToLimit } from './oracleIRExecutorDiscardUpTo';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { playerProtectedFromOpponentDiscard } from './sacrificeCauseProtection';
+
+function isDiscardEntireHandStep(step: { raw?: string; amount?: { kind?: string } }): boolean {
+  if ((step.amount as any)?.kind === 'all') return true;
+  return /discard(?:s)? (?:your|their|his or her|that player's) hand/i.test(String(step.raw || ''));
+}
 
 function resolvePlayers(state: GameState, who: any, ctx: OracleIRExecutionContext): PlayerID[] {
   return resolvePlayersUnfiltered(state, who, ctx).filter((id) =>
@@ -39,7 +46,8 @@ export function discardSelectorRequiresPlayerChoice(
   step: Extract<OracleEffectStep, { kind: 'discard' }>,
 ): boolean {
   if ((step.amount as any)?.kind === 'any_number') return true;
-  if ((step.amount as any)?.kind === 'all') return false;
+  if (discardUpToLimit(step) !== null) return true;
+  if (isDiscardEntireHandStep(step)) return false;
   if (step.target) return true;
 
   const amountRaw = String((step.amount as any)?.raw || '').trim().toLowerCase();
@@ -172,14 +180,16 @@ export function buildDiscardSelectionOptionsForPlayer(
     };
   }
 
-  if ((step.amount as any)?.kind === 'any_number') {
+  const upToLimit = discardUpToLimit(step);
+  if ((step.amount as any)?.kind === 'any_number' || upToLimit !== null) {
     if (options.length === 0) return null;
+    const oneOrMore = /\bone or more\b/i.test(String(step.raw || ''));
     return {
       playerId,
       options,
       discardCount: 0,
-      minDiscardCount: 0,
-      maxDiscardCount: options.length,
+      minDiscardCount: oneOrMore ? 1 : 0,
+      maxDiscardCount: upToLimit !== null ? Math.min(upToLimit, options.length) : options.length,
       anyNumberDiscard: true,
       currentHandSize: hand.length,
       maxHandSize: 0,
@@ -270,7 +280,8 @@ export function applyDiscardStep(
     }
   }
 
-  if ((step.amount as any)?.kind === 'any_number') {
+  const upToLimit = discardUpToLimit(step);
+  if ((step.amount as any)?.kind === 'any_number' || upToLimit !== null) {
     const players = resolvePlayers(state, step.who, ctx);
     if (players.length === 0) {
       return {
@@ -280,8 +291,35 @@ export function applyDiscardStep(
       };
     }
 
-    const chosenIds = getNormalizedChosenIds(ctx);
+    // Only hand cards are discard choices: a trigger's bound objects (the entering creature, a
+    // chosen target) are not "cards you chose to discard".
+    const handCardIds = new Set<string>(players.flatMap((playerId) => {
+      const owner = state.players.find((entry) => entry.id === playerId) as any;
+      return (Array.isArray(owner?.hand) ? owner.hand : []).map((card: any) => String(card?.id || '').trim());
+    }));
+    const boundIds = getNormalizedChosenIds(ctx);
+    const chosenIds = boundIds.filter((id) => handCardIds.has(id));
+    const discardAnswered = (ctx.selectorContext as { discardSelectionAnswered?: boolean } | undefined)?.discardSelectionAnswered === true;
+    const oneOrMore = /\bone or more\b/i.test(String(step.raw || ''));
     if (chosenIds.length === 0) {
+      if (boundIds.length > 0) {
+        return {
+          applied: true,
+          state,
+          log: [`${players[0]} already discarded ${boundIds.length} card(s): ${step.raw}`],
+          lastDiscardedCardCount: boundIds.length,
+          lastDiscardedCards: [],
+        };
+      }
+      if (discardAnswered && !oneOrMore) {
+        return {
+          applied: true,
+          state,
+          log: [`${players[0]} discards 0 card(s): ${step.raw}`],
+          lastDiscardedCardCount: 0,
+          lastDiscardedCards: [],
+        };
+      }
       if (ctx.interactivePlayerChoices) {
         const built = buildDiscardSelectionOptions(state, step, ctx);
         if (!built || built.options.length === 0) {
@@ -325,7 +363,8 @@ export function applyDiscardStep(
         .map((card: any) => String(card?.id || '').trim())
         .filter(Boolean)
     );
-    const filteredChosenIds = chosenIds.filter(id => validIds.has(id));
+    const validChosenIds = chosenIds.filter(id => validIds.has(id));
+    const filteredChosenIds = upToLimit !== null ? validChosenIds.slice(0, upToLimit) : validChosenIds;
 
     const result = discardSpecificCardsForPlayer(state, players[0], filteredChosenIds, bridgeOptions);
     if (!result.applied) {
@@ -371,10 +410,11 @@ export function applyDiscardStep(
     const log: string[] = [];
     let totalDiscarded = 0;
     const allDiscarded: any[] = [];
+    const countByPlayer: Record<string, number> = Object.fromEntries(players.map((id) => [id, 0]));
     let ledgerRecordedViaBridge = false;
     for (const playerId of players) {
       const player = nextState.players.find((entry) => entry.id === playerId) as any;
-      const hand = Array.isArray(player?.hand) ? [...player.hand] : [];
+      const hand = readPlayerZoneCards(nextState, playerId, player, 'hand');
       const matching = step.target
         ? hand.filter((card: any) => handCardMatchesDiscardTarget(card, step.target, ctx))
         : hand;
@@ -395,6 +435,7 @@ export function applyDiscardStep(
       nextState = result.state;
       log.push(...result.log);
       totalDiscarded += result.discardedCount;
+      countByPlayer[playerId] = result.discardedCount;
       allDiscarded.push(...result.discardedCards);
       if (result.ledgerRecordedViaBridge) ledgerRecordedViaBridge = true;
     }
@@ -404,6 +445,7 @@ export function applyDiscardStep(
         state: nextState,
         log,
         lastDiscardedCardCount: totalDiscarded,
+        ...(players.length > 1 ? { lastMovedCountByPlayer: countByPlayer } : {}),
         lastDiscardedCards: allDiscarded,
         lastMovedCards: allDiscarded,
       },
@@ -411,15 +453,16 @@ export function applyDiscardStep(
     );
   }
 
-  if (/discard your hand/i.test(String(step.raw || ''))) {
+  if (/discard(?:s)? (?:your|their|his or her|that player's) hand/i.test(String(step.raw || ''))) {
     let nextState = state;
     const log: string[] = [];
     let totalDiscarded = 0;
     const allDiscarded: any[] = [];
+    const countByPlayer: Record<string, number> = Object.fromEntries(players.map((id) => [id, 0]));
     let ledgerRecordedViaBridge = false;
     for (const playerId of players) {
       const player = nextState.players.find((entry) => entry.id === playerId) as any;
-      const hand = Array.isArray(player?.hand) ? [...player.hand] : [];
+      const hand = readPlayerZoneCards(nextState, playerId, player, 'hand');
       if (hand.length === 0) continue;
       const result = discardSpecificCardsForPlayer(
         nextState,
@@ -437,6 +480,7 @@ export function applyDiscardStep(
       nextState = result.state;
       log.push(...result.log);
       totalDiscarded += result.discardedCount;
+      countByPlayer[playerId] = result.discardedCount;
       allDiscarded.push(...result.discardedCards);
       if (result.ledgerRecordedViaBridge) ledgerRecordedViaBridge = true;
     }
@@ -446,6 +490,7 @@ export function applyDiscardStep(
         state: nextState,
         log,
         lastDiscardedCardCount: totalDiscarded,
+        ...(players.length > 1 ? { lastMovedCountByPlayer: countByPlayer } : {}),
         lastDiscardedCards: allDiscarded,
         lastMovedCards: allDiscarded,
       },
@@ -708,6 +753,7 @@ export function applyDiscardStep(
   const log: string[] = [];
   let totalDiscarded = 0;
   let greatestDiscarded = 0;
+  const countByPlayer: Record<string, number> = Object.fromEntries(players.map((id) => [id, 0]));
   const discardedCards: any[] = [];
   let ledgerRecordedViaBridge = false;
   for (const playerId of players) {
@@ -725,6 +771,7 @@ export function applyDiscardStep(
     const discardedCount = Math.max(0, Number(result.discardedCount) || 0);
     totalDiscarded += discardedCount;
     greatestDiscarded = Math.max(greatestDiscarded, discardedCount);
+    countByPlayer[playerId] = discardedCount;
     if (result.ledgerRecordedViaBridge) ledgerRecordedViaBridge = true;
     if (Array.isArray(result.discardedCards)) discardedCards.push(...result.discardedCards);
     log.push(...result.log);
@@ -736,6 +783,7 @@ export function applyDiscardStep(
     log,
     lastDiscardedCardCount: totalDiscarded,
     lastGreatestDiscardedCardCount: greatestDiscarded,
+    ...(players.length > 1 ? { lastMovedCountByPlayer: countByPlayer } : {}),
     lastDiscardedCards: discardedCards,
     lastMovedCards: discardedCards,
   }, ledgerRecordedViaBridge);

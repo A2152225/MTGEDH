@@ -1,12 +1,14 @@
-﻿/**
+/**
  * Generic "remove all counters from up to one target permanent or opponent"
  * + "next spell costs {1} less for each counter removed this way" patterns
  * (Mutated Cultist-style).
  */
 import type { OracleEffectStep } from './oracleIR';
 
+// Accepts qualified single targets too ("target nonland permanent you control",
+// "target creature an opponent controls"), not only bare "target permanent".
 const REMOVE_ALL_COUNTERS_RE =
-  /^remove\s+all\s+counters\s+from\s+(up\s+to\s+one\s+target\s+permanent(?:\s+or\s+opponent)?|target\s+permanent(?:\s+or\s+opponent)?|up\s+to\s+one\s+target\s+opponent|target\s+opponent)$/i;
+  /^remove\s+all\s+counters\s+from\s+((?:up\s+to\s+one\s+)?target\s+(?:(?:non)?[a-z][a-z'\u2019-]*,?\s+){0,3}?(?:permanent|creature|artifact|enchantment|land|planeswalker|battle|opponent|player)(?:\s+or\s+(?:opponent|player|creature|permanent))?(?:\s+(?:you|an\s+opponent)\s+controls?|\s+you\s+don['\u2019]t\s+control)?)$/i;
 
 const NEXT_SPELL_COST_REDUCE_RE =
   /^the\s+next\s+spell\s+you\s+cast\s+this\s+turn\s+costs\s+(\{[^}]+\})\s+less\s+to\s+cast\s+for\s+each\s+counter\s+removed\s+this\s+way$/i;

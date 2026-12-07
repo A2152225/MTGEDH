@@ -86,7 +86,7 @@ export async function handleEquipAbilityRequest(
       equipCost = `{${specialAttachMatch[1]}}`;
       debug(2, `[equipAbility] Detected special attach ability targeting opponent creatures: ${equipCost}`);
     } else {
-      // Supports patterns like: "Equip {2}", "Equip {1}{W}", "EquipG��Pay 3 life"
+      // Supports patterns like: "Equip {2}", "Equip {1}{W}", "Equip—Pay 3 life"
       const equipCostMatch = oracleText.match(/equip\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
       equipCost = equipCostMatch ? equipCostMatch[1] : "{0}";
     }
@@ -97,7 +97,7 @@ export async function handleEquipAbilityRequest(
     const hasMetalcraftEquipReduction = !targetsOpponentCreatures && battlefield.some((p: any) => {
       if (p.controller !== playerId) return false;
       const pOracle = (p.card?.oracle_text || '').toLowerCase();
-      // Puresteel Paladin: "Metalcraft G�� Equipment you control have equip {0}"
+      // Puresteel Paladin: "Metalcraft — Equipment you control have equip {0}"
       return pOracle.includes('metalcraft') && 
              pOracle.includes('equipment') && 
              pOracle.includes('equip') && 

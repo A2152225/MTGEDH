@@ -304,6 +304,7 @@ export function applyChoicePromptEvents(ctx: GameContext, e: GameEvent): boolean
               const exiledCard = {
                 ...movedCard,
                 zone: 'exile',
+                ...((e as any).faceDown === true ? { faceDown: true } : {}),
                 ...(sourceId ? { exiledWith: sourceId, exiledWithSourceId: sourceId } : {}),
               };
               (zone.exile as any[]).push(exiledCard);

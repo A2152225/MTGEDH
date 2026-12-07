@@ -887,6 +887,8 @@ export function tryApplyMoveZoneGuardsFromCommandZonePermanentToHand(args: MoveZ
       };
     }
 
+    // "..., then draws that many cards": each player's own number of cards moved.
+    const countByPlayer: Record<string, number> = {};
     for (const player of (nextState.players || []) as any[]) {
       const result =
         step.to === 'battlefield'
@@ -907,9 +909,11 @@ export function tryApplyMoveZoneGuardsFromCommandZonePermanentToHand(args: MoveZ
           : moveAllMatchingFromHand(nextState, player.id, parsedEachPlayersHand.cardType, step.to);
       nextState = result.state;
       log.push(...result.log);
+      const moved = (result as { movedCards?: readonly unknown[] }).movedCards;
+      if (Array.isArray(moved)) countByPlayer[player.id] = moved.length;
     }
 
-    return { applied: true, state: nextState, log };
+    return { applied: true, state: nextState, log, lastMovedCountByPlayer: countByPlayer };
   }
 
   const guardArgsFromGraveyard: MoveZoneGuardArgs = {

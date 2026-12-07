@@ -105,6 +105,7 @@ export function evaluateModifyPtWhereX(
       raw,
       evaluateInner,
       sourceObjectType: String((ctx as any)?.sourceObjectType || ''),
+      ctx,
     });
     if (arithmetic !== null) return arithmetic;
   }
@@ -386,7 +387,7 @@ export function evaluateModifyPtWhereX(
     if (lateReferenceStats !== null) return lateReferenceStats;
   }
 
-  // â”€â”€ Safe-skips (non-deterministic or complex context) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Safe-skips (non-deterministic or complex context) ────────────────────
   // Random numbers
   if (/^x is a number chosen at random$/i.test(raw)) return null;
   // Noted numbers

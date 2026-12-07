@@ -104,7 +104,7 @@ export function checkMiracle(
     return { hasMiracle: false, miracleCost: null, source: null };
   }
 
-  const miracleMatch = oracleText.match(/miracle[��\s]*(\{[^}]+\}(?:\{[^}]+\})*)/i);
+  const miracleMatch = oracleText.match(/miracle[—–\s]*(\{[^}]+\}(?:\{[^}]+\})*)/i);
   if (miracleMatch) {
     return { hasMiracle: true, miracleCost: miracleMatch[1], source: 'native', sourceName: String(card?.name || '') };
   }

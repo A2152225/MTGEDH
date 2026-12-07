@@ -17,6 +17,10 @@ import type {
 import { resolvePlayers } from '../../../../../rules-engine/src/oracleIRExecutorPlayerUtils.js';
 import { resolveOracleQuantity } from '../../../../../rules-engine/src/oracleIRExecutorResolveQuantity.js';
 import { parseSimplePermanentTypeFromText } from '../../../../../rules-engine/src/oracleIRExecutorBattlefieldParser.js';
+import {
+  anyNumberTapCandidateIds,
+  parseAnyNumberTapSelector,
+} from '../../../../../rules-engine/src/oracleIRExecutorTapAnyNumberSelection.js';
 import { hasExecutorClass } from '../../../../../rules-engine/src/oracleIRExecutorPermanentUtils.js';
 import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
@@ -235,6 +239,36 @@ export function queueTapOrUntapChoicePromptsFromOracleIRResult(
     const queueKey = `tap_or_untap:${targetText}:${String(step.raw || '')}`;
     if (queuedKeys.has(queueKey)) continue;
     queuedKeys.add(queueKey);
+
+    // "tap any number of untapped Gates you control": pick 1..all candidates; cancel picks none.
+    const anyNumber = parseAnyNumberTapSelector(targetText);
+    if (anyNumber) {
+      const candidateIds = anyNumberTapCandidateIds(state, anyNumber, String(params.controller));
+      if (candidateIds.length === 0) continue;
+      ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+        type: ResolutionStepType.TAP_UNTAP_TARGET,
+        playerId: params.controller,
+        description: `${sourceName}: ${String(step.raw || targetText).trim()}`,
+        mandatory: false,
+        sourceId,
+        sourceName,
+        action: step.mode === 'untap' || /^(?:you may )?untap\b/i.test(String(step.raw || '').trim()) ? 'untap' : 'tap',
+        targetFilter: {
+          types: anyNumber.cardType ? [anyNumber.cardType] : [],
+          ...(anyNumber.cardType ? {} : { subtypes: [...anyNumber.subtypes] }),
+          controller: anyNumber.controller,
+          tapStatus: anyNumber.tapStatus,
+          excludeSource: false,
+        },
+        targetCount: candidateIds.length,
+        minTargetCount: 1,
+        validTargetIds: candidateIds,
+        // Answering (or declining) performs the deferred step: drop its player_choice record.
+        oracleIrAnsweredGapRaws: [String(step.raw || '').trim()].filter(Boolean),
+        title: sourceName,
+      } as any, result, params) as any);
+      continue;
+    }
 
     const { types, controller: controllerFilter, targetCount } = inferTapUntapTargetFilter(
       targetText,

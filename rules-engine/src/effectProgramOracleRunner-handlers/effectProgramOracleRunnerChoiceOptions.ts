@@ -12,6 +12,11 @@ import { ChoiceEventType, type ChoiceOption, type ChoiceResponse } from '../choi
 import type { EffectProgramRuntime } from '../effectProgram';
 import { listEligibleChooseOpponentIds } from '../oracleIRExecutorPlayerUtils';
 import { normalizeChoiceResponseSelections } from './effectProgramOracleRunnerChoiceNormalize';
+import {
+  buildGraveyardCardTargetOptions,
+  readGraveyardCardTargetPhrase,
+} from './effectProgramOracleRunnerGraveyardTargetOptions';
+import { parseChooseExactlyNPermanentChoice } from '../oracleIRChooseExactlyNPermanentChoice';
 
 export function hasNonEmptyChoiceOptions(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0;
@@ -19,7 +24,14 @@ export function hasNonEmptyChoiceOptions(value: unknown): boolean {
 
 export function inferOracleIRTargetTypes(oracleStep: unknown): readonly string[] {
   const kind = String((oracleStep as any)?.kind || '');
+  if (kind === 'player_choice') {
+    const exact = parseChooseExactlyNPermanentChoice(String((oracleStep as any)?.raw || ''));
+    if (exact) return exact.permanentKind === 'creature' ? ['creature'] : ['permanent'];
+  }
   if (kind === 'choose_target_creature') {
+    if (readGraveyardCardTargetPhrase(String((oracleStep as any)?.target?.text || (oracleStep as any)?.raw || ''))) {
+      return ['card'];
+    }
     return ['creature'];
   }
 
@@ -33,7 +45,10 @@ export function buildOracleIRTargetSelectionOptions(
   programSourceId?: string
 ): readonly ChoiceOption[] {
   const kind = String((oracleStep as any)?.kind || '');
-  if (kind !== 'choose_target_creature') {
+  const exactChoice = kind === 'player_choice'
+    ? parseChooseExactlyNPermanentChoice(String((oracleStep as any)?.raw || ''))
+    : null;
+  if (kind !== 'choose_target_creature' && !exactChoice) {
     return [];
   }
 
@@ -43,9 +58,13 @@ export function buildOracleIRTargetSelectionOptions(
     (oracleStep as any)?.raw ||
     ''
   ).toLowerCase();
-  const requiresYouControl = /\byou control\b/.test(rawTargetText);
+  const requiresYouControl = exactChoice ? exactChoice.youControl : /\byou control\b/.test(rawTargetText);
   const requiresOpponentControl = /\bopponents? controls?\b|\ban opponent controls\b/.test(rawTargetText);
   const requiresNotYouControl = /\byou (?:do not|don['’]t) control\b/.test(rawTargetText);
+  const graveyardPhrase = readGraveyardCardTargetPhrase(rawTargetText);
+  if (graveyardPhrase) {
+    return buildGraveyardCardTargetOptions(state, controllerId, graveyardPhrase);
+  }
   const sourceId = String((oracleStep as any)?.sourceId || programSourceId || '').trim();
 
   return (((state as any).battlefield || []) as any[])
@@ -56,7 +75,8 @@ export function buildOracleIRTargetSelectionOptions(
       }
 
       const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
-      if (!typeLine.includes('creature')) {
+      const requiresCreature = exactChoice ? exactChoice.permanentKind === 'creature' : true;
+      if (requiresCreature && !typeLine.includes('creature')) {
         return false;
       }
 

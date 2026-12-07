@@ -35,6 +35,7 @@ import {
   applyAddExtraCombat,
   applyEndCombatPhaseStep,
   applyEndTurnStep,
+  applySkipNextCombatPhaseStep,
   applySkipNextDrawStep,
   applySkipNextTurnStep,
   applyTakeExtraTurn,
@@ -270,6 +271,11 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
         applyHandledStepResult(step, result);
         break;
       }
+      case 'skip_next_combat_phase': {
+        const result = applySkipNextCombatPhaseStep(nextState, step, currentCtx);
+        applyHandledStepResult(step, result);
+        break;
+      }
       case 'end_turn': {
         const result = applyEndTurnStep(nextState, step);
         applyHandledStepResult(step, result);
@@ -393,7 +399,12 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
       }
       case 'shuffle_zones_into_library': {
         const result = applyShuffleZonesIntoLibraryStep(nextState, step, currentCtx);
-        applyHandledStepResult(step, result);
+        applyHandledStepResult(step, result, (appliedResult) => {
+          if (!appliedResult.lastMovedCountByPlayer) return;
+          lastMovedCountByPlayer = { ...appliedResult.lastMovedCountByPlayer };
+          lastReferenceAmount = Object.values(lastMovedCountByPlayer).reduce((sum, n) => sum + n, 0);
+          currentCtx = { ...currentCtx, lastMovedCountByPlayer, referenceAmount: lastReferenceAmount };
+        });
         break;
       }
       case 'choose_pile': {
@@ -449,11 +460,14 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
         const validExplicitOpponent = Boolean(
           explicitOpponentId && eligibleOpponentIds.includes(explicitOpponentId)
         );
+        const atRandom = /\bat random\b/i.test(String(step.raw || ''));
         const chosenOpponentId = (validExplicitOpponent
           ? explicitOpponentId
           : eligibleOpponentIds.length === 1
             ? eligibleOpponentIds[0]
-            : '') as PlayerID | '';
+            : atRandom && eligibleOpponentIds.length > 0
+              ? eligibleOpponentIds[Math.floor(Math.random() * eligibleOpponentIds.length)]
+              : '') as PlayerID | '';
 
         if (!chosenOpponentId) {
           if (eligibleOpponentIds.length === 0) {

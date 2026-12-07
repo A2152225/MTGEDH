@@ -634,4 +634,46 @@ describe('IR-primary cast-time targeting from parseTargetRequirements', () => {
     expect(buildSpellTargetListFromRequirements(game, p1, targeting.targetReqs).map((target) => target.id)).toEqual(['bear_1']);
     expect(hasValidTargetsForSpell(game.state, p1, reciprocate)).toBe(true);
   });
+
+  it('Put one, two, or three target creature cards from graveyards uses graveyard_creature_card (not battlefield creatures)', () => {
+    process.env.ORACLE_IR_SPELL_PRIMARY = '1';
+
+    const oracleText =
+      'Put one, two, or three target creature cards from graveyards onto the battlefield under your control. Each of them enters with an additional -1/-1 counter on it.';
+
+    const targeting = resolveCastSpellParsedTargeting({
+      cardName: 'Aberrant Return',
+      oracleText,
+    });
+    expect(targeting.targetReqs).toMatchObject({
+      needsTargets: true,
+      targetTypes: ['graveyard_creature_card'],
+      minTargets: 1,
+      maxTargets: 3,
+      graveyardScope: 'any',
+    });
+    expect(targeting.preferParsedTargetReqs).toBe(true);
+
+    const game = createInitialGameState('ir_primary_aberrant_return_gy');
+    const p1 = 'p1' as PlayerID;
+    const p2 = 'p2' as PlayerID;
+    game.applyEvent({ type: 'join', playerId: p1, name: 'P1' });
+    game.applyEvent({ type: 'join', playerId: p2, name: 'P2' });
+    const gyBear = { id: 'p1_gy_0', name: 'Grizzly Bears', type_line: 'Creature — Bear', zone: 'graveyard' };
+    const gyBolt = { id: 'p1_gy_1', name: 'Lightning Bolt', type_line: 'Instant', zone: 'graveyard' };
+    const gyMemnite = { id: 'p2_gy_3', name: 'Memnite', type_line: 'Artifact Creature — Construct', zone: 'graveyard' };
+    (game.state as any).battlefield = [
+      { id: 'bf_bear', controller: p1, card: { name: 'Grizzly Bears', type_line: 'Creature — Bear' } },
+      { id: 'bf_giant', controller: p2, card: { name: 'Hill Giant', type_line: 'Creature — Giant' } },
+    ];
+    (game.state as any).zones = {
+      [p1]: { hand: [], library: [], graveyard: [gyBear, gyBolt], exile: [] },
+      [p2]: { hand: [], library: [], graveyard: [gyMemnite], exile: [] },
+    };
+
+    expect(buildSpellTargetListFromRequirements(game, p1, targeting.targetReqs).map((target) => target.id).sort()).toEqual([
+      'p1_gy_0',
+      'p2_gy_3',
+    ]);
+  });
 });

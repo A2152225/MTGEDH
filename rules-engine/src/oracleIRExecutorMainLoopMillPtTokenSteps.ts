@@ -5,6 +5,7 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { applyAssimilateAfterMoveZone } from './oracleIRExecutorAssimilateGainControl';
+import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 import { evaluateConditionalWrapperCondition } from './oracleIRExecutorConditionalStepSupport';
 import { applyAttachStep } from './oracleIRExecutorAttachStepHandlers';
 import {
@@ -49,10 +50,12 @@ import {
   applyMillStep,
   applyRevealHandStep,
 } from './oracleIRExecutorPlayerStepHandlers';
+import { applySetLifeStep } from './oracleIRExecutorPlayerSetLifeStep';
 import { applyPayEnergyStep } from './oracleIRExecutorPayEnergyStep';
 import { applyCreateTokenStep } from './oracleIRExecutorTokenStepHandlers';
 import { resolveDirectBattlefieldPermanents } from './oracleIRExecutorBattlefieldPermanentSelectors';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { permanentsReturnedToHand } from './oracleIRExecutorActedThisWayCounts';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -327,10 +330,14 @@ export function tryApplyMainLoopMillPtTokenSteps(
             ? [...appliedResult.lastMovedCards]
             : lastMovedCards;
           lastReferenceAmount = lastDiscardedCardCount;
+          lastMovedCountByPlayer = appliedResult.lastMovedCountByPlayer
+            ? { ...appliedResult.lastMovedCountByPlayer }
+            : undefined;
           currentCtx = {
             ...currentCtx,
             lastDiscardedCards,
             lastMovedCards,
+            lastMovedCountByPlayer,
             referenceAmount: lastReferenceAmount,
             lastGreatestDiscardedCardCount,
           };
@@ -430,6 +437,11 @@ export function tryApplyMainLoopMillPtTokenSteps(
         applyHandledStepResult(step, result);
         break;
       }
+      case 'set_life': {
+        const result = applySetLifeStep(nextState, step, currentCtx, controllerId);
+        applyHandledStepResult(step, result);
+        break;
+      }
       case 'add_player_counter': {
         const result = applyAddPlayerCounterStep(
           nextState,
@@ -519,6 +531,8 @@ export function tryApplyMainLoopMillPtTokenSteps(
         applyHandledStepResult(step, result, (appliedResult) => {
           if (typeof appliedResult.lastTappedMatchingPermanentCount === 'number') {
             lastTappedMatchingPermanentCount = Math.max(0, appliedResult.lastTappedMatchingPermanentCount);
+            // "Draw a card for each Gate tapped this way" reads the count from the context.
+            currentCtx = { ...currentCtx, lastTappedMatchingPermanentCount };
           }
           const tappedIds = Array.isArray(appliedResult.lastTappedMatchingPermanentIds)
             ? appliedResult.lastTappedMatchingPermanentIds
@@ -642,11 +656,17 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'move_zone': {
-        const result = applyAssimilateAfterMoveZone(applyMoveZoneStep(nextState, step, currentCtx, {
+        const battlefieldBeforeMove = nextState.battlefield;
+        const result = applyResolvingSpellSelfMoveFallback(applyAssimilateAfterMoveZone(applyMoveZoneStep(nextState, step, currentCtx, {
           lastMovedCards,
           lastExiledCards,
-        }), step, currentCtx);
+        }), step, currentCtx), nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
+          if (step.to === 'hand' && !(Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0)) {
+            // Bounce handlers that only log: the permanents this step returned are the moved cards.
+            const returned = permanentsReturnedToHand(battlefieldBeforeMove, (appliedResult.state as any)?.battlefield);
+            if (returned.length > 0) lastMovedCards = returned;
+          }
           if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
             lastMovedCards = [...appliedResult.lastMovedCards];
             if (step.to === 'exile' || /\bexile\b/i.test(String(step.toRaw || ''))) {
@@ -656,6 +676,10 @@ export function tryApplyMainLoopMillPtTokenSteps(
           }
           if (typeof appliedResult.lastReferenceAmount === 'number' && Number.isFinite(appliedResult.lastReferenceAmount)) {
             lastReferenceAmount = Math.max(0, Number(appliedResult.lastReferenceAmount) || 0);
+          } else if (/\b(?:any number of|up to|all (?:the )?cards (?:from|in) (?:their|your) hands?)\b/i.test(String(step.raw || '')) && Array.isArray(appliedResult.lastMovedCards)) {
+            // "Shuffle any number of cards from your hand into your library, then draw that many cards" /
+            // "exiles all cards from their hand, then draws that many": the number of cards this step moved.
+            lastReferenceAmount = appliedResult.lastMovedCards.length;
           }
           if (appliedResult.lastMovedCountByPlayer) {
             lastMovedCountByPlayer = { ...appliedResult.lastMovedCountByPlayer };

@@ -158,6 +158,14 @@ export interface SkipNextTurnEffect {
   remainingSkips: number;
 }
 
+export interface SkipNextCombatPhaseEffect {
+  id: string;
+  playerId: PlayerID;
+  sourceId?: string;
+  sourceName?: string;
+  remainingSkips: number;
+}
+
 export interface FutureSpellEffect {
   id: string;
   controllerId: PlayerID;
@@ -635,6 +643,8 @@ export interface GameState {
   skipNextTurnEffects?: readonly SkipNextTurnEffect[];
   /** One-shot "skip your next draw step" effects waiting to be consumed. */
   skipNextDrawStepEffects?: readonly SkipNextDrawStepEffect[];
+  /** One-shot "skip your next combat phase" effects waiting to be consumed. */
+  skipNextCombatPhaseEffects?: readonly SkipNextCombatPhaseEffect[];
   /** Durable action permissions used to unify cast/play/activate/spend exceptions. */
   durablePermissions?: readonly DurablePermission[];
 }

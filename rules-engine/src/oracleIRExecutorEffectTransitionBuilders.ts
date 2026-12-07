@@ -61,6 +61,7 @@ export function buildDamageTransition(args: {
   targetPlayerId?: PlayerID;
   targetPermanentId?: string;
   targetPermanent?: unknown;
+  metadata?: Readonly<Record<string, unknown>>;
 }): OracleIRPendingTransition {
   const transitionId = nextOracleIRSnapshotId('ir-dmg');
   const snapshots = args.targetPermanent
@@ -97,6 +98,7 @@ export function buildDamageTransition(args: {
       metadata: {
         sourceId: args.ctx?.sourceId,
         sourceName: args.ctx?.sourceName,
+        ...(args.metadata ?? {}),
       },
     },
   };

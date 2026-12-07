@@ -18,7 +18,7 @@ function buildTriggerEffectLegacyBodyContinuation(
   triggerItem: any,
   state: any,
 ): TriggerEffectLegacyBodyContinuation {
-  let desc = String(description || '').replace(/[â€™']/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+  let desc = String(description || '').replace(/[’']/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
   const descriptionForOracleFallback = String(description || '');
   const {
     sourceNameLower,

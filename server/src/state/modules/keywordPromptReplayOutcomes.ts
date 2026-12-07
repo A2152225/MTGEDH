@@ -167,6 +167,11 @@ export function applyKeywordPromptResolveOutcome(
       const selectedIds = Array.isArray((event as any).selectedIds)
         ? (event as any).selectedIds.map((value: unknown) => String(value || '').trim()).filter(Boolean)
         : [];
+      const devouredCount = selectedIds.length;
+      permanent.creaturesDevoured = devouredCount;
+      if (permanent.card && typeof permanent.card === 'object') {
+        (permanent.card as any).creaturesDevoured = devouredCount;
+      }
       const countersToAdd = devourValue * selectedIds.length;
       if (countersToAdd <= 0) break;
       permanent.counters = permanent.counters || {};

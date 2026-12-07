@@ -13,6 +13,56 @@ import {
 } from '../../../../rules-engine/src/effectProgramOracleRunner.js';
 import type { GameContext } from '../context.js';
 import { startEffectProgramResolution } from '../effects/effectProgramResolutionService.js';
+
+function villainousEffectProgramTargetBindings(
+  irCtx: OracleIRExecutionContext,
+  state: any,
+  fallbackControllerId: string,
+): {
+  readonly chosenObjectIds?: readonly string[];
+  readonly controllerByObjectId?: Readonly<Record<string, string>>;
+  readonly apnapPlayerIds?: readonly string[];
+} {
+  const ids = Array.from(new Set(
+    [
+      ...((((irCtx as any).chosenObjectIds as unknown[]) || [])),
+      ...(((irCtx.selectorContext?.chosenObjectIds as unknown[]) || [])),
+      irCtx.targetPermanentId,
+      irCtx.targetCreatureId,
+      irCtx.selectorContext?.targetPermanentId,
+      irCtx.selectorContext?.targetCreatureId,
+    ].map((value) => String(value || '').trim()).filter(Boolean),
+  ));
+  const controllerByObjectId: Record<string, string> = {};
+  for (const permanent of (Array.isArray(state?.battlefield) ? state.battlefield : [])) {
+    const id = String(permanent?.id || '').trim();
+    if (!id || !ids.includes(id)) continue;
+    const controller = String(permanent?.controller || '').trim();
+    if (controller) controllerByObjectId[id] = controller;
+  }
+  const players = (Array.isArray(state?.players) ? state.players : [])
+    .map((player: any) => String(player?.id || '').trim())
+    .filter(Boolean);
+  const turnOrder = (
+    Array.isArray(state?.turnOrder) && state.turnOrder.length > 0 ? state.turnOrder : players
+  ).map((id: unknown) => String(id || '').trim()).filter(Boolean);
+  if (turnOrder.length === 0) {
+    return {
+      ...(ids.length > 0 ? { chosenObjectIds: ids } : {}),
+      ...(Object.keys(controllerByObjectId).length > 0 ? { controllerByObjectId } : {}),
+    };
+  }
+  const activeIndexRaw = Number(state?.activePlayerIndex);
+  const fallbackIndex = turnOrder.indexOf(String(fallbackControllerId || '').trim());
+  const start = Number.isFinite(activeIndexRaw) && activeIndexRaw >= 0 && activeIndexRaw < turnOrder.length
+    ? Math.floor(activeIndexRaw)
+    : fallbackIndex >= 0 ? fallbackIndex : 0;
+  return {
+    ...(ids.length > 0 ? { chosenObjectIds: ids } : {}),
+    ...(Object.keys(controllerByObjectId).length > 0 ? { controllerByObjectId } : {}),
+    apnapPlayerIds: [...turnOrder.slice(start), ...turnOrder.slice(0, start)],
+  };
+}
 import {
   buildShadowProbeContext,
   hydrateOracleIRPlayerZonesFromContext,
@@ -22,6 +72,7 @@ import {
 import { debug, debugWarn } from '../../utils/debug.js';
 import { isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt } from '../../../../rules-engine/src/oracleIRPerPlayerOptional.js';
 import { resolveTriggeredAbilityControllerId } from './triggerSourceUtils.js';
+import { isAnyNumberTapOrUntapStep } from '../../../../rules-engine/src/oracleIRExecutorTapAnyNumberSelection.js';
 
 const EFFECT_PROGRAM_ORCHESTRATION_KINDS = new Set<string>([
   'choose_mode',
@@ -81,6 +132,10 @@ function stepOptionalRequiresChoice(step: OracleEffectStep): boolean {
   if ((step as { optional?: boolean }).optional !== true) return false;
   if (isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(step)) return false;
   if (step.kind === 'create_token' && (step as { optional?: boolean }).optional === true) return false;
+  // "You may tap any number of untapped Gates": direct IR queues TAP_UNTAP_TARGET, where choosing none declines.
+  if (isAnyNumberTapOrUntapStep(step)) return false;
+  // "Choose up to N target …" is on-cast targeting, not a resolution may yes/no.
+  if (String(step.kind || '').startsWith('choose_target_')) return false;
   return !OPTIONAL_NO_CHOICE_KINDS.has(String(step.kind || ''));
 }
 
@@ -217,6 +272,11 @@ export function requiresCoreEffectProgramOrchestration(
   selectedModeIds?: readonly string[],
 ): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
+
+  // Vote (council / secret council) uses the ResolutionQueue VOTE bridge and
+  // resume-with-tallies path on direct IR. Effect Program would otherwise claim
+  // a later choose_* / player_choice compound and skip the vote step itself.
+  if (steps.some((step) => step.kind === 'vote')) return false;
 
   const hasUnresolvedChooseMode = steps.some((step) => step.kind === 'choose_mode')
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);
@@ -401,6 +461,7 @@ export function probeOracleEffectProgramShadow(
       sourceImage: params.sourceImage,
       steps: params.steps,
       metadata: params.metadata,
+      ...villainousEffectProgramTargetBindings(params.irCtx, state, String(params.controller || '')),
     });
     const program = (params.irCtx as { optionalOfferAccepted?: boolean }).optionalOfferAccepted === true
       ? collapseAcceptedOuterMayChoice(builtProgram)
@@ -462,6 +523,7 @@ export function startOracleEffectProgramOnServer(
       sourceImage: params.sourceImage,
       steps: params.steps,
       metadata: params.metadata,
+      ...villainousEffectProgramTargetBindings(serverIrCtx, state, String(resolvedController || '')),
     });
     // Present optional "you may" only once: stack deferral already accepted.
     const program = (params.irCtx as { optionalOfferAccepted?: boolean }).optionalOfferAccepted === true

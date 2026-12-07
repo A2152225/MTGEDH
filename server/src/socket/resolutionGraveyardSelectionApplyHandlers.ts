@@ -50,6 +50,7 @@ import { stampPermanentEntryTimestamp } from '../../../rules-engine/src/permanen
 import { enterPermanentTransformed } from "../state/modules/day-night.js";
 import { tryHandleGraveyardSelectionOracleIrChoiceResume } from './resolutionGraveyardSelectionOracleIrChoiceResume.js';
 import { handleGraveyardSelectionBattlefieldAbility } from './resolutionGraveyardSelectionBattlefieldAbility.js';
+import { grantCastFromGraveyard } from '../state/modules/castFromAnyGraveyard.js';
 
 export async function handleGraveyardSelectionResponse(
   io: Server,
@@ -461,14 +462,23 @@ export async function handleGraveyardSelectionResponse(
 
   if ((step as any)?.triggeredAbilityGraveyardSelection === true && (step as any)?.triggeredAbilityCastFromGraveyard === true) {
     const selectedCardId = String(selectedCardIds[0] || '').trim();
+    // "from a graveyard" prompts span several graveyards (no single targetPlayerId): look in the card's owner's graveyard.
+    const castGraveyardOwnerId = selectedCardId ? (findSelectedCardSourceOwner(selectedCardId) || targetPlayerId) : targetPlayerId;
+    const castGraveyard: any[] = castGraveyardOwnerId && Array.isArray(zones[castGraveyardOwnerId]?.graveyard)
+      ? zones[castGraveyardOwnerId].graveyard
+      : (srcZones.graveyard as any[]);
     const selectedCard = selectedCardId
-      ? (srcZones.graveyard as any[]).find((entry: any) => entry && String(entry.id) === selectedCardId)
+      ? castGraveyard.find((entry: any) => entry && String(entry.id) === selectedCardId)
       : undefined;
     if (!selectedCard) {
       emitToPlayer(io, pid as any, 'error', { code: 'CARD_NOT_IN_GRAVEYARD', message: 'Selected card not found in graveyard' });
       return;
     }
 
+    // Another player's graveyard: one-shot grant so the cast pipeline finds the card there.
+    if (castGraveyardOwnerId && String(castGraveyardOwnerId) !== String(pid)) {
+      grantCastFromGraveyard(selectedCard, String(pid));
+    }
     const sourceName = String(step.sourceName || cardName || 'Ability');
     const castWithoutPayingManaCost = (step as any)?.triggeredAbilityCastWithoutPayingManaCost === true;
     const mayCast = (step as any)?.triggeredAbilityMayCastFromGraveyard !== false;
@@ -492,6 +502,7 @@ export async function handleGraveyardSelectionResponse(
         minSelections: 1,
         maxSelections: 1,
         castFromGraveyardCardId: selectedCardId,
+        ...(castGraveyardOwnerId ? { castFromGraveyardOwnerId: castGraveyardOwnerId } : null),
         castFromGraveyardCard: {
           ...(selectedCard as any),
           ...(exileAfterResolution ? { exileAfterResolution: true } : null),

@@ -55,7 +55,7 @@ function parseResultLifeUnknownStep(step: OracleEffectStep): OracleEffectStep | 
 
 function splitMillDrawLifeStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match = raw.match(/^(.+?)\s+mills?\s+((?:a|an|\d+|x|[a-z]+)\s+cards?),\s+draws?\s+((?:a|an|\d+|x|[a-z]+)\s+cards?),\s+and\s+loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)$/i);
   if (!match) return null;
 
@@ -80,7 +80,7 @@ function splitMillDrawLifeStep(step: OracleEffectStep): readonly OracleEffectSte
 
 function splitDiscardAndLifeStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'discard') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match =
     raw.match(/^(.+?)\s+discards?\s+((?:a card|a|an|\d+|x|[a-z]+)\s+cards?),\s+loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)(?:,\s+and\s+.+)?$/i) ||
     raw.match(/^(.+?)\s+discards?\s+((?:a card|a|an|\d+|x|[a-z]+)\s+cards?)\s+and\s+loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)$/i);
@@ -96,7 +96,7 @@ function splitDiscardAndLifeStep(step: OracleEffectStep): readonly OracleEffectS
 
 function splitDiscardMillLifeStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'discard') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const cardQty = '(?:a card|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|x|[a-z]+)\\s+cards?)';
   const lifeQty = '(?:that much|that many|\\d+|x|[a-z]+)\\s+life';
   const match = raw.match(
@@ -120,7 +120,7 @@ function splitDiscardMillLifeStep(step: OracleEffectStep): readonly OracleEffect
 
 function splitDiscardMillLifeUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const cardQty = '(?:a card|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|x|[a-z]+)\\s+cards?)';
   const lifeQty = '(?:that much|that many|\\d+|x|[a-z]+)\\s+life';
   const match = raw.match(
@@ -171,7 +171,7 @@ function splitDiscardMillLifeFromMalformedDiscardStep(step: OracleEffectStep): r
 
 function parseDiscardUnknownStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const parsed = tryParseSimpleActionClause({
     clause: normalizeClauseForParse(raw).clause,
     rawClause: raw,
@@ -182,7 +182,7 @@ function parseDiscardUnknownStep(step: OracleEffectStep): OracleEffectStep | nul
 
 function parseClauseUnknownStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'unknown') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const clause = normalizeClauseForParse(raw).clause;
   const withMeta = <T extends OracleEffectStep>(value: T) => value;
   const parsed =
@@ -266,7 +266,7 @@ function splitLoseLifeAndSacrificeChoiceStep(step: OracleEffectStep): readonly O
 
 function splitSacrificeAndLifeStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'sacrifice') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match = raw.match(/^(.+?)\s+sacrifices?\s+(.+?)(?:,\s+discards?\s+((?:a|an|\d+|x|[a-z]+)\s+cards?))?,?\s+and\s+loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)$/i);
   if (!match) return null;
 

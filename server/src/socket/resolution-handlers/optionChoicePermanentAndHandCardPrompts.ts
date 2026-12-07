@@ -55,9 +55,9 @@ export async function handleMoveChosenHandCardToLibraryChoice(
   const controllerId = String(stepData.moveChosenHandCardToLibraryController || playerId);
   const sourceName = String(stepData.moveChosenHandCardToLibrarySourceName || step.sourceName || 'Ability');
   const sourceId = String(stepData.moveChosenHandCardToLibrarySourceId || step.sourceId || '').trim();
-  const position = String(stepData.moveChosenHandCardToLibraryPosition || 'top').toLowerCase() === 'bottom'
-    ? 'bottom'
-    : 'top';
+  const requestedPosition = String(stepData.moveChosenHandCardToLibraryPosition || 'top').toLowerCase();
+  // "shuffle": put the cards in, then shuffle that library (See Beyond).
+  const position = requestedPosition === 'bottom' || requestedPosition === 'shuffle' ? requestedPosition : 'top';
   const requestedIds = (multiSelect ? selectedIds : (chosenCardId ? [chosenCardId] : []))
     .map((id) => String(id || '').trim())
     .filter((id) => id && id !== PUT_NO_HAND_CARDS_OPTION_ID);
@@ -95,9 +95,15 @@ export async function handleMoveChosenHandCardToLibraryChoice(
     if (idx < 0) continue;
     const [card] = (z.hand as any[]).splice(idx, 1);
     const libraryCard = { ...card, zone: 'library' };
-    if (position === 'bottom') lib.push(libraryCard);
-    else lib.unshift(libraryCard);
+    if (position === 'top') lib.unshift(libraryCard);
+    else lib.push(libraryCard);
     movedCards.push(libraryCard);
+  }
+  if (position === 'shuffle') {
+    for (let i = lib.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [lib[i], lib[j]] = [lib[j], lib[i]];
+    }
   }
   if ((game as any).libraries?.set) {
     (game as any).libraries.set(controllerId, lib);
@@ -133,13 +139,25 @@ export async function handleMoveChosenHandCardToLibraryChoice(
   } catch (err) {
     debugWarn(1, '[Resolution] appendEvent(moveChosenHandCardToLibraryChoiceResolve) failed:', err);
   }
+  if (position === 'shuffle') {
+    try {
+      await appendEvent(gameId, (game as any).seq || 0, 'shuffleLibrary', {
+        playerId: controllerId,
+        shuffledLibraryIds: lib.map((card: any) => String(card?.id || '')).filter(Boolean),
+      });
+    } catch (err) {
+      debugWarn(1, '[Resolution] appendEvent(shuffleLibrary) failed:', err);
+    }
+  }
 
   const movedCount = movedCards.length;
   io.to(gameId).emit('chat', {
     id: `m_${Date.now()}`,
     gameId,
     from: 'system',
-    message: movedCount === 1
+    message: position === 'shuffle'
+      ? `${sourceName}: ${getPlayerName(game, controllerId)} shuffled ${movedCount === 1 ? 'a card' : `${movedCount} cards`} from their hand into their library.`
+      : movedCount === 1
       ? `${sourceName}: ${getPlayerName(game, controllerId)} put a card from their hand on the ${position} of their library.`
       : `${sourceName}: ${getPlayerName(game, controllerId)} put ${movedCount} card(s) from their hand on the ${position} of their library.`,
     ts: Date.now(),
@@ -199,9 +217,11 @@ export async function handleMoveChosenHandCardToExileChoice(
     return;
   }
   const [card] = (z.hand as any[]).splice(handIndex, 1);
+  const faceDown = stepData.moveChosenHandCardToExileFaceDown === true;
   const exiledCard = {
     ...card,
     zone: 'exile',
+    ...(faceDown ? { faceDown: true } : {}),
     ...(sourceId ? { exiledWith: sourceId, exiledWithSourceId: sourceId } : {}),
   };
   (z.exile as any[]).push(exiledCard);
@@ -226,6 +246,7 @@ export async function handleMoveChosenHandCardToExileChoice(
       sourceName,
       resolvedStepId: String(step.id || '').trim() || undefined,
       chosenCardId,
+      ...(faceDown ? { faceDown: true } : {}),
       movedCardSnapshot: { ...exiledCard },
     });
   } catch (err) {

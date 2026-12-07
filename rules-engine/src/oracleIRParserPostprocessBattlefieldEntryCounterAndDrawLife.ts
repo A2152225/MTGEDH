@@ -196,7 +196,7 @@ export function splitCounterAndDrawStep(step: OracleEffectStep): readonly Oracle
 
 export function splitLifeAndDrawStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').trim();
   const match = raw.match(/\b((?:you|each player|each opponent|target player|target opponent|that player|that opponent)\s+loses?\s+.+?\s+life)\s+and\s+(draws?\s+.+)$/i);
   if (!match) return null;
 
@@ -210,7 +210,7 @@ export function splitLifeAndDrawStep(step: OracleEffectStep): readonly OracleEff
 
 export function splitGainLifeAndDrawStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'gain_life') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').replace(/^then\s+/i, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').replace(/^then\s+/i, '').trim();
   const match = raw.match(
     /^(.+?)\s+gains?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)\s+and\s+draws?\s+((?:a|an|\d+|x|[a-z]+)\s+cards?)(?:,\s+where\s+x\s+is\s+(.+))?$/i
   );
@@ -238,21 +238,28 @@ export function splitGainLifeAndDrawStep(step: OracleEffectStep): readonly Oracl
 
 export function splitDrawAndLifeStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'draw') return null;
-  const raw = normalizeOracleText(String(step.raw || '')).replace(/^�\s*/, '').replace(/^then\s+/i, '').trim();
+  const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').replace(/^then\s+/i, '').trim();
 
-  const drawLose = raw.match(/^(.+?)\s+draws?\s+((?:a card|a|an|\d+|x|[a-z]+)\s+cards?)\s+and\s+(?:(.+?)\s+)?loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)$/i);
+  const drawLose = raw.match(/^(.+?)\s+draws?\s+((?:a card|a|an|\d+|x|[a-z]+)\s+cards?)\s+and\s+(?:(.+?)\s+)?loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)(?:,\s*where\s+x\s+is\s+(.+))?$/i);
   if (drawLose) {
     const who = String(drawLose[1] || '').trim();
     const drawRaw = `${who} ${/^you$/i.test(who) ? 'draw' : 'draws'} ${String(drawLose[2] || '').trim()}`;
     const lifeWho = String(drawLose[3] || '').trim() || who;
     const lifeRaw = `${lifeWho} ${/^you$/i.test(lifeWho) ? 'lose' : 'loses'} ${String(drawLose[4] || '').trim()}`;
+    const whereRaw = String(drawLose[5] || '').trim().replace(/[.;:,!?]+$/g, '').trim();
+    const whereX = whereRaw ? ({ kind: 'where', raw: whereRaw } as const) : undefined;
     const drawStep = tryParseSimpleActionClause({
       clause: normalizeClauseForParse(drawRaw).clause,
       rawClause: drawRaw,
       withMeta: <T extends OracleEffectStep>(value: T) => value,
     });
     const lifeStep = parseLifeTailStep(lifeRaw);
-    if (drawStep?.kind === 'draw' && lifeStep?.kind === 'lose_life') return [drawStep, lifeStep];
+    if (drawStep?.kind === 'draw' && lifeStep?.kind === 'lose_life') {
+      return [
+        whereX ? { ...drawStep, whereX } : drawStep,
+        whereX ? { ...lifeStep, whereX } : lifeStep,
+      ];
+    }
   }
 
   const drawCommaLose = raw.match(/^(.+?)\s+draws?\s+((?:a card|a|an|\d+|x|[a-z]+)\s+cards?),\s+loses?\s+((?:that much|that many|\d+|x|[a-z]+)\s+life)(?:,\s+and\s+.+)?,?\s*$/i);

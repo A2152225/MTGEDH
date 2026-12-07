@@ -156,12 +156,55 @@ let scopedGrantScan: GrantScanScope | null = null;
 export function beginScopedGrantScan(state: any): () => void {
   const previous = scopedGrantScan;
   const bf: any[] = Array.isArray(state?.battlefield) ? state.battlefield : [];
-  const grantors = quotedGrantors(bf);
-  const loseAll = bf.some((grantor) => /lose all abilities/i.test(String(grantor?.card?.oracle_text || grantor?.oracle_text || '')));
-  scopedGrantScan = { battlefield: bf, grantors, loseAll };
+  scopedGrantScan = reusableGrantScan(bf) ?? buildGrantScan(bf);
   return () => {
     scopedGrantScan = previous;
   };
+}
+
+function grantorOracleOf(permanent: any): string {
+  return String(permanent?.card?.oracle_text || permanent?.oracle_text || '');
+}
+
+// Per-target scans (one counter-placed check per creature Cathars' Crusade touched) open a scope per
+// target over the same battlefield. Keep the last scope per battlefield array with a snapshot of its
+// permanents, ids and oracle texts; reuse it only when every entry is unchanged (identity compares).
+type GrantScanSnapshot = { perms: any[]; ids: unknown[]; cardOracles: unknown[]; ownOracles: unknown[]; scope: GrantScanScope };
+const grantScanSnapshots = new WeakMap<any[], GrantScanSnapshot>();
+
+function reusableGrantScan(bf: any[]): GrantScanScope | null {
+  const snapshot = grantScanSnapshots.get(bf);
+  if (!snapshot || snapshot.perms.length !== bf.length) return null;
+  const { perms, ids, cardOracles, ownOracles } = snapshot;
+  for (let i = 0; i < bf.length; i++) {
+    const perm = bf[i];
+    if (perm !== perms[i] || perm?.id !== ids[i] || perm?.card?.oracle_text !== cardOracles[i] || perm?.oracle_text !== ownOracles[i]) return null;
+  }
+  return snapshot.scope;
+}
+
+function buildGrantScan(bf: any[]): GrantScanScope {
+  const grantors = quotedGrantors(bf);
+  const loseAll = bf.some((grantor) => /lose all abilities/i.test(grantorOracleOf(grantor)));
+  const scope: GrantScanScope = { battlefield: bf, grantors, loseAll };
+  grantScanSnapshots.set(bf, {
+    perms: bf.slice(),
+    ids: bf.map((perm) => perm?.id),
+    cardOracles: bf.map((perm) => perm?.card?.oracle_text),
+    ownOracles: bf.map((perm) => perm?.oracle_text),
+    scope,
+  });
+  return scope;
+}
+
+/**
+ * Outside an explicit scope, per-permanent detector scans still reuse the last validated snapshot of
+ * this battlefield array (or build one, for the game's own battlefield) instead of re-reading every
+ * grantor's oracle per call. `build` is false for transient arrays (recipient appended for the scan).
+ */
+function grantScanFor(bf: any[], build: boolean): GrantScanScope | null {
+  if (!Array.isArray(bf)) return null;
+  return scopeFor(bf) ?? reusableGrantScan(bf) ?? (build ? buildGrantScan(bf) : null);
 }
 
 function scopeFor(bf: any[]): GrantScanScope | null {
@@ -177,7 +220,7 @@ function scopeIds(scope: GrantScanScope): Set<string> {
 function extractQuotedGrantsForRecipient(recipient: any, state: any): string[] {
   const out: string[] = [];
   const bf: any[] = Array.isArray(state?.battlefield) ? state.battlefield : [];
-  const entries = scopeFor(bf)?.grantors ?? quotedGrantors(bf);
+  const entries = grantScanFor(bf, false)?.grantors ?? quotedGrantors(bf);
   for (const { grantor, oracle } of entries) {
     if (!oracle) continue;
     const eachHas = /(?:^|[.\n])\s*each (creature) has "([^"]+)"/gi;
@@ -229,7 +272,8 @@ export function withRecipientOnBattlefieldForGrantScan(state: any, permanent: an
   const bf: any[] = Array.isArray(state.battlefield) ? state.battlefield : [];
   const id = idOf(permanent);
   if (!id) return state;
-  const scope = scopeFor(bf);
+  if (bf.includes(permanent)) return state;
+  const scope = grantScanFor(bf, true);
   if (scope ? scopeIds(scope).has(id) : bf.some((perm) => idOf(perm) === id)) return state;
   return { ...state, battlefield: [...bf, permanent] };
 }
@@ -250,7 +294,7 @@ export function grantedTriggerTextsForPermanent(permanent: any, gameState?: any)
     // Skip raw grantedAbilities: those must go through persistedGrantedAbilitiesSurvivingLoss
     // (Humility timestamps). extractQuotedGrants is only a parser-miss fallback, and must
     // not re-add quotes that a lose-all-abilities effect already stripped from the continuous set.
-    const scope = scopeFor(scanState.battlefield);
+    const scope = grantScanFor(scanState.battlefield, scanState === gameState);
     const loseAll = scope
       ? scope.loseAll
       : (scanState.battlefield || []).some((perm) => /lose all abilities/i.test(String(perm?.card?.oracle_text || perm?.oracle_text || '')));

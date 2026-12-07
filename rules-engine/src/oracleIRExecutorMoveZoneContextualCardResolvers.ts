@@ -44,12 +44,14 @@ import {
 import type { BoundCardZoneLocation, MoveZoneRuntime } from './oracleIRExecutorMoveZoneStepTypes';
 import {
   findBoundCardZoneLocation,
+  findBoundSourceCardZoneLocation,
   getBoundTargetObjectId,
   getChosenObjectIds,
   getSourcePermanentLoyalty,
   getSourcePermanentPower,
   isContextualBoundCardReference,
   ownerIdFromMovedCardSnapshots,
+  readPlayerOrZoneCards,
 } from './oracleIRExecutorMoveZoneReferenceResolvers';
 
 export function getDiedCreatureManaValueFromCtx(
@@ -467,6 +469,14 @@ export function resolveContextualBoundCardZone(
         const location = findBoundCardZoneLocation(state, topId);
         if (location) return { ...location, cardId: topId };
       }
+    }
+    // Dies/persist-style "return it to the battlefield": "it" is the source now in a graveyard.
+    if (step.to === 'battlefield') {
+      const sourceId = String(ctx.sourceId || '').trim();
+      const sourceLocation = sourceId
+        ? findBoundSourceCardZoneLocation(state, sourceId, undefined, ['graveyard'])
+        : null;
+      if (sourceLocation) return sourceLocation;
     }
   }
 

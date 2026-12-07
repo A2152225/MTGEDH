@@ -45,7 +45,7 @@ function uniqueTokenCreationCandidates(rawText: string): string[] {
   const normalized = normalizeOracleText(rawText)
     .replace(/^[\s(]+/, '')
     .replace(/[\s.)]+$/g, '')
-    .replace(/^[\u2022�]\s*/, '')
+    .replace(/^[\u2022•]\s*/, '')
     .trim();
   if (!normalized) return [];
 
@@ -240,6 +240,9 @@ function parseTokenCreationMetadataFromAbilityText(ability: OracleIRAbility): Or
   const candidates = [ability.effectText, ability.text];
   for (const candidate of candidates) {
     if (/\bto investigate,\s*create a clue token\b/i.test(normalizeOracleText(String(candidate || '')))) continue;
+    // "becomes a 3/2 Goblin creature with \"Whenever this creature attacks, create ...\"" (Den of the Bugbear):
+    // a token made only by a quoted granted ability is not created by this ability.
+    if (!/\bcreate/i.test(String(candidate || '').replace(/["\u201c][^"\u201d]*["\u201d]/g, ' '))) continue;
     const parsed = parseTokenCreationMetadataStep(candidate) ?? parseMyriadTokenCreationMetadataStep(candidate);
     if (parsed) return parsed;
   }

@@ -160,6 +160,10 @@ export function resolveCreatureTargetIds(
       .filter(Boolean);
   };
 
+  if (/^(?:the )?chosen creatures$/i.test(targetText)) {
+    return chosenCreatureTargetIds();
+  }
+
   if (
     /^one or two target creatures$/i.test(targetText) ||
     /^(?:one|two|three|four|five|\d+) target creatures$/i.test(targetText) ||

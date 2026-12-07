@@ -526,15 +526,21 @@ function isRedundantEarthbendReminderStep(step: OracleEffectStep): boolean {
   const normalized = normalizeReminderStepRaw(step);
   if (!normalized) return false;
 
+  // Earth Rumble prints "(To earthbend 2, target land ... Creatures that fight each deal damage equal to their
+  // power to the other.)": the whole parenthetical is reminder text, never extra steps.
+  if (/^creatures that fight each deal damage equal to their power to the other$/i.test(normalized)) {
+    return step.kind === 'unknown' || step.kind === 'deal_damage';
+  }
+
   if (step.kind === 'unknown') {
     return (
-      /^target land you control becomes a 0\/0 (?:land )?creature with haste that(?:'|’)?s still a land$/i.test(normalized) ||
+      /^(?:to earthbend (?:\d+|x),\s*)?target land you control becomes a 0\/0 (?:land )?creature with haste that(?:'|’)?s still a land$/i.test(normalized) ||
       /^when it dies or is exiled, return it to the battlefield tapped$/i.test(normalized)
     );
   }
 
   if (step.kind === 'grant_static_ability') {
-    return /^target land you control becomes a 0\/0 (?:land )?creature with haste that(?:'|’)?s still a land$/i.test(normalized);
+    return /^(?:to earthbend (?:\d+|x),\s*)?target land you control becomes a 0\/0 (?:land )?creature with haste that(?:'|’)?s still a land$/i.test(normalized);
   }
 
   return (
@@ -647,7 +653,7 @@ export function pruneCleaveReminderAbilities(
     }
 
     // Reminder-only cleave lines may lower into unknown, grant_static_ability, and/or
-    // "If you do, �" conditional tails after parenthetical splitting.
+    // "If you do, …" conditional tails after parenthetical splitting.
     return !ability.steps.every(
       (step) =>
         step.kind === 'unknown'

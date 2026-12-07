@@ -18,6 +18,7 @@ function matchesSnapshotFilter(
 
 export function snapshotToCardLike(snap: RuntimeObjectSnapshot): Record<string, unknown> {
   const ownerId = String(snap.ownerId || '').trim();
+  const counters = snap.counters && typeof snap.counters === 'object' ? { ...snap.counters } : undefined;
   return {
     id: snap.objectId,
     name: snap.name,
@@ -28,6 +29,10 @@ export function snapshotToCardLike(snap: RuntimeObjectSnapshot): Record<string, 
     zone: snap.zone,
     ...(Number.isFinite(Number(snap.manaValue)) && snap.manaValue !== null ? { manaValue: Number(snap.manaValue) } : {}),
     ...(ownerId ? { owner: ownerId, ownerId } : {}),
+    ...(snap.tapped === true || snap.tapped === false ? { tapped: snap.tapped, isTapped: snap.tapped } : {}),
+    ...(counters ? { counters } : {}),
+    ...(snap.isToken ? { isToken: true } : {}),
+    ...(snap.faceDown ? { faceDown: true } : {}),
   };
 }
 

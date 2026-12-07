@@ -255,7 +255,7 @@ export function tryParseSimpleActionMillClauses(args: SimpleActionClauseParseArg
         });
     }
 
-    const attacksNextCombat = clause.match(/^(.+?)\s+attacks\s+during\s+its\s+controller(?:'|â€™)?s\s+next\s+combat\s+phase\s+if\s+able$/i);
+    const attacksNextCombat = clause.match(/^(.+?)\s+attacks\s+during\s+its\s+controller(?:'|’)?s\s+next\s+combat\s+phase\s+if\s+able$/i);
     if (attacksNextCombat) {
       return withMeta({
         kind: 'grant_temporary_ability',
@@ -299,7 +299,7 @@ export function tryParseSimpleActionMillClauses(args: SimpleActionClauseParseArg
       });
     }
 
-    const enchantedNoUntap = clause.match(/^(enchanted\s+(?:permanent|creature|artifact|land))\s+does(?:n't|\s+not)\s+untap\s+during\s+its\s+controller(?:'|â€™)?s\s+untap\s+step$/i);
+    const enchantedNoUntap = clause.match(/^(enchanted\s+(?:permanent|creature|artifact|land))\s+does(?:n't|\s+not)\s+untap\s+during\s+its\s+controller(?:'|’)?s\s+untap\s+step$/i);
     if (enchantedNoUntap) {
       return withMeta({
         kind: 'grant_static_ability',

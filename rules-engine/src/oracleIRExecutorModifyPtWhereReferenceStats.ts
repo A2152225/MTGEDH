@@ -3,6 +3,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { readPermanentPower, readPermanentToughness } from './oracleIRExecutorCreatureStepUtils';
 import { readCurrentPower, readCurrentToughness } from './oracleIRExecutorCurrentPowerToughness';
 import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
+import { readLastKnownCountersFromLedger } from './oracleIRExecutorActedThisWayCounts';
 
 type PlayerLike = {
   readonly life?: number;
@@ -473,13 +474,18 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of counters on (?:this|that) creature$/i);
+    const m = raw.match(/^x is the number of counters on (this|that) creature$/i);
     if (m) {
-      const targetId = getExcludedId() || undefined;
+      // "that creature" after it left the battlefield ("Destroy target creature. ... where X is the number
+      // of counters on that creature"): the target, read from last-known information.
+      const isThat = String(m[1] || '').toLowerCase() === 'that';
+      const boundTargetId = targetCreatureId || ctx?.targetCreatureId || ctx?.selectorContext?.targetCreatureId || ctx?.targetPermanentId;
+      const targetId = (isThat ? boundTargetId || getExcludedId() : getExcludedId()) || undefined;
       if (!targetId) return null;
       const target = battlefield.find((p: any) => p.id === targetId) as any;
-      if (!target) return null;
-      const counters = (target as any).counters;
+      const lastKnown = !target && isThat ? readLastKnownCountersFromLedger(ctx, targetId) : null;
+      if (!target && !lastKnown) return null;
+      const counters = target ? (target as any).counters : lastKnown;
       if (!counters || typeof counters !== 'object') return 0;
       return (Object.values(counters) as any[]).reduce((sum: number, v: any) => {
         const n = Number(v);

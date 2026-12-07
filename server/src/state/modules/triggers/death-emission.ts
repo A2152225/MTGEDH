@@ -7,7 +7,7 @@
 
 import type { GameContext } from "../../context.js";
 import type { TriggeredAbility } from "./detectorTriggeredAbility.js";
-import { getDamageWayDiesSources, getTurnScopedSpellTriggerSources } from "./turnScopedSpellTriggers.js";
+import { getDamageByBoundDiesSources, getDamageWayDiesSources, getTurnScopedSpellTriggerSources, rewriteBoundDiesDeathTriggerSources } from "./turnScopedSpellTriggers.js";
 import { withCommandZoneTriggerSources } from "../commandZoneAbilitySources.js";
 import { collectDeathTriggerEffectText } from "./death-detection.js";
 import { KNOWN_DEATH_TRIGGERS } from "./card-data-tables.js";
@@ -113,6 +113,7 @@ export function getDeathTriggers(
     ...battlefield,
     ...getTurnScopedSpellTriggerSources(ctx.state),
     ...getDamageWayDiesSources(ctx.state, dyingCreature),
+    ...getDamageByBoundDiesSources(ctx.state, dyingCreature),
   ]);
   if (dyingPermanentId && !permanentsToScan.some((perm) => String(perm?.id || '') === dyingPermanentId)) {
     permanentsToScan.push(dyingCreature);
@@ -129,7 +130,7 @@ export function getDeathTriggers(
 
   if (!isCreature) {
     appendHauntLeaveDeathTriggers(ctx, results, dyingCreature);
-    return dropTriggersFromAbilitylessSources(results, ctx.state, (r) => String(r?.source?.permanentId || ''), { event: 'dies', lastKnown: [dyingCreature], keepFirst: delayedCount });
+    return rewriteBoundDiesDeathTriggerSources(ctx.state, dropTriggersFromAbilitylessSources(results, ctx.state, (r) => String(r?.source?.permanentId || ''), { event: 'dies', lastKnown: [dyingCreature], keepFirst: delayedCount }));
   }
   const extractChooseOneModalOptions = (effectText: string): string[] | undefined => {
     const effect = String(effectText || '').trim();
@@ -519,7 +520,7 @@ export function getDeathTriggers(
   }
 
   appendHauntLeaveDeathTriggers(ctx, results, dyingCreature);
-  return dedupeDeathTriggerResults(dropTriggersFromAbilitylessSources(results, ctx.state, (r) => String(r?.source?.permanentId || ''), { event: 'dies', lastKnown: [dyingCreature], keepFirst: delayedCount }), String(dyingCreature?.id || ''));
+  return dedupeDeathTriggerResults(rewriteBoundDiesDeathTriggerSources(ctx.state, dropTriggersFromAbilitylessSources(results, ctx.state, (r) => String(r?.source?.permanentId || ''), { event: 'dies', lastKnown: [dyingCreature], keepFirst: delayedCount })), String(dyingCreature?.id || ''));
 }
 
 function deathEffectsOverlap(left: string, right: string): boolean {

@@ -5,7 +5,7 @@ import type {
   OraclePlayerSelector,
   OracleQuantity,
 } from './oracleIR';
-import { normalizeOracleText, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
+import { normalizeOracleText, parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
 import { tryParseExileTopOnly } from './oracleIRParserExileTopOnly';
 
 export type SplitQuantityAndWhereX = {
@@ -96,6 +96,19 @@ export function buildDamageStepFromClauseParts(args: {
   return args.withMeta(step);
 }
 
+export function discardQuantityCardTypeFilter(quantityTail: string): string | null {
+  const { quantityPart } = splitQuantityTailAndWhereX(quantityTail);
+  const normalized = normalizeOracleText(quantityPart).replace(/\s+at\s+random$/i, '').trim();
+  const prefix = normalized.match(
+    /^(?:any\s+number\s+of|up\s+to\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x|that\s+many|that\s+much))\s+/i,
+  );
+  if (!prefix) return null;
+  const rest = normalized.slice(prefix[0].length).trim();
+  if (!rest || /^cards?$/i.test(rest)) return null;
+  if (!/\bcards?\b/i.test(rest)) return null;
+  return rest;
+}
+
 export function buildQuantityStepFromClauseParts(args: {
   readonly kind: QuantityEffectStepKind;
   readonly who: OraclePlayerSelector;
@@ -106,10 +119,13 @@ export function buildQuantityStepFromClauseParts(args: {
   readonly sequence?: 'then';
 }): OracleEffectStep {
   const { amount, whereX } = parseQuantityWithOptionalWhereX(args.quantityTail);
+  const discardCardType =
+    args.kind === 'discard' ? discardQuantityCardTypeFilter(args.quantityTail) : null;
   const step: OracleEffectStep = {
     kind: args.kind,
     who: args.who,
     amount,
+    ...(discardCardType ? { target: parseObjectSelector(discardCardType) } : {}),
     ...(whereX ? { whereX } : {}),
     ...(args.optional ? { optional: true } : {}),
     ...(args.sequence ? { sequence: args.sequence } : {}),
