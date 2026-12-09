@@ -5,6 +5,29 @@ import { applyOracleIRStepsToGameState, buildOracleIRExecutionContext } from '..
 import { collectOracleEffectSteps } from '../../server/src/state/modules/trigger-runtime-wiring.js';
 
 describe("gain life equal to that card's mana value", () => {
+  it("loses that much life when Sheoldred's Restoration is not kicked", () => {
+    const steps = collectOracleEffectSteps(
+      "Return target creature card from your graveyard to the battlefield. If this spell was kicked, you gain life equal to that card's mana value. Otherwise, you lose that much life.",
+      "Sheoldred's Restoration",
+    );
+    const board = state();
+    const result = applyOracleIRStepsToGameState(
+      board,
+      steps,
+      buildOracleIRExecutionContext({
+        controllerId: p1,
+        sourceId: 'sheoldred',
+        sourceName: "Sheoldred's Restoration",
+        sourceObjectType: 'spell',
+        selectorContext: { chosenObjectIds: ['p1-bears'] },
+      }),
+      { allowOptional: true },
+    );
+    const you = (result.state as GameState).players?.find((player) => player.id === p1) as any;
+    expect(you.life).toBe(38);
+    expect((result.automationGaps || []).some((gap) => gap.reasonCode === 'unknown_amount')).toBe(false);
+  });
+
   const p1 = 'p1' as PlayerID;
   const p2 = 'p2' as PlayerID;
   const effect = "Return target card from your graveyard to your hand. You gain life equal to that card's mana value.";

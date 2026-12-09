@@ -793,6 +793,19 @@ export function tryParseLifeAndCombatClause(args: {
       });
     }
 
+    const preventAllByThisTurn = clause.match(
+      /^prevent\s+all\s+(combat\s+)?damage\s+that\s+would\s+be\s+dealt\s+by\s+(.+?)\s+this\s+turn$/i,
+    );
+    if (preventAllByThisTurn) {
+      return withMeta({
+        kind: 'prevent_damage',
+        amount: 'all',
+        duration: 'this_turn',
+        ...(preventAllByThisTurn[1] ? { combatOnly: true } : {}),
+        raw: rawClause,
+      });
+    }
+
     const staticPreventBy = clause.match(/^prevent\s+all\s+damage\s+that\s+would\s+be\s+dealt\s+by\s+(.+)$/i);
     if (staticPreventBy) {
       return withMeta({

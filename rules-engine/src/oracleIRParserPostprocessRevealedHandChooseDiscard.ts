@@ -17,6 +17,9 @@ const CHOOSE_FROM_REVEALED_HAND = new RegExp(
   'i',
 );
 const CHOOSE_ONE_OF_THEM = /^(?:then\s+)?(?:you\s+)?(?:may\s+)?choose\s+one\s+of\s+(?:them|those(?:\s+cards)?)$/i;
+// Activation substitutes {X} before parse ("reveals 1 cards"), which misses the "X cards" reveal
+// pattern and stays an unknown step. The following discard then has no revealed hand to choose from.
+const REVEAL_N_AND_CHOOSE_ONE = /^target\s+(?:player|opponent)\s+reveals\s+(?:\d+|x|a|an|one|two|three|four|five)\s+cards?\s+from\s+(?:their|his or her)\s+hand\s+and\s+you\s+choose\s+one\s+of\s+them$/i;
 const FUSED_CHOOSE_FROM_REVEALED = new RegExp(
   `(?:you\\s+)?(?:may\\s+)?choose\\s+(?:an?|one)\\s+${CARD_FILTER}\\s+from\\s+${FROM_REVEALED}$`,
   'i',
@@ -63,17 +66,61 @@ function discardChosenFromRevealedHand(discard: OracleEffectStep, filter: string
   } as OracleEffectStep;
 }
 
+function isRevealCountThenChooseOne(step: OracleEffectStep | undefined): boolean {
+  if (!step) return false;
+  const kind = String(step.kind || '');
+  if (kind !== 'reveal_hand' && kind !== 'look_hand' && kind !== 'unknown') return false;
+  return REVEAL_N_AND_CHOOSE_ONE.test(normalizeRaw((step as { raw?: string }).raw));
+}
+
+function revealHandStepForChooseOne(step: OracleEffectStep): OracleEffectStep {
+  if (step.kind === 'reveal_hand' || step.kind === 'look_hand') return step;
+  const whoText = /^target\s+opponent\b/i.test(normalizeRaw((step as { raw?: string }).raw))
+    ? 'target_opponent'
+    : 'target_player';
+  return {
+    kind: 'reveal_hand',
+    who: { kind: whoText },
+    raw: (step as { raw?: string }).raw,
+  } as OracleEffectStep;
+}
+
 function isDiscardThatCardStep(step: OracleEffectStep | undefined): boolean {
   if (!step || step.kind !== 'discard') return false;
   const target = (step as { target?: { kind?: string; text?: string } }).target;
-  return target?.kind === 'raw' && /^that card$/i.test(String(target.text || '').trim());
+  const text = String(target?.text || '').trim();
+  if (target?.kind === 'raw' && /^that card$/i.test(text)) return true;
+  // "That player discards that card" sometimes keeps only the noun "card" on the target.
+  return target?.kind === 'raw' && /^card$/i.test(text) && /\bthat card\b/i.test(normalizeRaw((step as { raw?: string }).raw));
+}
+
+function conditionRaw(step: OracleEffectStep | undefined): string {
+  return normalizeRaw((step as { condition?: { raw?: string } } | undefined)?.condition?.raw).replace(/^if\s+/i, '').trim();
+}
+
+function isYouDoDiscardOnly(step: OracleEffectStep | undefined): boolean {
+  if (!step || step.kind !== 'conditional' || conditionRaw(step) !== 'you do') return false;
+  const inner = (step as unknown as { steps?: readonly OracleEffectStep[] }).steps || [];
+  return inner.length === 1 && isDiscardThatCardStep(inner[0]);
+}
+
+function isYouDontConditional(step: OracleEffectStep | undefined): boolean {
+  if (!step || step.kind !== 'conditional') return false;
+  const raw = conditionRaw(step);
+  return raw === "you don't" || raw === 'you do not';
+}
+
+function isLifeFromChosenCard(step: OracleEffectStep | undefined): boolean {
+  if (!step || step.kind !== 'gain_life') return false;
+  const raw = normalizeRaw((step as { amount?: { raw?: string } }).amount?.raw);
+  return /^that (?:creature )?card's (?:toughness|power|mana value)$/i.test(raw);
 }
 
 export function mergeRevealedHandChooseDiscardSteps(
   steps: readonly OracleEffectStep[],
 ): readonly OracleEffectStep[] {
   if (!Array.isArray(steps) || steps.length < 2) return steps;
-  if (!steps.some((step) => step?.kind === 'reveal_hand' || step?.kind === 'look_hand')) return steps;
+  if (!steps.some((step) => step?.kind === 'reveal_hand' || step?.kind === 'look_hand' || isRevealCountThenChooseOne(step))) return steps;
 
   const out: OracleEffectStep[] = [];
   let changed = false;
@@ -81,6 +128,39 @@ export function mergeRevealedHandChooseDiscardSteps(
     const step = steps[index];
     const filter = revealedHandChooseFilter(step);
     const next = steps[index + 1];
+    const afterLife = steps[index + 2];
+    if (isRevealCountThenChooseOne(step) && isDiscardThatCardStep(next)) {
+      out.push(revealHandStepForChooseOne(step));
+      out.push(discardChosenFromRevealedHand(next, 'card'));
+      index += 1;
+      changed = true;
+      continue;
+    }
+    // "You choose a green or white creature card from it. You gain life equal to that
+    // creature card's toughness, then that player discards that card." The discard is the
+    // choice; the life step reads the card that was just discarded.
+    // "You may choose a creature or battle card from it. If you do, that player discards
+    // that card. If you don't, incubate 3." The choice is the discard. Incubate only when
+    // no matching card is discarded.
+    if (filter && isYouDoDiscardOnly(next)) {
+      const inner = ((next as unknown as { steps?: readonly OracleEffectStep[] }).steps || [])[0];
+      out.push(discardChosenFromRevealedHand(inner, filter));
+      if (isYouDontConditional(afterLife)) {
+        out.push(afterLife);
+        index += 2;
+      } else {
+        index += 1;
+      }
+      changed = true;
+      continue;
+    }
+    if (filter && isLifeFromChosenCard(next) && isDiscardThatCardStep(afterLife)) {
+      out.push(discardChosenFromRevealedHand(afterLife, filter));
+      out.push(next);
+      index += 2;
+      changed = true;
+      continue;
+    }
     if (filter && isDiscardThatCardStep(next)) {
       out.push(discardChosenFromRevealedHand(next, filter));
       index += 1;

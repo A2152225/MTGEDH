@@ -3,6 +3,7 @@
 // Public entry: buildNameReferenceAliases.
 
 import { normalizeSelfReferenceText } from './oracleIRExecutorBattlefieldSelfReference';
+import { printedShortNameAliases } from './oracleTextParserPreprocess';
 
 export function buildNameReferenceAliases(value: string): readonly string[] {
   const normalized = normalizeSelfReferenceText(value);
@@ -15,6 +16,10 @@ export function buildNameReferenceAliases(value: string): readonly string[] {
     const commaHead = String(face.split(',')[0] || '').trim();
     // 3 letters covers planeswalker shorthand (Ral, Oko); 2-letter heads stay excluded.
     if (commaHead.length >= 3) aliases.add(commaHead);
+    for (const short of printedShortNameAliases(face)) {
+      const normalizedShort = normalizeSelfReferenceText(short);
+      if (normalizedShort) aliases.add(normalizedShort);
+    }
   }
 
   return [...aliases];

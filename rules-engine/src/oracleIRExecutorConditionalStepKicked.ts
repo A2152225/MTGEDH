@@ -260,6 +260,7 @@ export function tryEvaluateConditionalKicked(
     normalizedRaw === 'it does not'
   ) {
     if (lastActionOutcome?.kind === 'impossible') return true;
+    if (lastActionOutcome?.kind === 'applied' && lastActionOutcome.stepKind === 'discard' && lastActionOutcome.count === 0) return true;
     if (lastActionOutcome?.kind === 'applied') return false;
     if (lastActionOutcome) return true;
     // With no antecedent in the sequence there is nothing to have declined, so "you don't" is
@@ -300,6 +301,7 @@ export function tryEvaluateConditionalKicked(
     normalizedRaw === 'that player does'
   ) {
     const antecedent = getAffirmativeAntecedentOutcome();
+    if (antecedent?.kind === 'applied' && antecedent.stepKind === 'discard' && antecedent.count === 0) return false;
     if (antecedent?.kind === 'applied' && antecedent.stepKind === 'tap_matching_permanents') {
       const count = Number(antecedent.count ?? 0);
       return Number.isFinite(count) ? count > 0 : true;

@@ -107,7 +107,7 @@ export function resolveRevealUntilReferenceAmountForPlayer(
   qty: OracleQuantity,
   ctx?: OracleIRExecutionContext,
 ): { readonly count: number; readonly cards: readonly any[] } | null {
-  if (qty.kind !== 'reference_amount') return null;
+  if (qty.kind !== 'reference_amount' && qty.kind !== 'unknown') return null;
   const raw = normalizeOracleText(String((qty as any).raw || ''));
 
   if (
@@ -146,6 +146,25 @@ export function resolveRevealUntilReferenceAmountForPlayer(
         cardMatchesRevealUntilCriterion(card, `${typePhrase} card`),
       );
     }
+  }
+
+  const untilLegendaryCreatures = raw.match(
+    /until you reveal x (.+?) cards,\s*where x is the number of legendary creatures you control/i,
+  );
+  if (untilLegendaryCreatures) {
+    const typePhrase = String(untilLegendaryCreatures[1] || '').trim();
+    const controllerId = String(ctx?.controllerId || playerId).trim();
+    const targetCount = ((state.battlefield || []) as any[]).filter((perm) => {
+      if (String(perm?.controller || '').trim() !== controllerId) return false;
+      const typeLine = getCardTypeLineLower(perm?.card || perm);
+      return typeLine.includes('legendary') && typeLine.includes('creature');
+    }).length;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library: any[] = Array.isArray(player.library) ? player.library : [];
+    return revealUntilMatchingCount(library, targetCount, (card) =>
+      cardMatchesRevealUntilCriterion(card, `${typePhrase} card`),
+    );
   }
 
   const untilMatch = raw.match(/^until (?:you|they|that player|he or she) reveals? an? (.+)$/i);

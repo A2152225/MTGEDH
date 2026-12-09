@@ -174,6 +174,38 @@ function applyPreventDamageStepForRecipient(
       };
     }
   }
+  // "The next time target creature would deal damage this turn, prevent that damage": one-shot
+  // shield against that creature's next damage, to any recipient.
+  const nextTimeNamedSource = rawLower.match(
+    /^the next time (.+?) would deal damage this turn, prevent that damage\.?$/,
+  );
+  if (step.amount === 'all' && nextTimeNamedSource && !step.recipientTarget) {
+    const namedSourceId = resolvePreventionTargetSourceId(state, ctx)
+      || String(ctx.targetCreatureId || ctx.selectorContext?.targetCreatureId || '').trim()
+      || null;
+    if (!namedSourceId) {
+      return {
+        applied: false,
+        message: `Skipped prevent damage (target source unavailable): ${step.raw}`,
+        reason: 'unsupported_target',
+        options: { classification: 'ambiguous' },
+      };
+    }
+    const effect = createSourceChoiceDamagePreventionEffect({
+      state,
+      sourceId: ctx.sourceId,
+      sourceName: ctx.sourceName,
+      controllerId: ctx.controllerId,
+      targetSourceId: namedSourceId,
+      description: `Prevent the next damage ${namedSourceId} would deal this turn`,
+    });
+    return {
+      applied: true,
+      state: registerDamagePreventionEffect(state, effect),
+      log: [`Prevent the next damage ${namedSourceId} would deal this turn`],
+    };
+  }
+
   if (step.amount === 'all' && nextTimeChosenSource) {
     const chosenSourceId = resolvePreventionTargetSourceId(state, ctx);
     if (chosenSourceId) {

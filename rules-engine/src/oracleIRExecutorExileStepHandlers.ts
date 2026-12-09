@@ -287,6 +287,7 @@ export function applyExileTopStep(
       nextState = stampFaceDownExileExamination(nextState, playerId, result.exiled, {
         faceDown: true,
         examinerId: String(ctx.controllerId || ''),
+        sourceId: String(ctx.sourceId || '').trim() || undefined,
       });
     }
   }
@@ -489,6 +490,7 @@ export function applyImpulseExileTopStep(
       nextState = stampFaceDownExileExamination(nextState, playerId, keptExiled, {
         faceDown: true,
         examinerId: String(ctx.controllerId || permissionRecipientForWho(playerId) || ''),
+        sourceId: String(ctx.sourceId || '').trim() || undefined,
       });
     }
 

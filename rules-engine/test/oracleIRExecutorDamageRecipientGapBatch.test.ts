@@ -85,6 +85,65 @@ describe('deal_damage recipient gap closures', () => {
     expect((result as any).reason).toBe('player_choice_required');
   });
 
+  it('any other target deals the damage to the chosen creature or player, not the source', () => {
+    const game = state([creature('src', 'p1', { toughness: 20 }), creature('bear', 'p2')]);
+    const step = dealDamageStep('he deals that much damage to any other target.', 'Panther');
+    const toCreature = applyDealDamageStep(
+      game,
+      step,
+      buildOracleIRExecutionContext(
+        { controllerId: 'p1', sourceId: 'src', sourceName: 'Panther' } as any,
+        { referenceAmount: 4, chosenObjectIds: ['bear'] } as any,
+      ),
+    );
+    expect(toCreature.applied).toBe(true);
+    expect(damage((toCreature as any).state, 'bear')).toBe(4);
+    expect(damage((toCreature as any).state, 'src')).toBe(0);
+
+    const toPlayer = applyDealDamageStep(
+      game,
+      step,
+      buildOracleIRExecutionContext(
+        { controllerId: 'p1', sourceId: 'src', sourceName: 'Panther' } as any,
+        { referenceAmount: 4, chosenObjectIds: ['p2'] } as any,
+      ),
+    );
+    expect(toPlayer.applied).toBe(true);
+    expect(life((toPlayer as any).state, 'p2')).toBe(36);
+
+    const toSource = applyDealDamageStep(
+      game,
+      step,
+      buildOracleIRExecutionContext(
+        { controllerId: 'p1', sourceId: 'src', sourceName: 'Panther' } as any,
+        { referenceAmount: 4, chosenObjectIds: ['src'] } as any,
+      ),
+    );
+    expect(toSource.applied).toBe(false);
+    expect((toSource as any).reason).toBe('player_choice_required');
+  });
+
+  it('x plus 2 deals two more than the cards revealed this way', () => {
+    const game = state([creature('src', 'p1', { toughness: 20 }), creature('bear', 'p2')]);
+    const step = {
+      kind: 'deal_damage',
+      amount: { kind: 'reference_amount', raw: 'x plus 2' },
+      whereX: { kind: 'where', raw: 'the number of cards revealed this way' },
+      target: { kind: 'raw', text: 'any other target' },
+      raw: 'this Siege deals X plus 2 damage to any other target, where X is the number of cards revealed this way',
+    } as any;
+    const result = applyDealDamageStep(
+      game,
+      step,
+      buildOracleIRExecutionContext(
+        { controllerId: 'p1', sourceId: 'src', sourceName: 'Invasion of Tarkir' } as any,
+        { chosenObjectIds: ['bear'] } as any,
+      ),
+    );
+    expect(result.applied).toBe(true);
+    expect(damage((result as any).state, 'bear')).toBe(2);
+  });
+
   it('parses nonlegendary / nonwhite / blocking / keyword-none creature selectors', () => {
     expect(parseSimpleBattlefieldSelector({ kind: 'raw', text: 'each nonlegendary creature' })).toMatchObject({
       types: ['creature'],

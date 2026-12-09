@@ -68,8 +68,37 @@ export function resolveVariableAmount(
       const castCount = resolveControllerSpellCastCountThisTurn(state, controllerId, ctx.spellCastCountThisTurn);
       if (castCount !== null && Number.isFinite(multiplier)) return Math.max(0, castCount * Math.max(0, multiplier));
     }
+    if (/^that (?:creature )?cards? toughness$/.test(normalized.replace(/'/g, ''))) {
+      const discarded = [
+        ...(Array.isArray(runtime?.lastDiscardedCards) ? runtime.lastDiscardedCards : []),
+        ...(Array.isArray(ctx.lastDiscardedCards) ? ctx.lastDiscardedCards : []),
+      ];
+      const latest = discarded.length > 0 ? discarded[discarded.length - 1] : undefined;
+      const direct = latest ? readObjectStat(latest, 'toughness') : null;
+      if (direct !== null) return direct;
+      const wantedId = String(latest?.id || '').trim();
+      const zones = (Array.isArray(state.players) ? state.players : []).flatMap((player: any) => [
+        ...(Array.isArray(player?.graveyard) ? player.graveyard : []),
+        ...(Array.isArray(player?.hand) ? player.hand : []),
+      ]);
+      const live = wantedId
+        ? zones.find((card: any) => String(card?.id || '').trim() === wantedId)
+        : zones.filter((card: any) => card?.putIntoGraveyardTurn != null).slice(-1)[0];
+      const fromZone = readObjectStat(live, 'toughness');
+      if (fromZone !== null) return fromZone;
+      return null;
+    }
     const runtimeAmount = Number(runtime?.lastReferenceAmount);
     if (Number.isFinite(runtimeAmount)) return Math.max(0, runtimeAmount);
+    if (normalized === 'that much' || normalized === 'that much life') {
+      const moved = Array.isArray(runtime?.lastMovedCards) && runtime.lastMovedCards.length > 0
+        ? runtime.lastMovedCards
+        : (Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []);
+      if (moved.length > 0) {
+        const manaValue = getCardManaValue(moved[moved.length - 1]);
+        if (manaValue !== null) return manaValue;
+      }
+    }
     if (normalized === 'the high bid') {
       const referenceAmount = Number(ctx.referenceAmount);
       return Number.isFinite(referenceAmount) ? Math.max(0, referenceAmount) : 2;

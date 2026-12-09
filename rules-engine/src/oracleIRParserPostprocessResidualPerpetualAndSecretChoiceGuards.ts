@@ -700,6 +700,38 @@ export function parseResidualPerpetualAndSecretChoiceGuardsFour(
     ...sequence,
   } as unknown as OracleEffectStep];
 
+  // "The next time target creature would deal damage this turn, prevent that damage" is a one-shot
+  // shield on that source, not a static grant. The catch-all below would otherwise swallow "the next".
+  const nextTimeToRecipient = raw.match(
+    /^the next time (.+?) would deal damage to (.+?) this turn, prevent that damage\.?$/i,
+  );
+  if (nextTimeToRecipient) {
+    const sourceText = String(nextTimeToRecipient[1] || '').trim();
+    const sourceIsChoice = /^(?:a|target) source(?: of your choice)?$/i.test(sourceText);
+    return [{
+      kind: 'prevent_damage',
+      amount: 'all',
+      target: parseObjectSelector(sourceIsChoice ? 'target source' : sourceText),
+      recipientTarget: parseObjectSelector(String(nextTimeToRecipient[2] || '').trim()),
+      duration: 'this_turn',
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
+  }
+  const nextTimeAnyRecipient = raw.match(
+    /^the next time (.+?) would deal damage this turn, prevent that damage\.?$/i,
+  );
+  if (nextTimeAnyRecipient) {
+    return [{
+      kind: 'prevent_damage',
+      amount: 'all',
+      target: parseObjectSelector(String(nextTimeAnyRecipient[1] || '').trim()),
+      duration: 'this_turn',
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
+  }
+
   if (/^you and target opponent each secretly choose /i.test(raw)) {
     return staticMetadata('you', raw);
   }

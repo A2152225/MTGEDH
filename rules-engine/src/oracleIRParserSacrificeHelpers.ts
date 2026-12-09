@@ -13,6 +13,7 @@ import {
   parseQuantity,
   splitIntoClauses,
 } from './oracleIRParserUtils';
+import { printedShortNameAliases } from './oracleTextParserPreprocess';
 
 export function normalizeCounterName(counter: string): string {
   return String(counter || '')
@@ -115,6 +116,7 @@ export function buildSelfReferenceAliases(cardName?: string): string[] {
     if (commaHead && commaHead.length >= 3) {
       pushAlias(commaHead);
     }
+    for (const short of printedShortNameAliases(face)) pushAlias(short);
   }
 
   return [...aliases];

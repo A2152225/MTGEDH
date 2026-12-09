@@ -61,17 +61,19 @@ export function tryApplyPreventAllThisTurnFog(
 ): PreventDamageStepHandlerResult | null {
   const raw = normalize(String(step.raw || ''));
   const byTurn = raw.match(/^prevent all (combat )?damage that would be dealt this turn(?: by (.+))?$/);
+  const byNamedThisTurn = raw.match(/^prevent all (combat )?damage that would be dealt by (.+) this turn$/);
   const toTurn = raw.match(/^prevent all (combat )?damage that would be dealt (?:to (.+) this turn|this turn to (.+))$/);
   const wouldDeal = raw.match(/^prevent all (combat )?damage that (.+) would deal(?: to (.+))? this turn$/);
-  if (!byTurn && !toTurn && !wouldDeal) return null;
+  if (!byTurn && !toTurn && !wouldDeal && !byNamedThisTurn) return null;
 
-  const combatOnly = Boolean((byTurn || toTurn || wouldDeal)?.[1]);
+  const combatOnly = Boolean((byTurn || toTurn || wouldDeal || byNamedThisTurn)?.[1]);
   let sourceLimit: SourceLimit | undefined;
   let recipientScope: 'any-creature' | 'your-creatures' | 'players' | undefined;
   let targetPermanentId: string | undefined;
 
-  if (byTurn?.[2]) {
-    const parsed = parseSourceLimit(byTurn[2]);
+  const bySourceText = String(byTurn?.[2] || byNamedThisTurn?.[2] || '').trim();
+  if (bySourceText) {
+    const parsed = parseSourceLimit(bySourceText);
     if (!parsed) return null;
     sourceLimit = parsed;
   }

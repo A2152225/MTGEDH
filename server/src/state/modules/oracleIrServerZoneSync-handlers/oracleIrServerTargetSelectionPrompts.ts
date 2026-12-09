@@ -24,6 +24,7 @@ const TARGETED_STEP_KINDS = new Set([
   'tap_or_untap',
   'set_life',
   'prevent_damage',
+  'deal_damage',
 ]);
 
 const TARGET_GAP_REASONS = new Set([
@@ -132,6 +133,18 @@ function buildTargetPrompt(
     options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'permanent');
     targetTypes = ['permanent'];
     targetDescription = 'target permanent';
+  } else if (step.kind === 'deal_damage' && /\bany(?:\s+other)?\s+target\b/.test(needle)) {
+    const other = /\bany other target\b/.test(needle);
+    const permanents = collectCreatureOrPermanentOptions(
+      state,
+      other ? `${needle} another` : needle,
+      params.controller,
+      sourceId,
+      'permanent',
+    );
+    options = [...collectPlayerOptions(state, needle, params.controller), ...permanents];
+    targetTypes = ['permanent', 'player'];
+    targetDescription = other ? 'any other target' : 'any target';
   } else if (/\btarget creature\b/.test(needle) || /\btarget creatures\b/.test(needle)) {
     options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'creature');
     targetTypes = ['creature'];

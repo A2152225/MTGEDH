@@ -173,6 +173,55 @@ export function resolveDamageTargetFallback(args: {
     };
   }
 
+  const anyOther = /\bany other target\b/i.test(targetText);
+  const anyTarget = anyOther || /\bany target\b/i.test(targetText);
+  if (anyTarget) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const chosen = chosenTargetIds(ctx).filter((id) => !(anyOther && sourceId && id === sourceId));
+    if (chosen.length === 0) {
+      return {
+        applied: false,
+        message: `Skipped deal damage (requires target choice): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
+    const id = chosen[0];
+    const isPlayer = (state.players || []).some((player: any) => String(player?.id || '').trim() === id);
+    const perTargetCtx = {
+      ...ctx,
+      selectorContext: {
+        ...(ctx.selectorContext || {}),
+        chosenObjectIds: undefined,
+        targetPlayerId: isPlayer ? id : undefined,
+        targetPermanentId: isPlayer ? undefined : id,
+      },
+      targetPlayerId: isPlayer ? id : undefined,
+      targetPermanentId: isPlayer ? undefined : id,
+    } as OracleIRExecutionContext;
+    const { whereX: _whereX, ...stepWithoutWhereX } = step as DealDamageStep & { whereX?: unknown };
+    const result = applyBoundTarget(
+      state,
+      {
+        ...stepWithoutWhereX,
+        target: { kind: 'raw', text: 'any target' },
+        ...(args.amount !== null ? { amount: { kind: 'number', value: args.amount } } : {}),
+      } as DealDamageStep,
+      perTargetCtx,
+    );
+    if (!result.applied || !result.state) return unsupportedOrChoice(step);
+    return {
+      applied: true,
+      state: result.state,
+      log: result.log || [],
+      count: result.count,
+      excessDamageDealtThisWay: Number(result.excessDamageDealtThisWay) || 0,
+      ...(result.lastDamagedBattlefieldPermanentIds && result.lastDamagedBattlefieldPermanentIds.length > 0
+        ? { lastDamagedBattlefieldPermanentIds: result.lastDamagedBattlefieldPermanentIds }
+        : {}),
+    };
+  }
+
   const massRecipients = tryApplyMassDamageRecipients(args);
   if (massRecipients) return massRecipients;
 

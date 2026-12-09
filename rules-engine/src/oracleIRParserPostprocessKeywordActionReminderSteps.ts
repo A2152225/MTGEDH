@@ -8,6 +8,8 @@
  *   "Amass Zombies X. (Put X +1/+1 counters on an Army you control. ...)" -> a second add_counter
  *   "Populate. (To populate, create a token that's a copy of a creature token you control.)"
  *     -> a second create_token
+ *   "incubate 3. (Create an Incubator token with three +1/+1 counters on it ...)"
+ *     -> a second create_token
  * Drop such a step when it is all reminder text for a keyword named before it on the same card.
  * Public entry: pruneKeywordActionReminderSteps.
  */
@@ -21,6 +23,7 @@ const REMINDER_RULES: readonly ReminderRule[] = [
   { keyword: /\bgoad(?:s|ed)?\b/i, reminder: /\battacks? each combat if able and attacks? a player other than\b/i },
   { keyword: /\bamass\b/i, reminder: /^put (?:x|a|an|one|two|three|four|five|\d+) \+1\/\+1 counters? on an army you control\b/i },
   { keyword: /\bpopulate\b/i, reminder: /^(?:to populate, )?create a token that's a copy of a creature token you control\b/i },
+  { keyword: /\bincubate\b/i, reminder: /^create an incubator token\b/i },
 ];
 
 function parentheticalBody(raw: string): string | null {

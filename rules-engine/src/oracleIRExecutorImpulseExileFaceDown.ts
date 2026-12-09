@@ -29,12 +29,15 @@ export function stampFaceDownExileExamination(
   options: {
     readonly faceDown?: boolean;
     readonly examinerId?: string;
+    /** Face-down exile by this object is exiled with it (Pyxis and the same link). */
+    readonly sourceId?: string;
   },
 ): GameState {
   if (!options.faceDown) return state;
 
   const ownerId = String(libraryOwnerId || '').trim();
   const examinerId = String(options.examinerId || '').trim();
+  const sourceId = String(options.sourceId || '').trim();
   const exiledIds = new Set(
     exiledCards
       .map((card) => String((card as any)?.id ?? (card as any)?.cardId ?? '').trim())
@@ -53,6 +56,7 @@ export function stampFaceDownExileExamination(
       ...card,
       faceDown: true,
       ...(examinedBy.length > 0 ? { canBeExaminedBy: examinedBy } : {}),
+      ...(sourceId ? { exiledWith: sourceId, exiledWithSourceId: sourceId } : {}),
     };
   };
 

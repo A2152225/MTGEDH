@@ -624,6 +624,8 @@ export function applyDiscardStep(
           log: [`${players[0]} reveals no card matching ${String((step.target as any)?.text || 'the choice')}: ${step.raw}`],
           lastDiscardedCardCount: 0,
           lastDiscardedCards: [],
+          // Nothing was discarded, so a following "if you don't" still happens.
+          count: 0,
         });
       }
       const eligible = new Set(eligibleIds);

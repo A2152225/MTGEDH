@@ -4,6 +4,7 @@ import { detectTriggeredAbilityEvent } from './triggeredAbilitiesEventDetection'
 import { normalizeGameplayEffectText } from './oracleReminderText.js';
 import { truncateAtAbilityBoundary } from './triggerEffectTextExtraction.js';
 import { TriggerEvent, TriggerKeyword, type TriggeredAbility } from './triggeredAbilitiesTypes';
+import { printedShortNameAliases } from './oracleTextParserPreprocess';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,6 +21,7 @@ function buildSelfReferenceAliases(cardName: string): readonly string[] {
     aliases.add(face);
     const commaHead = String(face.split(',')[0] || '').trim();
     if (commaHead.length >= 3) aliases.add(commaHead);
+    for (const short of printedShortNameAliases(face)) aliases.add(short);
   }
 
   return [...aliases].sort((a, b) => b.length - a.length);

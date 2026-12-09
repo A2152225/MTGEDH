@@ -202,6 +202,15 @@ export function resolveOracleQuantity(
     return evaluated === null ? null : Math.max(0, evaluated);
   };
 
+  if (qty.kind === 'reference_amount' && whereX?.kind === 'where') {
+    const plus = String(qty.raw || '').trim().toLowerCase().match(/^x plus (\d+|one)$/);
+    if (plus) {
+      const base = evaluateWhereExpr(whereX.raw);
+      const extra = plus[1] === 'one' ? 1 : Number(plus[1]);
+      if (base !== null && Number.isFinite(extra)) return Math.max(0, base + extra);
+    }
+  }
+
   if (whereX?.kind === 'where') {
     const fromWhere = evaluateWhereExpr(whereX.raw);
     if (fromWhere !== null) return fromWhere;
@@ -445,6 +454,31 @@ export function resolveOracleQuantity(
 
     if (/^equal to that card(?:'|\u2019)?s (?:mana value|power|toughness)$/i.test(normalized)) {
       return evaluateWhereExpr(normalized.replace(/^equal to /i, ''));
+    }
+
+    if (/^that (?:creature )?card(?:'|\u2019)?s toughness$/i.test(normalized)) {
+      const discarded = [
+        ...(Array.isArray(runtime?.lastDiscardedCards) ? runtime.lastDiscardedCards : []),
+        ...(Array.isArray((ctx as any).lastDiscardedCards) ? (ctx as any).lastDiscardedCards : []),
+      ];
+      const latest = discarded[discarded.length - 1];
+      const readToughness = (card: any): number | null => {
+        const value = Number(card?.toughness ?? card?.card?.toughness);
+        return Number.isFinite(value) ? value : null;
+      };
+      const direct = readToughness(latest);
+      if (direct !== null) return Math.max(0, direct);
+      const id = String(latest?.id || '').trim();
+      const zones = (Array.isArray(state.players) ? state.players : []).flatMap((player: any) => [
+        ...(Array.isArray(player?.graveyard) ? player.graveyard : []),
+        ...(Array.isArray(player?.hand) ? player.hand : []),
+      ]);
+      const live = id
+        ? zones.find((card: any) => String(card?.id || '').trim() === id)
+        : zones.filter((card: any) => card?.putIntoGraveyardTurn != null).slice(-1)[0];
+      const fromZone = readToughness(live);
+      if (fromZone !== null) return Math.max(0, fromZone);
+      return null;
     }
 
     const evaluated = evaluateWhereExpr(normalized);

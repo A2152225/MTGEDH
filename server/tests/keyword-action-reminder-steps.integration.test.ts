@@ -32,6 +32,13 @@ describe('keyword reminder text is not a step', () => {
     expect(amass.filter((s) => s.includes('(Put'))).toEqual([]);
     const populate = stepKinds("Populate. Creatures you control gain indestructible until end of turn. (To populate, create a token that's a copy of a creature token you control.)", 'Test Bloom');
     expect(populate.filter((s) => s.includes('(To populate'))).toEqual([]);
+    const incubate = stepKinds(
+      'Target opponent reveals their hand. You may choose a creature or battle card from it. If you do, that player discards that card. If you don\'t, incubate 3. (Create an Incubator token with three +1/+1 counters on it and "{2}: Transform this token." It transforms into a 0/0 Phyrexian artifact creature.)',
+      'Traumatic Revelation',
+    );
+    expect(incubate.filter((s) => s.startsWith('create_token:') && s.includes('(Create'))).toEqual([]);
+    expect(incubate.filter((s) => /phyrexian|transform this token/i.test(s))).toEqual([]);
+    expect(incubate.some((s) => s.startsWith('conditional:'))).toBe(true);
   });
 
   it('a parenthetical without its keyword before it is kept', () => {

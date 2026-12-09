@@ -582,6 +582,17 @@ export function chooseAITargetSelectionsForChoiceStep(
 ): string[] {
   // A cost paid after the spell's targets (CR 601.2h) uses other objects first.
   let validTargets = aiCostOptionsAwayFromLockedTargets(step, Array.isArray(step?.validTargets) ? step.validTargets : []);
+  if (step?.sacrificeAbilityAsCost === true) {
+    const sourceId = String(step?.permanentId || step?.sourceId || '').trim();
+    const effectText = String(step?.abilityText || '');
+    const keepsSource = /\bthis (?:creature|permanent|artifact|enchantment)\b/i.test(effectText);
+    const costSacrificesSelf = /\bsacrifice (?:this|it)\b/i.test(String(step?.manaCost || step?.description || ''));
+    if (sourceId && keepsSource && !costSacrificesSelf) {
+      const others = validTargets.filter((option: any) => String(option?.id || '') !== sourceId);
+      const minTargets = Math.max(1, Number(step?.minTargets ?? 1));
+      if (others.length >= minTargets) validTargets = others;
+    }
+  }
   const harmfulPlayerText = `${step?.abilityText || ''} ${step?.activatedAbilityText || ''} ${step?.description || ''}`;
   if (
     /any number of target players/i.test(harmfulPlayerText)

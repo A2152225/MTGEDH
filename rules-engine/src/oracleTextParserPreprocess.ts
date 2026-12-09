@@ -4,6 +4,44 @@ function escapeRegex(value: string): string {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Leading words that are types, not a legendary short name ("Goblin Grenade"). */
+const SHORT_SELF_NAME_STOP = new Set([
+  'the', 'and', 'for', 'from', 'with', 'goblin', 'elf', 'elves', 'elvish', 'merfolk',
+  'soldier', 'wizard', 'dragon', 'drake', 'bear', 'bears', 'bird', 'zombie', 'vampire',
+  'knight', 'warrior', 'human', 'elemental', 'spirit', 'angel', 'demon', 'beast', 'cat',
+  'wolf', 'spider', 'wurm', 'giant', 'ogre', 'orc', 'dwarf', 'treefolk', 'dryad', 'shaman',
+  'cleric', 'rogue', 'wall', 'horror', 'skeleton', 'sliver', 'myr', 'golem', 'artifact',
+  'creature', 'enchantment', 'instant', 'sorcery', 'land', 'planeswalker',
+]);
+
+/**
+ * Printed short names for this object (CR 201.4): "Ashling the Pilgrim" -> Ashling,
+ * "Loki Laufeyson" -> Loki, "King Darien XLVIII" -> King Darien.
+ */
+export function printedShortNameAliases(face: string): readonly string[] {
+  const base = String(face || '').split(',')[0]?.trim() || '';
+  if (!base) return [];
+  const aliases: string[] = [];
+  const push = (value: string): void => {
+    const normalized = String(value || '').trim();
+    if (normalized.length < 3) return;
+    if (normalized.toLowerCase() === base.toLowerCase()) return;
+    if (SHORT_SELF_NAME_STOP.has(normalized.toLowerCase())) return;
+    if (!aliases.some((entry) => entry.toLowerCase() === normalized.toLowerCase())) aliases.push(normalized);
+  };
+
+  const theHead = base.match(/^(\S+)\s+the\s+\S/i);
+  if (theHead) push(theHead[1]);
+
+  const withoutTitle = base.replace(/\s+(?:[IVXLC]{2,}|Jr\.?|Sr\.?)$/i, '').trim();
+  if (withoutTitle !== base) push(withoutTitle);
+
+  const parts = base.split(/\s+/);
+  if (parts.length === 2) push(parts[0]);
+
+  return aliases;
+}
+
 export function buildSelfReferenceAliases(cardName?: string): string[] {
   const raw = String(cardName || '').trim();
   if (!raw) return [];
@@ -25,6 +63,7 @@ export function buildSelfReferenceAliases(cardName?: string): string[] {
     if (commaHead && commaHead.length >= 3) {
       pushAlias(commaHead);
     }
+    for (const short of printedShortNameAliases(face)) pushAlias(short);
   }
 
   return [...aliases].sort((a, b) => b.length - a.length || a.localeCompare(b));

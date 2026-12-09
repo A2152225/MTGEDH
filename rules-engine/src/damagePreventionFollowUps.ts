@@ -61,7 +61,9 @@ function parseColors(words: string | undefined): string[] | undefined {
 function isThatAmountStep(step: any): boolean {
   if (!['draw', 'gain_life', 'deal_damage', 'lose_life'].includes(String(step?.kind || ''))) return false;
   const amount = step?.amount;
-  return amount?.kind === 'reference_amount' && /^that (?:much|many)$/i.test(normalize(amount.raw));
+  if (amount?.kind !== 'reference_amount') return false;
+  const raw = normalize(amount.raw);
+  return /^that (?:much|many)$/i.test(raw);
 }
 
 /** Parses a prevention follow-up step; `append` marks a bare "that many" clause continuing an open one. */
@@ -81,6 +83,13 @@ export function parsePreventionFollowUpStep(step: OracleEffectStep): (Prevention
   }
   if (match && match[1] === 'if' && match[3]) {
     return { text: raw.slice(raw.length - match[3].length), colors: parseColors(match[2]) };
+  }
+  if (
+    anyStep?.kind === 'gain_life'
+    && anyStep?.amount?.kind === 'reference_amount'
+    && /^the damage prevented this way$/i.test(normalize(anyStep.amount?.raw))
+  ) {
+    return { text: raw };
   }
   if (isThatAmountStep(anyStep)) return { text: raw, append: true };
   return null;
@@ -149,6 +158,7 @@ export function materializePreventionFollowUpText(text: string, amount: number, 
   return normalize(text)
     .replace(/\bthat much\b/gi, count)
     .replace(/\bthat many\b/gi, count)
+    .replace(/\bthe damage prevented this way\b/gi, count)
     .replace(/\b(?:that|the) source's controller\b/gi, 'target player')
     .replace(/(^|\.\s+)(?:this (?:permanent|spell|creature)|it)\b/gi, (_m, lead) => `${lead}${name}`);
 }

@@ -235,14 +235,21 @@ export function resolveContextualBattlefieldPermanents(
       ? normalizeBattlefieldTargetReferenceText(String((target as any).text || ''))
       : '';
     const wantsCreature = /^this creature$/i.test(selfText);
-    const candidateIds = [lastReferencedId, boundTargetId, ...chosenIds, sourceId];
+    // "This creature" is the source. A sacrifice cost's chosen id is a different object.
+    const prefersSource = /^(?:this creature|this permanent|this artifact|this enchantment|this aura|this land)$/i.test(selfText);
+    const candidateIds = prefersSource
+      ? [sourceId, lastReferencedId, boundTargetId, ...chosenIds]
+      : [lastReferencedId, boundTargetId, ...chosenIds, sourceId];
     const seen = new Set<string>();
     for (const candidateId of candidateIds) {
       if (!candidateId || seen.has(candidateId)) continue;
       seen.add(candidateId);
-      const selfPermanent = battlefield.find(
-        (perm: any) => String((perm as any)?.id || '').trim() === candidateId,
-      );
+      const selfPermanent = battlefield.find((perm: any) => {
+        if (String((perm as any)?.id || '').trim() === candidateId) return true;
+        if (candidateId !== sourceId) return false;
+        const cardId = String((perm as any)?.card?.id || (perm as any)?.card?.cardId || '').trim();
+        return cardId === candidateId;
+      });
       if (!selfPermanent) continue;
       if (wantsCreature && !isExecutorCreature(selfPermanent)) continue;
       return [selfPermanent];

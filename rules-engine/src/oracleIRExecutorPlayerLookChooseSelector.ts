@@ -44,9 +44,26 @@ export function splitLookChooseSelectorTerms(value: string): string[] {
     .filter(Boolean);
 }
 
+const COLOR_LETTERS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+
+function cardHasColor(card: any, letter: string): boolean {
+  const listed = card?.colors || card?.card?.colors;
+  if (Array.isArray(listed) && listed.some((color: unknown) => String(color || '').toUpperCase() === letter)) return true;
+  const cost = String(card?.mana_cost || card?.card?.mana_cost || '').toUpperCase();
+  return cost.includes(`{${letter}}`);
+}
+
 function cardMatchesLookChooseTerm(card: any, term: string): boolean {
   const normalizedTerm = String(term || '').trim().toLowerCase();
   if (!normalizedTerm) return false;
+
+  const colorTerm = normalizedTerm.match(/^(white|blue|black|red|green)(?:\s+(creature|artifact|enchantment|instant|sorcery|planeswalker|land|battle))?$/);
+  if (colorTerm) {
+    const letter = COLOR_LETTERS[colorTerm[1]];
+    if (!letter || !cardHasColor(card, letter)) return false;
+    if (!colorTerm[2]) return true;
+    return getCardTypeLineLower(card).includes(colorTerm[2]);
+  }
 
   const parsedType = parseSimpleCardTypeFromText(normalizedTerm);
   if (parsedType) {

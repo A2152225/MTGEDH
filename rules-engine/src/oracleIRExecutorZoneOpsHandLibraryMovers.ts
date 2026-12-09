@@ -538,7 +538,10 @@ export function parseMoveZoneAllFromLinkedExile(what: {
   const raw = String((what as any).text || '').trim();
   if (!raw) return null;
 
-  const cleaned = raw.replace(/[.\s]+$/g, '').trim();
+  const cleaned = raw.replace(/[.\s]+$/g, '').replace(/\s+onto the battlefield$/i, '').trim();
+  if (/^all permanent cards among them$/i.test(cleaned)) {
+    return { cardType: 'permanent' };
+  }
   if (/^the exiled cards$/i.test(cleaned)) {
     return { cardType: 'any' };
   }
