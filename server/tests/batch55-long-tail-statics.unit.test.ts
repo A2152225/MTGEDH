@@ -90,6 +90,15 @@ describe('batch55 long-tail statics and replacements', () => {
     expect(hand.counters).toBeUndefined();
   });
 
+  it('keeps the battlefield id on the graveyard card when it differs from the card id', () => {
+    const card = { id: 'sweep_source', name: 'Alabaster Dragon', type_line: 'Creature — Dragon' };
+    const permanent = { id: 'perm_sweep_source', owner: 'p1', card };
+    const buried = buildZoneObjectWithRetainedCounters(card, permanent, 'graveyard');
+    expect(buried.id).toBe('sweep_source');
+    expect(buried.permanentId).toBe('perm_sweep_source');
+    expect(buried.sourcePermanentId).toBe('perm_sweep_source');
+  });
+
   it('Cowed by Wisdom still taxes enchanted attacker via existing self-tax', () => {
     const host = { id: 'h', controller: 'p2', card: { name: 'Host', type_line: 'Creature — Bear', oracle_text: '' } };
     const aura = {

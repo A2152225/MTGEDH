@@ -101,7 +101,7 @@ export function untestedTriggerKinds(text: string, cardName: string): string[] {
   return out;
 }
 
-/** Abilities whose only legal targets live on the stack; the minimal board cannot satisfy them. */
+/** Abilities whose only legal targets live on the stack. The driver seeds a spell or ability there. */
 export function needsStackTarget(text: string): boolean {
   return /\btarget (?:[a-z-]+ )*(?:spell|activated ability|triggered ability|ability)\b/i.test(String(text || ''))
     && !/\btarget (?:[a-z-]+ )*(?:creature|player|permanent|opponent|artifact|enchantment|land)\b/i.test(String(text || ''));

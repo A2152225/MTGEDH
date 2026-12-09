@@ -5,7 +5,7 @@
  * through the same socket events the client sends (activateCycling, activateGraveyardAbility).
  * Other hand abilities (channel, ninjutsu, transmute, ...) are recorded as skipped.
  */
-import { fullOracleText, SWEEP_P1, SWEEP_SOURCE_CARD_ID, type SweepCard } from './sweepBoard.js';
+import { fullOracleText, seedSituationStack, SWEEP_P1, SWEEP_SOURCE_CARD_ID, type SweepCard } from './sweepBoard.js';
 import { closeSweepTable, openSweepTable, type SweepTable } from './sweepHarness.js';
 import { apply, changeVerdict, failureVerdict, phase, runAction, type SweepPhaseOutcome } from './sweepPhaseCore.js';
 import { needsStackTarget, normalizeSelfName } from './sweepFamilies.js';
@@ -74,11 +74,11 @@ function moveSourceToGraveyard(table: SweepTable): void {
 async function sweepZoneAbility(card: SweepCard, entry: ZoneAbility, gameId: string): Promise<SweepPhaseOutcome> {
   const label = `${entry.zone}:${entry.abilityId.replace(`${SWEEP_SOURCE_CARD_ID}-`, '')}`;
   if (!entry.event) return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: `zone_ability_not_swept:${entry.abilityId}` });
-  if (entry.line.includes(':') && needsStackTarget(entry.line.slice(entry.line.indexOf(':') + 1))) {
-    return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: 'needs_stack_target' });
-  }
   const table = openSweepTable(gameId, card);
   try {
+    if (entry.line.includes(':') && needsStackTarget(entry.line.slice(entry.line.indexOf(':') + 1))) {
+      seedSituationStack(table.game.state, entry.line);
+    }
     const handler = table.handlers[SWEEP_P1][entry.event];
     if (typeof handler !== 'function') return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: `no_socket_handler:${entry.event}` });
     if (entry.zone === 'graveyard') moveSourceToGraveyard(table);

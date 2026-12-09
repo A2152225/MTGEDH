@@ -78,6 +78,14 @@ export function buildZoneObjectWithRetainedCounters(card: any, source: any, dest
   copyRetainedChosenCharacteristics(source, nextCard);
   const ownerId = String(source?.owner || source?.ownerId || '').trim();
   if (ownerId && !nextCard.ownerId) nextCard.ownerId = ownerId;
+  // The battlefield object id is what dies triggers use as sourceId. The card in the
+  // new zone keeps its own id, so remember the permanent id for "shuffle it" lookups.
+  const battlefieldId = String(source?.id || '').trim();
+  const cardId = String(card?.id || nextCard.id || '').trim();
+  if (battlefieldId && battlefieldId !== cardId) {
+    if (!nextCard.permanentId) nextCard.permanentId = battlefieldId;
+    if (!nextCard.sourcePermanentId) nextCard.sourcePermanentId = battlefieldId;
+  }
   const damageSourceIds = normalizeIdList((source as any)?.damageSourceIds ?? (card as any)?.damageSourceIds);
   if (damageSourceIds) {
     nextCard.damageSourceIds = damageSourceIds;

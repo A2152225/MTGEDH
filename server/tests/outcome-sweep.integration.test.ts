@@ -11,7 +11,7 @@ import { buildSweepSummary } from '../scripts/outcome-sweep/sweepReport.js';
 import { compareSweepRuns } from '../scripts/outcome-sweep/sweepCompare.js';
 import { parseSweepArgs } from '../scripts/outcome-sweep/sweepSelect.js';
 import { activationXValue, findZoneAbilities } from '../scripts/outcome-sweep/sweepZoneAbilities.js';
-import { seedCardResourceNeeds, seedCardTargetNeeds } from '../scripts/outcome-sweep/sweepBoard.js';
+import { seedCardResourceNeeds, seedCardTargetNeeds, seedSituationStack, sourcePermanent, sourceSituationCounters } from '../scripts/outcome-sweep/sweepBoard.js';
 import { changeVerdict } from '../scripts/outcome-sweep/sweepPhaseCore.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -95,6 +95,38 @@ describe('outcome sweep harness gaps', () => {
     const wand = fresh();
     seedCardTargetNeeds(wand, "{t}: look at the top card of target player's library. if it's a nonland card, you may pay 2 life.");
     expect(wand.zones.p1.library.map((c: any) => c.id)).toEqual(['l1', 'l0']);
+  });
+
+  it('seeds situation boards only when the oracle text asks for them', () => {
+    const fresh = () => ({ battlefield: [] as any[], zones: { p1: { exile: [], exileCount: 0 }, p2: { exile: [], exileCount: 0 } }, stack: [] as any[] });
+    const plain = fresh();
+    seedCardTargetNeeds(plain, 'destroy target creature. draw a card.');
+    expect(plain.battlefield).toEqual([]);
+    expect(plain.zones.p2.exile).toEqual([]);
+
+    const flying = fresh();
+    seedCardTargetNeeds(flying, 'destroy target creature with flying. target goblin you control. target blocking creature.');
+    expect(flying.battlefield.find((perm: any) => perm.card.name === 'Sweep Falcon')?.card.keywords).toEqual(['flying']);
+    expect(flying.battlefield.find((perm: any) => perm.card.type_line === 'Creature — Goblin')?.controller).toBe('p1');
+    expect(flying.battlefield.find((perm: any) => perm.card.name === 'Sweep Blocker')?.blocking).toBe(true);
+
+    const counters = fresh();
+    seedCardTargetNeeds(counters, 'double the number of +1/+1 counters on target creature. exile target card from exile.');
+    expect(counters.battlefield.find((perm: any) => perm.card.name === 'Sweep Marked')?.counters['+1/+1']).toBe(2);
+    expect(counters.zones.p2.exile.map((card: any) => card.type_line)).toEqual(['Creature — Bear', 'Instant']);
+
+    const crew = fresh();
+    seedCardTargetNeeds(crew, 'crew 6');
+    expect(crew.battlefield[0].card.power).toBe('6');
+    expect(sourceSituationCounters('Remove an oil counter from this creature: Draw a card.')).toEqual({ oil: 2 });
+    expect(sourcePermanent({ name: 'Sweep Vat', type_line: 'Artifact', oracle_text: 'Remove a +1/+1 counter from this artifact: Draw a card.' } as any).counters).toEqual({ '+1/+1': 2 });
+
+    const stack = { stack: [] as any[] };
+    seedSituationStack(stack, 'Counter target spell.');
+    expect(stack.stack.map((item: any) => item.card?.type_line || item.type).sort()).toEqual(['Creature — Bear', 'Instant', 'Instant']);
+    const ability = { stack: [] as any[] };
+    seedSituationStack(ability, 'Counter target activated ability.');
+    expect(ability.stack.map((item: any) => item.type)).toEqual(['ability']);
   });
 
   it('downgrades ok to noop when the action recorded an automation gap (sweep false-ok)', () => {
@@ -239,5 +271,26 @@ describe('outcome sweep live socket paths', () => {
     const activate = outcome.phases.find((entry) => entry.phase === 'activate');
     expect(activate?.notes).toContain('activated_as:p2');
     expect(activate?.class).not.toBe('throw');
+  }, 60000);
+
+  it('activates an upkeep-only ability during upkeep', async () => {
+    const outcome = await sweepOneCard({
+      name: 'Sweep Augur', type_line: 'Creature — Human Cleric', mana_cost: '{W}', cmc: 1, colors: ['W'], power: '1', toughness: '1',
+      oracle_text: '{T}: You gain 1 life. Activate only during your upkeep.',
+    }, { index: 9005 });
+    const activate = outcome.phases.find((entry) => entry.phase === 'activate');
+    expect(activate?.class).toBe('ok');
+    expect(activate?.detail).not.toBe('rejected:ACTIVATION_TIMING');
+    expect((activate?.changes || []).some((change) => change.startsWith('life:p1'))).toBe(true);
+  }, 60000);
+
+  it('casts a counterspell against a spell seeded on the stack', async () => {
+    const outcome = await sweepOneCard({
+      name: 'Sweep Cancel', type_line: 'Instant', mana_cost: '{U}{U}', cmc: 2, colors: ['U'],
+      oracle_text: 'Counter target spell.',
+    }, { index: 9006 });
+    const cast = outcome.phases.find((entry) => entry.phase === 'cast');
+    expect(cast?.class).not.toBe('skipped');
+    expect(cast?.detail).not.toBe('needs_stack_target');
   }, 60000);
 });

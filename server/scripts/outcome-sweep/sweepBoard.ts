@@ -2,7 +2,10 @@
  * Outcome sweep board: shapes an oracle card into a hand card and seeds a minimal 2-player
  * main-phase board with plenty of mana and a legal target of every common kind (creatures on
  * both sides, artifacts, enchantments, a planeswalker, lands, cards in hand, library and graveyard).
+ * Cards whose text names a situation the base board lacks (flying, a creature type, power,
+ * counters, exile, crew, upkeep objects) get that overlay from seedSituationBoards.
  */
+import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../shared/src/creatureTypes.js';
 
 export const SWEEP_P1 = 'p1';
 export const SWEEP_P2 = 'p2';
@@ -105,9 +108,39 @@ export function sourcePermanent(card: SweepCard, controller = SWEEP_P1) {
   const face = primaryFace(card);
   const handCard = sweepHandCard(card);
   const loyalty = Number.parseInt(String(face.loyalty ?? ''), 10);
+  const situation = sourceSituationCounters(String(face.oracle_text || card.oracle_text || ''));
+  const counters = {
+    ...(Number.isFinite(loyalty) ? { loyalty } : {}),
+    ...(situation || {}),
+  };
   return permanentFrom({ ...handCard, name: face.name || card.name, mana_cost: face.mana_cost, type_line: face.type_line, oracle_text: face.oracle_text || '',
     power: face.power, toughness: face.toughness, loyalty: face.loyalty, zone: 'battlefield' }, controller,
-    Number.isFinite(loyalty) ? { counters: { loyalty }, loyalty } : {});
+    Object.keys(counters).length > 0 ? { counters, ...(Number.isFinite(loyalty) ? { loyalty } : {}) } : {});
+}
+
+/** Counters the source must already have so "remove / double … from this" can resolve. */
+export function sourceSituationCounters(text: string): Record<string, number> | undefined {
+  const lower = String(text || '').toLowerCase();
+  const counters: Record<string, number> = {};
+  const fromThis = /(?:from|on) (?:this|~|it)\b/.test(lower);
+  if (fromThis && /\+1\/\+1 counters?\b/.test(lower) && /\b(?:remove|double)\b/.test(lower)) counters['+1/+1'] = 2;
+  const named = lower.match(/\bremove (?:a|an|one|two|three|x|\d+) ([a-z][a-z ]*?) counters? from (?:this|~|it)\b/);
+  if (named) {
+    const key = named[1].replace(/\s+counter$/, '').trim().split(/\s+/)[0];
+    if (key && key !== '+1/+1') counters[key] = 2;
+  }
+  return Object.keys(counters).length > 0 ? counters : undefined;
+}
+
+/** Puts those counters on a permanent that entered through the real cast path. */
+export function applySourceSituationCounters(perm: any, text: string): void {
+  const extra = sourceSituationCounters(text);
+  if (!extra || !perm) return;
+  const counters = { ...(perm.counters || {}) };
+  for (const [key, value] of Object.entries(extra)) {
+    if (!(Number(counters[key]) > 0)) counters[key] = value;
+  }
+  perm.counters = counters;
 }
 
 export function sweepHandCard(card: SweepCard) {
@@ -261,6 +294,154 @@ export function seedCardTargetNeeds(state: any, text: string): void {
     if (/\barcane\b/.test(words)) seedHandCard(state, SWEEP_P2, vanilla('p2_hand_arcane', 'Sweep Rite', 'Instant \u2014 Arcane', { mana_cost: '{U}', cmc: 1, colors: ['U'], oracle_text: 'Draw a card.' }));
     if (/\bartifact\b/.test(words)) seedHandCard(state, SWEEP_P2, vanilla('p2_hand_artifact', 'Sweep Bauble', 'Artifact', { mana_cost: '{1}', cmc: 1 }));
     if (/\benchantment\b/.test(words)) seedHandCard(state, SWEEP_P2, vanilla('p2_hand_enchantment', 'Sweep Charm', 'Enchantment', { mana_cost: '{1}{W}', cmc: 2, colors: ['W'] }));
+  }
+  seedSituationBoards(state, text);
+}
+
+function placeSituationPermanent(state: any, pid: string, id: string, name: string, typeLine: string,
+  extra: Record<string, unknown> = {}, cardExtra: Record<string, unknown> = {}): void {
+  if (!Array.isArray(state.battlefield)) return;
+  if (state.battlefield.some((perm: any) => perm?.id === `perm_${id}`)) return;
+  const power = String(cardExtra.power ?? '2');
+  state.battlefield.push(permanentFrom(vanilla(id, name, typeLine, {
+    mana_cost: '{2}', cmc: 2, power, toughness: String(cardExtra.toughness ?? power),
+    colors: pid === SWEEP_P1 ? ['G'] : ['R'], ...cardExtra,
+  }), pid, extra));
+}
+
+function zonePile(state: any, pid: string, key: 'exile' | 'hand'): any[] {
+  state.zones = state.zones || {};
+  const zone = state.zones[pid] || (state.zones[pid] = {});
+  if (!Array.isArray(zone[key])) zone[key] = [];
+  return zone[key];
+}
+
+/**
+ * Objects the base board does not have, added only when this card's text asks for them:
+ * flying, blocking, a creature type, legendary, power, counters, an exiled card, crew
+ * power, coven, formidable, metalcraft, and an opponent with more lands.
+ */
+export function seedSituationBoards(state: any, text: string): void {
+  const lower = String(text || '').toLowerCase();
+  if (!Array.isArray(state.battlefield)) return;
+
+  if (/\bwith flying\b|\bflying creatures?\b|\bcreature with flying\b/.test(lower)) {
+    const you = /\bflying creatures? you control\b|\bcreature with flying you control\b/.test(lower);
+    placeSituationPermanent(state, you ? SWEEP_P1 : SWEEP_P2, `${you ? 'p1' : 'p2'}_bf_flying`, 'Sweep Falcon',
+      'Creature — Bird', {}, { keywords: ['flying'], oracle_text: 'Flying', power: '2', toughness: '2' });
+  }
+  if (/\bblocking creatures?\b/.test(lower)) {
+    placeSituationPermanent(state, SWEEP_P2, 'p2_bf_blocker', 'Sweep Blocker', 'Creature — Soldier',
+      { blocking: true, blockedThisTurn: true });
+  }
+  if (/\blegendary creatures?\b|\btarget legendary\b/.test(lower)) {
+    const you = /\blegendary creatures? you control\b/.test(lower);
+    placeSituationPermanent(state, you ? SWEEP_P1 : SWEEP_P2, `${you ? 'p1' : 'p2'}_bf_legend`, 'Sweep Legend',
+      'Legendary Creature — Human');
+  }
+  const power = lower.match(/\bwith power (\d+) or (?:greater|more)\b/);
+  if (power && /\btarget\b/.test(lower)) {
+    placeSituationPermanent(state, SWEEP_P2, `p2_bf_power_${power[1]}`, 'Sweep Brute', 'Creature — Beast',
+      {}, { power: power[1], toughness: power[1] });
+  }
+  const crew = lower.match(/\bcrew (\d+)\b/);
+  if (crew) {
+    placeSituationPermanent(state, SWEEP_P1, 'p1_bf_crew', 'Sweep Ox', 'Creature — Ox',
+      {}, { power: crew[1], toughness: crew[1] });
+  }
+  if (/\bcoven\b|\bdifferent powers\b/.test(lower)) {
+    placeSituationPermanent(state, SWEEP_P1, 'p1_bf_coven', 'Sweep Elder', 'Creature — Human', {}, { power: '4', toughness: '4' });
+  }
+  if (/\bformidable\b|\btotal power \d+ or greater\b/.test(lower)) {
+    const total = lower.match(/\btotal power (\d+) or greater\b/);
+    const amount = total?.[1] || '8';
+    placeSituationPermanent(state, SWEEP_P1, 'p1_bf_formidable', 'Sweep Herd', 'Creature — Beast', {}, { power: amount, toughness: amount });
+  }
+  if (/\bmetalcraft\b/.test(lower)) {
+    placeSituationPermanent(state, SWEEP_P1, 'p1_bf_metal', 'Sweep Ingot', 'Artifact');
+  }
+  if (/\bopponent controls more lands\b/.test(lower)) {
+    placeSituationPermanent(state, SWEEP_P2, 'p2_bf_extra_land', 'Sweep Mesa', 'Land', {}, { oracle_text: '{T}: Add {C}.' });
+  }
+  if (/\+1\/\+1 counters?\b/.test(lower) && /\b(?:double|with a \+1\/\+1 counter|counters on target)\b/.test(lower)) {
+    const you = /\byou control\b/.test(lower);
+    placeSituationPermanent(state, you ? SWEEP_P1 : SWEEP_P2, `${you ? 'p1' : 'p2'}_bf_plus`, 'Sweep Marked',
+      'Creature — Soldier', { counters: { '+1/+1': 2 } });
+  }
+  const oil = /\boil counters?\b/.test(lower) && /\b(?:remove|with an oil counter)\b/.test(lower);
+  const charge = /\bcharge counters?\b/.test(lower) && /\b(?:remove|with a charge counter)\b/.test(lower);
+  if (oil || charge) {
+    const key = oil ? 'oil' : 'charge';
+    placeSituationPermanent(state, SWEEP_P1, `p1_bf_${key}`, 'Sweep Engine', 'Artifact', { counters: { [key]: 2 } });
+  }
+  if (/\b(?:in exile|from exile|exiled cards?|cards? exiled)\b/.test(lower)) {
+    for (const pid of [SWEEP_P1, SWEEP_P2]) {
+      const exile = zonePile(state, pid, 'exile');
+      exile.push(vanilla(`${pid}_ex_creature`, 'Sweep Exile Bear', 'Creature — Bear', { power: '2', toughness: '2', zone: 'exile' }));
+      exile.push(vanilla(`${pid}_ex_instant`, 'Sweep Exile Spark', 'Instant', { mana_cost: '{R}', cmc: 1, zone: 'exile' }));
+      state.zones[pid].exileCount = exile.length;
+    }
+  }
+
+  const kinds = new Map<string, string>();
+  const remember = (word: string, controller: string) => {
+    const normalized = normalizeCreatureTypeWord(word);
+    if (!normalized || !isCreatureTypeWord(normalized)) return;
+    if (!kinds.has(normalized)) kinds.set(normalized, controller);
+  };
+  for (const match of lower.matchAll(/\bsacrifice (?:a|an) ([a-z][a-z'-]*)\b/g)) remember(match[1], SWEEP_P1);
+  for (const match of lower.matchAll(/\btarget ((?:[a-z][a-z'-]+)(?:\s*,\s*[a-z][a-z'-]+)*(?:\s*,?\s+or\s+[a-z][a-z'-]+)?)/g)) {
+    const after = lower.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 24);
+    const you = /^\s+you control\b/.test(after);
+    for (const word of match[1].split(/,|\bor\b/)) remember(word.trim(), you ? SWEEP_P1 : SWEEP_P2);
+  }
+  let seeded = 0;
+  for (const [subtype, controller] of kinds) {
+    if (seeded >= 6) break;
+    seeded += 1;
+    const title = subtype.charAt(0).toUpperCase() + subtype.slice(1);
+    placeSituationPermanent(state, controller, `${controller}_bf_kind_${subtype}`, `Sweep ${title}`, `Creature — ${title}`);
+  }
+}
+
+/** A spell (and, when the text asks, an ability) on the stack for counter and copy effects. */
+export function seedSituationStack(state: any, text: string): void {
+  const lower = String(text || '').toLowerCase();
+  if (!/\btarget (?:[a-z-]+ )*(?:spell|activated ability|triggered ability|ability)\b/.test(lower)) return;
+  if (!Array.isArray(state.stack)) state.stack = [];
+  const you = /\byou control\b/.test(lower);
+  const opponent = /\bopponent controls\b/.test(lower);
+  const controllers = you && !opponent ? [SWEEP_P1] : opponent && !you ? [SWEEP_P2] : [SWEEP_P1, SWEEP_P2];
+  const creatureSpell = /\bcreature spell\b/.test(lower);
+  const noncreature = /\bnoncreature spell\b/.test(lower);
+  const instantOrSorcery = /\binstant\b|\bsorcery\b/.test(lower);
+  const anySpell = /\btarget spell\b/.test(lower);
+  const mentionsSpell = /\bspell\b/.test(lower);
+  const wantsInstant = mentionsSpell && (instantOrSorcery || noncreature || anySpell || !creatureSpell);
+  const wantsCreature = creatureSpell || (anySpell && !instantOrSorcery && !noncreature);
+  const wantsAbility = /\bability\b/.test(lower);
+  const push = (item: any) => {
+    if (!state.stack.some((entry: any) => entry?.id === item.id)) state.stack.push(item);
+  };
+  if (wantsInstant) {
+    for (const pid of controllers) {
+      push({
+        id: `sweep_stack_instant_${pid}`, type: 'spell', controller: pid, canBeCountered: true,
+        card: { id: `sweep_stack_instant_${pid}_card`, name: 'Sweep Spark', type_line: 'Instant', mana_cost: '{R}', cmc: 1 },
+      });
+    }
+  }
+  if (wantsCreature) {
+    push({
+      id: 'sweep_stack_creature', type: 'spell', controller: controllers[0], canBeCountered: true,
+      card: { id: 'sweep_stack_creature_card', name: 'Sweep Cub', type_line: 'Creature — Bear', mana_cost: '{1}{G}', cmc: 2, power: '2', toughness: '2' },
+    });
+  }
+  if (wantsAbility) {
+    push({
+      id: 'sweep_stack_ability', type: 'ability', controller: SWEEP_P2, isManaAbility: false,
+      sourceName: 'Sweep Trinket', description: 'Draw a card.',
+    });
   }
 }
 

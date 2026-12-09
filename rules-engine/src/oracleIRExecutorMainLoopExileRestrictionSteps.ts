@@ -164,6 +164,15 @@ export function tryApplyMainLoopExileRestrictionSteps(
             lastExiledCards = [...appliedResult.lastExiledCards];
             currentCtx = { ...currentCtx, lastExiledCards };
           }
+          // A following "on it" (time counters, suspend) means the card this step exiled.
+          if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
+            lastMovedCards = [...appliedResult.lastMovedCards];
+          } else if (Array.isArray(appliedResult.lastExiledCards) && appliedResult.lastExiledCards.length > 0) {
+            lastMovedCards = [...appliedResult.lastExiledCards];
+          }
+          if (lastMovedCards.length > 0) {
+            currentCtx = { ...currentCtx, lastMovedCards };
+          }
         });
         break;
       }

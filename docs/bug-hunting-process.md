@@ -51,6 +51,26 @@ Checks already wired:
 
 Finding sites still to convert: the scratch scanner `D:\tmp\mtgpatch\inventory_swallowed_catches.cjs` walks `server/src` and `rules-engine/src` and writes `D:\tmp\mtgpatch\swallowed_catches.txt`. A 25 Nov 2026 1:35 PM America/New_York run reported `2493` catches scanned and `2159` swallowed (empty / log-only / return-only / log-and-return / small-fallback / commented-ignore). That file is a snapshot; regenerate it after a conversion pass. Convert live hook paths first, keep the fallback, use a stable dotted tag, and add a test that goes through the live hook, not only a helper.
 
+## 2a. Keyword situation boards
+
+A keyword can parse and still miss its outcome. Incubate created the Incubator and dropped the +1/+1 counter. These boards check the outcome, one keyword at a time, and are safe to re-run while fixing.
+
+From `server/`:
+
+```powershell
+npm run keyword:situations
+npx vitest run tests/keyword-action-situations.unit.test.ts --pool=threads --maxWorkers=1
+npx vitest run tests/keyword-situation-boards.unit.test.ts --pool=threads --maxWorkers=1
+npx vitest run tests/keyword-combat-declaration.integration.test.ts --pool=threads --maxWorkers=1
+```
+
+`npm run keyword:situations` prints every keyword action that missed its outcome and every keyword ability that still has no board. Exit code 1 means an action miss. The vitest file fails if a new action miss appears, or if a listed miss starts passing and is still named in `KNOWN_KEYWORD_ACTION_DEFECTS` (`server/src/keywordSituation/runKeywordActionSituations.ts`). Remove the name when the outcome is real.
+
+- Keyword actions (CR 701): `server/src/keywordSituation/runKeywordActionSituations.ts`, one shared board, one expected outcome per action.
+- Keyword abilities already on a board (CR 702): `server/src/keywordSituation/keywordAbilityBoards.ts`. Static combat, damage, and targeting are `server/tests/keyword-situation-boards.unit.test.ts`. Declare attackers and declare blockers are `server/tests/keyword-combat-declaration.integration.test.ts`.
+
+`npm run executor:keyword-audit` is still the parse census. It does not answer whether the keyword did the thing.
+
 ## 3. Per-card outcome sweep
 
 Code: `server/scripts/outcome-sweep/`. npm script: `sweep:outcomes`.

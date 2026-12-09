@@ -43,8 +43,9 @@ export function createTokenPermanent(
 ): BattlefieldPermanent {
   const tokenId = `token-${generateTokenId()}`;
   const sourceName = typeof sourceNameOrWithCounters === 'string' ? sourceNameOrWithCounters : undefined;
+  // Callers pass (sourceName, withCounters). A missing source name is undefined, not the counter record.
   const withCounters =
-    typeof sourceNameOrWithCounters === 'string'
+    typeof sourceNameOrWithCounters === 'string' || sourceNameOrWithCounters == null
       ? withCountersArg
       : sourceNameOrWithCounters;
 

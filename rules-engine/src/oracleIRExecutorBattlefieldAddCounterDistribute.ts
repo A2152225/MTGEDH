@@ -19,6 +19,8 @@ import { typeLineHasSubtype } from './oracleIRExecutorBattlefieldSubtypeUtils';
 import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { resolveCreatureTargetIds } from './oracleIRExecutorCreatureStepUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
+import { getCardManaValue } from './oracleIRExecutorPlayerExileUntilAmount';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 
 export function normalizeWhereQualifiedTarget(
   target: { readonly kind: string; readonly text?: string; readonly raw?: string } | undefined
@@ -337,12 +339,116 @@ function resolveDistributeAmongTargetIds(
   return Array.from(new Set(candidateIds));
 }
 
+/** "put a number of time counters on it equal to its mana value" — "it" is the card just exiled. */
+function tryApplyTimeCountersEqualToItsManaValue(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'add_counter' }>,
+  ctx: OracleIRExecutionContext,
+  runtime?: RecentBattlefieldRuntime,
+): BattlefieldStepHandlerResult | null {
+  const raw = String(step.raw || '').trim();
+  if (!/\btime counters on it equal to its mana value\b/i.test(raw)) return null;
+
+  const recent = Array.isArray(runtime?.lastExiledCards) && runtime.lastExiledCards.length > 0
+    ? runtime.lastExiledCards
+    : (Array.isArray(ctx.lastExiledCards) ? ctx.lastExiledCards : []);
+  const sourceId = String(ctx.sourceId || '').trim();
+  const controllerId = String(ctx.controllerId || '').trim();
+  let card = recent.length === 1 ? recent[0] : undefined;
+  let ownerId = String(card?.ownerId || card?.owner || controllerId || '').trim();
+  if (!card && sourceId) {
+    const stamped: { card: any; ownerId: string }[] = [];
+    for (const player of state.players || []) {
+      const playerId = String((player as any)?.id || '').trim();
+      if (!playerId || (controllerId && playerId !== controllerId)) continue;
+      for (const entry of readPlayerZoneCards(state, playerId as PlayerID, player, 'exile')) {
+        const link = String(entry?.exiledWithSourceId || entry?.exiledWith || '').trim();
+        if (link === sourceId) stamped.push({ card: entry, ownerId: playerId });
+      }
+    }
+    if (stamped.length === 1) {
+      card = stamped[0].card;
+      ownerId = stamped[0].ownerId;
+    }
+  }
+  const cardId = String(card?.id || '').trim();
+  if (!card || !cardId || !ownerId) {
+    return {
+      applied: false,
+      message: `Skipped add counter (no deterministic target): ${raw}`,
+      reason: 'no_deterministic_target',
+    };
+  }
+
+  const manaValue = getCardManaValue(card);
+  if (manaValue === null) {
+    return {
+      applied: false,
+      message: `Skipped add counter (unsupported amount): ${raw}`,
+      reason: 'unsupported_target',
+    };
+  }
+  const amount = Math.max(0, manaValue);
+  const owner = ownerId as PlayerID;
+  if (amount === 0) {
+    return {
+      applied: true,
+      state,
+      log: [`${card.name || cardId} has mana value 0, so it gets no time counters`],
+      lastMovedCards: [card],
+    };
+  }
+
+  const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === owner);
+  if (!player) {
+    return {
+      applied: false,
+      message: `Skipped add counter (no deterministic target): ${raw}`,
+      reason: 'no_deterministic_target',
+    };
+  }
+
+  const counterName = 'time';
+  let found = false;
+  const nextExile = readPlayerZoneCards(state, owner, player, 'exile').map((entry: any) => {
+    if (String(entry?.id || '').trim() !== cardId) return entry;
+    found = true;
+    const counters = { ...((entry?.counters || {}) as Record<string, number>) };
+    counters[counterName] = (Number(counters[counterName] ?? 0) || 0) + amount;
+    return { ...entry, counters };
+  });
+  if (!found) {
+    return {
+      applied: false,
+      message: `Skipped add counter (no deterministic target): ${raw}`,
+      reason: 'no_deterministic_target',
+    };
+  }
+
+  const nextPlayers = (state.players || []).map((entry: any) =>
+    String(entry?.id || '').trim() === owner ? { ...player } : entry,
+  );
+  const nextState = { ...(state as any), players: nextPlayers } as GameState;
+  const nextPlayer = (nextState.players || []).find((entry: any) => String(entry?.id || '').trim() === owner);
+  writePlayerZoneCards(nextState, owner, nextPlayer, 'exile', nextExile);
+  const stamped = nextExile.find((entry: any) => String(entry?.id || '').trim() === cardId);
+  return {
+    applied: true,
+    state: nextState,
+    log: [`Added ${amount} time counter(s) to ${card.name || cardId}`],
+    lastMovedCards: stamped ? [stamped] : [card],
+  };
+}
+
 export function tryApplyDistributeCountersAmong(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'add_counter' }>,
   ctx: OracleIRExecutionContext,
   runtime?: RecentBattlefieldRuntime,
 ): BattlefieldStepHandlerResult | null {
+  const manaValueCounters = tryApplyTimeCountersEqualToItsManaValue(state, step, ctx, runtime);
+  if (manaValueCounters) return manaValueCounters;
+
   const raw = String(step.raw || '').trim();
   const isDistributeAmong =
     step.distribution === 'among' || /^distribute\b/i.test(raw);

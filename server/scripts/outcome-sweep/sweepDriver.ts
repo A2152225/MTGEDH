@@ -11,7 +11,11 @@
 import { extractActivatedAbilitiesFromText } from '../../src/socket/interaction-handlers/interactionActivateBattlefieldAbilityHelpers.js';
 import { getOracleIrGapTelemetrySnapshot, resetOracleIrGapTelemetry } from '../../src/state/modules/oracleIrGapTelemetry.js';
 import { ResolutionQueueManager } from '../../src/state/resolution/index.js';
-import { primaryFace, refillManaPool, sourcePermanent, SWEEP_P1, SWEEP_SOURCE_CARD_ID, type SweepCard } from './sweepBoard.js';
+import { detectActivationTimingRestriction } from '../../src/state/modules/activation-timing.js';
+import {
+  applySourceSituationCounters, primaryFace, refillManaPool, seedSituationStack, sourcePermanent, SWEEP_P1, SWEEP_P2,
+  SWEEP_SOURCE_CARD_ID, type SweepCard,
+} from './sweepBoard.js';
 import { closeSweepTable, openSweepTable, type SweepTable } from './sweepHarness.js';
 import {
   apply, calibratedNoise, changeVerdict, errorText, failureVerdict, meaningfulWeak, phase, runAction,
@@ -80,10 +84,7 @@ async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: st
   const isLand = /\bLand\b/.test(faceType);
   const isPermanent = /\b(?:Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(faceType);
   const name = String(card.name || '');
-  if (!isPermanent && needsStackTarget(text)) {
-    out.push(apply(phase('cast', 'spell', text), { cls: 'skipped', detail: 'needs_stack_target' }));
-    return;
-  }
+  if (!isPermanent && needsStackTarget(text)) seedSituationStack(table.game.state, text);
   const gameId = table.gameId;
   const run = isLand
     ? await runAction(table, () => table.handlers[SWEEP_P1].playLand({ gameId, cardId: SWEEP_SOURCE_CARD_ID }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] })
@@ -121,6 +122,7 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
   if (!perm) return;
   const oracle = String(perm.card?.oracle_text || text || '').toLowerCase();
   const abilities = extractActivatedAbilitiesFromText(oracle).slice(0, MAX_ABILITIES);
+  applySourceSituationCounters(perm, oracle);
   for (let index = 0; index < abilities.length; index++) {
     const ability = abilities[index];
     const label = `ability_${index}`;
@@ -133,10 +135,6 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
       out.push(apply(phase('activate', label, ability.fullText), { cls: 'skipped', detail: 'quoted_grant_not_own_ability' }));
       continue;
     }
-    if (needsStackTarget(ability.effect)) {
-      out.push(apply(phase('activate', label, ability.fullText), { cls: 'skipped', detail: 'needs_stack_target' }));
-      continue;
-    }
     const zone = zoneOnlyAbility(ability.fullText);
     if (zone) {
       // Swept from its own zone by zoneAbilityPhases (when cheap); never activated from the battlefield.
@@ -145,19 +143,41 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     }
     resetBetweenPhases(table);
     readyPermanent(table, perm);
+    if (/\{q\}/i.test(ability.cost)) perm.tapped = true;
+    if (needsStackTarget(ability.effect) || needsStackTarget(ability.fullText)) {
+      seedSituationStack(table.game.state, `${ability.effect}\n${ability.fullText}`);
+    }
     const permId = String(perm.id);
     const actor = sweepActivatingPlayer(table, perm);
     if (actor !== SWEEP_P1) {
       table.game.state.priority = actor;
       refillManaPool(table.game.state, actor);
     }
-    const run = await runAction(
-      table,
-      () => table.handlers[actor].activateBattlefieldAbility({
-        gameId: table.gameId, permanentId: permId, abilityId: `${SWEEP_SOURCE_CARD_ID}-ability-${index}`, ...activationXValue(ability),
-      }),
-      { ignoreSigOfPermId: permId },
-    );
+    const savedTiming = {
+      phase: table.game.state.phase,
+      step: table.game.state.step,
+      turnPlayer: table.game.state.turnPlayer,
+    };
+    const timing = detectActivationTimingRestriction(ability.fullText);
+    if (timing === 'your_upkeep' || timing === 'opponent_upkeep') {
+      table.game.state.phase = 'upkeep';
+      table.game.state.step = 'UPKEEP';
+      if (timing === 'opponent_upkeep') table.game.state.turnPlayer = actor === SWEEP_P1 ? SWEEP_P2 : SWEEP_P1;
+    }
+    let run: Awaited<ReturnType<typeof runAction>>;
+    try {
+      run = await runAction(
+        table,
+        () => table.handlers[actor].activateBattlefieldAbility({
+          gameId: table.gameId, permanentId: permId, abilityId: `${SWEEP_SOURCE_CARD_ID}-ability-${index}`, ...activationXValue(ability),
+        }),
+        { ignoreSigOfPermId: permId },
+      );
+    } finally {
+      table.game.state.phase = savedTiming.phase;
+      table.game.state.step = savedTiming.step;
+      table.game.state.turnPlayer = savedTiming.turnPlayer;
+    }
     const outcome = phase('activate', label, ability.fullText, run);
     if (actor !== SWEEP_P1) outcome.notes.push('activated_as:' + actor);
     outcome.family = oracleFamily(ability.effect);
