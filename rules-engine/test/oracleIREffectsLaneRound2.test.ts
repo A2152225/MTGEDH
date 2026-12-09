@@ -69,6 +69,52 @@ describe('revealed-hand discard ("you choose a nonland card from it")', () => {
     expect(p2After.hand.map((c: any) => c.id)).toEqual(['h_land']);
     expect(p2After.graveyard.map((c: any) => c.id)).toContain('h_bolt');
   });
+
+  it('folds "one of them", a fused choice, a may, and a mana-value limit into the discard', () => {
+    const oneOfThem = 'Target player reveals their hand. You choose one of them. That player discards that card.';
+    expect(stepsFor(oneOfThem).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'card' },
+    });
+    const fused = 'Target player reveals X cards from their hand and you choose one of them. That player discards that card.';
+    expect(stepsFor(fused).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'card' },
+    });
+    const may = "Look at target player's hand. You may choose a nonland card from it. That player discards that card.";
+    expect(stepsFor(may).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'nonland card' },
+    });
+    expect(stepsFor(may).some((s) => s.kind === 'choose_card_name')).toBe(false);
+    const limited = 'Target player reveals their hand. You choose a nonland card with mana value X or less from it. That player discards that card.';
+    expect(stepsFor(limited).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'nonland card with mana value x or less' },
+    });
+    const those = 'Target opponent reveals their hand. You choose one of those cards. That player discards that card.';
+    expect(stepsFor(those).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'card' },
+    });
+    const fusedLook = "Look at target player's hand and choose a card from it. That player discards that card.";
+    expect(stepsFor(fusedLook).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'card' },
+    });
+    const cleave = 'Target player reveals their hand. You choose a nonland card from it [with mana value 2 or less]. That player discards that card.';
+    expect(stepsFor(cleave).find((s) => s.kind === 'discard')).toMatchObject({
+      revealedHandChoice: true, target: { kind: 'raw', text: 'nonland card' },
+    });
+  });
+
+  it('discards only a nonland at or under the announced X', () => {
+    const text = 'Target player reveals their hand. You choose a nonland card with mana value X or less from it. That player discards that card.';
+    const state: any = board();
+    state.players[1].hand = [
+      { id: 'h_land', name: 'Forest', type_line: 'Basic Land — Forest', mana_cost: '' },
+      { id: 'h_bolt', name: 'Lightning Bolt', type_line: 'Instant', mana_cost: '{R}', cmc: 1 },
+      { id: 'h_wurm', name: 'Craw Wurm', type_line: 'Creature — Wurm', mana_cost: '{4}{G}{G}', cmc: 6 },
+    ];
+    const result = run(state, text, { sourceId: 'spell1', targetPlayerId: p2, xValue: 1 });
+    const p2After = result.state.players.find((p: any) => p.id === p2);
+    expect(p2After.hand.map((c: any) => c.id).sort()).toEqual(['h_land', 'h_wurm']);
+    expect(p2After.graveyard.map((c: any) => c.id)).toContain('h_bolt');
+  });
 });
 
 describe('single-target damage never spreads to every matching permanent', () => {

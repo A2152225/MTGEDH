@@ -51,6 +51,7 @@ import {
 } from "../util.js";
 import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js';
 import { applyStepActivationX, readActivationStepXValue, stripExtendedDiscardCostClauses } from '../interaction-handlers/activationCostXAndDiscardClauses.js';
+import { completePreselectedAbilityTargets } from '../interaction-handlers/activationCostStepAfterTargets.js';
 
 /** TARGET_SELECTION with `sacrificeAbilityAsCost`: pay the sacrifice cost and continue the ability. */
 export async function handleSacrificeAbilityAsCostTargetSelection(
@@ -167,6 +168,36 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
       emitToPlayer(io, controllerId as any, 'error', {
         code: 'INSUFFICIENT_LIFE',
         message: `Need to pay ${lifeToPayForCost} life, but you only have ${Number.isFinite(currentLife) ? currentLife : 0}.`,
+      });
+      return;
+    }
+  }
+
+  // Targets are chosen before this cost. Refuse without sacrificing when none are legal,
+  // or when the targets chosen up front are no longer legal.
+  const preSacrificeTargetReqs = parseTargetRequirements(abilityText, {
+    gameState: game.state,
+    controllerId: String(controllerId),
+    sourceName: cardName,
+    sourcePermanent: sourcePerm,
+  });
+  if (preSacrificeTargetReqs.needsTargets) {
+    const legalBeforeCost = buildActivatedAbilityValidTargets(game, controllerId, preSacrificeTargetReqs, {
+      sourcePermanentId: String((sourcePerm as any)?.id || ''),
+      abilityText,
+    });
+    const legalIds = new Set(legalBeforeCost.map((target: any) => String(target?.id || '')));
+    const minBeforeCost = Number(preSacrificeTargetReqs.minTargets ?? 1);
+    const preselected: string[] = Array.isArray(stepAny?.preselectedAbilityTargets)
+      ? stepAny.preselectedAbilityTargets.map((id: any) => String(id)).filter(Boolean)
+      : [];
+    const missing = preselected.length > 0
+      ? preselected.some((id) => !legalIds.has(id))
+      : legalBeforeCost.length < minBeforeCost;
+    if (missing) {
+      emitToPlayer(io, controllerId as any, 'error', {
+        code: 'NO_VALID_TARGETS',
+        message: `${cardName}'s ability has no legal target.`,
       });
       return;
     }
@@ -434,6 +465,9 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
     } catch {
       // ignore persistence failures
     }
+
+    // Targets were chosen before the sacrifice (CR 602.2b): answer the prompt with them.
+    if (await completePreselectedAbilityTargets(io, game, gameId, stepAny, queuedResolutionStep)) return;
 
     io.to(gameId).emit('chat', {
       id: `m_${Date.now()}`,

@@ -55,6 +55,14 @@ function dropQueuedDiscardChoiceGaps(
   }
 }
 
+/** A mandatory "discard a card" stays recorded until the prompt is answered. Optional and "up to" / any-number discards are handled by the prompt itself and must not stick as gaps. */
+function discardGapStaysUntilAnswered(step: { optional?: boolean; amount?: { kind?: string }; raw?: string }): boolean {
+  if (step?.optional === true) return false;
+  if (String(step?.amount?.kind || '') === 'any_number') return false;
+  if (/\bdiscards?\s+up\s+to\b/i.test(String(step?.raw || ''))) return false;
+  return true;
+}
+
 function pendingDiscardSelectionsForSource(
   gameId: string,
   playerId: string,
@@ -83,6 +91,7 @@ function dropDiscardChoiceGapsMatchingPendingPrompts(
   state: any,
   result: OracleIRExecutionResult,
   params: { controller: PlayerID; sourceId?: string; sourceName: string },
+  keepRaws?: ReadonlySet<string>,
 ): void {
   const gameId = String((ctx as any).gameId || '').trim();
   if (!gameId || gameId === 'unknown') return;
@@ -103,6 +112,7 @@ function dropDiscardChoiceGapsMatchingPendingPrompts(
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
     if (String(gap.stepKind || '') !== 'discard') continue;
     const raw = String(gap.raw || '').trim();
+    if (keepRaws && keepRaws.has(raw)) continue;
     if (!pendingDiscardSelectionsForSource(gameId, params.controller, sourceId, sourceName, raw)
       && !pendingDiscardSelectionsForSource(gameId, params.controller, String(gap.sourceId || '').trim() || sourceId, String(gap.sourceName || sourceName), raw)) {
       continue;
@@ -129,6 +139,7 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
   const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
   const sourceId = String(params.sourceId || '').trim() || undefined;
   const queuedKeys = new Set<string>();
+  const keptUntilAnswered = new Set<string>();
 
   for (const gap of [...(result.automationGaps || [])]) {
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
@@ -195,14 +206,16 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
         sourceId,
         queuedResolutionStep: queuedStep,
       });
-      dropQueuedDiscardChoiceGaps(state, result, step, ctx);
+      const raw = String((step as any).raw || '').trim();
+      if (discardGapStaysUntilAnswered(step as any)) keptUntilAnswered.add(raw);
+      else dropQueuedDiscardChoiceGaps(state, result, step, ctx);
     }
   }
   dropDiscardChoiceGapsMatchingPendingPrompts(ctx, state, result, {
     controller: params.controller,
     sourceId,
     sourceName,
-  });
+  }, keptUntilAnswered);
 }
 
 export function queueProliferateChoicePromptsFromOracleIRResult(

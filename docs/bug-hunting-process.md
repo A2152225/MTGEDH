@@ -184,7 +184,7 @@ For a family of fixes:
    ```
 
    The harness is skipped unless `AI_SELFPLAY_GAMES` is set. It asserts `hookFailures: []` on every game. Useful env: `AI_SELFPLAY_SEED`, `AI_SELFPLAY_OUT`, `AI_SELFPLAY_MAX_TURNS` (default 60), `AI_SELFPLAY_CHALLENGER` / `AI_SELFPLAY_BASELINE` (default `v0`).
-4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1125b`). Use `--resume` if a worker is interrupted.
+4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1130b`; see section 8). Use `--resume` if a worker is interrupted.
 5. **Robert commits** once the compare and self-play look good. Do not commit or push from an agent session unless he asks.
 
 ## 8. Current baseline (`full_1130b`)

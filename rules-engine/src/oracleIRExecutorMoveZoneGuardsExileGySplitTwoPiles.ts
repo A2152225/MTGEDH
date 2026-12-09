@@ -694,11 +694,13 @@ export function tryApplyMoveZoneGuardsFromExileGySplitTwoPiles(args: MoveZoneGua
     const result = exileOneMatchingCardFromEachPlayersGraveyard(
       nextState,
       parsedSingleCardFromEachPlayersGy,
-      getChosenObjectIds(ctx)
+      getChosenObjectIds(ctx),
+      controllerId,
     );
     return buildAppliedResult({
       state: result.state,
       log: result.log.length > 0 ? result.log : [`No graveyard cards to exile: ${step.raw}`],
+      movedCards: result.movedCards,
     });
   }
 

@@ -408,21 +408,36 @@ export function parseMoveZoneCompoundExileItAndReturnAllFromYourGraveyard(
 export function exileOneMatchingCardFromEachPlayersGraveyard(
   state: GameState,
   criteria: MoveZoneSingleTargetCriteria,
-  preferredIds: readonly string[] = []
-): { readonly state: GameState; readonly log: readonly string[] } {
+  preferredIds: readonly string[] = [],
+  controllerId?: PlayerID,
+): { readonly state: GameState; readonly log: readonly string[]; readonly movedCards: readonly any[] } {
   let nextState = state;
   const log: string[] = [];
+  const movedCards: any[] = [];
+  const currentTurn = getCurrentTurnNumber(state);
   for (const player of state.players || []) {
     const playerId = String((player as any)?.id || '').trim() as PlayerID;
     if (!playerId) continue;
-    const cardId = resolveFirstMatchingCardIdFromPlayerGraveyard(nextState, playerId, [criteria], preferredIds);
+    if (criteria.graveyardOwner === 'opponent' && controllerId && playerId === String(controllerId)) continue;
+    let cardId = resolveFirstMatchingCardIdFromPlayerGraveyard(nextState, playerId, [criteria], preferredIds);
+    const graveyard = Array.isArray((nextState.players.find((entry) => entry.id === playerId) as any)?.graveyard)
+      ? ((nextState.players.find((entry) => entry.id === playerId) as any).graveyard as any[])
+      : [];
+    if (!cardId) {
+      const first = graveyard.find((card: any) =>
+        cardMatchesMoveZoneSingleTargetCriteria(card, criteria, undefined, currentTurn),
+      );
+      cardId = String(first?.id || '').trim();
+    }
     if (!cardId) continue;
+    const before = graveyard.find((card: any) => String(card?.id || '').trim() === cardId);
     const result = moveTargetedCardFromGraveyard(nextState, playerId, cardId, criteria, 'exile');
     if (result.kind !== 'applied') continue;
     nextState = result.state;
     log.push(...(result.log || []));
+    if (before) movedCards.push(before);
   }
-  return { state: nextState, log };
+  return { state: nextState, log, movedCards };
 }
 
 export function putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield(

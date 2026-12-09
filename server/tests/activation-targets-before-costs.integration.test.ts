@@ -167,4 +167,58 @@ describe('activation targets before costs (CR 602.2b)', () => {
     expect(errors(emitted)).toEqual([]);
     expect(permOf(game, 'pw_1').counters.loyalty).toBe(2);
   });
+
+  it('fight with no other creature refuses before tapping', async () => {
+    await resetGame();
+    const { game, emitted, handlers } = setup([
+      perm('src_1', 'p1', { name: 'Test Brawler', type_line: 'Creature \u2014 Human', oracle_text: '{T}: This creature fights target creature.', power: '2', toughness: '2' }),
+    ], {});
+    await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src_1', abilityId: 'src_1_card-ability-0' });
+    expect(errors(emitted).map((e) => e.code)).toContain('NO_VALID_TARGETS');
+    expect(permOf(game, 'src_1').tapped).toBe(false);
+    expect(pending()).toEqual([]);
+  });
+
+  it('tap-target with nothing of that type refuses before tapping', async () => {
+    await resetGame();
+    const { game, emitted, handlers } = setup([
+      perm('src_1', 'p1', { name: 'Test Tapper', type_line: 'Creature \u2014 Human', oracle_text: '{T}: Tap target artifact.', power: '1', toughness: '1' }),
+    ], {});
+    await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src_1', abilityId: 'src_1_card-ability-0' });
+    expect(errors(emitted).map((e) => e.code)).toContain('NO_VALID_TARGETS');
+    expect(permOf(game, 'src_1').tapped).toBe(false);
+    expect(pending()).toEqual([]);
+  });
+
+  it('sacrifice cost is not paid when the effect has no legal target', async () => {
+    await resetGame();
+    const { game, emitted, handlers } = setup([
+      perm('src_1', 'p1', { name: 'Test Altar', type_line: 'Enchantment', oracle_text: 'Sacrifice a creature: Destroy target artifact.' }),
+      bear('p1_bear', 'p1'),
+    ], {});
+    await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src_1', abilityId: 'src_1_card-ability-0' });
+    expect(errors(emitted).map((e) => e.code)).toContain('NO_VALID_TARGETS');
+    expect(permOf(game, 'p1_bear')).toBeTruthy();
+    expect(pending()).toEqual([]);
+  });
+
+  it('sacrifice cost waits until the effect target is chosen', async () => {
+    await resetGame();
+    const { game, emitted, handlers } = setup([
+      perm('src_1', 'p1', { name: 'Test Altar', type_line: 'Enchantment', oracle_text: 'Sacrifice a creature: Destroy target artifact.' }),
+      bear('p1_bear', 'p1'),
+      perm('art_1', 'p2', { name: 'Test Relic', type_line: 'Artifact', oracle_text: '' }),
+    ], {});
+    await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src_1', abilityId: 'src_1_card-ability-0' });
+    expect(errors(emitted)).toEqual([]);
+    const targetStep = pending().find((s) => s.preCostAbilityTargetSelection === true);
+    expect(targetStep?.type).toBe(ResolutionStepType.TARGET_SELECTION);
+    expect(permOf(game, 'p1_bear')).toBeTruthy();
+    expect(pending().some((s) => s.sacrificeAbilityAsCost === true)).toBe(false);
+
+    await handlers.submitResolutionResponse({ gameId, stepId: String(targetStep.id), selections: ['art_1'] });
+    const sacStep = pending().find((s) => s.sacrificeAbilityAsCost === true);
+    expect(sacStep?.preselectedAbilityTargets).toEqual(['art_1']);
+    expect(permOf(game, 'p1_bear')).toBeTruthy();
+  });
 });

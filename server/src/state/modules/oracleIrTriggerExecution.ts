@@ -164,6 +164,9 @@ function buildTriggerIrContext(
   const createdTokenIds = Array.isArray(params.triggerItem?.effectData?.createdTokenIds)
     ? params.triggerItem.effectData.createdTokenIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
     : [];
+  const lastExiledCards = Array.isArray(params.triggerItem?.effectData?.lastExiledCards)
+    ? params.triggerItem.effectData.lastExiledCards.filter((card: unknown) => card && typeof card === 'object')
+    : [];
   const lastAntecedentFromItem = Array.from(new Set([
     ...(Array.isArray(params.triggerItem?.lastAntecedentBattlefieldPermanentIds)
       ? params.triggerItem.lastAntecedentBattlefieldPermanentIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
@@ -254,6 +257,7 @@ function buildTriggerIrContext(
             lastMovedBattlefieldPermanentIds: createdTokenIds,
           }
         : {}),
+      ...(lastExiledCards.length > 0 ? { lastExiledCards } : {}),
       ...(lastAntecedentBattlefieldPermanentIds.length > 0
         ? { lastAntecedentBattlefieldPermanentIds }
         : {}),

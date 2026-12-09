@@ -124,6 +124,9 @@ describe('scavenge and encore graveyard replay semantics (integration)', () => {
     expect(targetStep).toBeDefined();
     expect(targetStep.targetTypes).toEqual(['creature']);
     expect((targetStep.validTargets || []).map((target: any) => target.id)).toEqual(['scavenge_target_1']);
+    const zonesBeforeChoice = (game.state as any).zones?.[playerId];
+    expect(zonesBeforeChoice?.graveyardCount).toBe(1);
+    expect(zonesBeforeChoice?.exileCount).toBe(0);
 
     const promptEvent = [...getEvents(gameId)].reverse().find((event: any) =>
       event?.type === 'resolveTopOfStackPrompt' && event?.payload?.queuedResolutionStep?.scavengeTargetSelection === true
@@ -673,13 +676,6 @@ describe('scavenge and encore graveyard replay semantics (integration)', () => {
     };
 
     game.applyEvent({
-      type: 'activateGraveyardAbility',
-      playerId,
-      cardId: 'pending_scavenge_card_1',
-      abilityId: 'scavenge',
-      manaCost: '{0}',
-    } as any);
-    game.applyEvent({
       type: 'resolveTopOfStackPrompt',
       playerId,
       sourceId: 'pending_scavenge_card_1',
@@ -714,9 +710,9 @@ describe('scavenge and encore graveyard replay semantics (integration)', () => {
     } as any);
 
     const zones = (game.state as any).zones?.[playerId];
-    expect(zones?.graveyardCount).toBe(0);
-    expect(zones?.exileCount).toBe(1);
-    expect((zones?.exile || [])[0]?.id).toBe('pending_scavenge_card_1');
+    expect(zones?.graveyardCount).toBe(1);
+    expect((zones?.graveyard || [])[0]?.id).toBe('pending_scavenge_card_1');
+    expect(zones?.exileCount).toBe(0);
 
     const targetStep = ResolutionQueueManager
       .getStepsForPlayer(gameId, playerId)

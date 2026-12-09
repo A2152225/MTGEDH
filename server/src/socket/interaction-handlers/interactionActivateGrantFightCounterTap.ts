@@ -35,6 +35,7 @@ import {
 import { WORD_TO_NUMBER } from "./interactionSpecialLandAndHideaway.js";
 import { canonicalizeCounterKey } from "../../state/modules/counters_tokens.js";
 import { isOpponentChosenTargetText } from "../opponentChosenTargets.js";
+import { activationHasEnoughTapUntapTargets, activationHasLegalFightTarget } from "./activationPreCostTargetCheck.js";
 
 export async function tryHandleActivateGrantFightCounterTap(
   ctx: ActivateBattlefieldAbilityContext,
@@ -415,6 +416,20 @@ export async function tryHandleActivateGrantFightCounterTap(
       });
       return true;
     }
+
+    // Targets are chosen before costs. With nothing legal, refuse instead of opening an empty fight prompt.
+    let fightController: 'opponent' | 'any' | 'you' = 'any';
+    if (scopedAbilityFullText.includes("you don't control") || scopedAbilityFullText.includes("you do not control")) {
+      fightController = 'opponent';
+    } else if (scopedAbilityFullText.includes("another target creature") || scopedAbilityFullText.includes("fights another target")) {
+      fightController = 'any';
+    } else if (scopedAbilityFullText.includes("target creature you control")) {
+      fightController = 'you';
+    }
+    if (!activationHasLegalFightTarget(game, String(pid), String(permanentId), fightController)) {
+      socket.emit('error', { code: 'NO_VALID_TARGETS', message: `${cardName}'s ability has no legal target.` });
+      return true;
+    }
     
     if (manaCost) {
       // Validate and consume mana
@@ -436,19 +451,6 @@ export async function tryHandleActivateGrantFightCounterTap(
     // Tap the permanent if required
     if (requiresTap) {
       (permanent as any).tapped = true;
-    }
-    
-    // Determine fight target restrictions from oracle text
-    // "another target creature" = any creature except itself
-    // "target creature you don't control" = opponent's creatures only
-    // "target creature" = typically opponent's creatures unless specified otherwise
-    let fightController: 'opponent' | 'any' | 'you' = 'any';
-    if (scopedAbilityFullText.includes("you don't control") || scopedAbilityFullText.includes("you do not control")) {
-      fightController = 'opponent';
-    } else if (scopedAbilityFullText.includes("another target creature") || scopedAbilityFullText.includes("fights another target")) {
-      fightController = 'any'; // Can fight any creature including your own
-    } else if (scopedAbilityFullText.includes("target creature you control")) {
-      fightController = 'you';
     }
     
     // Queue fight target selection via Resolution Queue
@@ -759,6 +761,11 @@ export async function tryHandleActivateGrantFightCounterTap(
         code: "ALREADY_TAPPED",
         message: `${cardName} is already tapped`,
       });
+      return true;
+    }
+
+    if (!activationHasEnoughTapUntapTargets(game, String(pid), String(permanentId), tapUntapParams, scopedAbilityFullText)) {
+      socket.emit('error', { code: 'NO_VALID_TARGETS', message: `${cardName}'s ability has no legal target.` });
       return true;
     }
     

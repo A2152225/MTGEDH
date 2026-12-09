@@ -113,7 +113,7 @@ function resolveMoveZoneSelectionPool(
   const graveyard = readPlayerZoneCards(state, playerId, player, 'graveyard');
   const hand = readPlayerZoneCards(state, playerId, player, 'hand');
 
-  if (/from your graveyard|from the graveyard/i.test(combined)) {
+  if (/from your graveyard|from the graveyard|from their graveyard|from (?:target|that) (?:player|opponent)'s graveyard/i.test(combined)) {
     return [...graveyard];
   }
   if (/from your hand/i.test(combined) && !/from among them/i.test(combined)) {
@@ -138,7 +138,7 @@ function resolveMoveZoneSelectionPool(
 function normalizeMoveZoneWhatCriteriaText(whatText: string): string {
   return normalizeOracleText(
     String(whatText || '')
-      .replace(/\s+from your graveyard$/i, '')
+      .replace(/\s+from (?:your|their|his or her|(?:target|that) (?:player|opponent)'s|a) graveyard$/i, '')
       .replace(/\s+from among the cards milled this way$/i, '')
       .replace(/\s+from among the milled cards$/i, '')
       .replace(/\s+from among them$/i, '')
@@ -228,7 +228,7 @@ function filterMoveZoneSelectionCandidates(
   const articleCriteria = normalizedCriteria.match(/^(?:a|an)\s+(.+)$/i);
   if (articleCriteria) {
     const articleLabel = String(articleCriteria[1] || '')
-      .replace(/\s+from your graveyard$/i, '')
+      .replace(/\s+from (?:your|their|his or her|(?:target|that) (?:player|opponent)'s|a) graveyard$/i, '')
       .replace(/\s+from among the cards milled this way$/i, '')
       .trim();
     const articleFiltered = pool.filter((card) => cardMatchesLookChooseSelector(card, articleLabel));
@@ -276,7 +276,13 @@ function resolveMoveZoneSelectionLimits(
       maxSelections: Math.max(optional ? 0 : 1, candidateCount),
     };
   }
-  if (/^one of those cards$/i.test(whatText) || /^a .+ card$/i.test(whatText) || /^up to one/i.test(whatText) || /^a .+ card exiled with (?:it|this)\b/i.test(rawWhat) || /^one of the .+ revealed this way$/i.test(rawWhat)) {
+  const graveyardPhraseStripped = whatText
+    .replace(/\s+from (?:your|their|his or her|(?:target|that) (?:player|opponent)'s|a) graveyard$/i, '')
+    .trim();
+  if (/^(?:a|an|one)\s+cards?$/i.test(graveyardPhraseStripped)) {
+    return { minSelections: optional ? 0 : Math.min(1, candidateCount), maxSelections: Math.min(1, candidateCount) };
+  }
+  if (/^one of those cards$/i.test(whatText) || /^a .+ card$/i.test(whatText) || /^a .+ card$/i.test(graveyardPhraseStripped) || /^up to one/i.test(whatText) || /^a .+ card exiled with (?:it|this)\b/i.test(rawWhat) || /^one of the .+ revealed this way$/i.test(rawWhat)) {
     return { minSelections: optional ? 0 : Math.min(1, candidateCount), maxSelections: Math.min(1, candidateCount) };
   }
   return {
@@ -305,7 +311,20 @@ export function buildMoveZoneSelectionOptions(
   readonly searchZone: 'hand' | 'graveyard' | 'library' | 'exile';
 } | null {
   const players = resolvePlayers(state, (step as any).who || { kind: 'you' }, ctx);
-  const playerId = (players[0] || ctx.controllerId) as PlayerID;
+  const whatTextForOwner = String((step.what as any)?.text || (step.what as any)?.raw || '').toLowerCase();
+  const rawForOwner = String(step.raw || '').toLowerCase();
+  const asksForTargetGraveyard = /from (?:target|that) (?:player|opponent)'s graveyard/.test(whatTextForOwner)
+    || (/^target (?:player|opponent)\s+exiles?\b/.test(rawForOwner) && /from their graveyard/.test(rawForOwner));
+  const targetOwner = asksForTargetGraveyard
+    ? String(
+      ctx.targetPlayerId
+      || ctx.selectorContext?.targetPlayerId
+      || ctx.selectorContext?.targetOpponentId
+      || (ctx as { targetOpponentId?: string }).targetOpponentId
+      || '',
+    ).trim()
+    : '';
+  const playerId = (targetOwner || players[0] || ctx.controllerId) as PlayerID;
   const pool = resolveMoveZoneSelectionPool(state, step, ctx, playerId);
   if (pool.length === 0) return null;
 
@@ -321,7 +340,7 @@ export function buildMoveZoneSelectionOptions(
   const combined = `${whatText} ${raw}`;
   const toRaw = String(step.toRaw || step.raw || '').toLowerCase();
   const fromHand = /from your hand/i.test(combined);
-  const fromGraveyard = /from your graveyard|from a graveyard|from graveyards/i.test(combined);
+  const fromGraveyard = /from your graveyard|from a graveyard|from graveyards|from their graveyard|from (?:target|that) (?:player|opponent)'s graveyard/i.test(combined);
   const fromAmongMilled = /milled this way|among the cards milled|among the milled cards|from among them/i.test(combined);
   const destination =
     step.to === 'battlefield'

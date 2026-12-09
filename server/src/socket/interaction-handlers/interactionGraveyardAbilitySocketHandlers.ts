@@ -460,30 +460,9 @@ export async function handleActivateGraveyardAbilityRequest(
         });
         return;
       }
-      consumeManaFromPool(pool, parsedCost.colors, parsedCost.generic, `[activateGraveyardAbility:${cardName}]`);
     }
 
-    // Scavenge - exile from graveyard (player needs to manually target creature for counters)
-    zones.graveyard.splice(cardIndex, 1);
-    zones.graveyardCount = zones.graveyard.length;
-    markCardLeftGraveyardLive(game, pid, card);
-    
-    // Move to exile
-    zones.exile = zones.exile || [];
-    zones.exile.push({ ...card, zone: "exile" });
-    zones.exileCount = zones.exile.length;
-    
-    if (typeof game.bumpSeq === "function") {
-      game.bumpSeq();
-    }
-    
-    appendEvent(gameId, (game as any).seq ?? 0, "activateGraveyardAbility", {
-      playerId: pid,
-      cardId,
-      abilityId,
-      manaCost: recordedManaCost || undefined,
-    });
-
+    // Mana and exile wait until a creature is chosen. Refusing or cancelling the prompt leaves the card in the graveyard.
     const power = parseInt(card.power || "0", 10) || 0;
     const targetStep = ResolutionQueueManager.addStep(gameId, {
       type: ResolutionStepType.TARGET_SELECTION,
@@ -502,6 +481,7 @@ export async function handleActivateGraveyardAbilityRequest(
       cardId,
       cardName,
       counterCount: power,
+      recordedManaCost: recordedManaCost || undefined,
     } as any);
 
     try {
@@ -520,7 +500,7 @@ export async function handleActivateGraveyardAbilityRequest(
       id: `m_${Date.now()}`,
       gameId,
       from: "system",
-      message: `${getPlayerName(game, pid)} scavenged ${cardName}. Choose target creature for ${power} +1/+1 counter${power === 1 ? '' : 's'}.`,
+      message: `${getPlayerName(game, pid)} is scavenging ${cardName}. Choose a target creature for ${power} +1/+1 counter${power === 1 ? '' : 's'}.`,
       ts: Date.now(),
     });
   } else if (abilityId === "encore") {

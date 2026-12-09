@@ -29,6 +29,7 @@ import {
 } from './oracleIrServerChooseDestroyRestSecretDamagePrompts.js';
 import { queueEachPlayerChooseThenSacrificeRestPrompts } from './oracleIrServerChooseSacrificeRestPrompts.js';
 import { queueSecretEachPlayerNumberPrompts } from './oracleIrServerSecretEachPlayerNumberPrompts.js';
+import { queueVentureRingLearnPromptsFromOracleIRResult } from './oracleIrServerVentureRingLearnPrompts.js';
 
 function resolveMaxManaValue(amount: OracleQuantity | undefined, irCtx?: OracleIRExecutionContext): number {
   if (!amount) return Number.NaN;
@@ -59,6 +60,7 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
 
   const sourceName = String(params.sourceName || 'spell').trim() || 'spell';
   const sourceId = String(params.sourceId || '').trim();
+  queueVentureRingLearnPromptsFromOracleIRResult(ctx, _state, result, params);
   const queuedKinds = new Set<string>();
 
   for (const gap of result.automationGaps || []) {

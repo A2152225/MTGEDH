@@ -188,6 +188,10 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
     // This selector is always an explicit "target ... from your graveyard" reference, so a legal
     // candidate alone is not enough: without a bound target the move stays targeting-dependent
     // and prompts rather than auto-picking.
+    const declaredTargetIds = [
+      String(boundTargetObjectId || '').trim(),
+      ...getChosenObjectIds(ctx).map((id) => String(id || '').trim()),
+    ].filter(Boolean);
     const boundGraveyardTargetId = resolveBoundGraveyardTargetObjectId(
       nextState,
       boundTargetObjectId,
@@ -195,7 +199,7 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
       ctx.sourceName,
       sourcePermanentPower
     );
-    const targetObjectId =
+    let targetObjectId =
       boundGraveyardTargetId ||
       (hasExplicitChosenObjectIds(ctx)
         ? resolveUniqueChosenGraveyardTargetId(
@@ -208,14 +212,37 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
             sourcePermanentPower
           )
         : '');
+    // A copied spell keeps the original target. If that card is not in this controller's
+    // graveyard, the resolver must not ask again or take a different card.
+    if (declaredTargetIds.length > 0 && targetObjectId && !declaredTargetIds.includes(targetObjectId)) {
+      targetObjectId = '';
+    }
     const libraryPlacement = getLibraryPlacement(step);
     if (!targetObjectId) {
       if (isUpToOneTargetReference(step.what)) return buildNoOpOptionalSingleTargetResult(nextState, step);
+      if (declaredTargetIds.length > 0) {
+        return {
+          applied: true,
+          state: nextState,
+          log: [`Skipped move zone (declared graveyard target unavailable): ${step.raw}`],
+        };
+      }
       return {
         applied: false,
         message: `Skipped move zone (needs player card selection): ${step.raw}`,
         reason: 'player_choice_required',
         options: { classification: 'player_choice' },
+      };
+    }
+
+    const controllerGraveyard = ((nextState.players || []).find((player) => player.id === controllerId) as any)?.graveyard;
+    const targetIsInYourGraveyard = Array.isArray(controllerGraveyard)
+      && controllerGraveyard.some((card: any) => String(card?.id || '').trim() === targetObjectId);
+    if (!targetIsInYourGraveyard && declaredTargetIds.length > 0) {
+      return {
+        applied: true,
+        state: nextState,
+        log: [`Skipped move zone (declared graveyard target unavailable): ${step.raw}`],
       };
     }
 

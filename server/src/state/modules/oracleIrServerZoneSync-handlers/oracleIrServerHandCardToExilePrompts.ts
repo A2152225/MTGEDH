@@ -16,6 +16,7 @@ import type {
 import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { attachOracleIrResumeMetadata, isOracleIrPlayerChoiceGap } from '../oracleIrServerPromptResumeUtils.js';
+import { queueExileAnotherCreatureChoicePromptsFromOracleIRResult } from './oracleIrServerExileAnotherCreaturePrompts.js';
 
 const SINGLE_CARD_FROM_YOUR_HAND = /^(?:a|an|one) card from your hand(?: face down)?$/i;
 const FACE_DOWN = /\bface down$/i;
@@ -96,4 +97,5 @@ export function queueHandCardToExileChoicePromptsFromOracleIRResult(
       oracleIrAnsweredGapRaws: [raw],
     } as Record<string, unknown>, result, { ...params, sourceName, sourceId }) as any);
   }
+  queueExileAnotherCreatureChoicePromptsFromOracleIRResult(ctx, state, result, params);
 }

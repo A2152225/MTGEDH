@@ -622,6 +622,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
           lastDiscardedCards,
+          lastExiledCards,
         });
         applyHandledStepResult(step, result, (appliedResult) => {
           lastMovedCards = Array.isArray(appliedResult.lastMovedCards) ? [...appliedResult.lastMovedCards] : lastMovedCards;

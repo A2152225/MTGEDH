@@ -113,6 +113,7 @@ export function resolveTriggerTargetBinding(
   const countersPlacedReference = Number(triggerItem?.effectData?.countersPlaced ?? 0);
   const snapshottedReference = Number(
     triggerItem?.referenceAmount
+    ?? triggerItem?.effectData?.referenceAmount
     ?? triggerItem?.value?.attachedAuraCount
     ?? triggerItem?.effectData?.attachedAuraCount
     ?? 0,

@@ -259,12 +259,13 @@ export function exileExactMatchingFromGraveyard(
   state: GameState,
   playerId: PlayerID,
   count: number,
-  cardType: SimpleCardType
+  cardType: SimpleCardType,
+  preferredIds: readonly string[] = [],
 ):
-  | { readonly kind: 'applied'; readonly state: GameState; readonly log: readonly string[] }
+  | { readonly kind: 'applied'; readonly state: GameState; readonly log: readonly string[]; readonly movedCards?: readonly any[] }
   | { readonly kind: 'impossible'; readonly available: number }
   | { readonly kind: 'player_choice_required'; readonly available: number } {
-  const selection = selectExactMatchingFromGraveyard(state, playerId, count, cardType);
+  const selection = selectExactMatchingFromGraveyard(state, playerId, count, cardType, preferredIds);
   if (selection.kind === 'missing_player') return { kind: 'applied', state, log: [] };
   if (selection.kind === 'impossible' || selection.kind === 'player_choice_required') return selection;
 
@@ -277,6 +278,7 @@ export function exileExactMatchingFromGraveyard(
     kind: 'applied',
     state: { ...state, players: updatedPlayers as any } as any,
     log: [`${playerId} exiles ${selection.moved.length} card(s) from graveyard`],
+    movedCards: selection.moved,
   };
 }
 

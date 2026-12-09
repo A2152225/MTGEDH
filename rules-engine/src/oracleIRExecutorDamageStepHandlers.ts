@@ -305,7 +305,9 @@ function resolveDamageAmount(
   const stateReferenceAmount = resolveReferenceDamageAmountFromState(state, amount, ctx);
   if (stateReferenceAmount !== null) return stateReferenceAmount;
   if (amount.kind === 'reference_amount') {
-    const runtimeAmount = Number(runtime?.lastReferenceAmount);
+    const runtimeAmount = Number(
+      runtime?.lastReferenceAmount ?? (ctx as { lastReferenceAmount?: number }).lastReferenceAmount ?? ctx.referenceAmount,
+    );
     return Number.isFinite(runtimeAmount) ? Math.max(0, runtimeAmount) : null;
   }
   if (amount.kind === 'object_stat') {

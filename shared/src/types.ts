@@ -133,6 +133,18 @@ export interface DamagePreventionEffect {
   unblockedOnly?: boolean;
   colors?: readonly string[];
   expiresAtTurn?: number;
+  /** Fog restriction on the damage source ("by creatures with power 3 or less"). */
+  sourceLimit?: {
+    creature?: boolean;
+    controller?: 'you' | 'opponent';
+    attacking?: boolean;
+    powerAtMost?: number;
+    missingKeyword?: string;
+    excludeTypes?: readonly string[];
+    noPlusOnePlusOneCounters?: boolean;
+  };
+  /** Fog recipient that is a set of objects, not one permanent ("to creatures you control", "to players"). */
+  recipientScope?: 'any-creature' | 'your-creatures' | 'players';
 }
 
 export interface SkipNextDrawStepEffect {

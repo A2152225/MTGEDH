@@ -23,6 +23,21 @@ export function resolvePreventionRecipientPermanentId(
   const anyTargetId = resolveSinglePermanentDamageTargetId(state, target as any, ctx);
   if (anyTargetId) return anyTargetId;
 
+  const selfText = String((target as { text?: string })?.text || '').trim().toLowerCase();
+  if (selfText === 'this creature' || selfText === 'this permanent' || selfText === 'it' || selfText === 'enchanted creature') {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const battlefield = (state.battlefield || []) as any[];
+    const source = battlefield.find((permanent) => String(permanent?.id || '').trim() === sourceId);
+    if (source) {
+      if (selfText === 'enchanted creature') {
+        const host = String(source?.attachedTo || source?.enchanting || '').trim();
+        if (host) return host;
+      } else {
+        return sourceId;
+      }
+    }
+  }
+
   const candidateIds = [
     String(ctx.targetPermanentId || '').trim(),
     String(ctx.targetCreatureId || '').trim(),

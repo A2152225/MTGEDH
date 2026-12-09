@@ -37,6 +37,17 @@ function stripReminderParentheticals(oracleText: string): string {
   return String(oracleText || '').replace(/\([^)]*\)/g, ' ');
 }
 
+function indexIsInsideParentheses(text: string, index: number): boolean {
+  let depth = 0;
+  const end = Math.max(0, Math.min(index, text.length));
+  for (let i = 0; i < end; i++) {
+    const ch = text[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+  }
+  return depth > 0;
+}
+
 /** True when this `cascade` token is a grant ("has cascade") rather than the spell's own keyword. */
 function isGrantedCascadeOccurrence(text: string, matchIndex: number): boolean {
   const before = text.slice(Math.max(0, matchIndex - 64), matchIndex);
@@ -135,7 +146,10 @@ export function detectCastTrigger(oracleText: string, typeLine?: string): CastTr
     };
   }
   const selfCastPattern = /when you cast (this spell|this creature|~|this card)/i;
-  if (selfCastPattern.test(text)) {
+  const selfCastMatch = oracleText.match(selfCastPattern);
+  // Keyword reminders put this sentence inside parentheses (Demonstrate, Cascade).
+  // A real on-cast ability is its own sentence, not text still inside an unclosed '('.
+  if (selfCastMatch && !indexIsInsideParentheses(oracleText, selfCastMatch.index ?? 0)) {
     // Fallback for odd layouts: take rest of matched line from original text.
     const match = oracleText.match(
       /when you cast (?:this spell|this creature|~|this card)\s*,?\s*([^\n]+)/i,

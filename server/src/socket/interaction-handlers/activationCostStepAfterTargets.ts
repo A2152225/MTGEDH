@@ -40,7 +40,8 @@ export function queueCostStepAfterAbilityTargets(
   } as any);
   const minTargets = Number(targetReqs.minTargets ?? 1);
   const maxTargets = Number(targetReqs.maxTargets ?? minTargets);
-  if (validTargets.length < minTargets) return ResolutionQueueManager.addStep(gameId, costStep);
+  // No legal effect target: the caller refuses. Do not open the cost prompt or an empty target prompt.
+  if (validTargets.length < minTargets) return null;
 
   debug(2, `[activationCostStepAfterTargets] ${cardName}: targets first, then the cost prompt (CR 602.2b)`);
   return addTargetStepWithChooser(gameId, game, pid, {

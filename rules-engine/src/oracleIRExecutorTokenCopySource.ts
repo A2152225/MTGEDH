@@ -15,6 +15,7 @@ import {
   findCardsExiledWithSource,
   parseMoveZoneSingleTargetFromLinkedExile,
 } from './oracleIRExecutorZoneOps';
+import { resolveTargetCopySource } from './oracleIRExecutorTokenCopyTargetSource';
 
 type TokenStepRuntime = {
   readonly lastMovedBattlefieldPermanentIds?: readonly string[];
@@ -349,86 +350,6 @@ function findBattlefieldObjectById(state: GameState, id: string): any | null {
 function typeLineHasWord(object: any, word: string): boolean {
   const typeLine = String(object?.type_line || object?.cardType || object?.card?.type_line || '').toLowerCase();
   return new RegExp(`\\b${word}\\b`, 'i').test(typeLine);
-}
-
-function getCopyReferenceTypeAlternatives(reference: string): readonly string[] | null {
-  const typeWords = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker'] as const;
-  const found = typeWords.filter((word) => new RegExp(`\\b${word}\\b`, 'i').test(reference));
-  if (found.length <= 1) return null;
-  if (/\bor\b/i.test(reference) || /,/.test(reference)) return found;
-  return null;
-}
-
-function copyReferenceMatchesObject(referenceText: string, object: any, controllerId: PlayerID, sourceId?: string): boolean {
-  const reference = normalizeReferenceText(referenceText);
-  if (!object) return false;
-  if (/\byou control\b/i.test(reference) && String(object?.controller || '').trim() !== String(controllerId)) return false;
-  if (/\banother\b/i.test(reference) && sourceId && String(object?.id || '').trim() === String(sourceId).trim()) return false;
-  if (/\bnoncreature\b/i.test(reference) && typeLineHasWord(object, 'creature')) return false;
-  if (/\btoken\b/i.test(reference) && !Boolean(object?.isToken || object?.card?.isToken)) return false;
-
-  const typeAlternatives = getCopyReferenceTypeAlternatives(reference);
-  if (typeAlternatives) {
-    if (!typeAlternatives.some((word) => typeLineHasWord(object, word))) return false;
-    return true;
-  }
-
-  if (/\bcreature\b/i.test(reference) && !/\bnoncreature\b/i.test(reference) && !typeLineHasWord(object, 'creature')) return false;
-  if (/\bpermanent\b/i.test(reference) && /\bnoncreature\b/i.test(reference) && typeLineHasWord(object, 'creature')) return false;
-  if (/\bartifact\b/i.test(reference) && !typeLineHasWord(object, 'artifact')) return false;
-  if (/\benchantment\b/i.test(reference) && !typeLineHasWord(object, 'enchantment')) return false;
-  if (/\bland\b/i.test(reference) && !typeLineHasWord(object, 'land')) return false;
-  return true;
-}
-
-function resolveTargetCopySource(
-  state: GameState,
-  referenceText: string,
-  ctx: OracleIRExecutionContext
-): CopySourceResolution | null {
-  const reference = normalizeReferenceText(referenceText);
-  if (/\bexiled with this\b/i.test(reference)) return null;
-  if (!/\btarget\b/i.test(reference)) return null;
-
-  const controllerId = ctx.controllerId;
-  const sourceId = String(ctx.sourceId || '').trim();
-  const explicitIds = [
-    ctx.targetCreatureId,
-    ctx.targetPermanentId,
-    ctx.selectorContext?.targetCreatureId,
-    ctx.selectorContext?.targetPermanentId,
-    ...getChosenObjectIds(ctx),
-  ]
-    .map(id => String(id || '').trim())
-    .filter(Boolean);
-
-  const seen = new Set<string>();
-  const explicitMatches: any[] = [];
-  for (const id of explicitIds) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const object = findBattlefieldObjectById(state, id);
-    if (object && copyReferenceMatchesObject(reference, object, controllerId, sourceId)) explicitMatches.push(object);
-  }
-
-  if (explicitMatches.length === 1) return { kind: 'resolved', sourceObject: explicitMatches[0] };
-  if (explicitMatches.length > 1) {
-    return {
-      kind: 'player_choice_required',
-      availableIds: explicitMatches.map(object => String(object?.id || '').trim()).filter(Boolean),
-    };
-  }
-
-  const candidates = (state.battlefield || []).filter((perm: any) => copyReferenceMatchesObject(reference, perm, controllerId, sourceId));
-  if (candidates.length === 1) return { kind: 'resolved', sourceObject: candidates[0] };
-  if (candidates.length > 1) {
-    return {
-      kind: 'player_choice_required',
-      availableIds: candidates.map((object: any) => String(object?.id || '').trim()).filter(Boolean),
-    };
-  }
-
-  return { kind: 'unavailable' };
 }
 
 function resolveStackSpellCopySource(state: GameState, ctx: OracleIRExecutionContext): any | null {
@@ -878,16 +799,24 @@ function resolveCopyTokenSource(
     if (!criteria || !sourceId) return { kind: 'unavailable' };
     const matches = findCardsExiledWithSource(state, sourceId, criteria);
     if (matches.length === 0) return { kind: 'unavailable' };
-    const selectedMatches = chosenObjectIds.length > 0
-      ? matches.filter(match => chosenObjectIds.includes(match.cardId))
+    const chosenIds = new Set(chosenObjectIds);
+    const cardIds = (card: any): string[] => [card?.id, card?.cardId, card?.card?.id, card?.card?.cardId]
+      .map(value => String(value || '').trim())
+      .filter(Boolean);
+    const selectedMatches = chosenIds.size > 0
+      ? matches.filter(match => {
+          const ids = new Set([match.cardId, ...cardIds(match.card)]);
+          return [...chosenIds].some(id => ids.has(id));
+        })
       : matches;
-    if (selectedMatches.length !== 1) {
-      return {
-        kind: 'player_choice_required',
-        availableIds: matches.map(match => match.cardId),
-      };
-    }
-    return { kind: 'resolved', sourceObject: selectedMatches[0].card };
+    if (selectedMatches.length === 1) return { kind: 'resolved', sourceObject: selectedMatches[0].card };
+    // One legal card exiled with this source is the copy, even when the
+    // activation target was stored under a different id field.
+    if (matches.length === 1) return { kind: 'resolved', sourceObject: matches[0].card };
+    return {
+      kind: 'player_choice_required',
+      availableIds: (selectedMatches.length > 1 ? selectedMatches : matches).map(match => match.cardId),
+    };
   }
 
   return { kind: 'unavailable' };

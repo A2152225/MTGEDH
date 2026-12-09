@@ -4,7 +4,8 @@
  */
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { reviewActivatedAbilityTargets } from "../../../../rules-engine/src/aiActivatedAbilityTargets.js";
-import { parseTargetRequirements } from "../../rules-engine/targeting.js";
+import { canPermanentBeTargetedByPlayer, parseTargetRequirements } from "../../rules-engine/targeting.js";
+import { permanentMatchesTargetTypes } from "../permanentTargetTypeFilter.js";
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { buildDependentPlayerObjectTargets, parseDependentPlayerObjectTarget } from "./activatedDependentPlayerTargets.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
@@ -34,6 +35,46 @@ export function countActivationLegalTargets(
     ? buildDependentPlayerObjectTargets(game, pid, dependent).length
     : buildActivatedAbilityValidTargets(game, pid, reqs, { sourcePermanentId: permanentId, abilityText: text, sourceTapCost: requiresTap }).length;
   return { legal, required };
+}
+
+/** Fight needs a different legal creature. An empty board must refuse before any cost is paid. */
+export function activationHasLegalFightTarget(
+  game: any,
+  pid: string,
+  sourceId: string,
+  controller: 'you' | 'opponent' | 'any',
+): boolean {
+  const board: any[] = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];
+  return board.some((perm) => {
+    if (!perm?.id || String(perm.id) === String(sourceId)) return false;
+    if (!/\bcreature\b/i.test(String(perm.card?.type_line || ''))) return false;
+    if (controller === 'you' && String(perm.controller) !== String(pid)) return false;
+    if (controller === 'opponent' && String(perm.controller) === String(pid)) return false;
+    return canPermanentBeTargetedByPlayer(perm, game.state, pid as any);
+  });
+}
+
+/** Tap/untap target abilities with nothing legal refuse instead of opening an empty prompt. "Up to" still needs at least one option. */
+export function activationHasEnoughTapUntapTargets(
+  game: any,
+  pid: string,
+  sourceId: string,
+  params: { types?: string[]; count?: number; excludeSource?: boolean; controller?: 'you' | 'opponent' | 'any' },
+  effectText: string,
+): boolean {
+  const board: any[] = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];
+  const who = params.controller || 'any';
+  const legal = board.filter((perm) => {
+    if (!perm?.id) return false;
+    if (params.excludeSource && String(perm.id) === String(sourceId)) return false;
+    if (who === 'you' && String(perm.controller) !== String(pid)) return false;
+    if (who === 'opponent' && String(perm.controller) === String(pid)) return false;
+    if (!permanentMatchesTargetTypes(perm, params.types || [], false)) return false;
+    return canPermanentBeTargetedByPlayer(perm, game.state, pid as any);
+  }).length;
+  if (legal === 0) return false;
+  if (/\bup to\b/i.test(effectText)) return true;
+  return legal >= Math.max(1, Number(params.count) || 1);
 }
 
 export function rejectActivationWithoutLegalTargets(

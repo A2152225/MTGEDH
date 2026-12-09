@@ -1,6 +1,7 @@
 import { inferManaValueConstraintFromText, type DynamicManaValueContext } from './graveyard-mana-value.js';
 import { parseBattlefieldCounterClause } from './triggerDelayedEffectUtils.js';
 import { evaluateModifyPtWhereX } from '../../../../rules-engine/src/oracleIRExecutorModifyPtWhereEvaluator.js';
+import { normalizeCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
 
 export interface TriggerTargetSlot {
   readonly targetType: string;
@@ -459,6 +460,17 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       if (role === 'attacking or blocking') targetCombatRole = 'attacking_or_blocking';
       else if (role === 'blocking') targetCombatRole = 'blocking';
       else targetCombatRole = 'attacking';
+    }
+  }
+
+  // "target Symbiote" / "target Elf": a lone creature subtype names a creature target (Venom, Deadly Devourer).
+  if (requiresTarget && !targetType) {
+    const subtypeMatch = lower.match(/\btarget\s+([a-z'-]+)(?:\s+([a-z'-]+))?/);
+    const subtype = subtypeMatch ? normalizeCreatureTypeWord(String(subtypeMatch[1] || '')) : null;
+    const next = String(subtypeMatch?.[2] || '');
+    if (subtype && !/^(?:or|and|card|cards|spell|spells|permanent|permanents|token|tokens)$/.test(next)) {
+      targetType = 'creature';
+      targetFilterRequiredTypeWords = [...(targetFilterRequiredTypeWords || []), subtype];
     }
   }
 

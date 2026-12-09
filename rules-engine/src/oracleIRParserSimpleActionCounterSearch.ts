@@ -297,7 +297,7 @@ export function tryParseSimpleActionCounterSearchClauses(args: SimpleActionClaus
   {
     // normalizeClauseForParse strips leading "you may", so the leftover is "pay any amount of {E}".
     const payAnyEnergy = clause.match(
-      new RegExp(`^${PLAYER_SUBJECT_PREFIX}(?:may\\s+)?pay\\s+any\\s+amount\\s+of\\s+\\{e\\}\\s*$`, 'i'),
+      new RegExp(`^${PLAYER_SUBJECT_PREFIX}(?:may\\s+)?pay\\s+(?:any\\s+amount\\s+of|one\\s+or\\s+more)\\s+\\{e\\}\\s*$`, 'i'),
     );
     if (payAnyEnergy) {
       return withMeta({

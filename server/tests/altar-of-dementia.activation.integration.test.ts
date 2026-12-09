@@ -1,5 +1,5 @@
 /**
- * Altar of Dementia: sacrifice a creature, then choose a player to mill.
+ * Altar of Dementia: choose the player to mill, then sacrifice a creature.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
@@ -82,7 +82,7 @@ describe('Altar of Dementia activation', () => {
     });
   });
 
-  it('after sacrifice cost, queues player mill target selection with tapped sacrifice options', async () => {
+  it('chooses the mill player before the sacrifice, and tapped creatures stay legal to sacrifice', async () => {
     createGameIfNotExists(gameId, 'commander', 40);
     const game = ensureGame(gameId)!;
     (game.state as any).players = [
@@ -154,8 +154,24 @@ describe('Altar of Dementia activation', () => {
       abilityId: 'altar-ability-0',
     });
 
+    const playerStep = ResolutionQueueManager.getQueue(gameId).steps.find(
+      (s: any) => s.preCostAbilityTargetSelection === true,
+    );
+    expect(playerStep).toBeDefined();
+    expect((playerStep as any).targetTypes).toContain('player');
+    const playerIds = ((playerStep as any).validTargets || []).map((t: any) => t.id);
+    expect(playerIds).toEqual(expect.arrayContaining([playerId, opponentId]));
+    expect(((game.state as any).battlefield || []).some((p: any) => p.id === 'merfolk_tapped')).toBe(true);
+
+    await handlers.submitResolutionResponse({
+      gameId,
+      stepId: playerStep!.id,
+      selections: [opponentId],
+      cancelled: false,
+    });
+
     const sacrificeStep = ResolutionQueueManager.getQueue(gameId).steps.find(
-      (s: any) => s.sacrificeAbilityAsCost === true,
+      (s: any) => s.sacrificeAbilityAsCost === true && s.status !== 'completed',
     );
     expect(sacrificeStep).toBeDefined();
     const sacrificeTargets = (sacrificeStep as any).validTargets || [];
@@ -169,15 +185,9 @@ describe('Altar of Dementia activation', () => {
       cancelled: false,
     });
 
-    const playerTargetStep = ResolutionQueueManager.getQueue(gameId).steps.find(
-      (s: any) => s.battlefieldAbilityTargetSelection === true && s.status !== 'completed',
-    );
-    expect(playerTargetStep).toBeDefined();
-    expect((playerTargetStep as any).targetTypes).toContain('player');
-    const playerIds = ((playerTargetStep as any).validTargets || []).map((t: any) => t.id);
-    expect(playerIds).toEqual(expect.arrayContaining([playerId, opponentId]));
-    expect((playerTargetStep as any).lastSacrificedPermanents?.[0]?.id).toBe('merfolk_tapped');
-    expect(((game.state as any).stack || []).length).toBe(0);
+    const stacked = ((game.state as any).stack || []).find((s: any) => s.source === 'altar_1');
+    expect(stacked?.targets).toEqual([opponentId]);
+    expect(stacked?.lastSacrificedPermanents?.[0]?.id).toBe('merfolk_tapped');
   });
 
   it('sacrifice snapshot power includes Morophon lord buff', async () => {
@@ -253,8 +263,19 @@ describe('Altar of Dementia activation', () => {
       abilityId: 'altar-ability-0',
     });
 
+    const playerStep = ResolutionQueueManager.getQueue(gameId).steps.find(
+      (s: any) => s.preCostAbilityTargetSelection === true,
+    );
+    expect(playerStep).toBeDefined();
+    await handlers.submitResolutionResponse({
+      gameId,
+      stepId: playerStep!.id,
+      selections: [opponentId],
+      cancelled: false,
+    });
+
     const sacrificeStep = ResolutionQueueManager.getQueue(gameId).steps.find(
-      (s: any) => s.sacrificeAbilityAsCost === true,
+      (s: any) => s.sacrificeAbilityAsCost === true && s.status !== 'completed',
     );
     expect(sacrificeStep).toBeDefined();
     const merfolkTarget = ((sacrificeStep as any).validTargets || []).find((t: any) => t.id === 'merfolk_1');
@@ -268,11 +289,8 @@ describe('Altar of Dementia activation', () => {
       cancelled: false,
     });
 
-    const playerTargetStep = ResolutionQueueManager.getQueue(gameId).steps.find(
-      (s: any) => s.battlefieldAbilityTargetSelection === true && s.status !== 'completed',
-    );
-    expect(playerTargetStep).toBeDefined();
-    expect((playerTargetStep as any).lastSacrificedPermanents?.[0]?.power).toBe(2);
-    expect((playerTargetStep as any).lastSacrificedPermanents?.[0]?.effectivePower).toBe(2);
+    const stacked = ((game.state as any).stack || []).find((s: any) => s.source === 'altar_1');
+    expect(stacked?.lastSacrificedPermanents?.[0]?.power).toBe(2);
+    expect(stacked?.lastSacrificedPermanents?.[0]?.effectivePower).toBe(2);
   });
 });

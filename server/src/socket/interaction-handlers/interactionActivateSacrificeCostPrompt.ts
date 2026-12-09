@@ -14,6 +14,7 @@ import { syncDerivedContinuousEffects } from "../../state/modules/staticEffectSp
 import { isActivatedManaAbilityText } from "../../state/modules/ability-cost-adjustments.js";
 import { parseWordNumber } from "../../state/utils";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
+import { queueCostStepAfterAbilityTargets } from "./activationCostStepAfterTargets.js";
 import { debug } from "../../utils/debug.js";
 import {
   broadcastGame,
@@ -568,7 +569,9 @@ export async function tryHandleActivateSacrificeCostPrompt(
       const maxActivations = repeatableSacrificeManaActivation
         ? Math.max(1, Math.floor(sacrificeTargets.length / Math.max(1, sacrificeCount)))
         : 1;
-      ResolutionQueueManager.addStep(gameId, {
+      const queuedSacrifice = queueCostStepAfterAbilityTargets(
+        { gameId, game, pid: String(pid), permanent, cardName, abilityText },
+        {
         type: ResolutionStepType.TARGET_SELECTION,
         playerId: pid as PlayerID,
         sourceId: permanentId,
@@ -601,6 +604,10 @@ export async function tryHandleActivateSacrificeCostPrompt(
         lifeToPayForCost,
         ...(typeof ctx.selectedXValue === 'number' ? { xValue: ctx.selectedXValue } : null),
       } as any);
+      if (!queuedSacrifice) {
+        socket.emit('error', { code: 'NO_VALID_TARGETS', message: `${cardName}'s ability has no legal target.` });
+        return true;
+      }
     }
 
     debug(2, `[activateBattlefieldAbility] ${cardName} requires sacrifice of ${sacrificeCount} ${sacrificeLabel}(s). Queued TARGET_SELECTION.`);

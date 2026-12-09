@@ -81,15 +81,16 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
     if (stepKind === 'pay_energy' && skippedStep?.kind === 'pay_energy') {
       const payerId = String(metadata.payerId || params.controller).trim() as PlayerID;
       const maxEnergy = Math.max(0, Math.floor(Number(metadata.maxEnergy ?? 0)));
+      const minEnergy = Math.min(maxEnergy, Math.max(0, Math.floor(Number(metadata.minEnergy ?? 0))));
       queuedKeys.add(queueKey);
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.X_VALUE_SELECTION,
         playerId: payerId,
-        description: `${sourceName}: Pay any amount of energy (0–${maxEnergy}).`,
+        description: `${sourceName}: Pay energy (${minEnergy}–${maxEnergy}).`,
         mandatory: true,
         sourceId,
         sourceName,
-        minValue: 0,
+        minValue: minEnergy,
         maxValue: maxEnergy,
         oracleIrPayEnergyChoice: true,
         oracleIrChoiceStepJson: JSON.stringify([skippedStep]),

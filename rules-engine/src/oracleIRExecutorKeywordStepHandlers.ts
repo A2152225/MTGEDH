@@ -865,8 +865,17 @@ export function applyRingTemptsYouStep(
     if ((permanent as any)?.phasedOut) return false;
     return isExecutorCreature(permanent);
   });
+  const chosenIds = new Set(
+    (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean),
+  );
+  const chosenCreatures = chosenIds.size > 0
+    ? controlledCreatures.filter((permanent) => chosenIds.has(String((permanent as any)?.id || '').trim()))
+    : [];
+  const bearerPool = chosenCreatures.length > 0 ? chosenCreatures : controlledCreatures;
 
-  if (controlledCreatures.length > 1) {
+  if (bearerPool.length > 1) {
     return {
       applied: false,
       message: `Skipped Ring tempts you (requires choosing a Ring-bearer): ${step.raw}`,
@@ -874,7 +883,7 @@ export function applyRingTemptsYouStep(
       options: {
         classification: 'player_choice',
         metadata: {
-          eligibleRingBearerIds: controlledCreatures
+          eligibleRingBearerIds: bearerPool
             .map((permanent) => String((permanent as any)?.id || '').trim())
             .filter(Boolean),
         },
@@ -882,7 +891,7 @@ export function applyRingTemptsYouStep(
     };
   }
 
-  const ringBearer = controlledCreatures[0] as any;
+  const ringBearer = bearerPool[0] as any;
   const ringBearerId = ringBearer ? String(ringBearer.id || '').trim() : null;
   const ringBearerName = ringBearer ? String(ringBearer?.card?.name || ringBearer?.name || '').trim() || null : null;
   const nextTemptCount = Math.max(0, Number(player?.ringTemptations || 0) || 0) + 1;

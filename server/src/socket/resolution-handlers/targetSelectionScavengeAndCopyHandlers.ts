@@ -23,7 +23,17 @@ import { runSBA, updateCounters } from "../../state/modules/counters_tokens.js";
 import { applyPermanentBecomeCopyOfTargetPermanent } from "../../state/modules/permanent-copy.js";
 import type { ResolutionStep, ResolutionStepResponse } from "../../state/resolution/index.js";
 import { debugWarn } from "../../utils/debug.js";
-import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
+import { markCardLeftGraveyardLive } from "../interaction-handlers/interactionGraveyardCastCostAndTimingRules.js";
+import {
+  broadcastGame,
+  calculateTotalAvailableMana,
+  consumeManaFromPool,
+  emitToPlayer,
+  getOrInitManaPool,
+  getPlayerName,
+  parseManaCost,
+  validateManaPayment,
+} from "../util.js";
 
 /** TARGET_SELECTION with `scavengeTargetSelection`: put the scavenged +1/+1 counters on the target. */
 export async function handleScavengeTargetSelection(
@@ -61,6 +71,54 @@ export async function handleScavengeTargetSelection(
       message: 'The chosen scavenge target is no longer on the battlefield.',
     });
     return;
+  }
+
+  const ownerId = String(step.playerId || pid);
+  const zones = game.state?.zones?.[ownerId];
+  const graveyard: any[] = Array.isArray(zones?.graveyard) ? zones.graveyard : [];
+  const cardId = String((step as any)?.cardId || step.sourceId || '').trim();
+  const cardIndex = graveyard.findIndex((entry: any) => String(entry?.id || '') === cardId);
+  if (cardIndex < 0) {
+    emitToPlayer(io, pid as any, 'error', {
+      code: 'CARD_NOT_IN_GRAVEYARD',
+      message: 'That card is no longer in the graveyard.',
+    });
+    return;
+  }
+
+  const recordedManaCost = String((step as any)?.recordedManaCost || '').trim();
+  if (recordedManaCost) {
+    const parsedCost = parseManaCost(recordedManaCost);
+    const pool = getOrInitManaPool(game.state, pid);
+    const validationError = validateManaPayment(calculateTotalAvailableMana(pool, []), parsedCost.colors, parsedCost.generic);
+    if (validationError) {
+      emitToPlayer(io, pid as any, 'error', {
+        code: 'INSUFFICIENT_MANA',
+        message: `Cannot pay ${recordedManaCost}: ${validationError}`,
+      });
+      return;
+    }
+    consumeManaFromPool(pool, parsedCost.colors, parsedCost.generic, `[scavenge:${(step as any)?.cardName || step.sourceName || 'card'}]`);
+  }
+
+  const scavengedCard = graveyard[cardIndex];
+  graveyard.splice(cardIndex, 1);
+  zones.graveyardCount = graveyard.length;
+  markCardLeftGraveyardLive(game, ownerId, scavengedCard);
+  zones.exile = zones.exile || [];
+  zones.exile.push({ ...scavengedCard, zone: 'exile' });
+  zones.exileCount = zones.exile.length;
+
+  try {
+    await appendEvent(gameId, (game as any).seq ?? 0, 'activateGraveyardAbility', {
+      playerId: ownerId,
+      cardId,
+      abilityId: 'scavenge',
+      manaCost: recordedManaCost || undefined,
+      resolvedStepId: String((step as any).id || ''),
+    });
+  } catch (e) {
+    debugWarn(1, '[Resolution] appendEvent(activateGraveyardAbility) failed for scavenge:', e);
   }
 
   const counterCount = Math.max(0, Number((step as any)?.counterCount || 0));

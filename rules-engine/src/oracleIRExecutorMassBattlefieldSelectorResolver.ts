@@ -287,6 +287,8 @@ export function resolveMassBattlefieldSelector(
   text = text.replace(/^(?:each|all|every)\s+/, '');
   const otherPrefix = text.match(/^(other|another)\s+/);
   if (otherPrefix) {
+    // "another creature" is one other creature, not every other creature.
+    if (otherPrefix[1] === 'another') return null;
     otherWord = true;
     text = text.slice(otherPrefix[0].length);
   }

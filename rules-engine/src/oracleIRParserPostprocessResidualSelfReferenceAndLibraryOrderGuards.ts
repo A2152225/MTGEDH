@@ -487,7 +487,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
   }
 
   const eachPlayerSacrificeChoice = raw.match(
-    /^each\s+player\s+sacrifices\s+a\s+(.+?)(?:\s+of\s+their\s+choice)?\.?$/i
+    /^each\s+player\s+sacrifices\s+a\s+(.+?)\.?$/i
   );
   if (eachPlayerSacrificeChoice) {
     return [{
@@ -499,7 +499,7 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
-  const eachOtherSacrifice = raw.match(/^each\s+other\s+player\s+sacrifices\s+a\s+(.+?)(?:\s+of\s+their\s+choice)?$/i);
+  const eachOtherSacrifice = raw.match(/^each\s+other\s+player\s+sacrifices\s+a\s+(.+?)$/i);
   if (eachOtherSacrifice) {
     return [{
       kind: 'sacrifice',

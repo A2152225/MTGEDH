@@ -41,6 +41,7 @@ import {
   applyVoteStep,
 } from './oracleIRExecutorPlayerStepHandlers';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
+import { pickBoundGraveyardCardTargetIds } from './oracleIRExecutorChooseTargetGraveyardCard';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -394,6 +395,20 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         for (const id of getChosenObjectIds(currentCtx)) collect(id);
         for (const value of (Array.isArray((currentCtx as any).targetIds) ? (currentCtx as any).targetIds : [])) collect(value);
         for (const value of (Array.isArray((currentCtx as any).targets) ? (currentCtx as any).targets : [])) collect(value);
+        // "choose target creature card in your graveyard" (Bortuk Bonerattle): bind the chosen graveyard card.
+        const graveyardCardIds = pickBoundGraveyardCardTargetIds(
+          nextState, String((step.target as any)?.text || step.raw || ''), String(currentCtx.controllerId || '').trim(), boundIds,
+        );
+        if (graveyardCardIds && graveyardCardIds.length > 0) {
+          currentCtx = {
+            ...currentCtx,
+            selectorContext: { ...(currentCtx.selectorContext || {}), chosenObjectIds: graveyardCardIds },
+          };
+          setLastStepOutcome(step, 'applied');
+          log.push(`Chose target card ${graveyardCardIds.join(', ')}`);
+          appliedSteps.push(step);
+          break;
+        }
         // Only pre-bound ids that are legal for this choice count: creatures on the battlefield that match
         // the controller restriction ("an opponent controls" / "you control"). Anything else (e.g. graveyard
         // or hand ids bound by an earlier step) falls through to the normal single-target resolver.

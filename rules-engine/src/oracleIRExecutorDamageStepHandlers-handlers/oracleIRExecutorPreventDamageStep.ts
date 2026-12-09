@@ -16,6 +16,7 @@ import {
   registerDamagePreventionEffect,
 } from '../oracleIRDamagePrevention';
 import { trySpecialPreventDamageStep } from '../oracleIRExecutorSpecialTargetHandlers';
+import { tryApplyPreventAllThisTurnFog } from '../oracleIRExecutorPreventAllThisTurnFog';
 import { widenRegisteredShieldToControllerPermanents } from '../damagePreventionRecipientScope';
 import { getColorsFromObject } from '../oracleIRExecutorManaUtils';
 import { resolveOracleQuantity } from '../oracleIRExecutorResolveQuantity';
@@ -47,6 +48,8 @@ function applyPreventDamageStepForRecipient(
 ): PreventDamageStepHandlerResult {
   const specialPrevent = trySpecialPreventDamageStep(state, step, ctx);
   if (specialPrevent) return specialPrevent;
+  const thisTurnFog = tryApplyPreventAllThisTurnFog(state, step, ctx);
+  if (thisTurnFog) return thisTurnFog;
 
   const rawLower = String(step.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
   const leaveAmount = Number(step.leaveAmount);

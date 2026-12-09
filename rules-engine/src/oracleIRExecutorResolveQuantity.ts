@@ -563,7 +563,7 @@ export function resolveOracleQuantity(
 
     const permanentSubject = subject === 'that_permanent' || subject === 'that_creature' || subject === 'that_wall'
       || subject === 'that_equipment' || /^the_sacrificed_/.test(String(subject || ''));
-    if (qty.stat === 'mana_value' && !permanentSubject) {
+    if (qty.stat === 'mana_value' && !permanentSubject && subject !== 'that_card') {
       const spellMv = Number((ctx as any).lastCastSpellManaValue ?? (ctx as any).targetSpellManaValue);
       if (Number.isFinite(spellMv)) return Math.max(0, spellMv);
     }

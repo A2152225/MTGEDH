@@ -5,6 +5,7 @@ import { getStackItems } from './stackOperations';
 import { protectionPreventsDamageToPermanent } from './oracleIRDamageProtection';
 import { LAST_REGISTERED_PREVENTION_EFFECT_ID_KEY, recordPreventionFollowUpFiring } from './damagePreventionFollowUps';
 import { shieldCoversRecipient } from './damagePreventionRecipientScope';
+import { damageSourceMatchesLimit } from './oracleIRExecutorPreventDamageSourceLimit';
 
 function getCurrentTurnNumber(state: GameState): number {
   const turnNumber = Number((state as any)?.turnNumber ?? (state as any)?.turn ?? 0);
@@ -302,6 +303,7 @@ export function previewPreventedDamage(
     if (Number.isFinite(expiresAtTurn) && expiresAtTurn !== currentTurn) continue;
     if (effect?.combatOnly === true && options?.combatDamage !== true) continue;
     if (effect?.unblockedOnly === true && !isUnblockedAttacker(state, normalizedSourceId)) continue;
+    if (effect?.sourceLimit && !damageSourceMatchesLimit(effect, sourceObject)) continue;
 
     const requiredColors = Array.isArray(effect?.colors)
       ? effect.colors.map((color) => String(color || '').trim().toUpperCase()).filter(Boolean)

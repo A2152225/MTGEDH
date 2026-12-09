@@ -220,7 +220,8 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
               nextState,
               targetPlayerId,
               parsedTargetCountFromGraveyard.count,
-              parsedTargetCountFromGraveyard.cardType
+              parsedTargetCountFromGraveyard.cardType,
+              preferredForOwner,
             );
 
     if (result.kind === 'player_choice_required') {
@@ -425,7 +426,8 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
               nextState,
               controllerId,
               requiredCount,
-              parsedCountFromGraveyard.cardType
+              parsedCountFromGraveyard.cardType,
+              getChosenObjectIds(ctx),
             );
 
     if (result.kind === 'player_choice_required') {

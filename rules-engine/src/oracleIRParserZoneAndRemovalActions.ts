@@ -13,6 +13,14 @@ import { tryParseTargetActionIfItsStatClause } from './oracleIRParserTargetActio
 
 type WithMeta = <T extends OracleEffectStep>(step: T) => T;
 
+function zoneOwnerForExilingSubject(subject: string): string {
+  // "each opponent" contains "opponent", so the each-player tests have to win first.
+  if (/^each player$/i.test(subject)) return "each player's";
+  if (/^each opponent$/i.test(subject)) return "each opponent's";
+  if (/opponent/i.test(subject)) return "target opponent's";
+  return "target player's";
+}
+
 function splitMoveZonePutOntoBattlefieldClause(clause: string): { readonly whatRaw: string; readonly toRaw: string } | null {
   const normalized = normalizeOracleText(clause).trim();
   const match = normalized.match(/^(?:you\s+may\s+)?puts?\s+(.+?)\s+onto\s+the\s+battlefield(\s+.+)?$/i);
@@ -359,13 +367,7 @@ export function tryParseZoneAndRemovalClause(args: {
   );
   if (subjectExilesFromHandMatch) {
     const subject = String(subjectExilesFromHandMatch[1] || '').trim().toLowerCase();
-    const ownerText = /opponent/i.test(subject)
-      ? "target opponent's"
-      : /^each player$/i.test(subject)
-        ? "each player's"
-        : /^each opponent$/i.test(subject)
-          ? "each opponent's"
-          : "target player's";
+    const ownerText = zoneOwnerForExilingSubject(subject);
     return withMeta({
       kind: 'move_zone',
       what: parseObjectSelector(`${String(subjectExilesFromHandMatch[2] || '').trim()} from ${ownerText} hand`),
@@ -380,13 +382,7 @@ export function tryParseZoneAndRemovalClause(args: {
   );
   if (subjectExilesFromGraveyardMatch) {
     const subject = String(subjectExilesFromGraveyardMatch[1] || '').trim().toLowerCase();
-    const ownerText = /opponent/i.test(subject)
-      ? "target opponent's"
-      : /^each player$/i.test(subject)
-        ? "each player's"
-        : /^each opponent$/i.test(subject)
-          ? "each opponent's"
-          : "target player's";
+    const ownerText = zoneOwnerForExilingSubject(subject);
     return withMeta({
       kind: 'move_zone',
       what: parseObjectSelector(`${String(subjectExilesFromGraveyardMatch[2] || '').trim()} from ${ownerText} graveyard`),

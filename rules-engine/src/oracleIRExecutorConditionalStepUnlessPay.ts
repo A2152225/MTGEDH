@@ -144,9 +144,8 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
       if (lastActionOutcome?.kind === 'impossible') return false;
       const descriptor = String(movedCardTypeNegatedMatch[1] || '').trim().toLowerCase();
       if (lastActionOutcome?.stepKind !== 'move_zone' && lastActionOutcome?.stepKind !== 'discard') {
-        // "If it was a land card, ... Otherwise, ...": a false preceding conditional records its own skipped
-        // action as the outcome, but the "Otherwise" complement still refers to the card moved before it.
-        if (lastActionOutcome?.kind !== 'unsupported') return null;
+        // "If it was a land card, ... Otherwise, ...": the preceding conditional (true or false) records its
+        // own action as the outcome, but the "Otherwise" complement still refers to the card moved before it.
         const antecedentMovedCards = collectContextualCardsLedgerFirst(ctx, { lastMovedCards });
         return antecedentMovedCards.length > 0
           ? antecedentMovedCards.every((card) => !matchesCardTypeDescriptor(card, descriptor))

@@ -47,6 +47,11 @@ import { buildDependentPlayerObjectTargets, parseDependentPlayerObjectTarget } f
 import { paySelfSourceActivationCost, type SelfSourceCostKind } from "./activationSelfSourceCost.js";
 import { addTargetStepWithChooser, chooserControlsTargets, opponentChoosesAllTargets } from "../opponentChosenTargets.js";
 import { buildAttachTargetClauses, withAttachTargetFollowup } from "./activationAttachTargetClauses.js";
+import {
+  adjectiveCreatureTargetReqs,
+  parseAdjectiveCreatureTarget,
+  permanentMatchesAdjectiveCreatureTarget,
+} from "./activatedAdjectiveCreatureTargets.js";
 
 export async function tryHandleActivateGenericNonMana(
   ctx: ActivateBattlefieldAbilityContext,
@@ -295,12 +300,16 @@ export async function tryHandleActivateGenericNonMana(
       return true;
     };
 
-    const parsedGraveyardTargetReqs = parseTargetRequirements(resolvedAbilityText, {
+    const parsedFromOracle = parseTargetRequirements(resolvedAbilityText, {
       gameState: game.state,
       controllerId: String(pid),
       sourceName: cardName,
       sourcePermanent: permanent,
     });
+    const adjectiveCreatureTarget = parsedFromOracle.needsTargets ? null : parseAdjectiveCreatureTarget(resolvedAbilityText);
+    const parsedGraveyardTargetReqs = adjectiveCreatureTarget
+      ? { ...parsedFromOracle, ...adjectiveCreatureTargetReqs(adjectiveCreatureTarget) }
+      : parsedFromOracle;
     const hasParsedGraveyardTargets = parsedGraveyardTargetReqs.needsTargets
       && Array.isArray(parsedGraveyardTargetReqs.targetTypes)
       && parsedGraveyardTargetReqs.targetTypes.length > 0
@@ -488,6 +497,13 @@ export async function tryHandleActivateGenericNonMana(
         tapped: (target as any).tapped === true,
         typeLine: (target as any).typeLine,
       }));
+      if (adjectiveCreatureTarget) {
+        const board = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+        uniqueTargets = uniqueTargets.filter((target) => {
+          const perm = board.find((entry: any) => String(entry?.id || '') === String(target.id || ''));
+          return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveCreatureTarget);
+        });
+      }
       if (dependentPlayerTarget) uniqueTargets = buildDependentPlayerObjectTargets(game, String(pid), dependentPlayerTarget);
       // "Attach target A to target B": two targets, chosen one after the other (CR 115.1).
       const attachClauses = dependentPlayerTarget ? null : buildAttachTargetClauses(game, String(pid), resolvedAbilityText);

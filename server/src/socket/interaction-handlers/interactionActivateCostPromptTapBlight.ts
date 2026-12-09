@@ -335,7 +335,7 @@ export async function tryHandleActivateCostPromptTapBlight(
             if (scopedAbilityText.includes(':')) return scopedAbilityText;
             return costStr ? `${costStr}: ${abilityText}` : (scopedAbilityText || abilityText);
           })();
-          queueCostStepAfterAbilityTargets({ gameId, game, pid: String(pid), permanent, cardName, abilityText }, {
+          const queuedCost = queueCostStepAfterAbilityTargets({ gameId, game, pid: String(pid), permanent, cardName, abilityText }, {
             type: ResolutionStepType.TAP_UNTAP_TARGET,
             playerId: pid as PlayerID,
             sourceId: permanentId,
@@ -371,6 +371,10 @@ export async function tryHandleActivateCostPromptTapBlight(
             requiresTap: Boolean(requiresTap),
             lifeToPayForCost,
           } as any);
+          if (!queuedCost) {
+            socket.emit('error', { code: 'NO_VALID_TARGETS', message: `${cardName}'s ability has no legal target.` });
+            return true;
+          }
         }
 
         debug(2, `[activateBattlefieldAbility] ${cardName} requires tapping ${targetCount} permanent(s) (${rawTypePhrase}) as a cost. Queued TAP_UNTAP_TARGET.`);

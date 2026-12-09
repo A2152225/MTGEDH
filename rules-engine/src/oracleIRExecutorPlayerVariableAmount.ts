@@ -158,6 +158,12 @@ export function resolveVariableAmount(
       }
     }
 
+    if (contextualCards.length === 0 && amount.stat === 'mana_value' && amount.subject === 'that_card') {
+      // The card this refers to was not moved (an illegal copied target). Life equal to
+      // its mana value is zero, and the step must not stay an unknown amount.
+      return 0;
+    }
+
     return null;
   }
   if (amount.kind !== 'unknown' || !evaluateWhereX) return null;

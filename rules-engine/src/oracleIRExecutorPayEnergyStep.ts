@@ -64,7 +64,7 @@ export function applyPayEnergyStep(
         metadata: {
           payerId,
           energyAnyAmount: true,
-          minEnergy: 0,
+          minEnergy: /one or more/i.test(`${step.raw || ''} ${(step.amount as { raw?: string })?.raw || ''}`) ? 1 : 0,
           maxEnergy: available,
         },
       },

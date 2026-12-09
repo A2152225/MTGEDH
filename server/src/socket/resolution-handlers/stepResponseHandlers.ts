@@ -87,6 +87,12 @@ export async function handleStepResponse(
     } catch (err) {
       debugWarn(1, '[Resolution] processPendingOracleIrCompoundResume after step response failed:', err);
     }
+    // A resume can copy the pre-answer gap list back onto state. The answered prompt has already
+    // performed that choice, so drop the matching record again.
+    if (response?.cancelled !== true || (step as any)?.mandatory === false) {
+      clearAnsweredPlayerChoiceGaps(game?.state, step as any);
+      clearAnsweredPromptKindGaps(game?.state, step as any);
+    }
   }
 }
 

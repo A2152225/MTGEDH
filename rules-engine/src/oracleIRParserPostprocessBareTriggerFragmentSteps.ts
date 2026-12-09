@@ -136,7 +136,7 @@ export function parseBareTriggerEffectFragmentSteps(raw: string): readonly Oracl
   if (direct) return direct;
 
   const eachPlayerSacrificeChoice = normalized.match(
-    /^each\s+player\s+sacrifices\s+a\s+(.+?)(?:\s+of\s+their\s+choice)?\.?$/i
+    /^each\s+player\s+sacrifices\s+a\s+(.+?)\.?$/i
   );
   if (eachPlayerSacrificeChoice) {
     return [{

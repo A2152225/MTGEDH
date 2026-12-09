@@ -15,6 +15,20 @@ export function shieldCoversRecipient(
   targetPlayerId: string,
   targetPermanentId: string,
 ): boolean {
+  const recipientScope = String(effect?.recipientScope || '').trim();
+  if (recipientScope) {
+    if (recipientScope === 'players') return Boolean(targetPlayerId);
+    if (!targetPermanentId) return false;
+    const permanent = (Array.isArray((state as any)?.battlefield) ? (state as any).battlefield : []).find(
+      (entry: any) => String(entry?.id || '').trim() === targetPermanentId,
+    );
+    const typeLine = String(permanent?.type_line || permanent?.card?.type_line || '').toLowerCase();
+    if (!/\bcreature\b/.test(typeLine)) return false;
+    if (recipientScope === 'your-creatures') {
+      return String(permanent?.controller || '').trim() === String(effect?.controllerId || '').trim();
+    }
+    return recipientScope === 'any-creature';
+  }
   const scopedController = String(effect?.protectedControllerId || '').trim();
   if (scopedController) {
     if (targetPlayerId) return targetPlayerId === scopedController;

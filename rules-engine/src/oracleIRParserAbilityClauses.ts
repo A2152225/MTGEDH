@@ -26,7 +26,7 @@ function splitConservativeGetEnergyThenPayAnyEnergyClause(args: {
 }): string[] | null {
   const normalized = normalizeOracleText(args.rawClause).trim();
   const match = normalized.match(
-    /^(.*?get(?:s)?\s+(?:\{E\})+(?:\s*\([^)]*\))?),\s*then\s+(you may pay any amount of \{E\})$/i,
+    /^(.*?get(?:s)?\s+(?:\{E\})+(?:\s*\([^)]*\))?),\s*then\s+(you may pay (?:any amount of|one or more) \{E\})$/i,
   );
   if (!match) return null;
   const first = String(match[1] || '').trim();

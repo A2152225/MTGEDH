@@ -48,6 +48,43 @@ export function resolveExiledCreatureCountThisWay(
   return null;
 }
 
+function uniqueCards(cards: readonly any[] | undefined): any[] {
+  if (!Array.isArray(cards) || cards.length === 0) return [];
+  const out: any[] = [];
+  const seen = new Set<string>();
+  for (const card of cards) {
+    const id = String(card?.id || card?.card?.id || '').trim();
+    const key = id || `${card?.name || card?.card?.name || ''}|${card?.power ?? ''}|${card?.toughness ?? ''}`;
+    if (!key || key === '||' || seen.has(key)) continue;
+    seen.add(key);
+    out.push(card);
+  }
+  return out;
+}
+
+/** Cards the antecedent exiled. A same-run move_zone to exile is also recorded as lastMovedCards. */
+function exiledStatCards(
+  ctx: OracleIRExecutionContext | undefined,
+  runtime: RecentBattlefieldRuntime | undefined,
+): any[] {
+  const exiled = uniqueCards([
+    ...(Array.isArray(ctx?.lastExiledCards) ? ctx.lastExiledCards : []),
+    ...(Array.isArray(runtime?.lastExiledCards) ? runtime.lastExiledCards : []),
+  ]);
+  if (exiled.length > 0) return exiled;
+  return uniqueCards(runtime?.lastMovedCards);
+}
+
+function pickExiledStatCard(cards: readonly any[], creatureOnly: boolean): any | undefined {
+  const creatures = cards.filter((card) => (
+    getCardTypeLineLower(card).includes('creature') || getCardTypeLineLower(card?.card).includes('creature')
+  ));
+  const pool = creatureOnly ? creatures : cards;
+  if (pool.length === 1) return pool[0];
+  if (!creatureOnly && creatures.length === 1) return creatures[0];
+  return undefined;
+}
+
 function resolveNonlandDiscardedCountThisWay(
   ctx: OracleIRExecutionContext | undefined,
   step: Extract<OracleEffectStep, { kind: 'add_counter' }>,
@@ -272,23 +309,22 @@ export function resolveAddCounterAmount(
   if (step.amount.kind !== 'x') return null;
 
   const raw = String(step.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
-  const movedCards = Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : [];
-  const discardedCards = Array.isArray(runtime?.lastDiscardedCards) ? runtime.lastDiscardedCards : [];
-  if (movedCards.length === 1) {
-    const movedCard = movedCards[0];
-    const manaValue = getCardManaValue(movedCard);
-    if (manaValue !== null && /\bwhere x is (?:the exiled card's|that card's|its) mana value\b/.test(raw)) {
-      return Math.max(0, manaValue);
-    }
-
-    const powerValue = readCharacteristicNumber((movedCard as any)?.power, (movedCard as any)?.card?.power);
-    if (powerValue !== undefined && /\bwhere x is (?:the exiled card's|that card's|its|this card's) power\b/.test(raw)) {
-      return Math.max(0, powerValue);
-    }
-
-    const toughnessValue = readCharacteristicNumber((movedCard as any)?.toughness, (movedCard as any)?.card?.toughness);
-    if (toughnessValue !== undefined && /\bwhere x is (?:the exiled card's|that card's|its|this card's) toughness\b/.test(raw)) {
-      return Math.max(0, toughnessValue);
+  const exiledStat = raw.match(
+    /\bwhere x is (?:the exiled (?:card|creature)'s|that (?:card|creature)'s|its|this card's) (power|toughness|mana value)\b/,
+  );
+  if (exiledStat) {
+    const statCard = pickExiledStatCard(exiledStatCards(ctx, runtime), /exiled creature/.test(raw));
+    if (statCard) {
+      const stat = exiledStat[1];
+      if (stat === 'mana value') {
+        const manaValue = getCardManaValue(statCard?.card || statCard);
+        if (manaValue !== null) return Math.max(0, manaValue);
+      } else {
+        const printed = stat === 'power'
+          ? readCharacteristicNumber((statCard as any)?.power, (statCard as any)?.card?.power, (statCard as any)?.basePower)
+          : readCharacteristicNumber((statCard as any)?.toughness, (statCard as any)?.card?.toughness, (statCard as any)?.baseToughness);
+        if (printed !== undefined) return Math.max(0, printed);
+      }
     }
   }
 

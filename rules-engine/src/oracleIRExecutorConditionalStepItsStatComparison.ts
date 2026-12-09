@@ -3,9 +3,9 @@
  * is the bound target / referenced object (Ghastly Demise: "... if its
  * toughness is less than or equal to the number of cards in your graveyard").
  *
- * Returns undefined when the clause is not this shape, null when the object or
- * the amount can't be determined (recorded as an unsupported condition, never
- * guessed), otherwise the comparison result.
+ * Returns undefined when the clause is not this shape or this module can't resolve the amount or the
+ * object (so a more specific evaluator can still answer), null when the stat itself is unreadable
+ * (never guessed), otherwise the comparison result.
  */
 import type { EvaluateConditionalWrapperConditionParams } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import {
@@ -15,6 +15,22 @@ import {
 } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
+import { countBasicLandTypesAmongLandsYouControl } from './oracleIRExecutorModifyPtStepHandlers-handlers/oracleIRExecutorModifyPtScalerCountHelpers';
+
+/** Rule 106.4: all mana in the controller's pool, restricted entries included. */
+function countUnspentMana(state: any, controllerId: string): number {
+  const pool = state?.manaPool?.[controllerId];
+  if (!pool || typeof pool !== 'object') return 0;
+  let total = 0;
+  for (const [key, value] of Object.entries(pool)) {
+    if (key === 'restricted' && Array.isArray(value)) {
+      for (const entry of value as any[]) total += Math.max(0, Number(entry?.amount) || 0);
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      total += Math.max(0, value);
+    }
+  }
+  return total;
+}
 
 const ITS_STAT_COMPARISON =
   /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (less than or equal to|greater than or equal to|less than|greater than|equal to) (.+?)\.?$/;
@@ -46,6 +62,12 @@ function resolveAmount(
   if (/^\d+$/.test(text)) return Number(text);
   const word = parseSmallNumberWord(text);
   if (typeof word === 'number' && Number.isFinite(word)) return word;
+  if (/^the amount of unspent mana you have$/.test(text)) {
+    return countUnspentMana(params.nextState, String(params.controllerId || ''));
+  }
+  if (/^the number of basic land types among lands you control$/.test(text)) {
+    return countBasicLandTypesAmongLandsYouControl(params.nextState, params.controllerId);
+  }
   if (/^the number of cards in your graveyard$/.test(text)) {
     return countYourGraveyardCards({
       nextState: params.nextState,
@@ -94,14 +116,14 @@ export function tryEvaluateConditionalItsStatComparison(
   const stat = String((full || short)![1]);
   const op = full ? String(full[2]) : String(short![3]);
   const amount = full ? resolveAmount(params, String(full[3])) : resolveAmount(params, String(short![2]));
-  if (amount === null) return null;
+  if (amount === null) return undefined;
 
   const referenced = getReferencedConditionalObject(
     params.nextState,
     getProcessedBattlefield(params.nextState),
     params.ctx,
   );
-  if (!referenced) return null;
+  if (!referenced) return undefined;
   const id = String((referenced as any)?.id || '').trim();
   const processed = id
     ? (getProcessedBattlefield(params.nextState) as any[]).find((perm: any) => String(perm?.id || '').trim() === id)

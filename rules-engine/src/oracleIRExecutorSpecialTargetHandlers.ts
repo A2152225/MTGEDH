@@ -6,6 +6,7 @@ import { tryBatch387ExileStep } from './oracleIRExecutorSpecialTargetHandlersBat
 import { tryBatch388ExileStep } from './oracleIRExecutorSpecialTargetHandlersBatch388Bulk';
 import { tryBatch389ExileStep } from './oracleIRExecutorSpecialTargetHandlersBatch389Bulk';
 import { tryApplyExileLookedContextualStep } from './oracleIRExecutorExileLookedContextualHandlers';
+import { tryExileAnotherCreatureYouControl } from './oracleIRExecutorExileAnotherCreatureYouControl';
 import { tryApplyExilePileCounterAndTargetedStep } from './oracleIRExecutorExilePileCounterAndTargetedHandlers';
 import { type SpecialTargetStepResult } from './oracleIRExecutorSpecialTargetOps';
 export type { SpecialTargetStepResult };
@@ -16,6 +17,8 @@ export function trySpecialExileStep(
   step: Extract<OracleEffectStep, { kind: 'exile' }>,
   ctx: OracleIRExecutionContext
 ): SpecialTargetStepResult | null {
+  const anotherCreature = tryExileAnotherCreatureYouControl(state, step, ctx);
+  if (anotherCreature) return anotherCreature;
   const batch386 = tryBatch386ExileStep(state, step, ctx);
   if (batch386) return batch386;
   const batch387 = tryBatch387ExileStep(state, step, ctx);

@@ -103,7 +103,11 @@ function handCardMatchesDiscardTarget(
   if (/of that color/i.test(text)) {
     return Boolean(chosenColor) && cardMatchesChosenColorForDiscard(card, chosenColor);
   }
-  return cardMatchesLookChooseSelector(card, normalized, null, chosenType);
+  const xValue = Number(ctx?.xValue);
+  const manaLimit = /mana value\s+x\s+or less/i.test(normalized) && Number.isFinite(xValue)
+    ? xValue
+    : undefined;
+  return cardMatchesLookChooseSelector(card, normalized, manaLimit, chosenType);
 }
 
 /**
@@ -302,7 +306,9 @@ export function applyDiscardStep(
     const discardAnswered = (ctx.selectorContext as { discardSelectionAnswered?: boolean } | undefined)?.discardSelectionAnswered === true;
     const oneOrMore = /\bone or more\b/i.test(String(step.raw || ''));
     if (chosenIds.length === 0) {
-      if (boundIds.length > 0) {
+      // A trigger's bound permanent (the creature that entered) is not a discard answer.
+      // Only an answered discard whose cards have already left the hand counts as done.
+      if (discardAnswered && boundIds.length > 0) {
         return {
           applied: true,
           state,
