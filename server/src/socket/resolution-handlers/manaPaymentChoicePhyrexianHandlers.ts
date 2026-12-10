@@ -161,6 +161,12 @@ export async function handleManaPaymentChoicePhyrexianActivation(
 
   // Pay costs
   if (totalLifeToPay > 0) {
+    const lifePayments = choices.filter((choice: any) => choice?.payWithLife).length;
+    const sourceId = String(stepData.sourceId || stepData.cardId || '').trim();
+    if (lifePayments > 0 && sourceId) {
+      (game.state as any).phyrexianLifePaymentsByCard = (game.state as any).phyrexianLifePaymentsByCard || {};
+      (game.state as any).phyrexianLifePaymentsByCard[sourceId] = lifePayments;
+    }
     game.state.life = game.state.life || {};
     const startingLife = game.state.startingLife || 40;
     const currentLife = game.state.life?.[pid] ?? startingLife;

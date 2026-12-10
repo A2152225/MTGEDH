@@ -19,6 +19,7 @@
  */
 import type { PaymentCostAdjustment, PlayerID } from "../../../../shared/src/index.js";
 import type { NormalizedManaPaymentModel } from "../../state/modules/mana-check.js";
+import { undauntedGenericReduction } from "../../state/modules/keywordPrintedSpecials.js";
 import { buildCostAdjustmentPlan, buildLiveSpellCostAdjustment } from "../../state/modules/cost-adjustments.js";
 import {
   getActiveConvokeGrantSources,
@@ -464,6 +465,17 @@ export function calculateCostReduction(
       
       // Convoke - can tap creatures to pay for spell
       // (This is handled differently - through tapping creatures as payment)
+    }
+
+    const undaunted = undauntedGenericReduction(cardOracleText, ((game.state?.players || []) as any[]).filter((entry: any) => entry && String(entry.id || '') !== String(playerId) && !entry.hasLost).length);
+    if (undaunted > 0) {
+      reduction.generic += undaunted;
+      reduction.messages.push(`Undaunted: -{${undaunted}} (${undaunted} opponent${undaunted === 1 ? '' : 's'})`);
+    }
+    const offeringReduction = Math.max(0, Number((card as any).offeringManaValue || 0));
+    if (offeringReduction > 0 && cardOracleText.includes('offering')) {
+      reduction.generic += offeringReduction;
+      reduction.messages.push(`Offering: -{${offeringReduction}}`);
     }
     
     // ============================================

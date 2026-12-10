@@ -60,6 +60,21 @@ export async function tryHandleTargetSelectionImmediateBattlefieldAction(
     return true;
   }
 
+  if (action === 'champion_exile' || (step as any).championChoice === true) {
+    const sourceId = String((step as any).permanentId || step.sourceId || '').trim();
+    const targetId = String(selections?.[0] || '').trim();
+    const champion = (game.state?.battlefield || []).find((entry: any) => String(entry?.id || '') === sourceId);
+    if (champion && targetId) {
+      const { applyChampionExile } = await import('../../state/modules/keywordPrintedResolution.js');
+      applyChampionExile(game.state, champion, targetId);
+    } else if (champion) {
+      sacrificePermanent({ state: game.state, bumpSeq: typeof (game as any).bumpSeq === 'function' ? (game as any).bumpSeq.bind(game) : (() => {}) } as GameContext, sourceId, String(pid));
+    }
+    if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
+    broadcastGame(io, game, gameId);
+    return true;
+  }
+
   if (action === 'sacrifice_selected_permanents') {
     const sourceName = String(step.sourceName || 'Effect');
     const controllerId = String(pid);

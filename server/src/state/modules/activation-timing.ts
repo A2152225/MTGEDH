@@ -113,6 +113,7 @@ export function detectActivationTimingRestriction(text: string): ActivationTimin
   if (isClassOrLevelUpActivation(src)) {
     return 'sorcery';
   }
+  if (/\baura swap\b/i.test(src)) return 'sorcery';
   return null;
 }
 

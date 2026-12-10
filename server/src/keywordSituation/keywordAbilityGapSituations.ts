@@ -37,20 +37,76 @@ import { handleStationCreatureSelectionResponse } from '../socket/resolution-han
 import { parseKickerCostOptions } from '../state/modules/kickerCostUtils.js';
 import { hasActivatedExhaustAbility, markExhaustAbilityActivated } from '../state/modules/keywordActivationState.js';
 import { hasUsedPowerUpAbility, markPowerUpAbilityUsed } from '../state/modules/marvelMechanicsHelpers.js';
+import { maybeQueueCumulativeUpkeepTriggeredAbility } from '../state/modules/cumulativeUpkeepPayment.js';
+import { detectUpkeepTriggers } from '../state/modules/upkeep-triggers.js';
+import { tryDeferOptionalTriggerPaymentPrompts } from '../state/modules/triggerOptionalPaymentQueueUtils.js';
+import { detectAttackTriggers } from '../state/modules/triggers/attack-detection.js';
+import { queueAmplifyRevealChoice } from '../state/modules/amplifyEntry.js';
+import { queueSoulbondPairingChoices, pairPermanents } from '../state/modules/soulbond.js';
+import { maybeCreateOffspringToken } from '../state/modules/offspringCast.js';
+import { applyPermanentSquadTokenCopiesOnEntry } from '../state/modules/stackResolvePermanentSquadUtils.js';
+import { ResolutionQueueManager } from '../state/resolution/ResolutionQueueManager.js';
+import { findMustBlockEachCombatViolation } from '../socket/combat-handlers/combatMustBlockEachCombat.js';
+import {
+  addFirebendingMana,
+  applyChampionExile,
+  applyCipherEncode,
+  applyFrenzyDamage,
+  applyHideawayChoice,
+  applyReadAheadChapter,
+  collectFrenzyUnblockedTriggers,
+  copyEncodedCipherSpells,
+  queueChampionChoice,
+  queueHideawayChoice,
+  queueReadAheadChapterChoice,
+  resolveFadingOrVanishingUpkeep,
+  returnOrphanedChampions,
+} from '../state/modules/keywordPrintedResolution.js';
+import { calculateCostReduction } from '../socket/game-actions-handlers/gameActionsCastCostReduction.js';
+import { payLifeAmount } from '../state/modules/batch97PayLife.js';
+import { processCaseSolveAtEndStep } from '../state/modules/caseSolve.js';
+import { processAttractionVisitRollAtPrecombatMain } from '../state/modules/triggers/attraction-visit.js';
+import { buildFusedSpellCard } from '../state/modules/splitFuseSpellFace.js';
+import { extractAdditionalCostModesFromOracleText, getSelectedAdditionalCostOracleText } from '../state/modules/additionalCostModeOracleText.js';
+import { getSpellModeAdditionalCost } from '../socket/game-actions-handlers/gameActionsModalCastModeCosts.js';
+import {
+  activateAuraSwap,
+  applyCompleatedCommanderEntry,
+  applyForecastFromHand,
+  applyOfferingSacrifice,
+  applySpliceOntoArcane,
+  freerunningAlternateCost,
+  nameHiddenAgenda,
+  offerMadnessFromDiscard,
+  queueFreerunningChoice,
+  resolveQueuedVisitEffect,
+  takeCompanion,
+  tryRevealHiddenAgenda,
+} from '../state/modules/keywordPrintedSpecials.js';
 
 const GAPS: Record<string, () => string | null> = {
   'cumulative upkeep': () => {
     const state = board('Cumulative upkeep {1}');
-    upkeep(state);
-    return perm(state, 'src').counters?.age === 1 ? null : 'age counter was not added';
+    const found = detectUpkeepTriggers(perm(state, 'src').card, perm(state, 'src'), state);
+    const trigger = found.find((entry) => entry.triggerType === 'cumulative_upkeep');
+    if (!trigger) return 'cumulative upkeep was not detected';
+    const queued = maybeQueueCumulativeUpkeepTriggeredAbility(
+      { ...ctxOf(state), gameId: 'gap-cumulative' } as any,
+      { source: 'src' },
+      'p1' as any,
+      'Source',
+      'src',
+      String(trigger.description || ''),
+    );
+    return queued && perm(state, 'src').counters?.age === 1 ? null : 'cumulative upkeep did not ask for payment';
   },
   'hidden agenda': () => {
-    const state = board('Hidden agenda');
+    const state = board('Hidden agenda\nYou may turn this conspiracy face up whenever you cast a spell with the chosen name.');
     const source = perm(state, 'src');
     source.card.type_line = 'Conspiracy';
-    source.hiddenAgendaChoice = 'Shock';
-    entry(state);
-    return source.faceDown === true && source.hiddenAgendaName === 'Shock' ? null : 'agenda was not named';
+    if (!nameHiddenAgenda(source, 'Shock')) return 'agenda was not named';
+    if (tryRevealHiddenAgenda(state, 'Bolt') !== 0 || source.faceDown !== true) return 'agenda turned up for a different spell';
+    return tryRevealHiddenAgenda(state, 'Shock') === 1 && source.faceDown === false ? null : 'agenda did not turn up for the named spell';
   },
   'living metal': () => {
     const state = board('Living metal');
@@ -64,15 +120,23 @@ const GAPS: Record<string, () => string | null> = {
   firebending: () => {
     const state = board('Firebending 2');
     perm(state, 'src').attacking = 'p2';
-    applyCombatKeywordSideEffects(ctxOf(state), 'src');
+    const triggers = detectAttackTriggers(perm(state, 'src').card, perm(state, 'src'), state);
+    const fire = triggers.find((entry) => entry.triggerType === 'firebending');
+    if (!fire) return 'firebending did not trigger on attack';
+    const recorded = fire.value;
+    const amount = typeof recorded === 'number' ? recorded : Number(recorded?.amount || 0);
+    addFirebendingMana(state, 'p1', amount);
     return Number(state.manaPool?.p1?.red) === 2 ? null : 'firebending added no red mana';
   },
   freerunning: () => {
     const state = board('Freerunning {1}{U}');
-    state.combatDamageDealtThisTurn = { p2: 1 };
-    const item: any = { id: 'spell', card: { oracle_text: 'Freerunning {1}{U}' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.offeredCost === '{1}{U}' ? null : 'freerunning cost was not offered';
+    perm(state, 'ally').card.type_line = 'Creature — Assassin';
+    state.creaturesThatDealtDamageToPlayer = { p2: { ally: { totalDamage: 1 } } };
+    const cost = freerunningAlternateCost(state, 'p1', 'Freerunning {1}{U}');
+    const asked = queueFreerunningChoice('gap-freerunning', 'p1', 'spell', 'Source', cost || '');
+    const steps = ResolutionQueueManager.getStepsForPlayer('gap-freerunning', 'p1' as any);
+    ResolutionQueueManager.removeQueue('gap-freerunning');
+    return asked && steps.length > 0 && cost === '{1}{U}' ? null : 'freerunning cost was not offered';
   },
   'umbra armor': () => {
     const state = board('Enchant creature\nUmbra armor');
@@ -89,9 +153,14 @@ const GAPS: Record<string, () => string | null> = {
   },
   compleated: () => {
     const state = board('Compleated');
-    const item = { id: 'spell', card: { oracle_text: 'Compleated' }, compleatedLifePaid: 4 };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return life(state, 'p1') === 36 ? null : 'compleated did not spend 2 life per phyrexian mana';
+    const source = perm(state, 'src');
+    source.isCommander = true;
+    source.card.loyalty = '5';
+    source.counters.loyalty = 5;
+    state.phyrexianLifePaymentsByCard = { src_card: 2 };
+    payLifeAmount(state, 'p1', 4);
+    const payments = applyCompleatedCommanderEntry(state, source);
+    return payments === 2 && life(state, 'p1') === 36 && source.counters.loyalty === 1 ? null : 'compleated did not spend 2 life per phyrexian mana';
   },
   gravestorm: () => {
     const state = board('Gravestorm');
@@ -104,26 +173,33 @@ const GAPS: Record<string, () => string | null> = {
   nightbound: () => transformFace('night'),
   daybound: () => transformFace('day'),
   'read ahead': () => {
-    const state = board('Read ahead');
-    perm(state, 'src').readAheadChapter = 2;
-    entry(state);
-    return perm(state, 'src').counters?.lore === 2 ? null : 'saga did not enter on the chosen chapter';
+    const state = board('Read ahead\nI — You gain 1 life.\nII — Draw a card.');
+    perm(state, 'src').card.type_line = 'Enchantment — Saga';
+    const asked = queueReadAheadChapterChoice({ ...ctxOf(state), gameId: 'gap-read-ahead' } as any, perm(state, 'src'));
+    const steps = ResolutionQueueManager.getStepsForPlayer('gap-read-ahead', 'p1' as any);
+    ResolutionQueueManager.removeQueue('gap-read-ahead');
+    const lore = applyReadAheadChapter(perm(state, 'src'), 2);
+    return asked && steps.length > 0 && lore === 2 ? null : 'saga did not ask for a chapter';
   },
   'aura swap': () => {
     const state = board('Enchant creature\nAura swap {U}');
-    perm(state, 'src').attachedTo = 'ally';
-    perm(state, 'src').auraSwapHandCardId = 'hand-aura';
-    zone(state, 'p1', 'hand').push({ id: 'hand-aura', name: 'Hand Aura', type_line: 'Enchantment — Aura', oracle_text: 'Enchant creature' });
-    upkeep(state);
     const aura = perm(state, 'src');
-    return zone(state, 'p1', 'hand').some((card: any) => card.name === 'Source') && aura.card?.name === 'Hand Aura' ? null : 'auras were not swapped';
+    aura.attachedTo = 'ally';
+    state.manaPool = { p1: { blue: 1 } };
+    zone(state, 'p1', 'hand').push({ id: 'hand-aura', name: 'Hand Aura', type_line: 'Enchantment — Aura', oracle_text: 'Enchant creature' });
+    const swapped = activateAuraSwap(state, aura, 'hand-aura');
+    return swapped && zone(state, 'p1', 'hand').some((card: any) => card.name === 'Source') && aura.card?.name === 'Hand Aura' && aura.attachedTo === 'ally' ? null : 'auras were not swapped';
   },
   companion: () => {
-    const state = board('Companion — creatures');
-    state.sideboard = { p1: [{ id: 'comp', name: 'Companion Card', oracle_text: 'Companion — creatures' }] };
-    state.companionAction = 'p1';
-    upkeep(state);
-    return zone(state, 'p1', 'hand').some((c: any) => c.id === 'comp') && state.companionTaken?.p1 === true ? null : 'companion did not enter hand';
+    const state = board('Companion — even mana values');
+    const card = { id: 'comp', name: 'Companion Card', oracle_text: 'Companion — Your starting deck contains only cards with even mana values.' };
+    state.sideboard = { p1: [card] };
+    state.startingDeck = { p1: [{ name: 'Bolt', manaValue: 1, type_line: 'Instant' }] };
+    state.manaPool = { p1: { colorless: 3 } };
+    if (takeCompanion(state, 'p1')) return 'companion ignored an odd mana value';
+    state.startingDeck.p1 = [{ name: 'Bear', manaValue: 2, type_line: 'Creature' }];
+    const taken = takeCompanion(state, 'p1');
+    return taken && !takeCompanion(state, 'p1') && zone(state, 'p1', 'hand').some((entry: any) => entry.id === 'comp') && state.manaPool.p1.colorless === 0 ? null : 'companion did not enter hand';
   },
   'max speed': () => {
     const state = board('Max speed — Flying');
@@ -135,9 +211,13 @@ const GAPS: Record<string, () => string | null> = {
   },
   offspring: () => {
     const state = board('Offspring {2}');
-    const item = { id: 'spell', offspringPaid: true, card: { name: 'Source', oracle_text: 'Offspring {2}' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return (state.battlefield || []).some((p: any) => p.id === 'offspring-spell' && p.card.power === '1') ? null : 'no 1/1 offspring';
+    const source = perm(state, 'src');
+    source.offspringPaid = true;
+    source.card.offspringPaid = true;
+    source.card.type_line = 'Creature — Dragon';
+    const ids = maybeCreateOffspringToken(ctxOf(state) as any, source, 'p1');
+    const token = (state.battlefield || []).find((entry: any) => ids.includes(entry.id));
+    return token && token.basePower === 1 && token.baseToughness === 1 ? null : 'no 1/1 offspring copy';
   },
   replicate: () => {
     const state = board('Replicate {1}{R}');
@@ -148,16 +228,15 @@ const GAPS: Record<string, () => string | null> = {
   },
   undaunted: () => {
     const state = board('Undaunted');
-    const item: any = { id: 'spell', printedCost: '{4}{G}', card: { oracle_text: 'Undaunted' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.offeredCost === '{3}{G}' ? null : 'undaunted did not reduce the cost';
+    const reduction = calculateCostReduction({ state }, 'p1', { name: 'Source', oracle_text: 'Undaunted', type_line: 'Sorcery', mana_cost: '{4}{G}' });
+    return reduction.generic === 1 ? null : 'undaunted did not reduce the cost';
   },
   vanishing: () => {
     const state = board('Vanishing 1');
     entry(state);
     if (perm(state, 'src').counters?.time !== 1) return 'did not enter with a time counter';
-    upkeep(state);
-    return perm(state, 'src') ? 'vanishing did not sacrifice at zero time counters' : null;
+    resolveFadingOrVanishingUpkeep(ctxOf(state) as any, { triggerType: 'vanishing', permanentId: 'src' });
+    return perm(state, 'src') ? 'vanishing did not sacrifice when the last time counter was removed' : null;
   },
   affinity: () => {
     const state = board('Affinity for artifacts');
@@ -168,9 +247,13 @@ const GAPS: Record<string, () => string | null> = {
   },
   champion: () => {
     const state = board('Champion a creature');
-    entry(state);
-    const exiled = zone(state, 'p1', 'exile').some((card: any) => card.championedBy === 'src');
-    return !perm(state, 'ally') && exiled ? null : 'champion did not exile another creature';
+    const asked = queueChampionChoice({ ...ctxOf(state), gameId: 'gap-champion' } as any, perm(state, 'src'));
+    const steps = ResolutionQueueManager.getStepsForPlayer('gap-champion', 'p1' as any);
+    ResolutionQueueManager.removeQueue('gap-champion');
+    const exiled = applyChampionExile(state, perm(state, 'src'), 'ally');
+    state.battlefield = state.battlefield.filter((entry: any) => entry.id !== 'src');
+    const returned = returnOrphanedChampions(state);
+    return asked && steps.length > 0 && exiled && returned === 1 ? null : 'champion did not exile and return the creature';
   },
   escalate: () => {
     const state = board('Escalate {1}');
@@ -180,11 +263,12 @@ const GAPS: Record<string, () => string | null> = {
   },
   forecast: () => {
     const state = board('Forecast — {W}, Reveal this card from your hand: You gain 1 life.');
-    const card = { ...perm(state, 'src').card, id: 'forecast-card' };
+    const card = { ...perm(state, 'src').card, id: 'forecast-card', oracle_text: 'Forecast — {W}, Reveal this card from your hand: You gain 1 life.' };
     zone(state, 'p1', 'hand').push(card);
-    state.forecastCardId = 'forecast-card';
-    upkeep(state);
-    return life(state, 'p1') === 41 && state.forecastUsedThisTurn?.p1 === true ? null : 'forecast did not resolve from hand';
+    state.manaPool = { p1: { white: 1 } };
+    const paid = applyForecastFromHand(state, 'p1', 'forecast-card');
+    const again = applyForecastFromHand(state, 'p1', 'forecast-card');
+    return paid && !again && life(state, 'p1') === 41 && state.manaPool.p1.white === 0 ? null : 'forecast did not resolve from hand';
   },
   foretell: () => {
     const state = board('Foretell {1}{U}');
@@ -196,10 +280,14 @@ const GAPS: Record<string, () => string | null> = {
   },
   hideaway: () => {
     const state = board('Hideaway 4');
-    const before = zone(state, 'p1', 'library').length;
-    entry(state);
-    const left = zone(state, 'p1', 'library').length;
-    return before - left === Math.min(4, before) && perm(state, 'src').hideawayExiled?.length === before - left ? null : 'hideaway did not exile the top cards';
+    const top = zone(state, 'p1', 'library')[0];
+    const asked = queueHideawayChoice({ ...ctxOf(state), gameId: 'gap-hideaway' } as any, perm(state, 'src'));
+    const steps = ResolutionQueueManager.getStepsForPlayer('gap-hideaway', 'p1' as any);
+    ResolutionQueueManager.removeQueue('gap-hideaway');
+    const exiled = applyHideawayChoice(state, perm(state, 'src'), String(top?.id || ''));
+    const faceDown = zone(state, 'p1', 'exile').some((card: any) => card.id === top?.id && card.faceDown);
+    const restOnBottom = zone(state, 'p1', 'library').length === 3;
+    return asked && steps.length > 0 && exiled && faceDown && restOnBottom ? null : 'hideaway did not exile one card and bottom the rest';
   },
   infinity: () => {
     const state = board('∞ — Flying');
@@ -211,9 +299,11 @@ const GAPS: Record<string, () => string | null> = {
     const state = board('Goblin offering');
     perm(state, 'ally').card.type_line = 'Creature — Goblin';
     perm(state, 'ally').card.manaValue = 2;
-    const item: any = { id: 'spell', offeringCreatureId: 'ally', printedCost: '{4}{R}', card: { oracle_text: 'Goblin offering' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.offeredCost === '{2}{R}' && !perm(state, 'ally') ? null : 'offering did not sacrifice the creature';
+    const manaValue = applyOfferingSacrifice(ctxOf(state) as any, 'p1', 'ally', 'Goblin');
+    const reduction = calculateCostReduction({ state }, 'p1', {
+      name: 'Source', oracle_text: 'Goblin offering', type_line: 'Sorcery', offeringManaValue: manaValue,
+    });
+    return manaValue === 2 && !perm(state, 'ally') && reduction.generic === 2 ? null : 'offering did not sacrifice the creature';
   },
   'power-up': () => {
     const state = board('Power-up {2}: Draw a card.');
@@ -231,10 +321,13 @@ const GAPS: Record<string, () => string | null> = {
   },
   soulbond: () => {
     const state = board('Soulbond');
-    entry(state);
+    queueSoulbondPairingChoices({ ...ctxOf(state), gameId: 'gap-soulbond' } as any, perm(state, 'src'), 'p1');
+    const steps = ResolutionQueueManager.getStepsForPlayer('gap-soulbond', 'p1' as any);
+    ResolutionQueueManager.removeQueue('gap-soulbond');
+    pairPermanents(state, 'src', 'ally');
     const source = perm(state, 'src');
     const ally = perm(state, 'ally');
-    return source.pairedWith === 'ally' && ally.pairedWith === 'src' ? null : 'creatures were not paired';
+    return steps.length > 0 && source.pairedWith === 'ally' && ally.pairedWith === 'src' ? null : 'creatures were not offered a pairing';
   },
   teamwork: () => {
     const state = board('Teamwork 4');
@@ -244,9 +337,12 @@ const GAPS: Record<string, () => string | null> = {
   },
   amplify: () => {
     const state = board('Amplify 1');
-    zone(state, 'p1', 'hand').push({ id: 'bear', name: 'Grizzly Bears', type_line: 'Creature — Bear' });
-    entry(state);
-    return perm(state, 'src').counters?.['+1/+1'] === 1 ? null : 'amplify counters missing';
+    perm(state, 'src').card.type_line = 'Creature — Soldier';
+    state.zones = { p1: { hand: [{ id: 'soldier-card', name: 'Soldier', type_line: 'Creature — Soldier' }], library: [], graveyard: [], exile: [] } };
+    const result = queueAmplifyRevealChoice(ctxOf(state) as any, {
+      controller: 'p1', newPermanent: perm(state, 'src'), newPermId: 'src', isReplaying: false,
+    });
+    return result === 'auto' && perm(state, 'src').counters?.['+1/+1'] === 1 ? null : 'amplify did not reveal the shared creature type';
   },
   banding: () => {
     const state = board('Banding');
@@ -301,17 +397,20 @@ const GAPS: Record<string, () => string | null> = {
   },
   madness: () => {
     const state = board('Madness {R}');
-    zone(state, 'p1', 'graveyard').push({ id: 'mad', name: 'Source', oracle_text: 'Madness {R}' });
-    const item: any = { id: 'spell', madnessCardId: 'mad', card: { oracle_text: 'Madness {R}' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return (state.stack || []).some((entry: any) => entry.madness) && !zone(state, 'p1', 'graveyard').some((c: any) => c.id === 'mad') ? null : 'discarded card was not cast for madness';
+    const card = { id: 'mad', name: 'Source', oracle_text: 'Madness {R}' };
+    state.zones = { p1: { hand: [card], graveyard: [], exile: [], library: [] } };
+    const step = offerMadnessFromDiscard(state, 'p1', card);
+    const exiled = (state.zones.p1.exile || []).some((entry: any) => entry.id === 'mad');
+    return step?.madnessPrompt === true && exiled && (state.zones.p1.hand || []).length === 0 ? null : 'discarded card was not cast for madness';
   },
   provoke: () => {
     const state = board('Provoke');
     perm(state, 'src').attacking = 'p2';
     perm(state, 'src').provokeTarget = 'foe';
+    perm(state, 'foe').tapped = false;
     applyCombatKeywordSideEffects(ctxOf(state), 'src');
-    return perm(state, 'foe').mustBlock === 'src' ? null : 'provoked creature was not forced to block';
+    const violation = findMustBlockEachCombatViolation({ state, defendingPlayerId: 'p2', assignments: [] });
+    return violation?.blockerIds?.includes('foe') ? null : 'provoked creature was not required to block';
   },
   recover: () => {
     const state = board('Recover {2}');
@@ -362,9 +461,10 @@ const GAPS: Record<string, () => string | null> = {
   },
   cipher: () => {
     const state = board('Cipher');
-    const item = { id: 'spell', encodeOntoId: 'ally', card: { name: 'Source', oracle_text: 'Cipher' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return (perm(state, 'ally').encodedCards || []).length === 1 ? null : 'spell was not encoded';
+    const encoded = applyCipherEncode(state, { id: 'spell', card: { name: 'Source', oracle_text: 'Cipher' } }, 'ally');
+    perm(state, 'ally').attacking = 'p2';
+    const copies = copyEncodedCipherSpells(state, 'ally');
+    return encoded && copies === 1 && (state.stack || []).some((item: any) => item.cipherCopy) ? null : 'cipher did not encode and copy on combat damage';
   },
   devour: () => {
     const state = board('Devour 2');
@@ -401,14 +501,18 @@ const GAPS: Record<string, () => string | null> = {
     const state = board('Fading 1');
     entry(state);
     if (perm(state, 'src').counters?.fade !== 1) return 'did not enter with a fade counter';
-    upkeep(state);
-    return perm(state, 'src') ? 'fading did not sacrifice at zero fade counters' : null;
+    resolveFadingOrVanishingUpkeep(ctxOf(state) as any, { triggerType: 'fading', permanentId: 'src' });
+    if (!perm(state, 'src') || perm(state, 'src').counters?.fade !== 0) return 'fading sacrificed when the last counter was removed';
+    resolveFadingOrVanishingUpkeep(ctxOf(state) as any, { triggerType: 'fading', permanentId: 'src' });
+    return perm(state, 'src') ? 'fading did not sacrifice when no counter could be removed' : null;
   },
   frenzy: () => {
     const state = board('Frenzy 2');
     perm(state, 'src').attacking = 'p2';
-    applyCombatKeywordSideEffects(ctxOf(state), 'src', 'p2');
-    return life(state, 'p2') === 18 ? null : 'frenzy dealt no extra damage';
+    const triggers = collectFrenzyUnblockedTriggers(state.battlefield, 'p2');
+    if (triggers.length !== 1) return 'frenzy did not trigger for an unblocked attacker';
+    applyFrenzyDamage(state, triggers[0]);
+    return life(state, 'p2') === 18 ? null : 'frenzy dealt no damage to the attacked player';
   },
   kicker: () => {
     const options = parseKickerCostOptions('Kicker {R}');
@@ -426,30 +530,48 @@ const GAPS: Record<string, () => string | null> = {
     return state.stack.length === 2 ? null : 'ripple did not copy the revealed card';
   },
   solved: () => {
-    const state = board('To solve — You have 3 or more life.\nSolved — This creature gets +2/+2.');
-    entry(state);
+    const state = board('To solve — You control three or more artifacts.\nSolved — This creature gets +1/+0.');
     const source = perm(state, 'src');
-    return source.caseSolved === true && source.powerBonus === 2 ? null : 'solved ability did not apply';
+    source.card.type_line = 'Enchantment — Case';
+    processCaseSolveAtEndStep({ state });
+    if (source.solved) return 'case solved without three artifacts';
+    for (const id of ['src', 'ally', 'soldier']) perm(state, id).card.type_line += ' Artifact';
+    processCaseSolveAtEndStep({ state });
+    return source.solved === true && source.powerBonus === 1 ? null : 'artifact case did not solve';
   },
   splice: () => {
-    const state = board('Splice onto Arcane {1}{R}');
-    const arcane = { id: 'arcane', card: { name: 'Arcane', type_line: 'Instant — Arcane', oracle_text: '' } };
-    state.stack = [arcane];
-    const item = { id: 'spell', spliceOntoId: 'arcane', card: { name: 'Source', oracle_text: 'Splice onto Arcane {1}{R}' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return Array.isArray((arcane as any).spliced) && (arcane as any).spliced.length === 1 ? null : 'splice was not added to the arcane spell';
+    const state = board('Splice onto Arcane {1}{R}\nDeal 1 damage to any target.');
+    const arcane: any = { id: 'arcane', type_line: 'Instant — Arcane', card: { name: 'Arcane', type_line: 'Instant — Arcane', oracle_text: 'Draw a card.' } };
+    const splice = { id: 'splice', name: 'Source', oracle_text: 'Splice onto Arcane {1}{R}\nDeal 1 damage to any target.' };
+    zone(state, 'p1', 'hand').push(splice);
+    const cost = applySpliceOntoArcane(arcane, splice);
+    const stillInHand = zone(state, 'p1', 'hand').some((card: any) => card.id === 'splice');
+    return cost === '{1}{R}' && stillInHand && String(arcane.card.oracle_text).includes('Deal 1 damage') ? null : 'splice was not added to the arcane spell';
   },
   tiered: () => {
-    const state = board('Tiered');
-    const item: any = { id: 'spell', tierCost: '{4}{R}', card: { oracle_text: 'Tiered' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.offeredCost === '{4}{R}' ? null : 'tier cost was not chosen';
+    const text = 'Tiered\n- First - {1}{R} - Deal 1 damage.\n- Second - {4}{R} - Deal 3 damage.';
+    const info = extractAdditionalCostModesFromOracleText(text);
+    const cost = getSpellModeAdditionalCost(text, undefined, ['tiered_1']);
+    const scoped = getSelectedAdditionalCostOracleText(text, ['tiered_1']);
+    return info?.purpose === 'tiered' && info.maxModes === 1 && cost === '{4}{R}' && scoped.includes('Deal 3 damage') && !scoped.includes('Deal 1 damage') ? null : 'tier cost was not chosen';
   },
   echo: () => {
     const state = board('Echo {3}{R}');
-    entry(state);
-    upkeep(state);
-    return perm(state, 'src') ? 'unpaid echo did not sacrifice the creature' : null;
+    perm(state, 'src').enteredThisTurn = true;
+    const found = detectUpkeepTriggers(perm(state, 'src').card, perm(state, 'src'), state);
+    const trigger = found.find((entry) => entry.triggerType === 'echo');
+    if (!trigger) return 'echo was not detected on the upkeep it entered';
+    const asked = tryDeferOptionalTriggerPaymentPrompts(
+      { ...ctxOf(state), gameId: 'gap-echo' } as any,
+      { triggerType: 'echo', source: 'src' },
+      'p1' as any,
+      'Source',
+      'src',
+      String(trigger.description || ''),
+      (() => {}) as any,
+    );
+    ResolutionQueueManager.removeQueue('gap-echo');
+    return asked && perm(state, 'src') ? null : 'echo did not ask to pay or sacrifice';
   },
   epic: () => {
     const state = board('Epic');
@@ -471,11 +593,15 @@ const GAPS: Record<string, () => string | null> = {
     return (state.stack || []).some((item: any) => item.isCopy) ? null : 'epic did not copy on the next upkeep';
   },
   fuse: () => {
-    const state = board('Fuse');
-    const item: any = { id: 'fused', fusePaid: true, halves: ['Left', 'Right'], card: { name: 'Left // Right', oracle_text: 'Fuse' } };
-    state.stack = [item];
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.fused === true && item.halves.length === 2 ? null : 'both halves were not cast';
+    const fused = buildFusedSpellCard({
+      layout: 'split',
+      oracle_text: 'Fuse',
+      card_faces: [
+        { name: 'Left', mana_cost: '{1}{R}', oracle_text: 'Deal 2 damage.', type_line: 'Instant' },
+        { name: 'Right', mana_cost: '{2}{U}', oracle_text: 'Draw a card.', type_line: 'Instant' },
+      ],
+    });
+    return fused?.mana_cost === '{1}{R}{2}{U}' && String(fused.oracle_text).includes('Deal 2 damage') && String(fused.oracle_text).includes('Draw a card') ? null : 'both halves were not cast';
   },
   gift: () => {
     const state = board('Gift a card');
@@ -495,16 +621,25 @@ const GAPS: Record<string, () => string | null> = {
     return card?.plotted === true && state.turnNumber > card.plotTurn ? null : 'plotted card was not exiled for a later turn';
   },
   spree: () => {
-    const state = board('Spree');
-    const item: any = { id: 'spell', spreeModes: ['Draw a card', 'You gain 1 life'], card: { oracle_text: 'Spree' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return item.spreePaid === 2 ? null : 'spree modes were not paid';
+    const text = 'Spree\n+ {1} - You gain 1 life.\n+ {2} - Draw a card.';
+    const info = extractAdditionalCostModesFromOracleText(text);
+    const cost = getSpellModeAdditionalCost(text, undefined, ['spree_0', 'spree_1']);
+    const scoped = getSelectedAdditionalCostOracleText(text, ['spree_0']);
+    return info?.purpose === 'spree' && cost === '{1}{2}' && scoped.includes('You gain 1 life') && !scoped.includes('Draw a card') ? null : 'spree modes were not paid';
   },
   squad: () => {
     const state = board('Squad {1}');
-    const item = { id: 'spell', timesSquadPaid: 2, card: { name: 'Source', oracle_text: 'Squad {1}' } };
-    applyPrintedCastKeywordCopies(state, 'p1', item);
-    return (state.battlefield || []).filter((p: any) => String(p.id).startsWith('squad-spell')).length === 2 ? null : 'squad tokens missing';
+    const card = { name: 'Source', oracle_text: 'Squad {1}', type_line: 'Creature — Soldier', power: '2', toughness: '2', squadTimesPaid: 2 };
+    applyPermanentSquadTokenCopiesOnEntry(ctxOf(state) as any, {
+      controller: 'p1' as any,
+      card,
+      effectiveCard: card,
+      isCreature: true,
+      basePower: 2,
+      baseToughness: 2,
+    });
+    const copies = (state.battlefield || []).filter((entry: any) => entry.isToken && entry.card?.name === 'Source');
+    return copies.length === 2 && copies.every((entry: any) => entry.basePower === 2) ? null : 'squad copies missing';
   },
   storm: () => {
     const state = board('Storm');
@@ -520,11 +655,13 @@ const GAPS: Record<string, () => string | null> = {
   },
   visit: () => {
     const state = board('Visit — You gain 1 life.');
-    perm(state, 'src').card.type_line = 'Attraction';
-    perm(state, 'src').attractionLit = [3];
-    state.pendingVisitRoll = 3;
-    upkeep(state);
-    return perm(state, 'src').visited === true && life(state, 'p1') === 41 ? null : 'visit did not trigger';
+    const source = perm(state, 'src');
+    source.card.type_line = 'Artifact — Attraction';
+    source.card.litUpNumbers = [3];
+    source.card.oracle_text = 'Visit — You gain 1 life.';
+    const rolled = processAttractionVisitRollAtPrecombatMain({ ...ctxOf(state), rng: () => 0.4 } as any, 'p1' as any);
+    const resolved = resolveQueuedVisitEffect(state, 'p1');
+    return rolled?.roll === 3 && resolved && life(state, 'p1') === 41 && (state.attractionsVisitedThisTurn || []).includes('src') ? null : 'visit did not trigger';
   },
 };
 

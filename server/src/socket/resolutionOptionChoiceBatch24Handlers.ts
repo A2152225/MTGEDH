@@ -11,6 +11,8 @@
 import type { Server } from "socket.io";
 import type { ResolutionStep, ResolutionStepResponse } from "../state/resolution/index.js";
 import { applyAmplifyReveal } from "../state/modules/amplifyEntry.js";
+import { applyHideawayChoice, applyReadAheadChapter } from "../state/modules/keywordPrintedResolution.js";
+import { exchangeAuraWithHandCard } from "../state/modules/keywordPrintedSpecials.js";
 import { applyOptionalDrawStepSkipChoice } from "../state/modules/optionalDrawStepSkip.js";
 import { broadcastGame } from "./util.js";
 
@@ -24,6 +26,30 @@ function selectionIds(sel: unknown): string[] {
     })
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+export async function tryHandlePrintedKeywordChoice(
+  io: Server,
+  game: any,
+  gameId: string,
+  step: ResolutionStep,
+  response: ResolutionStepResponse,
+): Promise<boolean> {
+  const readAhead = Reflect.get(step, 'readAheadChoice') === true;
+  const hideaway = Reflect.get(step, 'hideawayChoice') === true;
+  const auraSwap = Reflect.get(step, 'auraSwapChoice') === true;
+  if (!readAhead && !hideaway && !auraSwap) return false;
+  const permanentId = String(Reflect.get(step, 'permanentId') || step.sourceId || '').trim();
+  const permanent = (game?.state?.battlefield || []).find((entry: any) => String(entry?.id || '') === permanentId);
+  const chosen = selectionIds(response.selections)[0] || '';
+  if (permanent && readAhead) {
+    const chapter = Number(String(chosen).replace('chapter:', '')) || 1;
+    applyReadAheadChapter(permanent, chapter);
+  }
+  if (permanent && hideaway && chosen) applyHideawayChoice(game.state, permanent, chosen);
+  if (permanent && auraSwap && chosen) exchangeAuraWithHandCard(game.state, permanent, chosen);
+  broadcastGame(io, game, gameId);
+  return true;
 }
 
 export async function tryHandleAmplifyRevealChoice(

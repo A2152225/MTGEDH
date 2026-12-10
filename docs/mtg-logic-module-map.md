@@ -180,6 +180,10 @@ See [`mtg-logic-module-map-server-spell.md`](mtg-logic-module-map-server-spell.m
 
 Printed CR 702 outcomes that are not an IR step live in `server/src/keywordSituation/keywordAbilityGapRules.ts` (`applyPrintedCastKeywordCopies`, `applyPrintedUpkeepKeywords`, `applyPrintedEntryKeywords`, `markLivingMetalForTurn`, `absorbDamagePrevented`, `applyCombatKeywordSideEffects`). The catalog situations are `keywordAbilityGapSituations.ts` (`runGapKeyword`). Cast, upkeep, entry, untap, and combat-damage prevention call the same functions.
 
+The resolutions that ask the player or change the board on the real trigger path live in `server/src/state/modules/keywordPrintedResolution.ts`: fading and vanishing upkeep, firebending mana, frenzy damage, read ahead, champion, hideaway, and cipher. Entry queues the choices. Upkeep payment, attack triggers, unblocked attackers, spell resolution, and state-based actions call those functions.
+
+Forecast, companion (including the printed deck restriction), aura swap, hidden agenda, freerunning, undaunted, offering, compleated, and splice live in `server/src/state/modules/keywordPrintedSpecials.ts`. Cast cost reduction, cast mode prompts, additional-cost prompts, Phyrexian mana payment, upkeep, and spell resolution call that module. Aura swap is offered as an activated ability and resolves by choosing an Aura card in hand. Hidden agenda asks for its card name when the conspiracy enters or at upkeep, and a cast of that name turns it face up. Solved cases are evaluated at the end step by `server/src/state/modules/caseSolve.ts`. Spree, tiered, fuse, madness, and visit stay on the cast, fuse, discard, and attraction handlers that already owned them.
+
 ## Other server logic (extract families started)
 
 Parent inventory table and `*-handlers/` sections live in

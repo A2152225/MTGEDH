@@ -14,6 +14,23 @@ const num = (word: string): number => NUMBER_WORDS[word.toLowerCase()] ?? (Numbe
 const typeLineOf = (perm: any): string => String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
 const singular = (word: string): string => word.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
 
+function zoneCards(state: any, controller: string, name: string): any[] | null {
+  const listed = state?.zones?.[controller]?.[name];
+  if (Array.isArray(listed)) return listed;
+  const player = (state?.players || []).find((entry: any) => entry?.id === controller);
+  return player && Array.isArray(player[name]) ? player[name] : null;
+}
+
+function grantSolvedPump(perm: any): void {
+  if (!perm || perm.solvedPumpApplied) return;
+  const solved = String(perm?.card?.oracle_text || '').match(/\bsolved\s*[\u2014\u2013-]\s*([^\n]+)/i);
+  const pump = solved?.[1]?.match(/\+(\d+)\/\+(\d+)/);
+  if (!pump) return;
+  perm.powerBonus = (perm.powerBonus || 0) + Number(pump[1]);
+  perm.toughnessBonus = (perm.toughnessBonus || 0) + Number(pump[2]);
+  perm.solvedPumpApplied = true;
+}
+
 export function caseSolveText(oracle: string): string | undefined {
   const match = String(oracle || '').match(/^To solve\s*[\u2014-]\s*([^\n(]+?)\.?\s*(?:\(|$)/im);
   return match ? match[1].trim() : undefined;
@@ -38,7 +55,8 @@ export function evaluateCaseSolveCondition(text: string, controller: string, sta
     return mine.some((perm) => /\blegendary\b/.test(typeLineOf(perm)) && new RegExp(`\\b${type}\\b`).test(typeLineOf(perm)));
   }
   if ((m = t.match(/^There are (\w+) or more cards in your graveyard$/i))) {
-    return (Array.isArray(zone.graveyard) ? zone.graveyard.length : Number(zone.graveyardCount || 0)) >= num(m[1]);
+    const graveyard = zoneCards(state, controller, 'graveyard');
+    return (graveyard ? graveyard.length : Number(zone.graveyardCount || 0)) >= num(m[1]);
   }
   if ((m = t.match(/^(\w+) or more creatures attacked this turn$/i))) {
     return battlefield.filter((perm) => perm?.attackedThisTurn === true && /\bcreature\b/.test(typeLineOf(perm))).length >= num(m[1]);
@@ -49,7 +67,8 @@ export function evaluateCaseSolveCondition(text: string, controller: string, sta
     return total >= Number(m[1]);
   }
   if (/^You have no cards in hand$/i.test(t)) {
-    return (Array.isArray(zone.hand) ? zone.hand.length : Number(zone.handCount || 0)) === 0;
+    const hand = zoneCards(state, controller, 'hand');
+    return (hand ? hand.length : Number(zone.handCount || 0)) === 0;
   }
   if (/^There are five colors among permanents you control$/i.test(t)) {
     const colors = new Set<string>();
@@ -62,6 +81,37 @@ export function evaluateCaseSolveCondition(text: string, controller: string, sta
   }
   if ((m = t.match(/^(\w+) or more creature cards were put into graveyards from anywhere this turn$/i))) {
     return Number(state?.creatureCardsPutIntoGraveyardsThisTurn || 0) >= num(m[1]);
+  }
+  if ((m = t.match(/^You have (\w+) or more life$/i))) {
+    const player = (state?.players || []).find((entry: any) => entry?.id === controller);
+    return Number(player?.life ?? state?.life?.[controller] ?? 0) >= num(m[1]);
+  }
+  if ((m = t.match(/^(\w+) or more sources you controlled dealt damage this turn$/i))) {
+    const controlled = new Set(mine.map((perm) => String(perm?.id || '')));
+    const dealt = new Set<string>();
+    for (const bucket of Object.values(state?.creaturesThatDealtDamageToPlayer || {}) as any[]) {
+      if (bucket && typeof bucket === 'object') {
+        for (const id of Object.keys(bucket)) if (controlled.has(id)) dealt.add(id);
+      }
+    }
+    const recorded = state?.damageSourcesControlledThisTurn?.[controller];
+    if (Array.isArray(recorded)) for (const id of recorded) dealt.add(String(id));
+    return dealt.size >= num(m[1]);
+  }
+  if ((m = t.match(/^You've cast (\w+) or more instant and sorcery spells this turn$/i))) {
+    const spells = Array.isArray(state?.spellsCastThisTurn) ? state.spellsCastThisTurn : [];
+    const cast = spells.filter((spell: any) => (
+      String(spell?.casterId || spell?.controller || '') === controller
+      && /instant|sorcery/i.test(String(spell?.type_line || spell?.card?.type_line || spell?.type || ''))
+    )).length;
+    return cast >= num(m[1]);
+  }
+  if ((m = t.match(/^You control no (?:suspected )?(.+)$/i))) {
+    const type = singular(m[1]);
+    return !mine.some((perm) => (
+      (perm?.suspected === true || /\bsuspected\b/.test(typeLineOf(perm)))
+      && new RegExp(`\\b${type}\\b`).test(typeLineOf(perm))
+    ));
   }
   return undefined;
 }
@@ -103,6 +153,7 @@ export function tryResolveCaseSolveTrigger(ctx: any, item: any): boolean {
   const text = perm ? caseSolveText(String(perm.card?.oracle_text || '')) : undefined;
   if (perm && perm.solved !== true && text && evaluateCaseSolveCondition(text, controller, state) === true) {
     perm.solved = true;
+    grantSolvedPump(perm);
     debug(2, `[case] ${perm.card?.name || perm.id} is solved`);
   } else {
     debug(2, `[case] solve trigger for ${permId} did nothing (gone, already solved, or requirement no longer met)`);
@@ -123,6 +174,7 @@ export function processCaseSolveAtEndStep(ctx: any): void {
     const text = caseSolveText(String(perm.card?.oracle_text || ''));
     if (!text || evaluateCaseSolveCondition(text, turnPlayer, state) !== true) continue;
     perm.solved = true;
+    grantSolvedPump(perm);
     changed = true;
     debug(2, `[case] ${perm.card?.name || perm.id} is solved`);
   }

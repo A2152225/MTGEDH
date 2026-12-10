@@ -104,7 +104,10 @@ export async function handleCastSpellFromHandRequest(
             ? (targets as any).selectedAdditionalCostModes
             : (targets as any)?.selectedSpreeModes));
       const baseOracleText = resolveGiftAwareOracleText(cardInHand.oracle_text || "", giftPromisedForCast);
-      const spellModeAdditionalCost = getSpellModeAdditionalCost(baseOracleText, selectedModes, selectedAdditionalCostModes);
+      const spellModeAdditionalCost = [
+        getSpellModeAdditionalCost(baseOracleText, selectedModes, selectedAdditionalCostModes),
+        String((cardInHand as any).spliceManaCost || ''),
+      ].filter(Boolean).join('');
       const entwineCost = getEntwineCostForSelectedModes(baseOracleText, selectedModes, String(cardInHand.name || ''))
         || (((cardInHand as any).castWithEntwine === true && String((cardInHand as any).entwineCost || '').trim())
           ? String((cardInHand as any).entwineCost).trim()

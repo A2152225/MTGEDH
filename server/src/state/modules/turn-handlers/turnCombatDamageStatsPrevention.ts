@@ -11,6 +11,7 @@ import { calculateAllPTBonuses, calculateVariablePT, parsePT } from "../../utils
 import { getCurrentPowerToughness } from "../currentPowerToughness.js";
 import { debug } from "../../../utils/debug.js";
 import { absorbDamagePrevented, applyCombatKeywordSideEffects } from "../../../keywordSituation/keywordAbilityGapRules.js";
+import { copyEncodedCipherSpells } from "../keywordPrintedResolution.js";
 
 /** Small helper to prepend ISO timestamp to debug logs */
 function ts() {
@@ -108,18 +109,22 @@ export function applyCombatDamagePreventionEffects(
   if (initialAmount <= 0) return { prevented: 0, remainingDamage: 0 };
 
   const state = (ctx as any).state as any;
+  const finish = (prevented: number, remainingDamage: number) => {
+    if (remainingDamage > 0) copyEncodedCipherSpells(state, sourceId);
+    return { prevented, remainingDamage };
+  };
   const absorb = absorbDamagePrevented(state, options?.targetPermanentId, initialAmount);
   applyCombatKeywordSideEffects(ctx, sourceId, options?.targetPlayerId);
   if (absorb > 0) {
-    return { prevented: absorb, remainingDamage: Math.max(0, initialAmount - absorb) };
+    return finish(absorb, Math.max(0, initialAmount - absorb));
   }
 
   const effects = Array.isArray(state?.damagePreventionEffects) ? state.damagePreventionEffects : [];
-  if (effects.length === 0) return { prevented: 0, remainingDamage: initialAmount };
+  if (effects.length === 0) return finish(0, initialAmount);
 
   const targetRef = options?.targetPlayerId || options?.targetPermanentId || '';
   if (!canDamageBePrevented(ctx, sourceCard, targetRef)) {
-    return { prevented: 0, remainingDamage: initialAmount };
+    return finish(0, initialAmount);
   }
 
   const currentTurn = getCurrentTurnNumberForEffects(state);
@@ -183,8 +188,8 @@ export function applyCombatDamagePreventionEffects(
         damageSourceControllerId: String(sourcePermanent?.controller || sourceCard?.controller || '').trim() || undefined,
       });
     }
-    return { prevented, remainingDamage: Math.max(0, initialAmount - prevented) };
+    return finish(prevented, Math.max(0, initialAmount - prevented));
   }
 
-  return { prevented: 0, remainingDamage: initialAmount };
+  return finish(0, initialAmount);
 }

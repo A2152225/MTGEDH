@@ -104,6 +104,8 @@ export function processAttractionVisitRollAtPrecombatMain(
   state.dieRollsThisTurn[playerId].push({ sides: VISIT_DIE_SIDES, result: roll, timestamp });
   try { queueFreshDieRollTriggers(ctx, String(playerId)); } catch { /* best-effort */ }
 
+  state.attractionsVisitedThisTurn = Array.isArray(state.attractionsVisitedThisTurn) ? state.attractionsVisitedThisTurn : [];
+  for (const permanent of visitedPermanents) state.attractionsVisitedThisTurn.push(String(permanent.id || ''));
   state.stack = Array.isArray(state.stack) ? state.stack : [];
   for (const permanent of visitedPermanents) {
     const card = permanent?.card || {};

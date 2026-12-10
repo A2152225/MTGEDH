@@ -15,6 +15,7 @@ import { resolveReplayPermanentByEvent } from "../applyEventReplayCardMoveLibrar
 import { armBlockColorWatch } from "../triggers/round67GameTriggers.js";
 import { debug, debugWarn } from "../../../utils/debug.js";
 import { ResolutionStepType } from "../../resolution/index.js";
+import { findHiddenAgendaObject, nameHiddenAgenda } from "../keywordPrintedSpecials.js";
 import { executeTriggeredAbilityEffectWithOracleIR } from "../../../../../rules-engine/src/triggeredAbilities.js";
 
 export function applyPlayerChoiceEvents(ctx: GameContext, e: GameEvent): boolean {
@@ -223,12 +224,15 @@ export function applyPlayerChoiceEvents(ctx: GameContext, e: GameEvent): boolean
             permanentId,
             playerId,
             cardName,
-          });
+          }) || findHiddenAgendaObject(ctx.state, String(permanentId || ''));
           
           if (permanent && chosenName) {
             (permanent as any).chosenCardName = chosenName;
             if (permanent.card && typeof permanent.card === 'object') {
               (permanent.card as any).chosenCardName = chosenName;
+            }
+            if (/\bhidden agenda\b/i.test(String(permanent.card?.oracle_text || permanent.oracle_text || ''))) {
+              nameHiddenAgenda(permanent, chosenName);
             }
             debug(2, `[applyEvent] Applied card name choice: ${permanent.card?.name} -> ${chosenName}`);
           } else {

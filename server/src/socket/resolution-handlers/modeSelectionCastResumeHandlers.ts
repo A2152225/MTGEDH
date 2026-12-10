@@ -169,6 +169,21 @@ export async function tryHandleModeSelectionCastResume(
     return true;
   }
 
+  if (purpose === 'freerunning') {
+    const chosen = String(chosenMode);
+    const useFreerunning = chosen === 'freerunning';
+    (cardInHand as any).freerunningResolved = true;
+    await restartPlayerCastRequest(io, gameId, String(pid), {
+      cardId,
+      faceIndex: castArgs.faceIndex,
+      fromZone: castArgs.fromZone,
+    }, {
+      ...(useFreerunning ? { forcedAlternateCostId: 'freerunning' } : {}),
+      skipPriorityCheck: castArgs.skipPriorityCheck !== false,
+    });
+    return true;
+  }
+
   if (purpose === 'overload') {
     const chosen = String(chosenMode);
     if (chosen === 'overload') {

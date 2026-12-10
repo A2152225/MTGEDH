@@ -16,6 +16,7 @@ import { ResolutionQueueManager } from "../resolution/index.js";
 import { queueSpellCopiedTriggers } from "./triggers/spell-copied.js";
 import { appendEvent } from '../../db/index.js';
 import { applyPrintedCastKeywordCopies } from '../../keywordSituation/keywordAbilityGapRules.js';
+import { tryRevealHiddenAgenda } from './keywordPrintedSpecials.js';
 
 function ctxOf(game: any, gameId?: string): any {
   const ctx = (game?.ctx || game) as any;
@@ -72,6 +73,7 @@ export function applyOnCastKeywordsAfterSpellStacked(args: {
   if (paid.casualty) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Casualty');
   if (paid.conspire) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Conspire');
   applyPrintedCastKeywordCopies(args.game?.state || args.game, playerId, item);
+  tryRevealHiddenAgenda(args.game?.state || args.game, String(item.card?.name || item.sourceName || ''));
 
   maybeGrantTwelfthDoctorDemonstrate({
     state: args.game?.state,

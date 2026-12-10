@@ -17,6 +17,7 @@ import { collectMatchingParsedEventLines, parsedEffectDuplicates } from "./trigg
 import { appendEvent } from "../../../db/index.js";
 import { uid } from "../../utils.js";
 import { getTurnScopedSpellTriggerSources } from "./turnScopedSpellTriggers.js";
+import { collectFrenzyUnblockedTriggers } from "../keywordPrintedResolution.js";
 
 function blockerIdsOf(attacker: any): string[] {
   if (Array.isArray(attacker?.blockedBy)) {
@@ -177,7 +178,10 @@ export function queueParsedAttacksUnblockedTriggersOnce(ctx: any, defendingPlaye
   const state: any = ctx?.state;
   if (!state || ctx?.isReplaying) return 0;
   if (!claimAttacksUnblockedEmission(state, defendingPlayer)) return 0;
-  const triggers = getParsedAttacksUnblockedTriggers(ctx, defendingPlayer);
+  const triggers = [
+    ...getParsedAttacksUnblockedTriggers(ctx, defendingPlayer),
+    ...collectFrenzyUnblockedTriggers(state.battlefield || [], defendingPlayer),
+  ];
   if (triggers.length === 0) return 0;
   state.stack = Array.isArray(state.stack) ? state.stack : [];
   const gameId = String(gameIdOverride || ctx.gameId || ctx.id || '').trim();
@@ -194,7 +198,7 @@ export function queueParsedAttacksUnblockedTriggersOnce(ctx: any, defendingPlaye
       description: trigger.description,
       effect: trigger.effect,
       ...(source?.card ? { card: { ...source.card } } : null),
-      triggerType: 'attacks_unblocked',
+      triggerType: trigger.triggerType || 'attacks_unblocked',
       mandatory: trigger.mandatory,
       value: trigger.value,
       effectData: trigger.value,

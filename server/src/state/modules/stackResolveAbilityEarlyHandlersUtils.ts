@@ -4,6 +4,7 @@ import { debug } from '../../utils/debug.js';
 import { enqueueLibrarySearchStep } from './triggerLibrarySearchUtils.js';
 import { millCardsFromLibrary } from './triggerLibraryMillUtils.js';
 import { tryApplyOracleIRToActivatedAbility } from './oracleIrAbilityExecution.js';
+import { queueAuraSwapExchange } from './keywordPrintedSpecials.js';
 import type { StackActivatedAbilityHandlerContext } from './stackResolveSharedTypes.js';
 
 export type { StackActivatedAbilityHandlerContext } from './stackResolveSharedTypes.js';
@@ -210,6 +211,11 @@ export function tryResolveStackActivatedAbilityEarlyHandlers(
   }
 
   if (resolveOpponentHandSizeMillAbility(ctx, item, controller)) {
+    ctx.bumpSeq();
+    return true;
+  }
+
+  if (queueAuraSwapExchange(ctx, item)) {
     ctx.bumpSeq();
     return true;
   }

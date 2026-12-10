@@ -569,6 +569,11 @@ export function extractActivatedAbilitiesFromText(text: string): Array<{ cost: s
   for (const rawLine of String(text || '').split(/\r?\n+/)) {
     const line = rawLine.trim();
     if (/^Station\s*\(/i.test(line)) continue;
+    const auraSwap = line.match(/^aura swap\s+((?:\{[^}]+\})+)/i);
+    if (auraSwap) {
+      pushColonAbility(auraSwap[1], 'Exchange this Aura with an Aura card in your hand');
+      continue;
+    }
 
     const thresholdLine = line.match(/^(\d+)\+\s*\|\s*(.+)$/);
     if (thresholdLine) {

@@ -63,8 +63,17 @@ export function detectEntersWithCounters(card: any, wasKicked?: boolean): Record
     }
   }
 
-  if (typeLine.includes('saga')) {
+  if (typeLine.includes('saga') && !/\bread ahead\b/i.test(oracleText)) {
     counters.lore = (counters.lore || 0) + 1;
+  }
+
+  const fadeMatch = oracleText.match(/\bfading\s+(\d+)/i);
+  if (fadeMatch) counters.fade = Number(fadeMatch[1]);
+  const vanishingMatch = oracleText.match(/\bvanishing\s+(\d+)/i);
+  if (vanishingMatch) counters.time = Number(vanishingMatch[1]);
+  if (/\bravenous\b/i.test(oracleText)) {
+    const x = Number((card as any).xValue ?? (card as any).x ?? 0);
+    if (x > 0) counters['+1/+1'] = (counters['+1/+1'] || 0) + x;
   }
 
   const modularMatch = oracleText.match(/modular\s+(\d+)/i);

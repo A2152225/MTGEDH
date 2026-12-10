@@ -12,6 +12,7 @@ import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js
 import { isCastingLimitedToSorceryTiming } from "../../state/modules/opponentSorceryTimingLock.js"; // B31
 import type { Socket } from "socket.io";
 import { extractAdditionalCostModesFromOracleText } from "../../state/modules/additionalCostModeOracleText.js";
+import { freerunningAlternateCost, queueFreerunningChoice } from "../../state/modules/keywordPrintedSpecials.js";
 import { parseKeywordAlternateManaCost, parseMadnessCost, parseMutateCost } from "../../state/modules/alternate-costs.js";
 import { stampGrantedCastKeywords } from "../../state/modules/batch96GrantedKeywordHooks.js";
 import { spellOracleUsesTeamworkChooseBoth } from "../../state/modules/marvelMechanicsHelpers.js";
@@ -281,7 +282,10 @@ export function tryPromptRequestCastSpellModes(
         ? (cardInHand as any).selectedSpreeModes
         : undefined);
     const baseOracleText = resolveGiftAwareOracleText(oracleTextRaw, giftInfo.hasGift ? giftPromised : undefined);
-    const spellModeAdditionalCost = getSpellModeAdditionalCost(baseOracleText, selectedModes, selectedAdditionalCostModes);
+    const spellModeAdditionalCost = [
+      getSpellModeAdditionalCost(baseOracleText, selectedModes, selectedAdditionalCostModes),
+      String((cardInHand as any).spliceManaCost || ''),
+    ].filter(Boolean).join('');
     const entwineCost = getEntwineCostForSelectedModes(baseOracleText, selectedModes, cardName)
       || (((cardInHand as any).castWithEntwine === true && String((cardInHand as any).entwineCost || '').trim())
         ? String((cardInHand as any).entwineCost).trim()
@@ -315,6 +319,16 @@ export function tryPromptRequestCastSpellModes(
       };
       stampMultikickerCast(cardInHand);
       stampMultikickerCast(cardForCast);
+    }
+
+    const freerunningCost = freerunningAlternateCost(game.state, String(playerId), oracleTextRaw);
+    if (freerunningCost && options?.forcedAlternateCostId === 'freerunning') {
+      manaCost = freerunningCost;
+    } else if (freerunningCost && options?.forcedAlternateCostId !== 'freerunning' && (cardInHand as any).freerunningResolved !== true) {
+      if (queueFreerunningChoice(gameId, String(playerId), String(cardId), cardName, freerunningCost)) {
+        debug(2, `[requestCastSpell] Queued freerunning choice for ${cardName}`);
+        return;
+      }
     }
 
     if (overloadCost && !overloadRequested) {

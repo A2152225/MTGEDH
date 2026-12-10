@@ -1,6 +1,6 @@
 /**
  * Keyword-cost activated abilities split out of parseActivatedAbilities:
- * level up, outlast, boast, monstrosity, adapt and fortify.
+ * level up, outlast, boast, monstrosity, adapt, fortify, and aura swap.
  */
 import type { KnownCardRef } from '../../../../shared/src';
 import type { ParsedActivatedAbility } from './activatedAbilityParserTypes';
@@ -152,6 +152,26 @@ export function appendKeywordCostAbilities(
       timingRestriction: 'sorcery',
       requiresTarget: true,
       targetDescription: 'land you control',
+    });
+  }
+  const auraSwapMatch = oracleText.match(/aura swap\s+(\{[^}]+\}(?:\{[^}]+\})*)/i);
+  if (auraSwapMatch) {
+    const auraSwapCost = auraSwapMatch[1];
+    abilities.push({
+      id: `${card.id}-ability-${abilityIndex++}`,
+      label: `Aura swap ${auraSwapCost}`,
+      description: 'Exchange this Aura with an Aura card in your hand',
+      cost: auraSwapCost,
+      effect: 'Exchange this Aura with an Aura card in your hand',
+      requiresTap: false,
+      requiresUntap: false,
+      requiresSacrifice: false,
+      manaCost: auraSwapCost,
+      isManaAbility: false,
+      isLoyaltyAbility: false,
+      isFetchAbility: false,
+      timingRestriction: 'sorcery',
+      requiresTarget: false,
     });
   }
   return abilityIndex;

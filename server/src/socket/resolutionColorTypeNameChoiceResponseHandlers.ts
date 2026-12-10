@@ -17,6 +17,7 @@ import {
 } from "../state/resolution/index.js";
 import { debug, debugWarn } from "../utils/debug.js";
 import { rememberCommanderPregameColor } from "../state/modules/commanderPregameColorChoice.js";
+import { findHiddenAgendaObject, nameHiddenAgenda } from "../state/modules/keywordPrintedSpecials.js";
 import { armBlockColorWatch } from "../state/modules/triggers/round67GameTriggers.js";
 import { appendCastSpellContinuationEvent } from "./resolutionSyntheticCastSocketUtils.js";
 import { emitToPlayer, getPlayerName, persistAndResolveTopOfStack } from "./util.js";
@@ -489,7 +490,8 @@ export async function handleCardNameChoiceResponse(
 
   // Find the permanent on the battlefield
   const battlefield = state.battlefield || [];
-  const permanent = battlefield.find((p: any) => p.id === permanentId);
+  const permanent = battlefield.find((p: any) => p.id === permanentId)
+    || ((step as any).hiddenAgendaNameChoice ? findHiddenAgendaObject(state, String(permanentId || '')) : null);
   
   if (!permanent) {
     debugWarn(2, `[Resolution] Card name choice: permanent ${permanentId} not found`);
@@ -498,6 +500,9 @@ export async function handleCardNameChoiceResponse(
   
   // Store the chosen card name on the permanent
   (permanent as any).chosenCardName = selection;
+  if ((step as any).hiddenAgendaNameChoice || /\bhidden agenda\b/i.test(String(permanent.card?.oracle_text || permanent.oracle_text || ''))) {
+    nameHiddenAgenda(permanent, selection);
+  }
   
   // Append event for replay
   try {

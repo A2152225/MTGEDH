@@ -16,6 +16,8 @@ import { hasCommanderPregameColorChoice, isPlayersCommander, applyRememberedComm
 import { hasAsEntersPayAnyLife, getAsEntersPayAnyLifeMax } from './asEntersPayAnyLife.js';
 import { applyAsEntersRandomNumberChoice } from './batch99AsEntersRandom.js';
 import { applyPrintedEntryKeywords } from '../../keywordSituation/keywordAbilityGapRules.js';
+import { queueChampionChoice, queueHideawayChoice, queueReadAheadChapterChoice } from './keywordPrintedResolution.js';
+import { queueHiddenAgendaNameChoices } from './keywordPrintedSpecials.js';
 
 export function queuePermanentAsEntersBattlefieldChoiceSteps(
   ctx: GameContext,
@@ -313,6 +315,10 @@ export function queuePermanentAsEntersBattlefieldChoiceSteps(
 
   // Batch 24: amplify reveal is a player choice (OPTION_CHOICE multi-select, flag amplifyRevealChoice).
   if (isCreature) queueAmplifyRevealChoice(ctx, { controller: String(controller), newPermanent: options.newPermanent, newPermId: options.newPermId, isReplaying });
+  queueReadAheadChapterChoice(ctx, options.newPermanent);
+  queueChampionChoice(ctx, options.newPermanent);
+  queueHideawayChoice(ctx, options.newPermanent);
+  queueHiddenAgendaNameChoices(ctx, String(controller));
 
   const devourMatch = oracleText.match(/devour\s+(\d+)/);
   if (devourMatch && isCreature) {

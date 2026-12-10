@@ -22,6 +22,7 @@ import {
 } from "./castSpellFromHandAdditionalCostState.js";
 import { tryPromptCastSpellFromHandBeholdCost } from "./castSpellFromHandBeholdCostPrompt.js";
 import { tryPromptCastSpellFromHandMandatoryCost } from "./castSpellFromHandMandatoryCostPrompts.js";
+import { queueOfferingPrompt, queueSplicePrompt } from "../../state/modules/keywordPrintedSpecials.js";
 import {
   tryPromptCastSpellFromHandBargainCost,
   tryPromptCastSpellFromHandCollectEvidenceCost,
@@ -112,6 +113,29 @@ export function tryPromptCastSpellAdditionalCostsFromHand(
   };
 
   if (tryPromptCastSpellFromHandBargainCost(ctx, markers.hasBargain, shouldSkipAllPrompts)) return;
+  if (!shouldSkipAllPrompts && !(cardInHand as any).offeringResolved) {
+    const offeringMatch = String(oracleText || '').match(/\b([A-Za-z]+) offering\b/);
+    if (offeringMatch) {
+      const targets = (game.state?.battlefield || []).filter((permanent: any) => (
+        permanent
+        && permanent.controller === playerId
+        && new RegExp(offeringMatch[1], 'i').test(String(permanent.card?.type_line || ''))
+      ));
+      if (queueOfferingPrompt({
+        gameId, playerId: String(playerId), cardId: String(cardId), cardName: String(cardInHand?.name || 'Spell'),
+        offeringType: offeringMatch[1], targets,
+      })) return;
+    }
+  }
+  if (!shouldSkipAllPrompts && /arcane/i.test(String(cardInHand?.type_line || '')) && !(cardInHand as any).spliceResolved) {
+    const spliceCards = ((game.state?.zones?.[playerId]?.hand || []) as any[]).filter((card: any) => (
+      card && card.id !== cardId && /\bsplice onto arcane\b/i.test(String(card.oracle_text || ''))
+    ));
+    if (queueSplicePrompt({
+      gameId, playerId: String(playerId), cardId: String(cardId), cardName: String(cardInHand?.name || 'Spell'),
+      cards: spliceCards,
+    })) return;
+  }
   if (tryPromptCastSpellFromHandCollectEvidenceCost(ctx, additionalCost, collectEvidenceResolved, shouldSkipAllPrompts)) return;
   if (tryPromptCastSpellFromHandTeamworkCost(ctx, additionalCost, shouldSkipAllPrompts)) return;
   if (tryPromptCastSpellFromHandBeholdCost(ctx, additionalCost, additionalCostPaid, shouldSkipAllPrompts)) return;

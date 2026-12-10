@@ -1,4 +1,5 @@
 import { maybeQueueEchoNonManaCostTrigger } from './echoNonManaCost.js';
+import { resolveFadingOrVanishingUpkeep } from './keywordPrintedResolution.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { GameContext } from '../context.js';
 import { debug, debugWarn } from '../../utils/debug.js';
@@ -553,6 +554,9 @@ export function tryDeferOptionalTriggerPaymentPrompts(
   trimmedDescription: string,
   executeTriggerEffect: ReflexiveTriggerEffectRunner,
 ): boolean {
+  if (resolveFadingOrVanishingUpkeep(ctx, item)) {
+    return true;
+  }
   if (maybeResolveEvokeSacrificeTrigger(ctx, item)) {
     debug(2, `[resolveTopOfStack] Evoke sacrifice resolved for ${sourceName} (${triggerController})`);
     return true;

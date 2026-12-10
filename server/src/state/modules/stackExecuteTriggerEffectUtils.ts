@@ -20,6 +20,7 @@ import { tryApplyPresetTriggerChosenTypeEffects } from './stackExecuteTriggerCho
 import { applyStackParadigmTrigger, applyStackReboundTrigger } from './stackSpecialTriggerHandlers.js';
 import { applyStackRippleTrigger } from './rippleTrigger.js';
 import { processDetectedFirebendingResolvedTriggers } from './triggerEmissionFamilyUtils.js';
+import { addFirebendingMana, applyFrenzyDamage } from './keywordPrintedResolution.js';
 import { applyTemporaryGraveyardKeywordGrantFromText } from './graveyard-permissions.js';
 import { tryApplyCastingModifierGrantsFromText } from './casting-modifiers.js';
 import { tryApplyTakeExtraTurnFromTriggerText } from './triggerTakeExtraTurnUtils.js';
@@ -39,6 +40,8 @@ function recordLegacyTriggerHandled(
 
 function emitFirebendingResolved(ctx: GameContext, controller: PlayerID, triggerItem: any): void {
   if (String(triggerItem?.triggerType || '').toLowerCase() !== 'firebending') return;
+  const amount = Number(triggerItem?.value?.amount ?? triggerItem?.effectData?.amount) || 0;
+  addFirebendingMana((ctx as any).state, String(controller), amount);
   processDetectedFirebendingResolvedTriggers(ctx, {
     playerId: String(controller),
     sourcePermanentId: String(triggerItem?.permanentId || triggerItem?.source || ''),
@@ -61,6 +64,10 @@ export function executeTriggerEffect(
   );
   const state = (ctx as any).state;
   if (!state) return;
+  if (String(triggerItem?.triggerType || '') === 'frenzy') {
+    applyFrenzyDamage(state, triggerItem);
+    return;
+  }
   const triggerCard = (triggerItem as any)?.card || {};
   const battlefield = state.battlefield || [];
 

@@ -16,6 +16,7 @@
 import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
 import { buildMadnessOptionChoiceStep, parseMadnessOffer } from "../madnessCastOffer.js";
+import { applySpliceOntoArcane } from "../../state/modules/keywordPrintedSpecials.js";
 import { updateCounters } from "../../state/modules/counters_tokens.js";
 import { applyDeferredGraveyardEntryTriggers, pushCardToPlayerGraveyardWithReplacements } from "../../state/modules/graveyardEntryUtils.js";
 import {
@@ -198,6 +199,10 @@ export async function handleAdditionalCostPaymentResponse(
         requestCastPending.casualtyResolved = true;
         requestCastPending.casualtyPaid = false;
       }
+    } else if (additionalCostKeyword === 'offering' || additionalCostKeyword === 'splice') {
+      const flag = additionalCostKeyword === 'offering' ? 'offeringResolved' : 'spliceResolved';
+      (spellCard as any)[flag] = true;
+      if (requestCastPending) requestCastPending[flag] = true;
     } else if (!isBargain) return;
     // Mark Bargain as resolved (declined).
     if (isBargain) {
@@ -550,6 +555,19 @@ export async function handleAdditionalCostPaymentResponse(
     }
   }
 
+  if (additionalCostKeyword === 'offering') {
+    const battlefield = Array.isArray((game.state as any).battlefield) ? (game.state as any).battlefield : [];
+    const creature = battlefield.find((entry: any) => entry && String(entry.id || '') === String(selectedIds[0] || ''));
+    (spellCard as any).offeringResolved = true;
+    (spellCard as any).offeringManaValue = Math.max(0, Number(creature?.card?.manaValue || creature?.card?.cmc || 0));
+    (spellCard as any).offeringCreatureId = String(selectedIds[0] || '');
+  }
+  if (additionalCostKeyword === 'splice') {
+    const spliceCard = (zones.hand as any[]).find((entry: any) => entry && String(entry.id || '') === String(selectedIds[0] || ''));
+    if (spliceCard) applySpliceOntoArcane(spellCard, spliceCard);
+    (spellCard as any).spliceResolved = true;
+  }
+
   if (isBargain) {
     (spellCard as any).bargainResolved = true;
     (spellCard as any).wasBargained = true;
@@ -658,6 +676,20 @@ export async function handleAdditionalCostPaymentResponse(
                 }
               : {
                   additionalCostPaid: true,
+                  ...(additionalCostKeyword === 'offering'
+                    ? {
+                        offeringResolved: true,
+                        offeringManaValue: (spellCard as any).offeringManaValue,
+                        offeringCreatureId: (spellCard as any).offeringCreatureId,
+                      }
+                    : {}),
+                  ...(additionalCostKeyword === 'splice'
+                    ? {
+                        spliceResolved: true,
+                        spliceManaCost: (spellCard as any).spliceManaCost,
+                        oracle_text: (spellCard as any).oracle_text,
+                      }
+                    : {}),
                   ...(costType === 'sacrifice'
                     ? { pendingAdditionalCostSacrificeIds: selectedIds.slice() }
                     : {}),

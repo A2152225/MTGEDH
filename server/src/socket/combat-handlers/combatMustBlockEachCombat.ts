@@ -59,6 +59,22 @@ function blockableAttackersFor(state: any, blocker: any, defendingPlayerId: stri
   );
 }
 
+function idleProvokedBlockers(state: any, defendingPlayerId: string, assignments: readonly Assignment[]) {
+  const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];
+  const assignedTo = new Map(assignments.map((entry) => [String(entry?.blockerId || ''), String(entry?.attackerId || '')]));
+  const out: Array<{ blocker: any; attackers: any[] }> = [];
+  for (const perm of battlefield) {
+    const must = String(perm?.mustBlock || '').trim();
+    if (!must || String(perm?.controller || '') !== defendingPlayerId) continue;
+    if (assignedTo.get(String(perm.id || '')) === must) continue;
+    const attackers = blockableAttackersFor(state, perm, defendingPlayerId).filter(
+      (attacker) => String(attacker?.id || '') === must,
+    );
+    if (attackers.length > 0) out.push({ blocker: perm, attackers });
+  }
+  return out;
+}
+
 function idleRequiredBlockers(state: any, defendingPlayerId: string, assignments: readonly Assignment[]) {
   const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];
   const assigned = new Set(assignments.map((a) => String(a?.blockerId || '')));
@@ -81,7 +97,10 @@ export function findMustBlockEachCombatViolation(args: {
 }): { code: 'MUST_BE_BLOCKED_IF_ABLE'; message: string; attackerIds: string[]; blockerIds: string[] } | null {
   const defendingPlayerId = String(args.defendingPlayerId || '').trim();
   if (!defendingPlayerId) return null;
-  const idle = idleRequiredBlockers(args.state, defendingPlayerId, args.assignments || []);
+  const idle = [
+    ...idleRequiredBlockers(args.state, defendingPlayerId, args.assignments || []),
+    ...idleProvokedBlockers(args.state, defendingPlayerId, args.assignments || []),
+  ];
   if (idle.length === 0) return null;
   const names = idle.map((entry) => entry.blocker?.card?.name || entry.blocker?.id).join(', ');
   return {
@@ -100,7 +119,10 @@ export function resolveMustBlockEachCombatAssignments(args: {
   const next = [...(args.assignments || [])];
   const defendingPlayerId = String(args.defendingPlayerId || '').trim();
   if (!defendingPlayerId) return next;
-  for (const entry of idleRequiredBlockers(args.state, defendingPlayerId, next)) {
+  for (const entry of [
+    ...idleRequiredBlockers(args.state, defendingPlayerId, next),
+    ...idleProvokedBlockers(args.state, defendingPlayerId, next),
+  ]) {
     next.push({ blockerId: String(entry.blocker.id), attackerId: String(entry.attackers[0].id) });
   }
   return next;

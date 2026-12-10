@@ -25,7 +25,7 @@ import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
 import { tryHandleSkipDrawReplacementChoice } from "../resolutionOptionChoiceSkipDrawReplacementHandlers.js";
 import { tryHandlePursuitDrawReplacementChoice } from "../resolutionOptionChoicePursuitDrawReplacementHandlers.js";
 import { tryHandlePayLifeReplacementOrderChoice } from "../resolutionOptionChoicePayLifeReplacementOrderHandlers.js";
-import { tryHandleAmplifyRevealChoice, tryHandleOptionalDrawStepSkipChoice } from "../resolutionOptionChoiceBatch24Handlers.js";
+import { tryHandleAmplifyRevealChoice, tryHandleOptionalDrawStepSkipChoice, tryHandlePrintedKeywordChoice } from "../resolutionOptionChoiceBatch24Handlers.js";
 import { tryHandleOpponentLibraryDrawReplacementChoice } from "../resolutionOptionChoiceOpponentLibraryDrawReplacementHandlers.js";
 import { tryHandleExtraVoteOfferChoice } from "../resolutionOptionChoiceExtraVoteHandlers.js"; // B29
 import { tryHandleEquipAlternativeCostChoice } from "./optionChoiceEquipAlternativeCost.js"; // B39
@@ -79,6 +79,9 @@ export async function handleOptionChoiceResponse(
     return;
   }
 
+  if (await tryHandlePrintedKeywordChoice(io, game, gameId, step, response)) {
+    return;
+  }
   if (await tryHandleAmplifyRevealChoice(io, game, gameId, step, response)) {
     return;
   }

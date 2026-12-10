@@ -8,6 +8,7 @@ import type { GameContext } from "../../context.js";
 import { parsePT, uid } from "../../utils.js";
 import { applyStateBasedActions } from "../../../rules-engine/index.js";
 import { reconcileSoulbondPairing } from "../soulbond.js";
+import { returnOrphanedChampions } from "../keywordPrintedResolution.js";
 import {
   findOracleScannerImmediateWin,
   stampOracleScannerWinOnState,
@@ -147,6 +148,7 @@ function runSBAUnbatched(ctx: GameContext) {
   // or changes controller (covers live control changes outside the replay path).
   try {
     reconcileSoulbondPairing(state);
+    returnOrphanedChampions(state);
   } catch {}
 
   try {
