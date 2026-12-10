@@ -21,6 +21,7 @@ import { trackCommanderDamage, trackCreatureDamageToPlayer } from './turnCombatD
 import { resolveCombatDamageToOpponent } from '../game-state-effects.js';
 import { combatDamagePreventedThisTurnLogged } from './turnCombatDamagePreventedThisTurnLog.js';
 import { maybeQueueDefensiveFormationAssignments } from './combatDefensiveFormationAssignment.js';
+import { maybeQueueBandingDamageAssignments, storeBandingDamageShares } from './combatBandingDamageAssignment.js';
 import type { DealCombatDamageResult } from './turnCombatDamageAttackerLoop.js';
 
 export const REDIRECT_UNBLOCKED_RE =
@@ -128,6 +129,7 @@ export function maybeQueueSpecialCombatDamageAssignments(
       return true;
     }
   }
+  if (maybeQueueBandingDamageAssignments(ctx, attackers, battlefield)) return true;
   return maybeQueueDefensiveFormationAssignments(ctx, attackers, battlefield);
 }
 
@@ -154,6 +156,8 @@ export function applySpecialCombatDamageAssignmentResponse(
     attacker._specialCombatDamageAssignment = (!event?.cancelled && targetId)
       ? { kind: 'redirect-all-to-creature', targetId }
       : { kind: 'default' };
+  } else if (mode === 'banding-blockers' || mode === 'banding-blocked') {
+    storeBandingDamageShares(attacker, mode, Array.isArray(event?.shares) ? event.shares : []);
   } else if (mode === 'divide' || mode === 'defensive-formation') {
     const shares = Array.isArray(event?.shares) ? event.shares : [];
     attacker._specialCombatDamageAssignment = {

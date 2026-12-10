@@ -26,6 +26,7 @@ import { queueDamageReceivedTrigger, runWithCombatDamageReceivedBatch } from "./
 import { trackCommanderDamage, trackCreatureDamageToPlayer } from "./turnCombatDamageTracking.js";
 import { assignsCombatDamageAsThoughUnblocked } from "./combatAssignAsThoughUnblocked.js";
 import { maybeQueueSpecialCombatDamageAssignments, applyResolvedSpecialCombatDamageAssignment, specialRedirectTargetId } from "./combatSpecialDamageAssignment.js";
+import { applyBandingTrampleShare, bandingShareForBlocker } from "./combatBandingDamageAssignment.js";
 import { applyBlockersCombatDamageToAttacker } from "./turnCombatDamageBlockersToAttacker.js";
 
 /** Small helper to prepend ISO timestamp to debug logs */
@@ -353,6 +354,7 @@ function dealCombatDamageAttackerLoopUnbatched(
         }
       }
       if (isBlocked || asThoughUnblocked) {
+        if (isBlocked) applyBandingTrampleShare(ctx, attacker, result);
         if (attackerCanAssignDamage && !asThoughUnblocked) {
           // BLOCKED ATTACKER: Deal damage to blockers
           let remainingDamage = attackerPower;
@@ -391,15 +393,18 @@ function dealCombatDamageAttackerLoopUnbatched(
             // Trample may stop at lethal and send the excess to the player or planeswalker.
             // Without trample the last blocker is assigned every remaining point, including
             // damage above its toughness (a 7/7 blocked by a 1/1 deals 7).
-            const assignAllRemainingToBlocker = !keywords.trample && isLastBlocker;
-            if (lethalDamage <= 0 && !assignAllRemainingToBlocker) {
+            const bandingShare = bandingShareForBlocker(attacker, blockerId);
+            const assignAllRemainingToBlocker = bandingShare == null && !keywords.trample && isLastBlocker;
+            if (bandingShare == null && lethalDamage <= 0 && !assignAllRemainingToBlocker) {
               debug(1, `${ts()} [dealCombatDamage] Blocker ${blockerCard.name || blockerId} already has lethal damage, skipping`);
               continue;
             }
 
-            const damageToBlocker = assignAllRemainingToBlocker
-              ? remainingDamage
-              : Math.min(lethalDamage, remainingDamage);
+            const damageToBlocker = bandingShare != null
+              ? Math.min(bandingShare, remainingDamage)
+              : assignAllRemainingToBlocker
+                ? remainingDamage
+                : Math.min(lethalDamage, remainingDamage);
             
             if (damageToBlocker > 0) {
               if (combatDamagePreventedThisTurnLogged(ctx, blocker, attacker, damageToBlocker)) {

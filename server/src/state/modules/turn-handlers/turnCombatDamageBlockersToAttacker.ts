@@ -16,6 +16,7 @@ import { combatDamagePreventedThisTurnLogged } from "./turnCombatDamagePrevented
 import { modifyCombatDamageToPermanentAmount } from "./turnCombatDamagePermanentApply.js";
 import { queueDamageReceivedTrigger } from "./turnCombatDamageReceivedQueue.js";
 import type { DealCombatDamageResult } from "./turnCombatDamageAttackerLoop.js";
+import { bandingOutgoingDamage } from "./combatBandingDamageAssignment.js";
 
 function ts() {
   return new Date().toISOString();
@@ -96,8 +97,10 @@ export function applyBlockersCombatDamageToAttacker(
             }
           }
           
-          if (blockerPower > 0) {
-            const modifiedBlockerDamage = modifyCombatDamageToPermanentAmount(ctx, blockerPower, blocker, attacker);
+          const assignedOutgoing = bandingOutgoingDamage(blocker, String(attacker.id || ''));
+          const outgoingPower = assignedOutgoing == null ? blockerPower : assignedOutgoing;
+          if (outgoingPower > 0) {
+            const modifiedBlockerDamage = modifyCombatDamageToPermanentAmount(ctx, outgoingPower, blocker, attacker);
             const preventionResult = applyCombatDamagePreventionEffects(ctx, modifiedBlockerDamage, String(blocker.id || ''), blockerCard, { targetPermanentId: String(attacker.id || '') });
             const blockerDamageAfterPrevention = preventionResult.remainingDamage;
             if (preventionResult.prevented > 0 && blockerDamageAfterPrevention <= 0) {
