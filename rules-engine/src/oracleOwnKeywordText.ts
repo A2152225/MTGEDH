@@ -15,7 +15,7 @@ function escapeRegExp(value: string): string {
 const SENTENCE_WORDS_RE =
   /\b(?:have|has|gains?|gets?|with|without|target|loses?|lose|can't|cannot|can|each|all|other|when|whenever|if|deals?|destroy|exile|return|draw|put|create|sacrifice|until|is|are|your|this|that|it|its|you)\b/;
 const PARAMETRIC_KEYWORD_RE =
-  /^(?:enchant|protection from|hexproof from|ward|equip|cycling|kicker|flashback|landwalk|[a-z]+walk|toxic|afflict|annihilator|bushido|rampage|absorb|modular|fading|vanishing|crew|bloodthirst|dash|escape|unearth|embalm|eternalize|disturb|madness|morph|megamorph|ninjutsu|suspend|evoke|buyback|echo|cumulative upkeep|affinity for|reconfigure|bestow|mutate|offspring|station|saddle|backup|squad|casualty|blitz|prowess)\b/;
+  /^(?:enchant|protection from|hexproof from|ward|equip|cycling|kicker|flashback|landwalk|[a-z]+walk|toxic|afflict|annihilator|bushido|rampage|absorb|modular|fading|vanishing|crew|bloodthirst|dash|escape|unearth|embalm|eternalize|disturb|madness|morph|megamorph|ninjutsu|suspend|evoke|buyback|echo|cumulative upkeep|affinity for|reconfigure|bestow|mutate|offspring|station|saddle|backup|squad|casualty|blitz|prowess|more than meets the eye)\b/;
 
 /** Items of an oracle line made only of keyword abilities ("Flying, vigilance"), else []. */
 export function parseKeywordOnlyLineItems(line: string): string[] {

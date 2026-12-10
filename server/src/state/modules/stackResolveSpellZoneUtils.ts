@@ -368,6 +368,25 @@ export function moveResolvedInstantOrSorceryAfterResolution(
     return;
   }
 
+  if ((item?.buybackPaid === true || card?.buybackPaid === true) && /\bbuyback\b/i.test(oracleText)) {
+    playerZones.hand = playerZones.hand || [];
+    (playerZones.hand as any[]).push({ ...card, zone: 'hand' });
+    playerZones.handCount = (playerZones.hand as any[]).length;
+    persistMoveResolvedInstantOrSorceryEvent(ctx, { controller, card: { ...card, zone: 'hand' }, destination: 'hand' });
+    return;
+  }
+
+  if (/\bepic\b/i.test(oracleText)) {
+    playerZones.exile = playerZones.exile || [];
+    const epicCard = { ...card, zone: 'exile', epicActive: true, epicController: controller };
+    (playerZones.exile as any[]).push(epicCard);
+    playerZones.exileCount = (playerZones.exile as any[]).length;
+    stateAny.epicSpells = Array.isArray(stateAny.epicSpells) ? stateAny.epicSpells : [];
+    stateAny.epicSpells.push({ controller, name: card?.name, card: epicCard });
+    persistMoveResolvedInstantOrSorceryEvent(ctx, { controller, card: epicCard, destination: 'exile' });
+    return;
+  }
+
   if (hasRebound && wasCastFromHand && !wasCastFromRebound) {
     playerZones.exile = playerZones.exile || [];
     (playerZones.exile as any[]).push({

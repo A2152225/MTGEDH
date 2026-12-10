@@ -234,7 +234,7 @@ function splitDrawAndCreatureBuffStep(step: OracleEffectStep): readonly OracleEf
 
 function parseVillainousChoiceFromClause(rawClause: string): OracleEffectStep | null {
   const normalized = normalizeOracleText(rawClause).replace(/^then\s+/i, '').trim();
-  const match = normalized.match(/^(.+?)\s+faces a villainous choice\s*(?:\u2014|-)\s*(.+)$/i);
+  const match = normalized.match(/^(.+?)\s+face(?:s)? a villainous choice\s*(?:\u2014|-)\s*(.+)$/i);
   if (!match) return null;
 
   const chooserText = String(match[1] || '').trim();
@@ -273,7 +273,7 @@ function parseVillainousChoiceFromClause(rawClause: string): OracleEffectStep | 
 function splitMisparseVillainousChoiceDrawStep(step: OracleEffectStep): OracleEffectStep | null {
   if (step.kind !== 'draw') return null;
   const raw = normalizeOracleText(String(step.raw || '')).trim();
-  if (!/\bfaces a villainous choice\b/i.test(raw)) return null;
+  if (!/\bface(?:s)? a villainous choice\b/i.test(raw)) return null;
   return parseVillainousChoiceFromClause(raw);
 }
 
@@ -281,7 +281,7 @@ function splitCommaChainedPlayerEffectStep(step: OracleEffectStep): readonly Ora
   if (step.kind !== 'draw') return null;
   const raw = normalizeOracleText(String(step.raw || '')).trim();
   const amountRaw = step.amount?.kind === 'unknown' ? normalizeOracleText(String(step.amount.raw || '')).trim() : '';
-  if (/\bfaces a villainous choice\b/i.test(raw)) return null;
+  if (/\bface(?:s)? a villainous choice\b/i.test(raw)) return null;
   if (!/,\s*(?:you|they|that player|each opponent|each player)\b/i.test(raw)) return null;
   if (step.amount?.kind !== 'unknown' && !amountRaw.includes(',')) return null;
 

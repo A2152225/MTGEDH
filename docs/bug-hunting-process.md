@@ -60,14 +60,15 @@ From `server/`:
 ```powershell
 npm run keyword:situations
 npx vitest run tests/keyword-action-situations.unit.test.ts --pool=threads --maxWorkers=1
+npx vitest run tests/keyword-ability-situations.unit.test.ts --pool=threads --maxWorkers=1
 npx vitest run tests/keyword-situation-boards.unit.test.ts --pool=threads --maxWorkers=1
 npx vitest run tests/keyword-combat-declaration.integration.test.ts --pool=threads --maxWorkers=1
 ```
 
-`npm run keyword:situations` prints every keyword action that missed its outcome and every keyword ability that still has no board. Exit code 1 means an action miss. The vitest file fails if a new action miss appears, or if a listed miss starts passing and is still named in `KNOWN_KEYWORD_ACTION_DEFECTS` (`server/src/keywordSituation/runKeywordActionSituations.ts`). Remove the name when the outcome is real.
+`npm run keyword:situations` prints every keyword action and every keyword ability that missed its outcome. Exit code 1 means a miss. The vitest files fail if a new miss appears, or if a listed miss starts passing and is still named in `KNOWN_KEYWORD_ACTION_DEFECTS` or `KNOWN_KEYWORD_ABILITY_DEFECTS`. Remove the name when the outcome is real.
 
 - Keyword actions (CR 701): `server/src/keywordSituation/runKeywordActionSituations.ts`, one shared board, one expected outcome per action.
-- Keyword abilities already on a board (CR 702): `server/src/keywordSituation/keywordAbilityBoards.ts`. Static combat, damage, and targeting are `server/tests/keyword-situation-boards.unit.test.ts`. Declare attackers and declare blockers are `server/tests/keyword-combat-declaration.integration.test.ts`.
+- Keyword abilities (CR 702): `server/src/keywordSituation/runKeywordAbilitySituations.ts`. Abilities that already had a combat, damage, or targeting board stay on that board (`server/src/keywordSituation/keywordAbilityBoards.ts`, `server/tests/keyword-situation-boards.unit.test.ts`, `server/tests/keyword-combat-declaration.integration.test.ts`). Every other ability has a situation in `server/src/keywordSituation/keywordAbilitySituationSpecs.ts`.
 
 `npm run executor:keyword-audit` is still the parse census. It does not answer whether the keyword did the thing.
 

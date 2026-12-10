@@ -173,6 +173,9 @@ export function applyKeywordPromptResolveOutcome(
         (permanent.card as any).creaturesDevoured = devouredCount;
       }
       const countersToAdd = devourValue * selectedIds.length;
+      for (const sacrificedId of selectedIds) {
+        movePermanentToGraveyard(ctx, sacrificedId, false);
+      }
       if (countersToAdd <= 0) break;
       permanent.counters = permanent.counters || {};
       permanent.counters['+1/+1'] = (permanent.counters['+1/+1'] || 0) + countersToAdd;

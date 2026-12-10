@@ -15,6 +15,7 @@ import { checkAsEntersCopyChoiceForNewPermanents } from './asEntersCopyChoice.js
 import { hasCommanderPregameColorChoice, isPlayersCommander, applyRememberedCommanderPregameColor } from './commanderPregameColorChoice.js';
 import { hasAsEntersPayAnyLife, getAsEntersPayAnyLifeMax } from './asEntersPayAnyLife.js';
 import { applyAsEntersRandomNumberChoice } from './batch99AsEntersRandom.js';
+import { applyPrintedEntryKeywords } from '../../keywordSituation/keywordAbilityGapRules.js';
 
 export function queuePermanentAsEntersBattlefieldChoiceSteps(
   ctx: GameContext,
@@ -28,6 +29,7 @@ export function queuePermanentAsEntersBattlefieldChoiceSteps(
 ): void {
   const state = (ctx as any).state;
   const controller = options.controller;
+  applyPrintedEntryKeywords(state, options.newPermanent);
   const effectiveCard = options.effectiveCard;
   const newPermanent = options.newPermanent;
   const newPermId = options.newPermId;

@@ -23,6 +23,7 @@ import { tryParseZoneAndRemovalClause } from './oracleIRParserZoneAndRemovalActi
 import { parseKeywordActionAbility } from './oracleTextParserKeywordActionAbilities';
 import { stripLeadingCastKeywordPrefix } from './oracleIRParserLeadingCastKeywordPrefix';
 import { lowerAssimilateKeywordAction } from './oracleIRParserAssimilateLowering';
+import { lowerKeywordActionLifeDesignation } from './oracleIRParserKeywordActionLifeDesignation';
 
 export function parseKeywordActionUnknownStep(step: Extract<OracleEffectStep, { kind: 'unknown' }>): OracleEffectStep | null {
   const normalized = stripLeadingCastKeywordPrefix(
@@ -31,6 +32,9 @@ export function parseKeywordActionUnknownStep(step: Extract<OracleEffectStep, { 
       .trim(),
   ).trim();
   if (!normalized) return null;
+
+  const designated = lowerKeywordActionLifeDesignation(normalized);
+  if (designated) return designated;
 
   const adaptMatch = normalized.match(/^adapt\s+(\d+|x)$/i);
   if (adaptMatch) {
@@ -541,6 +545,10 @@ export function expandKeywordActionUnknownAbilities(
         return { ...conditional, steps: nested };
       }
       return step;
+    }
+    if (step.kind === 'grant_static_ability') {
+      const lowered = lowerKeywordActionLifeDesignation(String(step.raw || ''));
+      if (lowered) return lowered;
     }
     if (step.kind !== 'unknown') return step;
     const expanded = parseKeywordActionUnknownStep(step);

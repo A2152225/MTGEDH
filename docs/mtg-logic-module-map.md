@@ -176,6 +176,10 @@ See [`mtg-logic-module-map-executor.md`](mtg-logic-module-map-executor.md).
 
 See [`mtg-logic-module-map-server-spell.md`](mtg-logic-module-map-server-spell.md).
 
+## Keyword ability gap rules
+
+Printed CR 702 outcomes that are not an IR step live in `server/src/keywordSituation/keywordAbilityGapRules.ts` (`applyPrintedCastKeywordCopies`, `applyPrintedUpkeepKeywords`, `applyPrintedEntryKeywords`, `markLivingMetalForTurn`, `absorbDamagePrevented`, `applyCombatKeywordSideEffects`). The catalog situations are `keywordAbilityGapSituations.ts` (`runGapKeyword`). Cast, upkeep, entry, untap, and combat-damage prevention call the same functions.
+
 ## Other server logic (extract families started)
 
 Parent inventory table and `*-handlers/` sections live in

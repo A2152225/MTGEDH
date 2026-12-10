@@ -1,3 +1,4 @@
+import { tryApplyKeywordActionLifeDesignation } from './oracleIRExecutorKeywordActionLifeDesignation';
 import { bindConditionalWhereX } from './oracleIRExecutorConditionalWhereXBinding';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 // Origin parent: oracleIRExecutorMainLoop.ts
@@ -50,6 +51,7 @@ export function tryApplyMainLoopLateSteps(
   ctx: MainLoopStepFamilyCtx,
   step: OracleEffectStep,
 ): true | undefined {
+  if (tryApplyKeywordActionLifeDesignation(ctx, step)) return true;
   const startNextState = ctx.nextState;
   let nextState = ctx.nextState;
   let currentCtx = ctx.currentCtx;

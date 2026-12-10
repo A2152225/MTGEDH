@@ -31,6 +31,7 @@ function creature(id: string, controller: string, name: string, extra: Record<st
     controller,
     owner: controller,
     tapped: Boolean(extra.tapped),
+    ...(extra.damage != null ? { damage: extra.damage } : {}),
     summoningSickness: false,
     counters: extra.counters || {},
     basePower: extra.basePower ?? 2,
@@ -62,6 +63,7 @@ export function keywordActionBoard(): Board {
     exile: [] as any[],
     sideboard: [] as any[],
     attractionDeck: [] as any[],
+    contraptionDeck: [card('con1', 'Widget', 'Artifact — Contraption', { manaValue: 0 })],
   };
   const p2 = {
     id: 'p2', name: 'P2', life: 20,
@@ -75,8 +77,8 @@ export function keywordActionBoard(): Board {
     players: [p1, p2],
     battlefield: [
       creature('src', 'p1', 'Source'),
-      creature('ally', 'p1', 'Ally', { counters: { '+1/+1': 1 }, basePower: 0, baseToughness: 1 }),
-      creature('foe', 'p2', 'Foe', { tapped: true }),
+      creature('ally', 'p1', 'Ally', { counters: { '+1/+1': 1 }, basePower: 0, baseToughness: 1, typeLine: 'Creature — Dragon' }),
+      creature('foe', 'p2', 'Foe', { tapped: true, damage: 4 }),
       creature('soldier', 'p1', 'Soldier', { isToken: true, basePower: 4, baseToughness: 4 }),
       {
         id: 'land', controller: 'p1', owner: 'p1', tapped: false,
@@ -87,6 +89,10 @@ export function keywordActionBoard(): Board {
     turnPlayer: 'p1',
     priority: 'p1',
     phase: 'main1',
+    houseRules: { enablePlanechase: true },
+    planarDeckFaceDown: [card('plane1', 'The Aether Flues', 'Plane — Iquatana', { manaValue: 0 })],
+    ongoingSchemes: [{ id: 'src', name: 'Source', type_line: 'Ongoing Scheme' }],
+    schemeDeck: [] as any[],
   };
 }
 
@@ -163,13 +169,13 @@ const ACTION_CASES: readonly ActionCase[] = [
     return p1.hand.length === 0 && p1.graveyard.length === 2 ? null : `hand ${p1.hand.length}`;
   } },
   { name: 'manifest', text: 'Manifest the top card of your library.', check: ({ result }) => {
-    const facedown = (result.state.battlefield || []).filter((entry: any) => entry.faceDown === true || entry.manifested === true);
+    const facedown = (result.state.battlefield || []).filter((entry: any) => entry.isFaceDown === true);
     const p1 = player(result.state, 'p1');
     return p1.library.length === 3 && facedown.length >= 1 ? null : `library ${p1.library.length} facedown ${facedown.length}`;
   } },
   { name: 'cloak', text: 'Cloak the top card of your library.', check: ({ result }) => {
-    const facedown = (result.state.battlefield || []).filter((entry: any) => entry.faceDown === true || entry.cloaked === true);
-    return player(result.state, 'p1').library.length === 3 && facedown.length >= 1 ? null : 'cloak did not put a face-down creature in';
+    const facedown = (result.state.battlefield || []).filter((entry: any) => entry.isFaceDown === true && entry.card?.wardCost === '{2}');
+    return player(result.state, 'p1').library.length === 3 && facedown.length >= 1 ? null : 'cloak did not put a face-down creature with ward in';
   } },
   { name: 'populate', text: 'Populate.', check: ({ result }) => tokenNamed(result.state, /^Soldier$/i).length >= 2 ? null : 'populate did not copy the Soldier token' },
   { name: 'connive', text: 'This creature connives.', check: ({ result }) => {
@@ -193,7 +199,7 @@ const ACTION_CASES: readonly ActionCase[] = [
   { name: 'discover', text: 'Discover 3.', check: ({ result }) => player(result.state, 'p1').exile.some((entry: any) => entry.name === 'Grizzly Bears') ? null : 'discover did not exile the nonland' },
   { name: 'manifest dread', text: 'Manifest dread.', check: ({ result }) => {
     const p1 = player(result.state, 'p1');
-    const facedown = (result.state.battlefield || []).some((entry: any) => entry.faceDown === true || entry.manifested === true);
+    const facedown = (result.state.battlefield || []).some((entry: any) => entry.isFaceDown === true);
     return p1.graveyard.length >= 2 && facedown ? null : 'manifest dread did not graveyard one card and manifest the other';
   } },
   { name: 'the ring tempts you', text: 'The Ring tempts you.', check: ({ result }) => chose(result) ? null : 'the ring did not ask which creature it tempts' },
@@ -227,29 +233,40 @@ const ACTION_CASES: readonly ActionCase[] = [
   } },
   { name: 'counter', text: 'Counter target spell.', check: ({ result }) => (result.state.stack || []).length === 0 ? null : 'spell stayed on the stack' },
   { name: 'attach', text: 'Attach this permanent to target creature you control.', check: ({ result }) => chose(result) ? null : 'attach did not ask which creature' },
-  { name: 'behold', text: 'Behold a Dragon.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'behold is an unsupported step' : null },
+  { name: 'behold', text: 'Behold a Dragon.', check: ({ result }) => String(result.state.beheldQuality || '').toLowerCase() === 'dragon' ? null : 'no Dragon was beheld' },
   { name: 'blight', text: 'Blight 1.', check: ({ result }) => chose(result) ? null : 'blight did not ask which creature' },
-  { name: 'recruit', text: 'Recruit 1.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'recruit is an unsupported step' : null },
-  { name: 'heal', text: 'Heal 3.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'heal is an unsupported step' : null },
+  { name: 'recruit', text: 'Recruit.', check: ({ result }) => {
+    const p1 = player(result.state, 'p1');
+    return chose(result) && p1.library.length === 3 && p1.hand.length === 2 ? null : 'recruit did not draw and then ask which card to discard';
+  } },
+  { name: 'heal', text: 'Heal 3 damage from target creature.', check: ({ result }) => Number(perm(result.state, 'foe')?.damage) === 1 ? null : `foe damage ${perm(result.state, 'foe')?.damage}` },
   { name: 'assemble', text: 'Assemble a contraption.', check: ({ result }) => {
     const assembled = (result.state.battlefield || []).some((entry: any) => /contraption/i.test(String(entry?.card?.type_line || entry?.card?.name || '')));
     return assembled ? null : 'assemble did not put a Contraption in';
   } },
-  { name: 'planeswalk', text: 'Planeswalk.', check: ({ result }) => chose(result) || result.state.planarDeckRevealed || result.state.currentPlane ? null : 'planeswalk changed nothing and did not ask' },
-  { name: 'set in motion', text: 'Set the story in motion.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'set in motion is an unsupported step' : null },
-  { name: 'abandon', text: 'Abandon your dungeon.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'abandon is an unsupported step' : null },
+  { name: 'planeswalk', text: 'Planeswalk.', check: ({ result }) => result.state.currentPlane?.name === 'The Aether Flues' ? null : 'planeswalk did not turn up the next plane' },
+  { name: 'set in motion', text: 'Set this scheme in motion.', check: ({ result }) => result.appliedSteps.some((step: any) => step.kind === 'set_in_motion') ? null : 'scheme was not set in motion' },
+  { name: 'abandon', text: 'Abandon this scheme.', check: ({ result }) => (
+    (result.state.ongoingSchemes || []).length === 0 && (result.state.schemeDeck || []).length === 1
+  ) ? null : 'scheme was not abandoned onto the scheme deck' },
   { name: 'airbend', text: 'Airbend target creature.', check: ({ result }) => perm(result.state, 'foe') ? 'foe stayed on the battlefield' : null },
   { name: 'earthbend', text: 'Earthbend 2.', ctx: { targetPermanentId: 'land', targetCreatureId: 'land' }, check: ({ result }) => {
     const land = perm(result.state, 'land');
     return Number(land?.counters?.['+1/+1'] || 0) === 2 ? null : `land counters ${JSON.stringify(land?.counters)}`;
   } },
-  { name: 'waterbend', text: 'Waterbend 1.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'waterbend is an unsupported step' : null },
-  { name: 'harness', text: 'Harness target creature.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'harness is an unsupported step' : null },
+  { name: 'waterbend', text: 'Waterbend {1}.', check: ({ result }) => chose(result) ? null : 'waterbend did not ask which permanent pays for {1}' },
+  { name: 'harness', text: 'Harness this permanent.', check: ({ result }) => perm(result.state, 'src')?.harnessed === true ? null : 'source was not harnessed' },
   { name: 'empower jace', text: 'Empower Jace 1.', check: ({ result }) => tokenNamed(result.state, /jace/i).some((entry: any) => Number(entry.counters?.loyalty || entry.loyalty || 0) >= 1) ? null : 'no Jace token with loyalty' },
-  { name: 'assimilate', text: 'Assimilate.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'assimilate is an unsupported step' : null },
+  { name: 'assimilate', text: 'Assimilate target creature.', check: ({ result }) => {
+    const foe = perm(result.state, 'foe');
+    const borg = /borg/i.test(String(foe?.card?.type_line || ''));
+    return foe?.controller === 'p1' && Number(foe?.counters?.['+1/+1'] || 0) >= 1 && borg ? null : 'target was not assimilated';
+  } },
   { name: 'open an attraction', text: 'Open an Attraction.', check: ({ result }) => gaps(result).length === 0 ? null : 'opening an empty Attraction deck was a gap' },
   { name: 'roll to visit your attractions', text: 'Roll to visit your Attractions.', check: ({ result }) => gaps(result).length === 0 ? null : 'visiting with no Attractions was a gap' },
-  { name: 'face a villainous choice', text: 'Face a villainous choice.', check: ({ result }) => gaps(result).includes('unsupported_step') ? 'villainous choice is an unsupported step' : (chose(result) ? null : 'villainous choice did not ask') },
+  { name: 'face a villainous choice', text: 'You face a villainous choice — You gain 1 life, or you draw a card.', check: ({ result }) => (
+    chose(result) && player(result.state, 'p1').life === 40
+  ) ? null : 'villainous choice did not ask before changing life' },
   { name: 'vote', text: 'Each player votes for a creature.', check: ({ result }) => chose(result) ? null : 'vote did not ask' },
   { name: 'cast', text: '', check: () => null },
   { name: 'play', text: '', check: () => null },
@@ -258,26 +275,7 @@ const ACTION_CASES: readonly ActionCase[] = [
 ];
 
 /** Actions whose rules outcome is still missed. Remove a name when its row starts passing. */
-export const KNOWN_KEYWORD_ACTION_DEFECTS: readonly string[] = [
-  'manifest',
-  'cloak',
-  'manifest dread',
-  'clash',
-  'double',
-  'triple',
-  'exchange',
-  'behold',
-  'recruit',
-  'heal',
-  'assemble',
-  'planeswalk',
-  'set in motion',
-  'abandon',
-  'waterbend',
-  'harness',
-  'assimilate',
-  'face a villainous choice',
-];
+export const KNOWN_KEYWORD_ACTION_DEFECTS: readonly string[] = [];
 
 const GAME_ACTION_ROWS = new Set(['cast', 'play', 'activate', 'meld', 'fateseal']);
 
@@ -301,6 +299,25 @@ function fatesealAsks(): string | null {
   return asks ? null : 'fateseal did not ask which cards go on the bottom';
 }
 
+function clashAsks(): string | null {
+  const program = buildEffectProgramFromOracleIR({
+    id: 'clash-situation',
+    controllerId: 'p1',
+    sourceId: 'src',
+    sourceName: 'Source',
+    steps: [{
+      kind: 'clash',
+      who: { kind: 'you' },
+      opponent: { kind: 'target_opponent' },
+      raw: 'Clash with an opponent.',
+    } as any],
+  });
+  const asks = program.steps.some((step: any) => (
+    step.kind === 'choice' && String(step.choiceRequest?.type || '').toLowerCase() === 'clash'
+  ));
+  return asks ? null : 'clash did not ask where the revealed cards go';
+}
+
 export function runKeywordActionSituations(): KeywordSituationResult[] {
   const byName = new Map(ACTION_CASES.map((entry) => [entry.name, entry]));
   return COMPREHENSIVE_RULES_KEYWORD_ACTIONS.map((name) => {
@@ -309,6 +326,10 @@ export function runKeywordActionSituations(): KeywordSituationResult[] {
     if (name === 'fateseal') {
       const detail = fatesealAsks();
       return { name, ok: detail == null, detail: detail || 'asks which of the opponent\'s cards go on the bottom' };
+    }
+    if (name === 'clash') {
+      const detail = clashAsks();
+      return { name, ok: detail == null, detail: detail || 'asks whether the revealed card goes on the bottom' };
     }
     if (GAME_ACTION_ROWS.has(name) && !entry.text) {
       return { name, ok: true, detail: 'this action is the game doing something, covered by cast, play, activate, and meld flows' };

@@ -32,6 +32,51 @@ export function phaseIn(ctx: GameContext, permanentId: string): boolean {
   return false;
 }
 
+function permanentHasPhasing(permanent: any): boolean {
+  const oracle = String(permanent?.card?.oracle_text || permanent?.oracle_text || '');
+  if (/(?:^|\n)\s*phasing\b/i.test(oracle)) return true;
+  const keywords = Array.isArray(permanent?.card?.keywords) ? permanent.card.keywords : [];
+  return keywords.some((keyword: unknown) => String(keyword || '').toLowerCase() === 'phasing');
+}
+
+/**
+ * CR 702.26a: as a player's untap step begins, each phased-out permanent they
+ * control phases in and each permanent they control with phasing phases out.
+ * The two sets are chosen from the state before either change.
+ */
+export function applyPhasingAtUntap(ctx: GameContext, playerId: string): { phasedOut: string[]; phasedIn: string[] } {
+  const battlefield = ctx.state?.battlefield || [];
+  const phaseOutIds: string[] = [];
+  const phaseInIds: string[] = [];
+  for (const permanent of battlefield) {
+    if (!permanent || String(permanent.controller || '') !== playerId) continue;
+    if (permanent.phasedOut) {
+      if (!permanent.phaseOutController || String(permanent.phaseOutController) === playerId) {
+        phaseInIds.push(String(permanent.id || ''));
+      }
+      continue;
+    }
+    if (permanentHasPhasing(permanent)) phaseOutIds.push(String(permanent.id || ''));
+  }
+  const phasedIn: string[] = [];
+  const phasedOut: string[] = [];
+  for (const id of phaseInIds) {
+    const permanent = battlefield.find((entry: any) => String(entry?.id || '') === id);
+    if (!permanent?.phasedOut) continue;
+    permanent.phasedOut = false;
+    delete permanent.phaseOutController;
+    phasedIn.push(permanent.card?.name || id);
+  }
+  for (const id of phaseOutIds) {
+    const permanent = battlefield.find((entry: any) => String(entry?.id || '') === id);
+    if (!permanent || permanent.phasedOut) continue;
+    permanent.phasedOut = true;
+    permanent.phaseOutController = playerId;
+    phasedOut.push(permanent.card?.name || id);
+  }
+  return { phasedOut, phasedIn };
+}
+
 /**
  * Phase in all permanents for a player (at beginning of untap step)
  */

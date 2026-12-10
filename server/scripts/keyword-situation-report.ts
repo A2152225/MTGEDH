@@ -11,24 +11,26 @@ import {
   keywordActionSituationSummary,
 } from '../src/keywordSituation/runKeywordActionSituations.js';
 import {
-  KEYWORD_ABILITIES_ON_A_BOARD,
-  keywordAbilitiesStillNeedingABoard,
-} from '../src/keywordSituation/keywordAbilityBoards.js';
+  keywordAbilitySituationSummary,
+} from '../src/keywordSituation/runKeywordAbilitySituations.js';
 
-const summary = keywordActionSituationSummary();
-const passed = summary.results.filter((row) => row.ok);
-const needing = keywordAbilitiesStillNeedingABoard();
+const actions = keywordActionSituationSummary();
+const abilities = keywordAbilitySituationSummary();
+const actionsPassed = actions.results.filter((row) => row.ok);
+const abilitiesPassed = abilities.results.filter((row) => row.ok);
 
-console.log(`keyword actions: ${passed.length} pass, ${summary.failed.length} miss`);
-for (const row of summary.failed) {
+console.log(`keyword actions: ${actionsPassed.length} pass, ${actions.failed.length} miss`);
+for (const row of actions.failed) {
   console.log(`  miss ${row.name}: ${row.detail}`);
 }
-console.log(`keyword abilities on a board: ${KEYWORD_ABILITIES_ON_A_BOARD.length}`);
-console.log(`keyword abilities still needing a board: ${needing.length}`);
-if (needing.length > 0) {
-  console.log(`  ${needing.join(', ')}`);
+console.log(`keyword abilities: ${abilitiesPassed.length} pass, ${abilities.failed.length} miss`);
+for (const row of abilities.failed) {
+  console.log(`  miss ${row.name}: ${row.detail}`);
 }
 
-if (summary.failed.length > 0 || summary.missing.length > 0) {
+if (
+  actions.failed.length > 0 || actions.missing.length > 0
+  || abilities.failed.length > 0 || abilities.missing.length > 0
+) {
   process.exit(1);
 }

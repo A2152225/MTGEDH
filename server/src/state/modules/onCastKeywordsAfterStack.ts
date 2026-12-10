@@ -15,6 +15,7 @@ import { copyStackItem } from "./stack-mechanics.js";
 import { ResolutionQueueManager } from "../resolution/index.js";
 import { queueSpellCopiedTriggers } from "./triggers/spell-copied.js";
 import { appendEvent } from '../../db/index.js';
+import { applyPrintedCastKeywordCopies } from '../../keywordSituation/keywordAbilityGapRules.js';
 
 function ctxOf(game: any, gameId?: string): any {
   const ctx = (game?.ctx || game) as any;
@@ -70,6 +71,7 @@ export function applyOnCastKeywordsAfterSpellStacked(args: {
   const paid = shouldCopyForOnCastKeyword(item);
   if (paid.casualty) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Casualty');
   if (paid.conspire) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Conspire');
+  applyPrintedCastKeywordCopies(args.game?.state || args.game, playerId, item);
 
   maybeGrantTwelfthDoctorDemonstrate({
     state: args.game?.state,

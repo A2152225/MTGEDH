@@ -141,6 +141,7 @@ export function getCastFromGraveyardActivationCost(card: any, abilityId: string,
 
   const keywordPatterns: Record<string, RegExp> = {
     flashback: /flashback\s*[—-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i,
+    harmonize: /harmonize\s*[—-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i,
     'jump-start': /jump-start\s*[—-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i,
     escape: /escape\s*[—-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i,
     disturb: /disturb\s*[—-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i,

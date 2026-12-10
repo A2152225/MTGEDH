@@ -18,6 +18,7 @@ import {
   topCardSharesCreatureTypeWithControlledCreature,
 } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { getAmountOfManaSpent } from './oracleIRExecutorManaUtils';
 import { evaluateModifyPtCondition } from './oracleIRExecutorModifyPtCondition';
@@ -444,7 +445,28 @@ export function tryEvaluateConditionalYouHaveGraveyard(
     const hadNoCountersMatch = normalizedRaw.match(/^it had no ([a-z0-9/+ -]+) counters on it$/i);
     if (hadNoCountersMatch) {
       const counterName = String(hadNoCountersMatch[1] || '').trim().toLowerCase();
-      const referencedObject = getReferencedConditionalObject(nextState, battlefield, ctx);
+      // Undying/persist read the object that left the battlefield. A different
+      // creature that happens to be the current target must not satisfy "it".
+      const lastKnown = getSourceLastKnownPermanent(nextState, ctx);
+      const moved = movedCardsFromCtx(ctx, lastMovedCards)[0];
+      let referencedObject: any = lastKnown ?? moved ?? null;
+      if (!referencedObject) {
+        const sourceId = String(ctx?.sourceId || '').trim();
+        if (sourceId) {
+          const ids = new Set([sourceId, `${sourceId}_card`, `${sourceId}-card`]);
+          for (const player of (nextState.players || []) as any[]) {
+            const zones = [...(player?.graveyard || []), ...(player?.exile || [])];
+            const card = zones.find((entry: any) => ids.has(String(entry?.id || entry?.cardId || '').trim()));
+            if (card) {
+              referencedObject = card;
+              break;
+            }
+          }
+        }
+      }
+      if (!referencedObject) {
+        referencedObject = getReferencedConditionalObject(nextState, battlefield, ctx);
+      }
       if (!referencedObject) return false;
       const counters = ((referencedObject as any)?.counters || {}) as Record<string, unknown>;
       const count = Number(counters[counterName] ?? 0);

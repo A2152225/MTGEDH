@@ -16,6 +16,8 @@ import { expireSourceLinkedPtModifiers } from "../sourceLinkedPtModifiers.js";
 import { getUntapStepLimits } from "../untapStepLimits.js";
 import { applyUntapStepCaps } from "../untapStepCapChoice.js";
 import { opponentStunCountersLocked } from '../batch101LongTailApply.js';
+import { applyPhasingAtUntap } from '../combatMechanicsPhasing.js';
+import { markLivingMetalForTurn } from '../../../keywordSituation/keywordAbilityGapRules.js';
 
 /** Small helper to prepend ISO timestamp to debug logs */
 function ts() {
@@ -26,6 +28,10 @@ export function untapPermanentsForPlayer(ctx: GameContext, playerId: string) {
   try {
     const battlefield = (ctx as any).state?.battlefield;
     if (!Array.isArray(battlefield)) return;
+    // Phasing is simultaneous and happens before anything untaps (CR 702.26a).
+    // nextStep replays by re-running this function, so the change is not a second event.
+    applyPhasingAtUntap(ctx, playerId);
+    markLivingMetalForTurn((ctx as any).state, playerId);
 
     let untappedCount = 0;
     let stunCountersRemoved = 0;
@@ -38,7 +44,7 @@ export function untapPermanentsForPlayer(ctx: GameContext, playerId: string) {
     const isCapped = (perm: any) => untapLimits.some((l) => l.kind === 'permanent' || new RegExp('\\b' + l.kind + '\\b').test(String(perm?.card?.type_line || perm?.type_line || '').toLowerCase()));
 
     for (const permanent of battlefield) {
-      if (permanent && permanent.controller === playerId && permanent.tapped) {
+      if (permanent && permanent.controller === playerId && permanent.tapped && !permanent.phasedOut) {
         // Check for "doesn't untap during untap step" flag on the permanent
         const doesntUntap = permanent.doesntUntap || false;
         if (doesntUntap) {

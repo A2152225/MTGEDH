@@ -343,7 +343,7 @@ export function tryParseVillainousChoiceStep(
   cardName: string | undefined
 ): (OracleEffectStep & { kind: 'choose_mode' }) | null {
   const normalized = normalizeOracleText(effectText).replace(/^then\s+/i, '').trim();
-  const match = normalized.match(/^(.+?)\s+faces a villainous choice\s*(?:\u2014|-)\s*(.+)$/i);
+  const match = normalized.match(/^(.+?)\s+face(?:s)? a villainous choice\s*(?:\u2014|-)\s*(.+)$/i);
   if (!match) return null;
 
   const chooserText = String(match[1] || '').trim();

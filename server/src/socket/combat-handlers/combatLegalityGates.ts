@@ -564,6 +564,10 @@ export function canBlockAttacker(
     };
   }
 
+  if (permanentHasKeywordAbility(blocker, 'decayed', battlefield)) {
+    return { canBlock: false, reason: "Decayed creature can't block" };
+  }
+
   const continuousBlockAbilities = getContinuousGrantedAbilitiesForPermanent(
     blocker,
     continuousGrantState(battlefield, gameState),

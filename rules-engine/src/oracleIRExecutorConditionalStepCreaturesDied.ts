@@ -137,7 +137,15 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
     const referenced = getReferencedConditionalObject(nextState, getProcessedBattlefield(nextState), ctx);
     const lastKnown = getSourceLastKnownPermanent(nextState, ctx);
     const moved = movedCardsFromCtx(ctx, lastMovedCards)[0];
-    const ref = lastKnown ?? moved ?? referenced;
+    const sourceId = String(ctx?.sourceId || '').trim();
+    const graveyardCard = sourceId
+      ? getYourGraveyardCards(nextState, controllerId).find((card: any) => {
+          const id = String(card?.id || card?.cardId || '').trim();
+          return id === sourceId || id === `${sourceId}_card` || id === `${sourceId}-card`;
+        })
+      : undefined;
+    // The dying card, not a different creature that is the current target.
+    const ref = lastKnown ?? moved ?? graveyardCard ?? referenced;
     if (!ref) return null;
     const counters = (ref as any)?.counters || (ref as any)?.card?.counters || {};
     const amount = Number(counters[counterName] ?? 0);

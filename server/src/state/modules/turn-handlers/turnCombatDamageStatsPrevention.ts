@@ -10,6 +10,7 @@ import { canDamageBePrevented } from "../game-state-effects.js";
 import { calculateAllPTBonuses, calculateVariablePT, parsePT } from "../../utils.js";
 import { getCurrentPowerToughness } from "../currentPowerToughness.js";
 import { debug } from "../../../utils/debug.js";
+import { absorbDamagePrevented, applyCombatKeywordSideEffects } from "../../../keywordSituation/keywordAbilityGapRules.js";
 
 /** Small helper to prepend ISO timestamp to debug logs */
 function ts() {
@@ -107,6 +108,12 @@ export function applyCombatDamagePreventionEffects(
   if (initialAmount <= 0) return { prevented: 0, remainingDamage: 0 };
 
   const state = (ctx as any).state as any;
+  const absorb = absorbDamagePrevented(state, options?.targetPermanentId, initialAmount);
+  applyCombatKeywordSideEffects(ctx, sourceId, options?.targetPlayerId);
+  if (absorb > 0) {
+    return { prevented: absorb, remainingDamage: Math.max(0, initialAmount - absorb) };
+  }
+
   const effects = Array.isArray(state?.damagePreventionEffects) ? state.damagePreventionEffects : [];
   if (effects.length === 0) return { prevented: 0, remainingDamage: initialAmount };
 

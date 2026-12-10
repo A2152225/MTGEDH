@@ -87,6 +87,7 @@ export function isCreatureNow(permanent: any): boolean {
   }
 
   // Highest-priority explicit flags used by animation effects.
+  if (permanent.livingMetalCreature === true) return true;
   if (permanent.isCreature === true) return true;
   if (permanent.animated === true) return true;
   if (permanentLosesCreatureTypeNow(permanent)) return false;
