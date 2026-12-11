@@ -19,6 +19,7 @@ import {
   getTargetPlayerId,
   hasExplicitChosenObjectIds,
   isUpToOneTargetReference,
+  readPlayerOrZoneCards,
   resolveBoundGraveyardTargetObjectId,
   resolveUniqueChosenGraveyardTargetId,
 } from './oracleIRExecutorMoveZoneReferenceResolvers';
@@ -235,9 +236,9 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
       };
     }
 
-    const controllerGraveyard = ((nextState.players || []).find((player) => player.id === controllerId) as any)?.graveyard;
-    const targetIsInYourGraveyard = Array.isArray(controllerGraveyard)
-      && controllerGraveyard.some((card: any) => String(card?.id || '').trim() === targetObjectId);
+    const controllerPlayer = (nextState.players || []).find((player) => player.id === controllerId) as any;
+    const controllerGraveyard = readPlayerOrZoneCards(nextState, controllerPlayer, controllerId, 'graveyard');
+    const targetIsInYourGraveyard = controllerGraveyard.some((card: any) => String(card?.id || '').trim() === targetObjectId);
     if (!targetIsInYourGraveyard && declaredTargetIds.length > 0) {
       return {
         applied: true,

@@ -8,6 +8,8 @@ import type {
 } from './oracleIRExecutorPlayerStepTypes';
 export type { PlayerStepHandlerResult } from './oracleIRExecutorPlayerStepTypes';
 import { getNormalizedChosenIds } from './oracleIRExecutorPlayerStepShared';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
+import { cardMatchesLookChooseSelector } from './oracleIRExecutorPlayerLookChooseSelector';
 import { applyDiscardStep } from './oracleIRExecutorPlayerDiscardStep';
 import {
   type OracleIRReplayMutation,
@@ -353,11 +355,66 @@ export {
 } from './oracleIRExecutorPlayerDiscardStep';
 
 
+function applyRevealAnyNumberFromHand(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'reveal_hand' }>,
+  ctx: OracleIRExecutionContext,
+  filterText: string,
+): PlayerStepHandlerResult {
+  const players = resolvePlayers(state, step.who, ctx);
+  if (players.length !== 1) {
+    return {
+      applied: false,
+      message: `Skipped reveal (requires one player): ${step.raw}`,
+      reason: players.length === 0 ? 'unsupported_player_selector' : 'player_choice_required',
+      options: players.length === 0 ? undefined : { classification: 'player_choice', metadata: { haltForPlayerChoice: true } },
+    };
+  }
+  const playerId = players[0];
+  const player = (state.players || []).find((entry) => String(entry?.id || '').trim() === String(playerId)) as any;
+  const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+  const matches = hand.filter((card) => cardMatchesLookChooseSelector(card, filterText));
+  const answered = (ctx.selectorContext as { revealFromHandAnswered?: boolean } | undefined)?.revealFromHandAnswered === true;
+  if (!answered) {
+    if (matches.length === 0) {
+      return {
+        applied: true,
+        state,
+        log: [`${playerId} reveals 0 card(s): ${step.raw}`],
+        lastRevealedCardCount: 0,
+        lastMovedCards: [],
+      };
+    }
+    return {
+      applied: false,
+      message: `Skipped reveal (requires any-number card choice): ${step.raw}`,
+      reason: 'player_choice_required',
+      options: {
+        classification: 'player_choice',
+        metadata: { haltForPlayerChoice: true, minCards: 0, maxCards: matches.length },
+      },
+    };
+  }
+  const chosen = new Set(getNormalizedChosenIds(ctx));
+  const revealed = matches.filter((card) => chosen.has(String(card?.id || card?.card?.id || '').trim()));
+  return {
+    applied: true,
+    state,
+    log: [`${playerId} reveals ${revealed.length} card(s): ${step.raw}`],
+    lastRevealedCardCount: revealed.length,
+    lastMovedCards: revealed,
+  };
+}
+
 export function applyRevealHandStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'reveal_hand' }>,
   ctx: OracleIRExecutionContext
 ): PlayerStepHandlerResult {
+  const anyNumberFromHand = String(step.raw || '').match(/^reveal\s+any\s+number\s+of\s+(.+?)\s+cards\s+in\s+your\s+hand\.?$/i);
+  if (anyNumberFromHand) {
+    return applyRevealAnyNumberFromHand(state, step, ctx, String(anyNumberFromHand[1] || '').trim());
+  }
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
     const opponentCount = (state.players || []).filter(

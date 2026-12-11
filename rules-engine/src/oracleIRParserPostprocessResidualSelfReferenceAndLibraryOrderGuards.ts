@@ -679,13 +679,11 @@ export function parseResidualSelfReferenceAndLibraryOrderGuardsTwo(
     ];
   }
 
-  const revealHandCards = raw.match(/^reveal\s+any\s+number\s+of\s+(.+?)\s+cards\s+in\s+your\s+hand$/i);
+  const revealHandCards = raw.match(/^reveal\s+any\s+number\s+of\s+(.+?)\s+cards\s+in\s+your\s+hand\.?$/i);
   if (revealHandCards) {
     return [{
-      kind: 'grant_static_ability',
-      target: parseObjectSelector(`${String(revealHandCards[1] || '').trim()} cards in your hand`),
-      effectText: ['reveal any number'],
-      duration: 'static',
+      kind: 'reveal_hand',
+      who: { kind: 'you' },
       raw,
       ...sequence,
     } as unknown as OracleEffectStep];

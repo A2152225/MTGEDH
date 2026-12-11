@@ -640,7 +640,7 @@ export function maybeResumeOracleIRStepsAfterResolution(
       ...(String(step?.oracleIrTargetPlayerId || '').trim()
         ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
         : {}),
-      targetSpellId: String(step?.copyTriggeredAbilityTriggeringStackItemId || '').trim() || undefined,
+      targetSpellId: String(step?.oracleIrTargetSpellId || step?.copyTriggeredAbilityTriggeringStackItemId || '').trim() || undefined,
       ...(antecedentIds.length > 0
         ? { chosenObjectIds: antecedentIds }
         : resumeContext.chosenObjectIds ? { chosenObjectIds: resumeContext.chosenObjectIds } : {}),

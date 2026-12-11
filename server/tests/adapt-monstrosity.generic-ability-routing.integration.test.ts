@@ -107,7 +107,7 @@ describe('Adapt and monstrosity generic ability routing (integration)', () => {
     const io = createMockIo(emitted, [socket]);
     registerInteractionHandlers(io as any, socket as any);
 
-    await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'adapt_1', abilityId: 'adapt_card_1-adapt-0' });
+    await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'adapt_1', abilityId: 'adapt_card_1-ability-0' });
 
     expect(((game.state as any).stack || [])).toHaveLength(1);
     const permanent = ((game.state as any).battlefield || []).find((entry: any) => entry.id === 'adapt_1');
@@ -158,7 +158,7 @@ describe('Adapt and monstrosity generic ability routing (integration)', () => {
     const io = createMockIo(emitted, [socket]);
     registerInteractionHandlers(io as any, socket as any);
 
-    await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'monster_1', abilityId: 'monster_card_1-monstrosity-0' });
+    await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'monster_1', abilityId: 'monster_card_1-ability-0' });
 
     expect(((game.state as any).stack || [])).toHaveLength(1);
     const permanent = ((game.state as any).battlefield || []).find((entry: any) => entry.id === 'monster_1');

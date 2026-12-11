@@ -398,23 +398,24 @@ export function parseTriggerResidualCompoundPtAndKeywordGrantsOne(
   }
 
   const compoundTargetPtAndKeyword = raw.match(
-    /^(?:until end of turn,\s+)?target creature gets ([+-]\d+)\/([+-]\d+) and gains? (.+?)\.?$/i,
+    /^(?:until end of turn,\s+)?((?:another\s+)?target\s+.+?) gets ([+-]\d+)\/([+-]\d+) and gains? (.+?)\.?$/i,
   );
   if (compoundTargetPtAndKeyword) {
-    const grantFields = buildTemporaryGrantStepFields(String(compoundTargetPtAndKeyword[3] || ''));
+    const targetText = String(compoundTargetPtAndKeyword[1] || '').trim();
+    const grantFields = buildTemporaryGrantStepFields(String(compoundTargetPtAndKeyword[4] || ''));
     return [
       {
         kind: 'modify_pt',
-        target: parseObjectSelector('target creature'),
-        power: Number.parseInt(String(compoundTargetPtAndKeyword[1] || '0'), 10),
-        toughness: Number.parseInt(String(compoundTargetPtAndKeyword[2] || '0'), 10),
+        target: parseObjectSelector(targetText),
+        power: Number.parseInt(String(compoundTargetPtAndKeyword[2] || '0'), 10),
+        toughness: Number.parseInt(String(compoundTargetPtAndKeyword[3] || '0'), 10),
         duration: 'end_of_turn',
         raw,
         ...sequence,
       } as unknown as OracleEffectStep,
       {
         kind: 'grant_temporary_ability',
-        target: parseObjectSelector('target creature'),
+        target: parseObjectSelector(targetText),
         duration: 'end_of_turn',
         ...grantFields,
         raw,

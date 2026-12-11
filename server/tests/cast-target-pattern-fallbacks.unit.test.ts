@@ -11,6 +11,7 @@ import {
 } from '../src/socket/game-actions-handlers/gameActionsSpellTargetSelection.js';
 import { resolveCastSpellParsedTargeting } from '../src/socket/game-actions-handlers/gameActionsCastSpellParsedTargeting.js';
 import { extractModalModesForSpellCast } from '../src/utils/oraclePromptContext.js';
+import { getOracleTextForCastMode } from '../src/socket/game-actions-handlers/gameActionsModalCastModeCosts.js';
 
 const EMPTY = { needsTargets: false, targetTypes: [], minTargets: 0, maxTargets: 0 };
 const perm = (id: string, controller: string, typeLine: string, colors: string[], power = '2', extra: any = {}) => ({
@@ -108,5 +109,28 @@ describe('cast target pattern fallbacks', () => {
     const oneEach = 'Choose three \u2014\n\u2022 Proliferate.\n\u2022 Target creature phases out.\n\u2022 Counter target activated or triggered ability.';
     const strict = extractModalModesForSpellCast(oneEach, 'Test Confluence');
     expect(restrictModalModesToLegalTargets(strict, game.state, 'p1', oneEach, 'Test Confluence')?.options.length).toBe(3);
+  });
+
+  it('keeps the shared graveyard return on a bullet that only names the card', () => {
+    const oracle = 'Choose up to two. Return those cards from your graveyard to your hand.\n• Target artifact card.\n• Target creature card.\n• Target enchantment card.\n• Target land card.';
+    const info = extractModalModesForSpellCast(oracle, 'Call Damage Control');
+    expect(info?.options[0]?.description).toMatch(/^Target artifact card/i);
+    expect(info?.options[0]?.raw).toMatch(/return target artifact card from your graveyard to your hand/i);
+    const scoped = getOracleTextForCastMode(oracle, false, [info?.options[0]?.id], undefined, 'Call Damage Control');
+    const board = {
+      ...game.state,
+      battlefield: [...game.state.battlefield, perm('trinket', 'p1', 'Artifact', [])],
+      zones: {
+        ...game.state.zones,
+        p1: { hand: [], library: [], graveyard: [{ id: 'memnite', name: 'Memnite', type_line: 'Artifact Creature — Construct' }] },
+      },
+    };
+    const { targetReqs } = resolveCastSpellParsedTargeting({
+      cardName: 'Call Damage Control',
+      oracleText: scoped,
+      gameState: board,
+      controllerId: 'p1',
+    });
+    expect(ids(buildSpellTargetListFromRequirements({ state: board }, 'p1', targetReqs))).toEqual(['memnite']);
   });
 });

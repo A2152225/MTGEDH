@@ -19,11 +19,47 @@ import { tryApplyUntilEotProtectionOverrideGrant } from './oracleIRExecutorUntil
 import { tryApplyFreeHandCastsThisTurnGrant } from './oracleIRExecutorFreeHandCastsThisTurn';
 import { tryApplyAdditionalLandsThisTurnGrant } from './oracleIRExecutorAdditionalLandsThisTurn';
 
+function tryGrantSuspendToMovedCard(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'grant_static_ability' }>,
+  ctx: OracleIRExecutionContext,
+): BattlefieldStepHandlerResult | null {
+  if (!/^it gains suspend\.?$/i.test(String(step.raw || '').trim())) return null;
+  const cardId = String((Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards[0] : undefined)?.id || '').trim();
+  if (!cardId) return null;
+  let stamped = false;
+  const players = (state.players || []).map((player: any) => {
+    let changed = false;
+    const patch = (cards: unknown) => {
+      if (!Array.isArray(cards)) return cards;
+      return cards.map((entry: any) => {
+        if (String(entry?.id || '').trim() !== cardId) return entry;
+        changed = true;
+        stamped = true;
+        const keywords = Array.isArray(entry?.keywords) ? [...entry.keywords] : [];
+        if (!keywords.some((keyword) => String(keyword).toLowerCase() === 'suspend')) keywords.push('suspend');
+        return { ...entry, keywords };
+      });
+    };
+    const exile = patch(player?.exile);
+    const graveyard = patch(player?.graveyard);
+    return changed ? { ...player, exile, graveyard } : player;
+  });
+  if (!stamped) return null;
+  return {
+    applied: true,
+    state: { ...(state as any), players: players as any } as GameState,
+    log: ['It gains suspend'],
+  };
+}
+
 export function applyGrantStaticAbilityStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'grant_static_ability' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
+  const suspendOnMovedCard = tryGrantSuspendToMovedCard(state, step, ctx);
+  if (suspendOnMovedCard) return suspendOnMovedCard;
   const thisTurnLock = tryApplyPreventLifeGainThisTurnGrant(state, step, ctx);
   if (thisTurnLock) return thisTurnLock;
   const additionalLands = tryApplyAdditionalLandsThisTurnGrant(state, step, ctx);

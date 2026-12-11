@@ -270,6 +270,7 @@ export async function tryHandleActivateGenericNonMana(
     let autoSelectedPlayerTargetIds: string[] | undefined;
     // Target prompts carry the self-source cost and life payment; the continuation pays them.
     const deferredCostStepFields = {
+      ...(typeof selectedXValue === 'number' ? { xValue: selectedXValue } : null),
       ...(deferredSelfSourceCost ? { deferredSelfSourceCost } : null),
       ...(pendingLifePaymentForCost > 0 ? { deferredLifePaymentForCost: pendingLifePaymentForCost } : null),
       ...(Number(mut.pendingEnergyPaymentForCost || 0) > 0 ? { deferredEnergyPaymentForCost: Number(mut.pendingEnergyPaymentForCost) } : null),

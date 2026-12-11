@@ -574,6 +574,12 @@ function getCastManaSpendSource(nextState: GameState, ctx: OracleIRExecutionCont
       (entry: any) => String(entry?.id || '').trim() === targetSpellId
     );
     if (stackItem) return stackItem;
+    const moved = (Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []).find((card: any) => {
+      const id = String(card?.id || '').trim();
+      const counteredId = String(card?.counteredStackItemId || '').trim();
+      return id === targetSpellId || counteredId === targetSpellId;
+    });
+    if (moved) return moved;
   }
   const stackSpell = getStackSpellCard(nextState, ctx);
   if (stackSpell) return stackSpell;

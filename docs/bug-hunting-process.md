@@ -205,18 +205,22 @@ For a family of fixes:
    ```
 
    The harness is skipped unless `AI_SELFPLAY_GAMES` is set. It asserts `hookFailures: []` on every game. Useful env: `AI_SELFPLAY_SEED`, `AI_SELFPLAY_OUT`, `AI_SELFPLAY_MAX_TURNS` (default 60), `AI_SELFPLAY_CHALLENGER` / `AI_SELFPLAY_BASELINE` (default `v0`).
-4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1130b`; see section 8). Use `--resume` if a worker is interrupted.
+4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1210`; see section 8). Use `--resume` if a worker is interrupted.
 5. **Robert commits** once the compare and self-play look good. Do not commit or push from an agent session unless he asks.
 
-## 8. Current baseline (`full_1130b`)
+## 8. Current baseline (`full_1210`)
 
-Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1130b\`.
+Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1210\`.
 
-Command: `npm run sweep:outcomes -- --chunk 200 --workers 4 --out D:/tmp/mtgpatch/outcome-sweep/full_1130b --compare D:/tmp/mtgpatch/outcome-sweep/full_1130` (add `--resume` to continue an interrupted run into the same directory).
+Command: `npm run sweep:outcomes -- --chunk 200 --workers 2 --timeout 20000 --out D:/tmp/mtgpatch/outcome-sweep/full_1210 --compare D:/tmp/mtgpatch/outcome-sweep/full_1130b` (add `--resume` to continue an interrupted run into the same directory).
 
-Finished 1 Dec 2026, 12:01 AM America/New_York (`run-meta.json` `finishedAt` `2026-12-01T05:01:16.233Z`, elapsed `2893662` ms, about 48 minutes). Code under test: commit `2b05e929` plus the uncommitted working tree after AM-5, AM-6 and the round-5 re-validation fixes (attach legality, automation-gap verdict). **32,643** cards: **ok 26,793 · noop 4,636 · throw 805 · stuck 48 · skipped 361**. Notes: `rv_analysis.txt` in the same directory.
+Finished 10 Dec 2026, 8:50 PM America/New_York (`run-meta.json` `finishedAt` `2026-12-11T01:50:06.568Z`, elapsed `5304223` ms, about 88 minutes). Code under test: commit `1040a98a` (`Lots more fixes`), working tree clean. **32,643** cards: **ok 29,582 · noop 2,319 · throw 633 · stuck 39 · skipped 70**.
 
-**The verdict rules changed in this run, so its ok count is not comparable with older runs.** An action that recorded an Oracle automation gap (`state:oracleAutomationGaps` changed) is no longer `ok`: it is `noop automation_gap_partial` when something else also changed, and `noop automation_gap` when nothing else did (`changeVerdict` in `sweepPhaseCore.ts`). Before this, the sweep counted those as ok even though part of the text was skipped (sweep false-ok).
+Compare against `full_1130b`: `newly_ok=2711`, `newly_broken=213`, `changed_failure=144`, `unchanged_failure=2634`. Of the 213 newly broken, 112 were ok before (76 ok to throw, 36 ok to noop) and 101 were skipped before (73 skipped to noop, 28 skipped to throw). Many of those skipped cards are stack-target spells the previous run did not cast (`needs_stack_target`); this run attempts them. The first 150 names are in `compare.txt`; the full lists are in `compare.json`.
+
+Previous baseline: `full_1130b` (finished 1 Dec 2026, 12:01 AM America/New_York; `finishedAt` `2026-12-01T05:01:16.233Z`, elapsed `2893662` ms, about 48 minutes; commit `2b05e929` plus the uncommitted working tree after AM-5, AM-6 and the round-5 re-validation fixes). **32,643** cards: **ok 26,793 · noop 4,636 · throw 805 · stuck 48 · skipped 361**. Command: `npm run sweep:outcomes -- --chunk 200 --workers 4 --out D:/tmp/mtgpatch/outcome-sweep/full_1130b --compare D:/tmp/mtgpatch/outcome-sweep/full_1130`. Notes: `rv_analysis.txt` in that directory.
+
+The notes below belong to `full_1130b`. **The verdict rules changed in that run, so its ok count is not comparable with older runs.** An action that recorded an Oracle automation gap (`state:oracleAutomationGaps` changed) is no longer `ok`: it is `noop automation_gap_partial` when something else also changed, and `noop automation_gap` when nothing else did (`changeVerdict` in `sweepPhaseCore.ts`). Before this, the sweep counted those as ok even though part of the text was skipped (sweep false-ok).
 
 Compare against `full_1130`: `newly_ok=34`, `newly_broken=2625`, `changed_failure=17`, `unchanged_failure=2847`. 2,623 of the newly broken cards are that reclassification (largest groups: cast partial 1,102, etb partial 581, activate partial 445, cast gap 175, etb gap 172, activate gap 74, death partial 40). The `noop ...:automation_gap*` families are now the list of cards whose text the engine only partly performs. Only 2 newly broken cards were real regressions, and both are fixed after the run (they re-probe ok):
 - Lion Sash: the generic reconfigure ability offered Lion Sash itself as "target creature you control"; the AI picked it, and the new attach-legality check correctly refused to attach it to itself. The target list now leaves out the source for "attach [this] to target ..." text (CR 301.5c, 702.151a).
@@ -226,4 +230,4 @@ Same session: Codsworth's attach ability checks that the chosen Aura or Equipmen
 
 Previous baseline: `full_1130` (finished 30 Nov 2026, 9:09 PM America/New_York; ok 29,384 · noop 2,044 · throw 805 · stuck 49 · skipped 361; compare against `full_1125b`: `newly_ok=477`, `newly_broken=15`, `changed_failure=36`). Before that: `full_1125b` (finished 25 Nov 2026, 6:51 PM America/New_York; code `a5021c8f`; ok 28,922 · noop 2,237 · throw 1,074 · stuck 50 · skipped 360).
 
-When you finish a full rerun, point this section at the new directory and keep `full_1130b` as the previous `--compare` baseline until Robert says otherwise.
+When you finish a full rerun, point this section at the new directory and keep `full_1210` as the previous `--compare` baseline until Robert says otherwise.

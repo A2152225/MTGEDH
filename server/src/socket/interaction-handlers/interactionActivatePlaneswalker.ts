@@ -48,10 +48,8 @@ export async function tryHandleActivatePlaneswalker(
       return true;
     }
     
-    // Parse the planeswalker ability from oracle text
-    // Scryfall oracle text uses plain format without brackets (e.g., "+1: Effect text")
-    // The pattern matches various dash characters: regular minus (-), en dash (–), em dash (—), and Unicode minus (−)
-    const pwAbilityPattern = /^([+−–—-]?(?:\d+|[Xx])):\s*(.+)/gm;
+    // Loyalty lines are "+1:" or "[+1]:", including −X. Minuses may be hyphen, en dash, em dash, or Unicode minus.
+    const pwAbilityPattern = /^\[?([+−–—-]?(?:\d+|[Xx]))\]?:\s*(.+)/gm;
     const abilities: { loyaltyCost: number; text: string; isVariableLoyalty: boolean; isMinusX: boolean }[] = [];
     let pwMatch;
     // Printed lines first, then "Planeswalkers you control have \"[N]: ...\"" grants.

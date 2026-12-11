@@ -89,6 +89,56 @@ describe('Oracle IR gap batch 329 — Hinder / Fumble / Anzrag\'s Rampage', () =
     expect((result.state.players[1]?.library || [])[0]?.name).toBe('Countered Spell');
   });
 
+  it('asks for the top or the bottom, then puts a countered graveyard card on the chosen end', () => {
+    const ir = parseOracleTextToIR(
+      "Counter target spell. If that spell is countered this way, put that card on your choice of the top or bottom of its owner's library instead of into that player's graveyard.",
+      'Hinder'
+    );
+    const conditional = ir.abilities[0]?.steps?.find((entry) => entry.kind === 'conditional');
+    const step = (conditional as any)?.steps?.find((entry: any) => entry.kind === 'move_zone');
+    const asked = applyOracleIRStepsToGameState(asGameState({
+      players: [
+        { id: controllerId, library: [], hand: [], graveyard: [], exile: [] },
+        { id: opponentId, library: [], hand: [], graveyard: [], exile: [] },
+      ],
+      battlefield: [],
+      stack: [],
+    }), [step!], { controllerId, sourceId: 'test', targetSpellId: 'stack-hinder-1' });
+    const choice = (asked.automationGaps || []).find((gap) => gap.reasonCode === 'player_choice_required');
+    expect((choice?.metadata as { moveZoneDestinationChoice?: string[] } | undefined)?.moveZoneDestinationChoice)
+      .toEqual(['top', 'bottom']);
+
+    const placed = applyOracleIRStepsToGameState(asGameState({
+      players: [
+        { id: controllerId, library: [], hand: [], graveyard: [], exile: [] },
+        {
+          id: opponentId,
+          library: [{ id: 'already', name: 'Already There', type_line: 'Instant' }],
+          hand: [],
+          graveyard: [{
+            id: 'card-hinder-1',
+            name: 'Countered Spell',
+            type_line: 'Instant',
+            owner: opponentId,
+            counteredStackItemId: 'stack-hinder-1',
+          }],
+          exile: [],
+        },
+      ],
+      battlefield: [],
+      stack: [],
+    }), [step!], {
+      controllerId,
+      sourceId: 'test',
+      targetSpellId: 'stack-hinder-1',
+      selectorContext: { targetSpellId: 'stack-hinder-1', moveZoneDestination: 'bottom' },
+    });
+    expect(placed.automationGaps || []).toHaveLength(0);
+    const library = placed.state.players[1]?.library || [];
+    expect(library.map((card: any) => card.name)).toEqual(['Already There', 'Countered Spell']);
+    expect(placed.state.players[1]?.graveyard || []).toHaveLength(0);
+  });
+
   it('executes Fumble reattaching aura from bounced creature to another creature', () => {
     const ir = parseOracleTextToIR(
       "Return target creature to its owner's hand. If you do, choose an Equipment attached to that creature or an Aura attached to that creature. Attach them to another creature.",

@@ -61,6 +61,19 @@ function findStackSpellToExile(
   return null;
 }
 
+function delayCountersOnExiledSpell(
+  step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
+  ctx: OracleIRExecutionContext,
+): number {
+  const stamped = Number(step.withCounters?.delay);
+  if (Number.isFinite(stamped) && stamped > 0) return Math.floor(stamped);
+  const raw = String(step.raw || '');
+  if (!/\bwith x delay counters?\b/i.test(raw)) return 0;
+  const xValue = Number(ctx.xValue ?? (ctx as { selectorContext?: { xValue?: number } }).selectorContext?.xValue);
+  if (!Number.isFinite(xValue) || xValue <= 0) return 0;
+  return Math.floor(xValue);
+}
+
 function snapshotExiledStackCard(entry: any, ownerId: PlayerID): any {
   const cardFromSpell = entry?.card && typeof entry.card === 'object' ? entry.card : null;
   const id = String(cardFromSpell?.id || entry?.id || '').trim();
@@ -104,16 +117,25 @@ export function tryApplyMoveZoneStackSpellToExile(
   if (!ownerId) return undefined;
 
   const card = snapshotExiledStackCard(found.entry, ownerId);
+  const delayCounters = delayCountersOnExiledSpell(step, ctx);
+  if (delayCounters > 0) {
+    card.counters = { ...(card.counters || {}), delay: delayCounters };
+  }
   const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === ownerId) as any;
   const exile = Array.isArray(player?.exile) ? [...player.exile, card] : [card];
   const updatedPlayers = (state.players || []).map((entry: any) =>
     String(entry?.id || '').trim() === ownerId ? { ...entry, exile } : entry,
   );
+  const zones = (state as any).zones;
+  const zoneExile = zones?.[ownerId]?.exile;
+  const nextZones = Array.isArray(zoneExile)
+    ? { ...zones, [ownerId]: { ...zones[ownerId], exile: [...zoneExile, card] } }
+    : zones;
   const updatedStack = (Array.isArray((state as any).stack) ? [...(state as any).stack] : [])
     .filter((_, index) => index !== found.index);
 
   const annotated = annotateExiledCardsWithSource({
-    state: { ...(state as any), stack: updatedStack, players: updatedPlayers } as GameState,
+    state: { ...(state as any), stack: updatedStack, players: updatedPlayers, ...(nextZones ? { zones: nextZones } : {}) } as GameState,
     movedCards: [card],
     ctx,
   });

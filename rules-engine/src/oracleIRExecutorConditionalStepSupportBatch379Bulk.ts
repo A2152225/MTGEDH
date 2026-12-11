@@ -330,6 +330,13 @@ export function evaluateBatch379BulkConditionalClause(params: Batch379BulkParams
     return mv === null ? null : mv >= 1;
   }
 
+  const spellMvOrLess = normalizedRaw.match(/^that spell's mana value was (\d+) or less$/);
+  if (spellMvOrLess) {
+    const ref = params.movedCardsFrom(params)[0] ?? params.getReferencedObject(nextState, ctx);
+    const mv = ref ? readCardManaValue(ref) : null;
+    return mv === null ? null : mv <= Number(spellMvOrLess[1]);
+  }
+
   if (
     normalizedRaw === "you haven't cast a spell this turn" ||
     normalizedRaw === 'you have not cast a spell this turn'

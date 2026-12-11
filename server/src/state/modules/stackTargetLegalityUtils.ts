@@ -1,4 +1,5 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
 import type { GameContext } from '../context.js';
 import { canPermanentBeTargetedByPlayer, requiresTargeting } from '../../rules-engine/targeting.js';
 import { debug } from '../../utils/debug.js';
@@ -56,6 +57,15 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
     locations.add('graveyard');
   }
 
+  // "Return those cards from your graveyard to your hand. • Target artifact card."
+  // The word "target" is only on the bullet, so the same-sentence graveyard check misses it.
+  if (
+    /\bthose (?:cards|permanents|creatures) from [^.\n]*\bgraveyards?\b/.test(normalized)
+    && /\btarget\s+[^\n.]*\bcards?\b/.test(normalized)
+  ) {
+    locations.add('graveyard');
+  }
+
   if (/\btarget\b[^.]*\b(?:from|in)\b[^.]*\bexiles?\b/.test(normalized)) {
     locations.add('exile');
   }
@@ -84,16 +94,37 @@ const PERMANENT_TARGET_NOUN_RE =
 const TARGET_NOUN_PHRASE_END_RE =
   /,|\s(?:gets?|gains?|has|have|deals?|becomes?|loses?|fights?|can't|cannot|doesn't|is|are|until|where|for each)\b/;
 
+function targetNounPhrase(clause: string, start: number): string {
+  return clause.slice(start).split(TARGET_NOUN_PHRASE_END_RE)[0];
+}
+
+/** "target spell" and "target card from a graveyard" are not battlefield permanents. */
+function nounPhraseIsZoneCard(nounPhrase: string): boolean {
+  return /^target\s+.*?\b(?:spells?|cards?)\b/.test(nounPhrase)
+    || /\b(?:from|in)\b[^,]*\b(?:graveyard|hand|exile|library)\b/.test(nounPhrase);
+}
+
 function hasBattlefieldPermanentTargetClause(normalized: string): boolean {
   for (const clause of normalized.split(/[.\n\u2022;]+/)) {
     const match = clause.match(PERMANENT_TARGET_NOUN_RE);
-    if (!match) continue;
-    // Only the target's own noun phrase decides its zone: "target creature gets +X/+0, where X is the
-    // number of creature cards in your graveyard" (Ghoul's Feast) still targets a creature on the battlefield.
-    const nounPhrase = clause.slice(match.index ?? 0).split(TARGET_NOUN_PHRASE_END_RE)[0];
-    if (/^target\s+.*?\b(?:spells?|cards?)\b/.test(nounPhrase)) continue;
-    if (/\b(?:from|in)\b[^,]*\b(?:graveyard|hand|exile|library)\b/.test(nounPhrase)) continue;
-    return true;
+    if (match && !nounPhraseIsZoneCard(targetNounPhrase(clause, match.index ?? 0))) {
+      // Only the target's own noun phrase decides its zone: "target creature gets +X/+0, where X is the
+      // number of creature cards in your graveyard" (Ghoul's Feast) still targets a creature on the battlefield.
+      return true;
+    }
+    // "Destroy target Cleric" names a creature type, not the word creature. A later graveyard
+    // mode must not make that battlefield target look illegal.
+    const typeMatch = clause.match(/\btarget\s+((?:[a-z'-]+\s+){0,6}[a-z'-]+)/);
+    if (!typeMatch || typeMatch.index == null) continue;
+    const nounPhrase = targetNounPhrase(clause, typeMatch.index);
+    if (nounPhraseIsZoneCard(nounPhrase)) continue;
+    const words = nounPhrase.replace(/^target\s+/, '').split(/\s+/).filter(Boolean);
+    if (words.some((word) => {
+      const normalizedWord = normalizeCreatureTypeWord(word);
+      return Boolean(normalizedWord && isCreatureTypeWord(normalizedWord));
+    })) {
+      return true;
+    }
   }
   return false;
 }

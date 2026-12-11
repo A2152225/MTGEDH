@@ -273,5 +273,31 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
     return antecedentApplied(lastActionOutcome, ['destroy']);
   }
 
+  const counteredSpell = normalizedRaw.match(/^(?:an?|the) (.+?) is countered this way$/);
+  if (counteredSpell) {
+    if (!(lastActionOutcome?.stepKind === 'counter_spell' && lastActionOutcome.kind === 'applied')) return null;
+    const card = movedCardsFrom(params)[0];
+    if (!card) return null;
+    return counteredSpellMatchesType(card, String(counteredSpell[1] || ''));
+  }
+
   return null;
+}
+
+function counteredSpellMatchesType(card: any, descriptor: string): boolean {
+  const text = String(descriptor || '').trim().toLowerCase().replace(/\s+spell$/, '').trim();
+  if (!text || text === 'spell') return true;
+  const line = getExecutorTypeLineLower(card);
+  if (text === 'permanent') {
+    return line.length > 0 && !/\binstant\b/.test(line) && !/\bsorcery\b/.test(line);
+  }
+  return text.split(/\s+or\s+/).some((part) => {
+    const word = part.trim();
+    if (!word) return false;
+    if (word.startsWith('non')) {
+      const inner = word.replace(/^non-?/, '');
+      return line.length > 0 && !line.includes(inner);
+    }
+    return line.includes(word);
+  });
 }

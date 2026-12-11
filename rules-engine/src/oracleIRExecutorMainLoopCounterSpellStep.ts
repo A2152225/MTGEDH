@@ -304,11 +304,74 @@ function inferCounterStackTargetKind(step: Extract<OracleEffectStep, { kind: 'co
   return 'spell';
 }
 
+const COUNTER_SPELL_COLOR_MANA: Record<string, string> = {
+  white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G',
+};
+
+function stackSpellManaColors(stackItem: any): string[] {
+  const card = (stackItem as any)?.card || stackItem;
+  const listed = Array.isArray(card?.colors) ? card.colors.map((color: any) => String(color || '').toUpperCase()) : [];
+  if (listed.length > 0) return listed;
+  const mana = String(card?.mana_cost || card?.manaCost || '');
+  return ['W', 'U', 'B', 'R', 'G'].filter((symbol) => new RegExp(`\\{[^}]*${symbol}`).test(mana));
+}
+
+function counterAdjectiveExcludes(typeLine: string, colors: readonly string[], word: string): boolean {
+  if (word === 'colorless') return colors.length > 0;
+  if (word === 'multicolored') return colors.length < 2;
+  if (word === 'noncreature') return typeLine.includes('creature');
+  if (word === 'creature') return !typeLine.includes('creature');
+  if (word === 'artifact') return !typeLine.includes('artifact');
+  if (word === 'enchantment') return !typeLine.includes('enchantment');
+  if (word === 'instant') return !typeLine.includes('instant');
+  if (word === 'sorcery') return !typeLine.includes('sorcery');
+  if (word === 'planeswalker') return !typeLine.includes('planeswalker');
+  const color = COUNTER_SPELL_COLOR_MANA[word];
+  if (color) return !colors.includes(color);
+  const negated = word.startsWith('non-')
+    ? word.slice(4)
+    : word.startsWith('non')
+      ? word.slice(3)
+      : '';
+  if (negated) {
+    const negatedColor = COUNTER_SPELL_COLOR_MANA[negated];
+    if (negatedColor) return colors.includes(negatedColor);
+    return typeLine.includes(negated);
+  }
+  return !typeLine.includes(word);
+}
+
+function stackSpellMatchesAdjectiveWords(stackItem: any, words: readonly string[]): boolean {
+  const card = (stackItem as any)?.card || stackItem;
+  const typeLine = String(card?.type_line || card?.typeLine || '').toLowerCase();
+  const colors = stackSpellManaColors(stackItem);
+  return words.every((word) => !counterAdjectiveExcludes(typeLine, colors, word));
+}
+
+function stackSpellMatchesCounterAdjectives(
+  stackItem: any,
+  step: Extract<OracleEffectStep, { kind: 'counter_spell' }>,
+): boolean {
+  // Adjectives sit between "target" and "spell" ("green", "red or green").
+  // The word "spell" itself is not an adjective, and a later sentence must not
+  // be pulled in by concatenating the raw clause.
+  const match = counterSpellStepTargetText(step).toLowerCase().match(
+    /\btarget\s+((?:non-)?[a-z]+(?:\s+or\s+(?:non-)?[a-z]+)*)\s+spells?\b/,
+  );
+  if (!match) return true;
+  const alternatives = match[1].split(/\s+or\s+/).map((part) =>
+    part.split(/\s+/).filter((word) => word && word !== 'target'),
+  ).filter((words) => words.length > 0);
+  if (alternatives.length === 0) return true;
+  return alternatives.some((words) => stackSpellMatchesAdjectiveWords(stackItem, words));
+}
+
 function stackItemMatchesCounterTargetKind(
   state: GameState,
   stackItem: any,
   ctx: OracleIRExecutionContext,
   targetKind: CounterStackTargetKind,
+  step?: Extract<OracleEffectStep, { kind: 'counter_spell' }>,
 ): boolean {
   const type = String((stackItem as any)?.type || '').trim();
   if (isStackAbilityStackType(type)) {
@@ -317,6 +380,7 @@ function stackItemMatchesCounterTargetKind(
   }
   if (type !== 'spell') return false;
   if (targetKind === 'ability') return false;
+  if (step && !stackSpellMatchesCounterAdjectives(stackItem, step)) return false;
   return spellCanBeCountered(state, stackItem, ctx);
 }
 
@@ -337,6 +401,7 @@ function filterCounterStackCandidates(
   stackItems: readonly any[],
   ctx: OracleIRExecutionContext,
   targetKind: CounterStackTargetKind,
+  step: Extract<OracleEffectStep, { kind: 'counter_spell' }>,
 ): any[] {
   const sourceId = String(ctx.sourceId || '').trim();
   return stackItems.filter((item) => {
@@ -345,7 +410,7 @@ function filterCounterStackCandidates(
     if (sourceId && (itemId === sourceId || String((item as any)?.card?.id || '').trim() === sourceId)) {
       return false;
     }
-    return stackItemMatchesCounterTargetKind(state, item, ctx, targetKind);
+    return stackItemMatchesCounterTargetKind(state, item, ctx, targetKind, step);
   });
 }
 
@@ -377,6 +442,7 @@ export function applyCounterSpellStep(
   const combined = counterSpellStepCombinedText(step);
   const eachOpponentStack = /\beach\s+spell and ability your opponents control\b/i.test(combined)
     || /\bfor each spell and ability your opponents control\b/i.test(combined);
+  const eachSpellYouDontControl = /\beach\s+spell\s+you\s+(?:don't|do\s+not)\s+control\b/i.test(combined);
   const bulkAllOtherSpells = /\ball other spells\b/i.test(combined);
   const bulkAllAbilities = /\bcounter all abilities\b/i.test(combined)
     || (/\ball abilities\b/i.test(combined) && bulkAllOtherSpells);
@@ -384,15 +450,15 @@ export function applyCounterSpellStep(
   // Untargeted wipes must not collapse to a leftover targetSpellId (cast-time
   // stamp, Hive Mind retarget metadata, or a bound triggering spell). Nested
   // per-item applies set skipBulkStackWipe so they take the single-object path.
-  if ((eachOpponentStack || bulkAllOtherSpells || bulkAllAbilities) && !ctx.skipBulkStackWipe) {
+  if ((eachOpponentStack || eachSpellYouDontControl || bulkAllOtherSpells || bulkAllAbilities) && !ctx.skipBulkStackWipe) {
     const controllerId = String(ctx.controllerId || '').trim();
     let bulkKind: CounterStackTargetKind = targetKind;
     if (bulkAllOtherSpells && bulkAllAbilities) bulkKind = 'spell_or_ability';
     else if (bulkAllAbilities && !bulkAllOtherSpells) bulkKind = 'ability';
     else if (bulkAllOtherSpells) bulkKind = 'spell';
-    const bulkItems = filterCounterStackCandidates(state, stackItems, ctx, bulkKind)
+    const bulkItems = filterCounterStackCandidates(state, stackItems, ctx, bulkKind, step)
       .filter((item) => {
-        if (!eachOpponentStack) return true;
+        if (!eachOpponentStack && !eachSpellYouDontControl) return true;
         const itemController = String(item?.controller || item?.controllerId || '').trim();
         return Boolean(itemController) && itemController !== controllerId;
       });
@@ -432,7 +498,7 @@ export function applyCounterSpellStep(
     };
   }
   const targetLabel = targetKind === 'ability' ? 'ability' : targetKind === 'spell_or_ability' ? 'spell or ability' : 'spell';
-  const candidates = filterCounterStackCandidates(state, stackItems, ctx, targetKind);
+  const candidates = filterCounterStackCandidates(state, stackItems, ctx, targetKind, step);
 
   let targetStackItem = isSelfReferentialCounterSpellStep(step)
     ? resolveSelfReferentialCounterStackItem(stackItems, state, ctx, targetKind)
@@ -452,7 +518,7 @@ export function applyCounterSpellStep(
 
   if (!targetStackItem && directTargetId && candidates.length === 0) {
     const directStackItem = stackItems.find(item => String((item as any)?.id || '').trim() === directTargetId);
-    if (directStackItem && stackItemMatchesCounterTargetKind(state, directStackItem, ctx, targetKind)) {
+    if (directStackItem && stackItemMatchesCounterTargetKind(state, directStackItem, ctx, targetKind, step)) {
       targetStackItem = directStackItem;
     }
   }
@@ -516,11 +582,21 @@ export function applyCounterSpellStep(
     ).trim() || targetStackItemId;
 
     const abilityMutation = counterStackObjectReplayMutation(targetStackItem, 'cease');
+    const abilityController = String(
+      (targetStackItem as any)?.controller || (targetStackItem as any)?.controllerId || '',
+    ).trim();
     return {
       applied: true,
       state: withUpdatedCounterSpellStack(state, updatedStack),
       log: [`Countered ability ${abilityDesc}`],
-      lastMovedCards: [],
+      lastMovedCards: [{
+        id: targetStackItemId,
+        counteredStackItemId: targetStackItemId,
+        controller: abilityController,
+        controllerId: abilityController,
+        owner: String((targetStackItem as any)?.owner || (targetStackItem as any)?.ownerId || abilityController).trim(),
+        name: abilityDesc,
+      }],
       ...(abilityMutation ? { replayMutations: [abilityMutation] } : {}),
     };
   }
@@ -546,6 +622,19 @@ export function applyCounterSpellStep(
 
   const movedCard = (targetStackItem as any)?.card || targetStackItem;
   const targetName = String((targetStackItem as any)?.card?.name || (targetStackItem as any)?.name || targetStackItemId).trim() || targetStackItemId;
+  const stackController = String(
+    (targetStackItem as any)?.controller || (targetStackItem as any)?.controllerId || ownerId,
+  ).trim();
+  const stackTargets = (targetStackItem as any)?.targets;
+  const stampedMoved = {
+    ...(movedCard as any),
+    controller: stackController || ownerId,
+    controllerId: stackController || ownerId,
+    owner: ownerId,
+    ownerId,
+    counteredStackItemId: targetStackItemId,
+    ...(Array.isArray(stackTargets) ? { targets: stackTargets } : {}),
+  };
 
   // Copied spells can cease instead of changing zones (ceaseOnCounter).
   if ((movedCard as any)?.ceaseOnCounter === true || (targetStackItem as any)?.ceaseOnCounter === true) {
@@ -554,7 +643,7 @@ export function applyCounterSpellStep(
       applied: true,
       state: withUpdatedCounterSpellStack(state, updatedStack),
       log: [`Countered copied spell ${targetName} (ceased to exist)`],
-      lastMovedCards: [],
+      lastMovedCards: [stampedMoved],
       ...(ceaseMutation ? { replayMutations: [ceaseMutation] } : {}),
     };
   }
@@ -589,7 +678,7 @@ export function applyCounterSpellStep(
     if (String(player?.id || '').trim() !== ownerId) return player;
     if (shouldExile) {
       const exile = Array.isArray(player?.exile) ? [...player.exile] : [];
-      const stamped = { ...(movedCard as any), zone: 'exile' };
+      const stamped = { ...stampedMoved, zone: 'exile' };
       return {
         ...player,
         exile: [...exile, stamped],
@@ -601,8 +690,8 @@ export function applyCounterSpellStep(
       || (targetStackItem as any)?.isCommander === true
       || (targetStackItem as any)?.commander === true;
     const graveyardCard = commanderSpell
-      ? { ...(movedCard as any), isCommander: true }
-      : movedCard;
+      ? { ...stampedMoved, isCommander: true }
+      : stampedMoved;
     return {
       ...player,
       graveyard: [...graveyard, ...stampCardsPutIntoGraveyardThisTurn(state, [graveyardCard])],
@@ -610,8 +699,8 @@ export function applyCounterSpellStep(
   });
 
   const zoneCard = shouldExile
-    ? { ...(movedCard as any), zone: 'exile' }
-    : movedCard;
+    ? { ...stampedMoved, zone: 'exile' }
+    : stampedMoved;
   const spellMutation = counterStackObjectReplayMutation(
     targetStackItem,
     shouldExile ? 'exile' : 'graveyard',
@@ -628,7 +717,7 @@ export function applyCounterSpellStep(
         ? `Countered spell ${targetName} (exiled)`
         : `Countered spell ${targetName}`,
     ],
-    lastMovedCards: [movedCard],
+    lastMovedCards: [stampedMoved],
     ...(spellMutation ? { replayMutations: [spellMutation] } : {}),
   };
 }

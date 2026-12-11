@@ -374,6 +374,19 @@ export function extractModalModesFromOracleText(oracleText: string): OracleModal
   return { minModes, maxModes, normalMinModes, normalMaxModes, entwineCost, options, allOptionsHaveTargets };
 }
 
+/** "• Target artifact card" under "Return those cards from your graveyard". */
+function isBareTargetModeBullet(text: string): boolean {
+  const normalized = String(text || '').replace(/[.]+$/g, '').trim();
+  return /^target\s+(?:[a-z0-9'/-]+\s+){0,8}(?:cards?|creatures?|permanents?|artifacts?|enchantments?|lands?|planeswalkers?|instants?|sorceries?)$/i.test(normalized);
+}
+
+function modeStepEffectText(mode: { steps?: readonly { raw?: string }[] }): string {
+  const sentences = (mode.steps || [])
+    .map((step) => String(step?.raw || '').trim())
+    .filter(Boolean);
+  return sentences.filter((text, index) => sentences.indexOf(text) === index).join(' ');
+}
+
 /**
  * When Oracle IR spell primary is enabled, align cast-time modal option ids with
  * IR choose_mode labels while preserving legacy min/max/entwine/teamwork metadata.
@@ -391,7 +404,7 @@ export function extractModalModesForSpellCast(
     const ir = parseOracleTextToIR(oracleText, spellName);
     let chooseModeStep:
       | {
-          modes?: readonly { label?: string; raw?: string; pCost?: number }[];
+          modes?: readonly { label?: string; raw?: string; pCost?: number; steps?: readonly { raw?: string }[] }[];
           minModes?: number;
           maxModes?: number;
           canRepeatModes?: boolean;
@@ -427,14 +440,19 @@ export function extractModalModesForSpellCast(
     const options = irModes.map((mode, idx) => {
       const irRaw = String(mode.raw || mode.label || '').trim();
       const printed = String((printedOptions[idx] as { raw?: string } | undefined)?.raw || '').trim();
-      const raw = printed || irRaw;
-      const label = raw.length > 60 ? `${raw.slice(0, 57)}...` : raw;
+      const bullet = printed || irRaw;
+      const effect = modeStepEffectText(mode);
+      // A bullet that only names the target still has to carry the shared effect
+      // ("Return those cards from your graveyard") into targeting and resolution.
+      const raw = isBareTargetModeBullet(bullet) && effect && !isBareTargetModeBullet(effect) ? effect : bullet;
+      const shown = bullet || raw;
+      const label = shown.length > 60 ? `${shown.slice(0, 57)}...` : shown;
       const id = String(mode.label || `Mode ${idx + 1}`).trim();
       const pCost = Number(mode.pCost);
       return {
         id,
         label,
-        description: raw,
+        description: shown,
         raw,
         ...(Number.isFinite(pCost) && pCost > 0 ? { pCost } : {}),
       };

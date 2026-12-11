@@ -110,10 +110,8 @@ export function parseActivatedAbilities(
   
   // ======== PLANESWALKER LOYALTY ABILITIES ========
   if (typeLine.includes('planeswalker')) {
-    // Match planeswalker ability patterns: +N:, -N:, or 0: at start of line
-    // Scryfall oracle text uses plain format without brackets (e.g., "+1: Effect text")
-    // The pattern matches various dash characters: regular minus (-), en dash (–), em dash (—), and Unicode minus (−)
-    const pwAbilityPattern = /^([+−–—-]?(?:\d+|X)):\s*(.+)/gm;
+    // Loyalty lines are "+1:" or "[+1]:", including −X. Minuses may be hyphen, en dash, em dash, or Unicode minus.
+    const pwAbilityPattern = /^\[?([+−–—-]?(?:\d+|[Xx]))\]?:\s*(.+)/gm;
     let pwMatch;
     const pwText = appendGrantedLoyaltyAbilityLines(oracleText, options?.battlefield as any, options?.permanent as any);
     while ((pwMatch = pwAbilityPattern.exec(pwText)) !== null) {

@@ -109,24 +109,35 @@ export function evaluateUnlessPaysManaStep(
     .map((entry) => normalizeOracleManaCostString(String(entry || '').trim()))
     .filter(Boolean);
   const resolvedMana = resolveUnlessPaysManaCostString(state, step, ctx);
-  if (!resolvedMana && !manaOptions.length && (step.manaAmountRaw || step.whereX || step.forEachOpponentStackObjects)) {
-    return {
-      applied: false,
-      message: `Skipped unless-pays-mana step (unsupported mana cost): ${step.raw}`,
-      reason: 'failed_to_apply',
-      options: { classification: 'ambiguous' },
-    };
-  }
-
   const chosenAmountRaw = String(
     ctx.unlessPaysManaAmount
       ?? ctx.selectorContext?.unlessPaysManaAmount
       ?? '',
   ).trim();
   const chosenAmount = chosenAmountRaw ? normalizeOracleManaCostString(chosenAmountRaw) : '';
+  const answeredChoice = readUnlessPaysManaChoice(ctx);
+  // "{1} for each {E} paid this way" is resolved when the opponent is asked.
+  // That answer is applied later, after the paid-this-way count has left the context.
+  if (!resolvedMana && !manaOptions.length && (step.manaAmountRaw || step.whereX || step.forEachOpponentStackObjects)) {
+    if (answeredChoice === 'decline') {
+      return {
+        applied: true,
+        shouldApplyNestedSteps: true,
+        log: [`Resolved unless-pays-mana step (payer declined to pay): ${step.raw}`],
+      };
+    }
+    if (!(answeredChoice === 'pay' && chosenAmount)) {
+      return {
+        applied: false,
+        message: `Skipped unless-pays-mana step (unsupported mana cost): ${step.raw}`,
+        reason: 'failed_to_apply',
+        options: { classification: 'ambiguous' },
+      };
+    }
+  }
   const resolvedManaLabel = (chosenAmount && manaOptions.includes(chosenAmount))
     ? chosenAmount
-    : (resolvedMana || manaOptions[0] || step.mana);
+    : (resolvedMana || (chosenAmount && manaOptions.length === 0 ? chosenAmount : '') || manaOptions[0] || step.mana);
   const manaCost = parseSupportedManaCostString(resolvedManaLabel, Number(ctx.xValue));
   if (!manaCost) {
     const energyAmount = parseEnergyCostAmount(resolvedManaLabel || String(step.mana || ''));

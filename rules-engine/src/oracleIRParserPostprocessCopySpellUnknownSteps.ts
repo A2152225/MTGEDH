@@ -52,7 +52,12 @@ function parseCopySpellUnknownStep(
   }
 
   const leadingCopyClause = normalized.match(/^.+?,\s*(copy\s+(?:that\s+spell|the\s+spell|target\s+.+|all\s+other\s+.+|each\s+of\s+those\s+spells?.*))$/i);
-  if (leadingCopyClause && /\b(?:spell|ability|abilities)\b/i.test(String(leadingCopyClause[1] || ''))) {
+  // "If denial gets more votes, copy the spell" is a condition, not a lead-in to throw away.
+  if (
+    leadingCopyClause
+    && !/^if\s+/i.test(normalized)
+    && /\b(?:spell|ability|abilities)\b/i.test(String(leadingCopyClause[1] || ''))
+  ) {
     return parseCopySpellUnknownStep({ ...step, raw: String(leadingCopyClause[1] || '').trim() }, nextStep);
   }
 

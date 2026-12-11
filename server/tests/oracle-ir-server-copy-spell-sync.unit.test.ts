@@ -42,12 +42,14 @@ describe('queueCopySpellStackPushFromOracleIRResult', () => {
       appliedSteps: [copyStep],
       skippedSteps: [],
       automationGaps: [{
+        id: 'gap-fork-1',
         reasonCode: 'server_stack_copy_required',
         stepKind: 'copy_spell',
         raw: copyStep.raw,
         metadata: { copyCount: 1 },
       }],
     };
+    state.oracleAutomationGaps = [...result.automationGaps];
 
     const irCtx = buildOracleIRExecutionContext({
       controllerId: playerId,
@@ -77,6 +79,8 @@ describe('queueCopySpellStackPushFromOracleIRResult', () => {
     });
 
     expect(bridged).toBe(true);
+    expect(state.oracleAutomationGaps).toBeUndefined();
+    expect(result.automationGaps).toHaveLength(1);
     const stackItems = getStackItems(state.stack);
     expect(stackItems).toHaveLength(2);
     expect(stackItems.some((item: any) => item?.id === targetStackId)).toBe(true);
@@ -92,6 +96,73 @@ describe('queueCopySpellStackPushFromOracleIRResult', () => {
         copiedStackItemId: expect.any(String),
       }),
     );
+    appendEventSpy.mockRestore();
+  });
+
+  it('copies a spell that this resolution already returned to its owner hand', () => {
+    const gameId = 'test_copy_spell_returned_snapshot';
+    const playerId = 'p1';
+    const targetStackId = 'stack_bolt_returned';
+    const returnedSpell = {
+      id: targetStackId,
+      type: 'spell',
+      controller: playerId,
+      card: {
+        id: 'bolt_returned',
+        name: 'Lightning Bolt',
+        type_line: 'Instant',
+        oracle_text: 'Lightning Bolt deals 3 damage to any target.',
+      },
+      targets: [playerId],
+    };
+    const state: any = {
+      stack: { objects: [] },
+      oracleIrReturnedStackSpellSnapshots: { [targetStackId]: returnedSpell },
+    };
+    const copyStep = {
+      kind: 'copy_spell',
+      subject: 'target_spell',
+      allowNewTargets: true,
+      raw: "Copy target instant or sorcery spell, then return it to its owner's hand.",
+    } as const;
+    const result: any = {
+      appliedSteps: [copyStep],
+      skippedSteps: [],
+      automationGaps: [{
+        id: 'gap-narset-1',
+        reasonCode: 'server_stack_copy_required',
+        stepKind: 'copy_spell',
+        raw: copyStep.raw,
+        metadata: { copyCount: 1 },
+      }],
+    };
+    state.oracleAutomationGaps = [...result.automationGaps];
+    const irCtx = buildOracleIRExecutionContext({
+      controllerId: playerId,
+      sourceName: "Narset's Reversal",
+      targetSpellId: targetStackId,
+    });
+    const ctx: any = {
+      gameId,
+      state: { seq: 0 },
+      bumpSeq: vi.fn(),
+      io: { to: () => ({ emit: vi.fn() }) },
+    };
+    const appendEventSpy = vi.spyOn(db, 'appendEvent').mockImplementation(() => undefined as any);
+    const bridged = queueCopySpellStackPushFromOracleIRResult(ctx, state, result, {
+      controller: playerId,
+      sourceName: "Narset's Reversal",
+      irCtx,
+      sourceItem: {
+        copyRetargetValidTargets: [{ id: playerId, name: 'P1', type: 'player' }],
+        copyRetargetMinTargets: 1,
+        copyRetargetMaxTargets: 1,
+      },
+    });
+    expect(bridged).toBe(true);
+    expect(state.oracleIrReturnedStackSpellSnapshots).toBeUndefined();
+    const stackItems = getStackItems(state.stack);
+    expect(stackItems.filter((item: any) => item?.copiedFromStackItemId === targetStackId)).toHaveLength(1);
     appendEventSpy.mockRestore();
   });
 
@@ -366,6 +437,7 @@ describe('queueCopySpellStackPushFromOracleIRResult', () => {
       io: { to: () => ({ emit: vi.fn() }) },
     };
 
+    state.oracleAutomationGaps = [...result.automationGaps];
     const appendEventSpy = vi.spyOn(db, 'appendEvent').mockImplementation(() => undefined as any);
     const bridged = queueCopySpellStackPushFromOracleIRResult(ctx, state, result, {
       controller: playerId,
@@ -376,6 +448,7 @@ describe('queueCopySpellStackPushFromOracleIRResult', () => {
     appendEventSpy.mockRestore();
 
     expect(bridged).toBe(false);
+    expect(state.oracleAutomationGaps).toHaveLength(1);
     expect(getStackItems(state.stack)).toHaveLength(1);
     expect(getStackItems(state.stack)[0]?.id).toBe(leftoverId);
   });

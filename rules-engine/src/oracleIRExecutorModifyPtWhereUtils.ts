@@ -223,7 +223,11 @@ export function findObjectByIdInState(
   for (const player of (state.players || []) as any[]) {
     for (const zone of zones) {
       const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
-      const found = cards.find((card: any) => String((card as any)?.id || '').trim() === id) as any;
+      const found = cards.find((card: any) => {
+        const cardId = String((card as any)?.id || '').trim();
+        const counteredStackItemId = String((card as any)?.counteredStackItemId || '').trim();
+        return cardId === id || counteredStackItemId === id;
+      }) as any;
       if (found) return found;
     }
   }

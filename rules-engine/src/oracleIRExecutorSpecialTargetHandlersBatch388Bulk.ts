@@ -144,7 +144,7 @@ export function tryBatch388ExileStep(
   if (/exile it with three time counters on it instead of putting it into its owner's graveyard/i.test(raw)) {
     const itId = contextualBattlefieldIds(ctx, false)[0] || String(ctx.sourceId || '').trim();
     const match = battlefield.find((perm: any) => String(perm?.id || '').trim() === itId);
-    if (!match) return { applied: true, state, log: ['No contextual permanent to suspend-exile'] };
+    if (!match) return null;
     const card = (match as any)?.card || match;
     const ownerId = String((match as any)?.controller || controllerId).trim() as PlayerID;
     const removedIds = new Set([String((match as any)?.id || '').trim()]);

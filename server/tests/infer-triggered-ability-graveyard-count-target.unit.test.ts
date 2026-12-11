@@ -42,6 +42,17 @@ describe('inferTriggeredAbilityTargetMetadata: graveyard target vs graveyard cou
     expect(meta.requiresTarget).toBe(false);
   });
 
+  it('treats a creature type mixed with instant or sorcery as any of those graveyard cards', () => {
+    const meta = inferTriggeredAbilityTargetMetadata(
+      'When this creature enters, return target Spirit, instant, or sorcery card from your graveyard to your hand.',
+    );
+    expect(meta.targetZone).toBe('graveyard');
+    expect(meta.targetDestination).toBe('hand');
+    expect(meta.targetFilterTypes).toEqual(['spirit', 'instant', 'sorcery']);
+    expect(meta.targetFilterRequiredTypeWords).toBeUndefined();
+    expect(meta.targetType).toBeUndefined();
+  });
+
   it('still treats a target that precedes "If you do" as required', () => {
     const meta = inferTriggeredAbilityTargetMetadata(
       'When this creature enters, target creature gets +1/+1 until end of turn. If you do, draw a card.',

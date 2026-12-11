@@ -183,7 +183,26 @@ export async function handleDiscardResponse(
     }
   }
   (step as any).response = response;
-  
+
+  if ((step as any)?.revealFromHand === true) {
+    (step as any).oracleIrReferenceAmount = selections.length;
+    if (String((step as any)?.oracleIrResumeStepsJson || '').trim()) {
+      const resumeCtx = ((game as any).ctx || game) as any;
+      resumeCtx.gameId = gameId;
+      resumeCtx.state = game.state;
+      maybeResumeOracleIRStepsAfterResolution(resumeCtx, step);
+    }
+    io.to(gameId).emit('chat', {
+      id: `m_${Date.now()}`,
+      gameId,
+      from: 'system',
+      message: `${getPlayerName(game, pid)} revealed ${selections.length} card(s) from hand.`,
+      ts: Date.now(),
+    });
+    if (typeof game.bumpSeq === 'function') game.bumpSeq();
+    return;
+  }
+
   // Get player zones
   const zones = game.state?.zones?.[pid];
   if (!zones || !zones.hand) {

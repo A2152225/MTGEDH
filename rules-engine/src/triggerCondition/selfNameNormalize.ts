@@ -15,6 +15,12 @@ const TYPAL_TYPE_WORDS = new Set([
   'adventure', 'arcane', 'lesson', 'trap', 'chorus',
   'artifact', 'creature', 'enchantment', 'land', 'instant', 'sorcery', 'planeswalker', 'battle', 'kindred', 'tribal',
   'legendary', 'basic', 'snow', 'world', 'ongoing',
+  'spell', 'life', 'mana', 'damage', 'counter', 'token', 'card', 'player',
+  'power', 'toughness', 'graveyard', 'library', 'exile', 'hand', 'battlefield',
+  'turn', 'combat', 'ability', 'permanent', 'target',
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'thirty', 'forty', 'fifty', 'hundred', 'thousand',
 ].map((w) => w.toLowerCase()));
 
 function isTypalTypeWord(word: string): boolean {

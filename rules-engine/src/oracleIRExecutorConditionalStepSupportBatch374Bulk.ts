@@ -352,7 +352,21 @@ export function evaluateBatch374BulkConditionalClause(params: Batch374BulkParams
 
   if (normalizedRaw === 'that spell targets a commander you control') {
     const flag = (ctx as any)?.spellTargetsCommanderYouControl;
-    return typeof flag === 'boolean' ? flag : null;
+    if (typeof flag === 'boolean') return flag;
+    const spell = params.movedCardsFrom(params)[0] ?? params.getReferencedObject(nextState, ctx);
+    if (!spell) return null;
+    const targets = (spell as any)?.targets ?? (spell as any)?.card?.targets;
+    if (!Array.isArray(targets) || targets.length === 0) return false;
+    const yours = String(controllerId || '').trim();
+    return targets.some((target: any) => {
+      const id = String(target?.id || target || '').trim();
+      const perm = ((nextState.battlefield || []) as any[]).find(
+        (entry) => String(entry?.id || '').trim() === id,
+      );
+      if (!perm) return false;
+      const commander = Boolean(perm?.isCommander || perm?.commander || perm?.card?.isCommander);
+      return commander && String(perm?.controller || '').trim() === yours;
+    });
   }
 
   if (normalizedRaw === "it's not a vehicle" || normalizedRaw === 'it is not a vehicle') {

@@ -126,6 +126,21 @@ export function parseEffectClauseToStep(rawClause: string): OracleEffectStep {
     } as OracleEffectStep);
   }
 
+  {
+    const voteResultIf = clause.match(
+      /^if\s+([a-z0-9][a-z0-9' -]*\s+gets\s+more\s+votes(?:\s+or\s+the\s+vote\s+is\s+tied)?|the\s+vote\s+is\s+tied),\s+(.+)$/i,
+    );
+    if (voteResultIf) {
+      const effectClause = String(voteResultIf[2] || '').trim();
+      return withMeta({
+        kind: 'conditional',
+        condition: { kind: 'if', raw: String(voteResultIf[1] || '').trim() },
+        steps: [parseEffectClauseToStep(effectClause)],
+        raw: rawClause,
+      } as OracleEffectStep);
+    }
+  }
+
   if (/^if\s+it(?:'|’)?s\s+a\s+permanent\s+card,\s+they\s+put\s+it\s+onto\s+the\s+battlefield$/i.test(clause)) {
     return withMeta({
       kind: 'conditional',

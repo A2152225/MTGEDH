@@ -198,10 +198,17 @@ export function resolveUnlessPaysManaCostString(
   }
 
   if (step.whereX) {
+    const whereText = String(step.whereX || '').trim();
+    // "unless its controller pays {X}, where X is its mana value": the resolving
+    // spell has left the stack, so "its" is the spell still being countered.
+    const spellBound = Boolean(String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim());
+    const whereClause = spellBound && /^its mana value$/i.test(whereText)
+      ? "that spell's mana value"
+      : whereText;
     const resolved = evaluateModifyPtWhereX(
       state,
       controllerId,
-      `x is ${step.whereX}`,
+      `x is ${whereClause}`,
       undefined,
       ctx,
     );

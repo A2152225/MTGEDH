@@ -81,17 +81,23 @@ export function attachOracleIrResumeMetadata(
 ): Record<string, unknown> {
   const xValue = Number(params.irCtx?.xValue);
   const xValuePayload = Number.isFinite(xValue) ? { oracleIrXValue: xValue } : {};
+  const referenceAmount = Number(params.irCtx?.referenceAmount ?? payload.oracleIrReferenceAmount);
+  const referencePayload = Number.isFinite(referenceAmount)
+    ? { oracleIrReferenceAmount: Math.max(0, Math.floor(referenceAmount)) }
+    : {};
   const pending = result.pendingContinuationSteps;
   if (!Array.isArray(pending) || pending.length === 0) {
     return {
       ...payload,
       ...xValuePayload,
+      ...referencePayload,
     };
   }
 
   return {
     ...payload,
     ...xValuePayload,
+    ...referencePayload,
     oracleIrResumeStepsJson: JSON.stringify(unwrapYouDoResumeSteps(pending)),
     oracleIrControllerId: params.controller,
     oracleIrSourceId: params.sourceId,

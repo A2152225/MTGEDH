@@ -13,6 +13,14 @@ const SHORT_SELF_NAME_STOP = new Set([
   'wolf', 'spider', 'wurm', 'giant', 'ogre', 'orc', 'dwarf', 'treefolk', 'dryad', 'shaman',
   'cleric', 'rogue', 'wall', 'horror', 'skeleton', 'sliver', 'myr', 'golem', 'artifact',
   'creature', 'enchantment', 'instant', 'sorcery', 'land', 'planeswalker',
+  // Rules words that also lead a card name ("Spell Blast", "Life Burst").
+  'spell', 'life', 'mana', 'damage', 'counter', 'token', 'card', 'player',
+  'power', 'toughness', 'graveyard', 'library', 'exile', 'hand', 'battlefield',
+  'turn', 'combat', 'ability', 'permanent', 'target',
+  // Quantity words that lead a card name ("Three Tragedies", "Seven Dwarves").
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'thirty', 'forty', 'fifty', 'hundred', 'thousand',
 ]);
 
 /**
@@ -238,10 +246,12 @@ export function normalizeOracleTextSelfReferences(oracleText: string, cardName?:
     const singleWord = !/\s/.test(alias.trim());
     return text.replace(pattern, (whole: string, lead: string, _name: string, offset: number, full: string) => {
       const after = full.slice(offset + whole.length);
+      const before = full.slice(0, offset + String(lead || '').length);
+      // "a card named Life Burst" is a name to search for, not this object.
+      if (/\bnamed\s+$/i.test(before)) return whole;
       if (singleWord && /^\s+(?:target|up to|all|each|another|any|two|three|x)\b/i.test(after)) return whole;
       // "target nontoken Rebel" names the creature type, even when that word is also this card's short name.
       if (singleWord && isCreatureTypeWord(_name)) {
-        const before = full.slice(0, offset + String(lead || '').length);
         if (/(?:\btarget|\bnontoken|\btoken|\beach|\ball|\banother|\bother|\bevery|\bany|\bchoose)\s+(?:[a-z'-]+\s+){0,4}$/i.test(before)) {
           return whole;
         }

@@ -83,6 +83,7 @@ describe('oracle IR copy_spell stack push', () => {
 
     expect(result.appliedSteps.some((step) => step.kind === 'copy_spell')).toBe(true);
     expect(result.automationGaps.some((gap) => gap.reasonCode === 'server_stack_copy_required')).toBe(true);
+    expect((state.oracleAutomationGaps || []).some((gap: any) => gap.reasonCode === 'server_stack_copy_required')).toBe(false);
 
     const stackItems = getStackItems(state.stack);
     const copies = stackItems.filter(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState, PlayerID } from '../../shared/src';
 import { applyOracleIRStepsToGameState } from '../src/oracleIRExecutor';
 import { parseOracleTextToIR } from '../src/oracleIRParser';
+import { normalizeOracleTextSelfReferences } from '../src/oracleTextParserPreprocess';
 import { asGameState } from './helpers/gameStateFixture';
 
 const controllerId = 'p1' as PlayerID;
@@ -51,6 +52,36 @@ describe('printed short names mean this object', () => {
     });
     const loki = (result.state?.battlefield || []).find((perm: any) => perm.id === 'loki') as any;
     expect(Number(loki?.counters?.['+1/+1'] || 0)).toBe(2);
+  });
+
+  it('does not treat a rules word in a two-word name as this object', () => {
+    const blast = counterSteps('Counter target spell with mana value 2.', 'Spell Snare');
+    expect(String(blast[0]?.raw || '')).toMatch(/target spell/i);
+    expect(String(blast[0]?.raw || '')).not.toMatch(/this permanent/i);
+    const burst = counterSteps('Target player gains 4 life, then gains 4 life for each card named Life Burst in each graveyard.', 'Life Burst');
+    const burstText = String(burst.map((step) => step.raw).join(' '));
+    expect(burstText).toMatch(/gains 4 life/i);
+    expect(burstText).toMatch(/named Life Burst/i);
+    expect(burstText).not.toMatch(/this permanent/i);
+  });
+
+  it('does not treat a number word in a two-word name as this object', () => {
+    expect(normalizeOracleTextSelfReferences('Target player discards three cards.', 'Three Tragedies'))
+      .toBe('Target player discards three cards.');
+    expect(normalizeOracleTextSelfReferences(
+      'A deck can have up to seven cards named Seven Dwarves.',
+      'Seven Dwarves',
+    )).toBe('A deck can have up to seven cards named Seven Dwarves.');
+    const discard = counterSteps('Target player discards three cards.', 'Three Tragedies')
+      .find((step) => step.kind === 'discard') as { amount?: { kind?: string; value?: number }; raw?: string } | undefined;
+    expect(discard?.raw).toMatch(/discards three cards/i);
+    expect(discard?.amount).toEqual({ kind: 'number', value: 3 });
+    const wishes = counterSteps(
+      "Exile the top three cards of your library face down. Until your next turn, you may play those cards.",
+      'Three Wishes',
+    ).find((step) => step.kind === 'impulse_exile_top') as { amount?: { kind?: string; value?: number }; raw?: string } | undefined;
+    expect(wishes?.raw || '').not.toMatch(/this permanent/i);
+    expect(wishes?.amount).toEqual({ kind: 'number', value: 3 });
   });
 
   it('does not treat a creature type in the name as this object', () => {

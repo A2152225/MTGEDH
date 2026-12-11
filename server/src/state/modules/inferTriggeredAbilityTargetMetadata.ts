@@ -322,7 +322,20 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
         }
 
         if (!Array.isArray(targetFilterRequiredTypeWords) || targetFilterRequiredTypeWords.length === 0) {
-          if (/target\s+noncreature\s*,\s*nonland\s+card/.test(lower) || /target\s+nonland\s*,\s*noncreature\s+card/.test(lower)) {
+          // "target Spirit, instant, or sorcery card": any listed type or subtype, not only the first word.
+          const cardListMatch = lower.match(
+            /\btarget\s+((?:[a-z][a-z'-]*)(?:\s*,\s*[a-z][a-z'-]*)+(?:\s*,?\s+or\s+[a-z][a-z'-]*)?)\s+cards?\b/,
+          );
+          const cardListParts = cardListMatch
+            ? String(cardListMatch[1] || '')
+              .replace(/\s+or\s+/g, ',')
+              .split(/\s*,\s*/)
+              .map((part) => part.trim().toLowerCase())
+              .filter((part) => part && part !== 'or' && part !== 'and')
+            : [];
+          if (cardListParts.length >= 2 && cardListParts.every((part) => !part.startsWith('non'))) {
+            targetFilterTypes = cardListParts;
+          } else if (/target\s+noncreature\s*,\s*nonland\s+card/.test(lower) || /target\s+nonland\s*,\s*noncreature\s+card/.test(lower)) {
             targetFilterExcludeTypes = ['creature', 'land'];
           } else if (lower.includes('target creature or battle card')) {
             targetFilterTypes = ['creature', 'battle'];
@@ -465,12 +478,20 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
 
   // "target Symbiote" / "target Elf": a lone creature subtype names a creature target (Venom, Deadly Devourer).
   if (requiresTarget && !targetType) {
-    const subtypeMatch = lower.match(/\btarget\s+([a-z'-]+)(?:\s+([a-z'-]+))?/);
-    const subtype = subtypeMatch ? normalizeCreatureTypeWord(String(subtypeMatch[1] || '')) : null;
-    const next = String(subtypeMatch?.[2] || '');
-    if (subtype && !/^(?:or|and|card|cards|spell|spells|permanent|permanents|token|tokens)$/.test(next)) {
-      targetType = 'creature';
-      targetFilterRequiredTypeWords = [...(targetFilterRequiredTypeWords || []), subtype];
+    const subtypeMatch = lower.match(/\btarget\s+([a-z'-]+)/);
+    const afterSubtype = subtypeMatch && subtypeMatch.index != null
+      ? lower.slice(subtypeMatch.index + subtypeMatch[0].length)
+      : '';
+    // A comma continues a type list ("Spirit, instant, or sorcery"), not a lone subtype.
+    // "target Symbiote, where X is ..." is still that one subtype.
+    const listContinues = /^\s*,\s*(?!where\b)[a-z]/.test(afterSubtype);
+    if (subtypeMatch && !listContinues) {
+      const subtype = normalizeCreatureTypeWord(String(subtypeMatch[1] || ''));
+      const next = String(afterSubtype.match(/^\s+([a-z'-]+)/)?.[1] || '');
+      if (subtype && !/^(?:or|and|card|cards|spell|spells|permanent|permanents|token|tokens)$/.test(next)) {
+        targetType = 'creature';
+        targetFilterRequiredTypeWords = [...(targetFilterRequiredTypeWords || []), subtype];
+      }
     }
   }
 

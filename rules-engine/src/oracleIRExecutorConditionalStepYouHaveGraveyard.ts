@@ -592,9 +592,20 @@ export function tryEvaluateConditionalYouHaveGraveyard(
     if (voteWinnerMatch) {
       const expected = String(voteWinnerMatch[1] || '').trim().toLowerCase();
       const winningVoteChoice = deriveWinningVoteChoice(ctx);
-      const actual = winningVoteChoice === null ? '' : String(winningVoteChoice || '').trim().toLowerCase();
-      if (!expected || !actual) return null;
-      return actual === expected;
+      if (!expected || typeof winningVoteChoice === 'undefined') return null;
+      if (winningVoteChoice === null) return false;
+      return String(winningVoteChoice).trim().toLowerCase() === expected;
+    }
+  }
+
+  {
+    const voteOrTieMatch = normalizedRaw.match(/^([a-z0-9][a-z0-9' -]*) gets more votes or the vote is tied$/i);
+    if (voteOrTieMatch) {
+      const expected = String(voteOrTieMatch[1] || '').trim().toLowerCase();
+      const winningVoteChoice = deriveWinningVoteChoice(ctx);
+      if (!expected || typeof winningVoteChoice === 'undefined') return null;
+      if (winningVoteChoice === null) return true;
+      return String(winningVoteChoice).trim().toLowerCase() === expected;
     }
   }
 

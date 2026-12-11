@@ -78,6 +78,8 @@ function findSnapshotById(snapshots: readonly any[], id: string): any | null {
   for (let i = snapshots.length - 1; i >= 0; i -= 1) {
     const snapshot = snapshots[i];
     if (normalizeId((snapshot as any)?.id) === normalizedId) return snapshot;
+    // Countered spells are remembered by the stack id, while the moved card keeps its card id.
+    if (normalizeId((snapshot as any)?.counteredStackItemId) === normalizedId) return snapshot;
   }
   return null;
 }

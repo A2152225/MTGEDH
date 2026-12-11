@@ -119,11 +119,28 @@ describe('outcome sweep harness gaps', () => {
     seedCardTargetNeeds(crew, 'crew 6');
     expect(crew.battlefield[0].card.power).toBe('6');
     expect(sourceSituationCounters('Remove an oil counter from this creature: Draw a card.')).toEqual({ oil: 2 });
+    expect(sourceSituationCounters('{2}{W}: Adapt 1. (If this creature has no +1/+1 counters on it, put a +1/+1 counter on it.)\nWhenever one or more +1/+1 counters are put on this creature, it gains double strike until end of turn.')).toBeUndefined();
     expect(sourcePermanent({ name: 'Sweep Vat', type_line: 'Artifact', oracle_text: 'Remove a +1/+1 counter from this artifact: Draw a card.' } as any).counters).toEqual({ '+1/+1': 2 });
 
     const stack = { stack: [] as any[] };
     seedSituationStack(stack, 'Counter target spell.');
     expect(stack.stack.map((item: any) => item.card?.type_line || item.type).sort()).toEqual(['Creature — Bear', 'Instant', 'Instant']);
+    const green = { stack: [] as any[] };
+    seedSituationStack(green, 'Counter target green spell.');
+    expect(green.stack).toHaveLength(1);
+    expect(green.stack[0].card.mana_cost).toBe('{G}');
+    const colorless = { stack: [] as any[] };
+    seedSituationStack(colorless, 'Counter target colorless spell.');
+    expect(colorless.stack).toHaveLength(1);
+    expect(colorless.stack[0].card.mana_cost).toBe('{1}');
+    const gold = { stack: [] as any[] };
+    seedSituationStack(gold, 'Counter target multicolored spell.');
+    expect(gold.stack).toHaveLength(1);
+    expect(gold.stack[0].card.mana_cost).toBe('{W}{U}');
+    const spirit = { stack: [] as any[] };
+    seedSituationStack(spirit, 'Counter target Spirit or Arcane spell.');
+    expect(spirit.stack).toHaveLength(1);
+    expect(spirit.stack[0].card.type_line).toBe('Instant — Spirit');
     const ability = { stack: [] as any[] };
     seedSituationStack(ability, 'Counter target activated ability.');
     expect(ability.stack.map((item: any) => item.type)).toEqual(['ability']);

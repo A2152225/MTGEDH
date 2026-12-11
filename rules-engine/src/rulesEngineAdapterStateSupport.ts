@@ -401,6 +401,18 @@ export function checkLegendRuleForState(args: {
   return { state: updatedState, sacrificed, logs };
 }
 
+function graveyardStillHasCard(state: GameState, cardId: string): boolean {
+  const wanted = String(cardId || '').trim();
+  if (!wanted) return false;
+  const piles: any[][] = [];
+  for (const player of state.players || []) {
+    if (Array.isArray((player as any)?.graveyard)) piles.push((player as any).graveyard);
+    const zonePile = (state as any).zones?.[String((player as any)?.id || '')]?.graveyard;
+    if (Array.isArray(zonePile)) piles.push(zonePile);
+  }
+  return piles.some((pile) => pile.some((card: any) => String(card?.id || '').trim() === wanted));
+}
+
 export function checkAuraAttachmentForState(args: {
   gameId: string;
   state: GameState;
@@ -421,6 +433,18 @@ export function checkAuraAttachmentForState(args: {
 
     const attachedToId = perm.attachedTo || perm.enchanting;
     if (!attachedToId) {
+      // Animate Dead enters unattached, then its enter ability returns the
+      // creature card it targeted and attaches. Putting the Aura into the
+      // graveyard first makes that ability's "if it's on the battlefield" fail.
+      const pendingCardId = String(perm.enchantedGraveyardCardId || perm.card?.enchantedGraveyardCardId || '').trim();
+      const oracle = String(perm.card?.oracle_text || perm.oracle_text || '');
+      if (
+        pendingCardId
+        && /enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracle)
+        && graveyardStillHasCard(state, pendingCardId)
+      ) {
+        continue;
+      }
       detached.push(perm.id);
       logs.push(`${perm.card?.name || 'Aura'} put into graveyard (not attached)`);
       updatedState = movePermanentToGraveyard(updatedState, perm);

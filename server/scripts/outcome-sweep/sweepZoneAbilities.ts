@@ -12,8 +12,13 @@ import { needsStackTarget, normalizeSelfName } from './sweepFamilies.js';
 
 /** Activated abilities whose cost has {X}: the client asks for X first and sends xValue (X = 1 here). */
 export function activationXValue(ability: { cost?: string; fullText?: string }): { xValue?: number } {
-  const cost = String(ability.cost || String(ability.fullText || '').split(':')[0] || '');
-  return /\{x\}/i.test(cost) ? { xValue: 1 } : {};
+  const cost = String(ability.cost || String(ability.fullText || '').split(':')[0] || '')
+    .trim()
+    .replace(/[−–—]/g, '-');
+  if (/\{x\}/i.test(cost)) return { xValue: 1 };
+  // Loyalty −X / +X: the chosen X is the X in the effect (CR 107.3m). The sweep uses 1.
+  if (/^\[?[+-]?x\]?$/i.test(cost)) return { xValue: 1 };
+  return {};
 }
 
 /** A cycling keyword line: "cycling {2}", "basic landcycling {1}{g}", "cycling—pay 2 life", not text that only mentions cycling. */

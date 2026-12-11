@@ -114,6 +114,5 @@ export function tryResolveInstantSorceryOracleIrSpell(
   } else if (isOracleIrSpellPrimaryEnabled()) {
     debug(2, `[tryResolveInstantSorceryOracleIrSpell] ${effectiveCard?.name || 'spell'} resolved via Oracle IR primary path (${irSpellOutcome.applied} step(s))`);
   }
-
   return { oracleIrSpellHandled, spellSpec };
 }

@@ -268,7 +268,12 @@ export function evaluateBatch376BulkConditionalClause(params: Batch376BulkParams
 
   if (normalizedRaw === 'you win the bidding') {
     const flag = (ctx as any)?.wonBidding ?? (ctx as any)?.youWinTheBidding;
-    return typeof flag === 'boolean' ? flag : null;
+    if (typeof flag === 'boolean') return flag;
+    const highBidder = String(((ctx as any).highBidderPlayerId ?? ctx.selectorContext?.highBidderPlayerId) || '').trim();
+    const controller = String(controllerId || '').trim();
+    if (highBidder) return Boolean(controller) && highBidder === controller;
+    // Assisted bidding treats the controller as the high bidder, matching high_bidder.
+    return controller ? true : null;
   }
 
   if (normalizedRaw === 'its madness cost was paid') {

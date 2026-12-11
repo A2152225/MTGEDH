@@ -124,7 +124,9 @@ export function sourceSituationCounters(text: string): Record<string, number> | 
   const lower = String(text || '').toLowerCase();
   const counters: Record<string, number> = {};
   const fromThis = /(?:from|on) (?:this|~|it)\b/.test(lower);
-  if (fromThis && /\+1\/\+1 counters?\b/.test(lower) && /\b(?:remove|double)\b/.test(lower)) counters['+1/+1'] = 2;
+  // "double strike" is not "double the +1/+1 counters on this".
+  const doublesOrRemovesPlusCounters = /\b(?:remove|double)\b[^.]{0,48}\+1\/\+1 counters?\b/.test(lower);
+  if (fromThis && doublesOrRemovesPlusCounters) counters['+1/+1'] = 2;
   const named = lower.match(/\bremove (?:a|an|one|two|three|x|\d+) ([a-z][a-z ]*?) counters? from (?:this|~|it)\b/);
   if (named) {
     const key = named[1].replace(/\s+counter$/, '').trim().split(/\s+/)[0];
@@ -406,6 +408,49 @@ export function seedSituationBoards(state: any, text: string): void {
   }
 }
 
+const QUALIFIED_SPELL_COLOR: Record<string, string> = {
+  white: '{W}', blue: '{U}', black: '{B}', red: '{R}', green: '{G}',
+};
+
+/** One spell that satisfies "target green/colorless/non-Faerie spell", so a qualified counter has a legal target. */
+function seedOneQualifiedSpell(state: any, lower: string): boolean {
+  const match = lower.match(/\btarget\s+((?:non-)?[a-z]+(?:\s+(?:or\s+)?(?:non-)?[a-z]+){0,3})\s+spell\b/);
+  if (!match) return false;
+  const words = match[1].split(/\s+or\s+/)[0].split(/\s+/).filter((word) => word && word !== 'or');
+  if (words.length === 0) return false;
+  const colorWord = words.find((word) => QUALIFIED_SPELL_COLOR[word]);
+  const colorless = words.includes('colorless');
+  const multicolored = words.includes('multicolored');
+  const creature = words.includes('creature') && !words.includes('noncreature');
+  const artifact = words.includes('artifact');
+  const subtype = words.find((word) =>
+    !QUALIFIED_SPELL_COLOR[word]
+    && !['colorless', 'multicolored', 'creature', 'noncreature', 'artifact', 'enchantment', 'instant', 'sorcery', 'planeswalker'].includes(word)
+    && !word.startsWith('non'),
+  );
+  let typeLine = creature ? 'Creature — Bear' : artifact ? 'Artifact' : 'Instant';
+  if (subtype) {
+    const title = subtype.charAt(0).toUpperCase() + subtype.slice(1);
+    typeLine = typeLine.includes('—') ? typeLine.replace('Bear', title) : `${typeLine} — ${title}`;
+  }
+  const controller = /\byou control\b/.test(lower) && !/\bopponent controls\b/.test(lower) ? SWEEP_P1 : SWEEP_P2;
+  const item = {
+    id: `sweep_stack_qualified_${controller}`,
+    type: 'spell',
+    controller,
+    canBeCountered: true,
+    card: {
+      id: `sweep_stack_qualified_${controller}_card`,
+      name: colorless ? 'Sweep Relic' : creature ? 'Sweep Cub' : 'Sweep Spark',
+      type_line: typeLine,
+      mana_cost: colorless ? '{1}' : multicolored ? '{W}{U}' : colorWord ? QUALIFIED_SPELL_COLOR[colorWord] : '{R}',
+      cmc: multicolored ? 2 : 1,
+    },
+  };
+  if (!state.stack.some((entry: any) => entry?.id === item.id)) state.stack.push(item);
+  return true;
+}
+
 /** A spell (and, when the text asks, an ability) on the stack for counter and copy effects. */
 export function seedSituationStack(state: any, text: string): void {
   const lower = String(text || '').toLowerCase();
@@ -425,6 +470,15 @@ export function seedSituationStack(state: any, text: string): void {
   const push = (item: any) => {
     if (!state.stack.some((entry: any) => entry?.id === item.id)) state.stack.push(item);
   };
+  if (seedOneQualifiedSpell(state, lower)) {
+    if (wantsAbility) {
+      push({
+        id: 'sweep_stack_ability', type: 'ability', controller: SWEEP_P2, isManaAbility: false,
+        sourceName: 'Sweep Trinket', description: 'Draw a card.',
+      });
+    }
+    return;
+  }
   if (wantsInstant) {
     for (const pid of controllers) {
       push({

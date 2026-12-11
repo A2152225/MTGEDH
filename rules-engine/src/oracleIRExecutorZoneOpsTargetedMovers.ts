@@ -21,6 +21,7 @@ import type { MoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSing
 import { cardMatchesMoveZoneSingleTargetCriteria } from './oracleIRExecutorZoneOpsSingleTargetMatchers';
 import { getCardTypeLineLower } from './oracleIRExecutorZoneOpsThisWayParsers';
 import { canPermanentLegallyAttachTo } from './oracleIRExecutorAttachLegality';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 
 export function moveTargetedCardFromGraveyard(
   state: GameState,
@@ -51,7 +52,7 @@ export function moveTargetedCardFromGraveyard(
   const wantedId = String(targetCardId || '').trim();
   if (!wantedId) return { kind: 'impossible' };
 
-  const graveyard = Array.isArray(player.graveyard) ? [...player.graveyard] : [];
+  const graveyard = [...readPlayerZoneCards(state, playerId, player, 'graveyard')];
   const index = graveyard.findIndex(card => String((card as any)?.id || '').trim() === wantedId);
   if (index < 0) return { kind: 'impossible' };
 
@@ -80,13 +81,17 @@ export function moveTargetedCardFromGraveyard(
       };
     }
 
-    const hand = Array.isArray(player.hand) ? [...player.hand] : [];
+    const hand = [...readPlayerZoneCards(state, playerId, player, 'hand')];
     const updatedPlayers = state.players.map(p =>
-      p.id === playerId ? ({ ...(p as any), graveyard: kept, hand: [...hand, card] } as any) : p
+      p.id === playerId ? ({ ...(p as any) } as any) : p
     );
+    const nextState = { ...state, players: updatedPlayers as any } as GameState;
+    const nextPlayer = (nextState.players as any[]).find((entry) => entry.id === playerId);
+    writePlayerZoneCards(nextState, playerId, nextPlayer, 'graveyard', kept);
+    writePlayerZoneCards(nextState, playerId, nextPlayer, 'hand', [...hand, card]);
     return {
       kind: 'applied',
-      state: { ...state, players: updatedPlayers as any } as any,
+      state: nextState,
       log: [`${playerId} returns 1 card from graveyard to hand`],
       movedCards: [card],
     };

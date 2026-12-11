@@ -22,7 +22,8 @@ import { moveTargetedCardFromGraveyard, moveTargetedCardFromHand } from './oracl
 
 export function exileContextualThatCardFromPlayerZones(
   state: GameState,
-  ctx: OracleIRExecutionContext
+  ctx: OracleIRExecutionContext,
+  step?: { readonly raw?: string },
 ): BattlefieldStepHandlerResult | null {
   const opponentId = resolveTargetOpponentPlayerId(ctx);
   const chosenName = String(ctx.selectorContext?.chosenCardName || '').trim().toLowerCase();
@@ -75,6 +76,11 @@ export function exileContextualThatCardFromPlayerZones(
     }
   }
 
+  if (/instead of putting it into/i.test(String(step?.raw || ''))) {
+    const countered = exileLastCounteredCard(state, ctx, step);
+    if (countered) return countered;
+  }
+
   const fallbackId = pickArtifactOrCreatureFromPlayerZone(state, opponentId, 'hand');
   if (!fallbackId) return null;
   const exiled = exileCardFromZoneLocation(state, { playerId: opponentId, zone: 'hand' }, fallbackId);
@@ -85,6 +91,65 @@ export function exileContextualThatCardFromPlayerZones(
         lastExiledCardCount: 1,
       }
     : null;
+}
+
+const TIME_COUNTER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
+function timeCountersFromRaw(raw: string | undefined): number | null {
+  const match = String(raw || '').match(
+    /\bwith\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+time\s+counters?\b/i,
+  );
+  if (!match) return null;
+  const token = String(match[1] || '').toLowerCase();
+  const amount = TIME_COUNTER_WORDS[token] ?? Number(token);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function stampTimeCounters(state: GameState, cardId: string, time: number): GameState {
+  return {
+    ...state,
+    players: (state.players || []).map((player: any) => {
+      const exile = Array.isArray(player?.exile) ? player.exile : [];
+      if (!exile.some((card: any) => String(card?.id || '').trim() === cardId)) return player;
+      return {
+        ...player,
+        exile: exile.map((card: any) =>
+          String(card?.id || '').trim() === cardId
+            ? { ...card, counters: { ...(card?.counters || {}), time } }
+            : card,
+        ),
+      };
+    }) as any,
+  };
+}
+
+function exileLastCounteredCard(
+  state: GameState,
+  ctx: OracleIRExecutionContext,
+  step?: { readonly raw?: string },
+): BattlefieldStepHandlerResult | null {
+  const cards = Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [];
+  for (const card of cards) {
+    const cardId = String((card as any)?.id || '').trim();
+    if (!cardId) continue;
+    const location = findCardZoneLocation(state, cardId);
+    if (!location || location.zone !== 'graveyard') continue;
+    const exiled = exileCardFromZoneLocation(state, location, cardId);
+    if (!exiled) continue;
+    const time = timeCountersFromRaw(step?.raw);
+    const moved = time === null ? card : { ...(card as any), counters: { ...((card as any)?.counters || {}), time } };
+    return {
+      applied: true,
+      state: time === null ? exiled.state : stampTimeCounters(exiled.state, cardId, time),
+      log: exiled.log.length > 0 ? exiled.log : [`Exiled countered card ${cardId} instead of its owner's graveyard`],
+      lastMovedCards: [moved],
+      lastExiledCards: [moved],
+      lastExiledCardCount: 1,
+    };
+  }
+  return null;
 }
 
 export function exileTheChosenCardsFromPlayerZones(
@@ -200,14 +265,14 @@ export function normalizeExileTargetReferenceText(value: string): string {
   return normalizeBattlefieldTargetReferenceText(value)
     .replace(/^(?:devoid|convoke|delve|flash|cascade|storm|rebound)\s+/i, '')
     .replace(/^exile\s+/i, '')
-    .replace(
-      /\s+with\s+(?:\d+|a|an|x|one|two|three|four|five|six|seven|eight|nine|ten)\s+time\s+counters?\s+on\s+it$/i,
-      ''
-    )
     .replace(/\s+if\s+it(?:'s| is)\s+an?\s+(?:instant|sorcery)(?:\s+or\s+(?:instant|sorcery))?\s+card$/i, '')
     .replace(/\s+until\s+this\s+(?:creature|permanent|card|aura|enchantment|artifact)\s+leaves\s+the\s+battlefield$/i, '')
     .replace(/\s+instead\s+of\s+putting\s+it\s+into\s+(?:its owner's|your|a)\s+graveyard(?:\s+as\s+it\s+resolves)?$/i, '')
     .replace(/\s+instead\s+of\s+putting\s+(?:it|that spell)\s+into\s+(?:its owner's|your|a)\s+graveyard(?:\s+as\s+it\s+resolves)?$/i, '')
+    .replace(
+      /\s+with\s+(?:\d+|a|an|x|one|two|three|four|five|six|seven|eight|nine|ten)\s+time\s+counters?\s+on\s+it$/i,
+      ''
+    )
     .replace(/\s+instead\s+of\s+putting\s+it\s+anywhere\s+else$/i, '')
     .replace(/\s+unless\s+you\s+sacrifice\s+another\s+creature$/i, '')
     .replace(/\s+face\s+down$/i, '')

@@ -12,6 +12,8 @@ import type {
   OracleIRExecutionResult,
 } from '../../../../../rules-engine/src/oracleIRExecutor.js';
 import { resolvePlayers } from '../../../../../rules-engine/src/oracleIRExecutorPlayerUtils.js';
+import { cardMatchesLookChooseSelector } from '../../../../../rules-engine/src/oracleIRExecutorPlayerLookChooseSelector.js';
+import { readPlayerZoneCards } from '../../../../../rules-engine/src/oracleIRExecutorPlayerZoneAccess.js';
 import { collectDiscardSelectionOptionsForStep } from '../../../../../rules-engine/src/oracleIRExecutorPlayerStepHandlers.js';
 import { getProliferateChoiceTargets } from '../../../../../rules-engine/src/oracleIRExecutorKeywordStepHandlers.js';
 import type { GameContext } from '../../context.js';
@@ -221,6 +223,86 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
     sourceId,
     sourceName,
   }, keptUntilAnswered);
+  queueRevealAnyNumberFromHandPrompts(ctx, state, result, params);
+}
+
+function queueRevealAnyNumberFromHandPrompts(
+  ctx: GameContext,
+  state: any,
+  result: OracleIRExecutionResult,
+  params: {
+    controller: PlayerID;
+    sourceName?: string;
+    sourceId?: string;
+    irCtx: OracleIRExecutionContext;
+  },
+): void {
+  const gameId = String((ctx as any).gameId || '').trim();
+  if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return;
+  const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
+  const sourceId = String(params.sourceId || '').trim() || undefined;
+
+  for (const gap of result.automationGaps || []) {
+    if (!isOracleIrPlayerChoiceGap(gap) || String(gap.stepKind || '') !== 'reveal_hand') continue;
+    const step = findSkippedOracleStep(result, gap);
+    const raw = String((step as any)?.raw || gap.raw || '').trim();
+    const filterMatch = raw.match(/^reveal\s+any\s+number\s+of\s+(.+?)\s+cards\s+in\s+your\s+hand\.?$/i);
+    if (!step || step.kind !== 'reveal_hand' || !filterMatch) continue;
+
+    const players = resolvePlayers(state, (step as any).who, params.irCtx);
+    const playerId = (players[0] || params.controller) as PlayerID;
+    const player = (state.players || []).find((entry: any) => String(entry?.id || '') === String(playerId));
+    const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+    const filterText = String(filterMatch[1] || '').trim();
+    const options = hand
+      .filter((card: any) => cardMatchesLookChooseSelector(card, filterText))
+      .map((card: any) => {
+        const id = String(card?.id || card?.card?.id || '').trim();
+        const label = String(card?.name || card?.card?.name || 'Unknown').trim() || 'Unknown';
+        return id ? { id, label, description: label } : null;
+      })
+      .filter(Boolean);
+    if (options.length === 0) continue;
+
+    const queuedStep = ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+      type: ResolutionStepType.DISCARD_SELECTION,
+      playerId,
+      description: `${sourceName}: ${raw}`,
+      mandatory: true,
+      sourceId,
+      sourceName,
+      hand: options,
+      discardCount: 0,
+      minDiscardCount: 0,
+      maxDiscardCount: options.length,
+      anyNumberDiscard: true,
+      currentHandSize: options.length,
+      maxHandSize: 0,
+      reason: 'effect',
+      revealFromHand: true,
+      ...(params.irCtx?.targetSpellId ? { oracleIrTargetSpellId: params.irCtx.targetSpellId } : {}),
+    } as any, result, params) as any);
+    appendQueuedResolutionPromptEvent(ctx, {
+      playerId,
+      sourceId,
+      queuedResolutionStep: queuedStep,
+    });
+    const kept = (result.automationGaps || []).filter((gap) => !(
+      gap.classification === 'player_choice'
+      && String(gap.stepKind || '') === 'reveal_hand'
+      && String(gap.raw || '').trim() === raw
+    ));
+    if (kept.length !== (result.automationGaps || []).length) {
+      (result as unknown as { automationGaps: typeof kept }).automationGaps = kept;
+      if (Array.isArray(state?.oracleAutomationGaps)) {
+        state.oracleAutomationGaps = state.oracleAutomationGaps.filter((gap: any) => !(
+          gap?.classification === 'player_choice'
+          && String(gap?.stepKind || '') === 'reveal_hand'
+          && String(gap?.raw || '').trim() === raw
+        ));
+      }
+    }
+  }
 }
 
 export function queueProliferateChoicePromptsFromOracleIRResult(

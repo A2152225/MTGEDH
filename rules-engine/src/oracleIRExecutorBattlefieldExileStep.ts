@@ -600,7 +600,7 @@ export function applyExileStep(
   }
 
   if (/^(?:that card|it)$/i.test(normalizedExileTargetText)) {
-    const contextualExile = exileContextualThatCardFromPlayerZones(state, ctx);
+    const contextualExile = exileContextualThatCardFromPlayerZones(state, ctx, step);
     if (contextualExile) return contextualExile;
   }
 
@@ -713,7 +713,7 @@ export function applyExileStep(
   }
 
   if (/^(?:that card|it)$/i.test(normalizedExileTargetText)) {
-    const contextualExile = exileContextualThatCardFromPlayerZones(state, ctx);
+    const contextualExile = exileContextualThatCardFromPlayerZones(state, ctx, step);
     if (contextualExile) return contextualExile;
   }
 

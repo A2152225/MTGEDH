@@ -161,6 +161,8 @@ function resolveDeferredCopyTargetStackItem(
       (item: any) => String(item?.id || '').trim() === directTargetId,
     );
     if (directItem) return directItem;
+    const returned = (state as any)?.oracleIrReturnedStackSpellSnapshots?.[directTargetId];
+    if (returned && typeof returned === 'object') return returned;
     const lastKnown = resolveLiveOrLastKnownStackItem(state, triggerItem, directTargetId);
     if (lastKnown) return lastKnown;
     // Bound spell already left the stack and we have no snapshot — do not copy a different live spell.
@@ -557,6 +559,27 @@ function queueSpellCopyRetargetChoice(
 }
 
 /**
+ * The executor records `server_stack_copy_required` so this bridge can push the copy.
+ * Once the copy is on the stack, that record is no longer a missed line of text.
+ * `result.automationGaps` keeps the record: it is the signal this function already consumed.
+ */
+function forgetFulfilledServerStackCopyGap(state: any, gap: { id?: string; raw?: string }): void {
+  const list = state?.oracleAutomationGaps;
+  if (!Array.isArray(list) || list.length === 0) return;
+  const id = String(gap.id || '').trim();
+  const raw = String(gap.raw || '');
+  const index = list.findIndex((candidate: any) => {
+    if (candidate?.reasonCode !== 'server_stack_copy_required') return false;
+    if (String(candidate?.stepKind || '') !== 'copy_spell') return false;
+    if (id && String(candidate?.id || '') === id) return true;
+    return !id && raw.length > 0 && String(candidate?.raw || '') === raw;
+  });
+  if (index < 0) return;
+  list.splice(index, 1);
+  if (list.length === 0) delete state.oracleAutomationGaps;
+}
+
+/**
  * Push stack-target spell copies deferred by Oracle IR onto the server stack and
  * queue optional retarget prompts when `allowNewTargets` is set.
  */
@@ -573,15 +596,26 @@ export function queueCopySpellStackPushFromOracleIRResult(
     oracleText?: string;
   },
 ): boolean {
+  const forgetReturnedStackSpellSnapshots = () => {
+    if (state && typeof state === 'object' && (state as any).oracleIrReturnedStackSpellSnapshots) {
+      delete (state as any).oracleIrReturnedStackSpellSnapshots;
+    }
+  };
   const gaps = (result.automationGaps || []).filter(
     (gap) =>
       gap.reasonCode === 'server_stack_copy_required'
       && String(gap.stepKind || '') === 'copy_spell',
   );
-  if (gaps.length === 0) return false;
+  if (gaps.length === 0) {
+    forgetReturnedStackSpellSnapshots();
+    return false;
+  }
 
   const gameId = String((ctx as any).gameId || '').trim();
-  if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return false;
+  if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) {
+    forgetReturnedStackSpellSnapshots();
+    return false;
+  }
 
   const sourceName = String(params.sourceName || params.irCtx.sourceName || 'Spell').trim() || 'Spell';
   const triggerItem = params.sourceItem;
@@ -626,7 +660,18 @@ export function queueCopySpellStackPushFromOracleIRResult(
         gapMetadata: (gap.metadata || {}) as Record<string, unknown>,
       },
     );
-    if (copyCount <= 0) continue;
+    if (copyCount <= 0) {
+      // The server re-counted commander-zone casts and storm. Zero is the
+      // effect resolving, not a line the bridge failed to push.
+      if (
+        isCommanderCastFromCommandZoneCopyStep(copyStep)
+        || copyStep.copies?.kind === 'spells_cast_before_this_turn'
+      ) {
+        forgetFulfilledServerStackCopyGap(state, gap);
+        bridged = true;
+      }
+      continue;
+    }
 
     const targetName = resolveDeferredCopyDisplayName(targetStackItem, isAbilityCopyStep(copyStep));
 
@@ -729,6 +774,7 @@ export function queueCopySpellStackPushFromOracleIRResult(
       2,
       `[oracleIR] ${sourceName}: pushed ${pushedCopyCount} stack ${isAbilityCopyStep(copyStep) || isAbilityStackItem(targetStackItem) ? 'abilit' : 'spell'} cop${pushedCopyCount === 1 ? 'y' : 'ies'} of ${targetName}`,
     );
+    if (pushedCopyCount > 0) forgetFulfilledServerStackCopyGap(state, gap);
     bridged = true;
   }
 
@@ -736,6 +782,7 @@ export function queueCopySpellStackPushFromOracleIRResult(
     (ctx as any).bumpSeq();
   }
 
+  forgetReturnedStackSpellSnapshots();
   return bridged;
 }
 

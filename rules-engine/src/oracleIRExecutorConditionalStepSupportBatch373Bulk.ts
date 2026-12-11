@@ -123,6 +123,14 @@ export function evaluateBatch373BulkConditionalClause(params: Batch373BulkParams
     return !params.objectHasKeyword(ref, 'rampage');
   }
 
+  if (normalizedRaw === "it doesn't have suspend" || normalizedRaw === 'it does not have suspend') {
+    const ref = params.movedCardsFrom(params)[0]
+      ?? params.getReferencedObject(nextState, ctx)
+      ?? params.getConditionalSubjectCard(params);
+    if (!ref) return null;
+    return !params.objectHasKeyword(ref, 'suspend');
+  }
+
   if (normalizedRaw === 'a player has more cards in hand than each other player') {
     return playerHasStrictlyMost(nextState, (pid) => params.getPlayerHandCount(nextState, pid as PlayerID));
   }

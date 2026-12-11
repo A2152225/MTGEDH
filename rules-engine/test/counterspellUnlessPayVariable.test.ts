@@ -309,6 +309,43 @@ describe('variable counterspell unless-pay taxes', () => {
     expect(resolveUnlessPaysManaCostString(state, step!, ctx)).toBe('{3}');
   });
 
+  it('keeps a paid energy tax after the paid-this-way count is gone', () => {
+    const step = firstUnlessPaysMana(
+      'Choose target spell. You get {E}{E} (two energy counters), then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.',
+      'Aether Spike',
+    );
+    const state = makeState();
+    state.manaPool.p_victim.colorless = 1;
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Aether Spike',
+      targetSpellId: 'spell-victim',
+      unlessPaysManaChoice: 'pay',
+      unlessPaysManaAmount: '{1}',
+    } as any);
+    const result = applyOracleIRStepsToGameState(state, [step!], ctx);
+    expect(result.automationGaps).toEqual([]);
+    expect(result.appliedSteps.map((entry) => entry.kind)).not.toContain('counter_spell');
+    expect((result.state.stack || []).map((item: any) => item.id)).toEqual(['spell-victim']);
+  });
+
+  it('counters when the energy tax is declined after the paid-this-way count is gone', () => {
+    const step = firstUnlessPaysMana(
+      'Choose target spell. You get {E}{E} (two energy counters), then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.',
+      'Aether Spike',
+    );
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Aether Spike',
+      targetSpellId: 'spell-victim',
+      unlessPaysManaChoice: 'decline',
+    } as any);
+    const result = applyOracleIRStepsToGameState(makeState(), [step!], ctx);
+    expect(result.automationGaps).toEqual([]);
+    expect(result.appliedSteps.map((entry) => entry.kind)).toContain('counter_spell');
+    expect(result.state.stack || []).toEqual([]);
+  });
+
   it('parses Brine Seer cards revealed this way from prior reveal', () => {
     const step = firstUnlessPaysMana(
       'Reveal any number of blue cards in your hand. Counter target spell unless its controller pays {1} for each card revealed this way.',
@@ -323,6 +360,57 @@ describe('variable counterspell unless-pay taxes', () => {
       lastRevealedCardCount: 2,
     } as any);
     expect(resolveUnlessPaysManaCostString(state, step!, ctx)).toBe('{2}');
+  });
+
+  it('reveals zero blue cards and does not counter when the hand has none', () => {
+    const steps = parseOracleTextToIR(
+      'Reveal any number of blue cards in your hand. Counter target spell unless its controller pays {1} for each card revealed this way.',
+      'Scent of Brine',
+    ).abilities.flatMap((ability) => ability.steps || []);
+    expect(steps.map((step) => step.kind)).toContain('reveal_hand');
+    const state = makeState();
+    state.players[0].hand = [
+      { id: 'island', name: 'Island', type_line: 'Basic Land — Island' },
+      { id: 'bears', name: 'Grizzly Bears', type_line: 'Creature — Bear', mana_cost: '{1}{G}', colors: ['G'] },
+    ];
+    const result = applyOracleIRStepsToGameState(state, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Scent of Brine',
+      targetSpellId: 'spell-victim',
+    }));
+    expect(result.automationGaps).toEqual([]);
+    expect(result.appliedSteps.map((step) => step.kind)).not.toContain('counter_spell');
+    expect((result.state.stack || []).map((item: any) => item.id)).toEqual(['spell-victim']);
+    expect(result.state.players[0].hand.map((card: any) => card.id)).toEqual(['island', 'bears']);
+  });
+
+  it('asks which blue cards to reveal, then counters when that tax is declined', () => {
+    const steps = parseOracleTextToIR(
+      'Reveal any number of blue cards in your hand. Counter target spell unless its controller pays {1} for each card revealed this way.',
+      'Scent of Brine',
+    ).abilities.flatMap((ability) => ability.steps || []);
+    const state = makeState();
+    state.players[0].hand = [
+      { id: 'counterspell', name: 'Counterspell', type_line: 'Instant', mana_cost: '{U}{U}', colors: ['U'] },
+    ];
+    const unanswered = applyOracleIRStepsToGameState(state, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Scent of Brine',
+      targetSpellId: 'spell-victim',
+    }), { haltOnPlayerChoiceRequired: true });
+    expect(unanswered.automationGaps.map((gap) => gap.stepKind)).toContain('reveal_hand');
+    expect(unanswered.pendingContinuationSteps?.map((step) => step.kind)).toContain('unless_pays_mana');
+    const answered = applyOracleIRStepsToGameState(state, steps, {
+      controllerId: 'p_you',
+      sourceName: 'Scent of Brine',
+      targetSpellId: 'spell-victim',
+      selectorContext: { chosenObjectIds: ['counterspell'], revealFromHandAnswered: true },
+      unlessPaysManaChoice: 'decline',
+    } as any);
+    expect(answered.automationGaps).toEqual([]);
+    expect(answered.appliedSteps.map((step) => step.kind)).toContain('counter_spell');
+    expect(answered.state.stack || []).toEqual([]);
+    expect(answered.state.players[0].hand.map((card: any) => card.id)).toEqual(['counterspell']);
   });
 
   it('parses Rites of Refusal discarded this way', () => {
@@ -379,5 +467,59 @@ describe('variable counterspell unless-pay taxes', () => {
     });
     const result = applyOracleIRStepsToGameState(state, steps, ctx, { allowOptional: true });
     expect(result.appliedSteps.map((step) => step.kind)).toContain('prevent_damage');
+  });
+
+  it('charges the countered spell mana value when the counter itself has left the stack', () => {
+    const oracle = 'Counter target spell unless its controller pays {X}, where X is its mana value.';
+    const step = firstUnlessPaysMana(oracle, 'Rethink');
+    expect(step?.whereX).toMatch(/its mana value/i);
+    const state = makeState();
+    const victim = state.stack[0] as any;
+    victim.card = { ...victim.card, mana_cost: '{R}', cmc: 1 };
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceId: 'rethink-spell',
+      sourceName: 'Rethink',
+      targetSpellId: 'spell-victim',
+    });
+    expect(resolveUnlessPaysManaCostString(state, step!, ctx)).toBe('{1}');
+
+    state.manaPool.p_victim.colorless = 1;
+    const paid = applyOracleIRStepsToGameState(
+      state,
+      parseOracleTextToIR(oracle, 'Rethink').abilities[0]?.steps ?? [],
+      buildOracleIRExecutionContext({
+        controllerId: 'p_you',
+        sourceId: 'rethink-spell',
+        sourceName: 'Rethink',
+        targetSpellId: 'spell-victim',
+        unlessPaysManaChoice: 'pay',
+      }),
+      { allowOptional: true },
+    );
+    expect(paid.appliedSteps.map((entry) => entry.kind)).toEqual(['unless_pays_mana']);
+    expect(paid.state.stack.map((item: any) => item.id)).toEqual(['spell-victim']);
+    expect(paid.automationGaps).toEqual([]);
+
+    const declinedState = makeState();
+    (declinedState.stack[0] as any).card = {
+      ...(declinedState.stack[0] as any).card,
+      mana_cost: '{R}',
+      cmc: 1,
+    };
+    const declined = applyOracleIRStepsToGameState(
+      declinedState,
+      parseOracleTextToIR(oracle, 'Rethink').abilities[0]?.steps ?? [],
+      buildOracleIRExecutionContext({
+        controllerId: 'p_you',
+        sourceId: 'rethink-spell',
+        sourceName: 'Rethink',
+        targetSpellId: 'spell-victim',
+        unlessPaysManaChoice: 'decline',
+      }),
+      { allowOptional: true },
+    );
+    expect(declined.appliedSteps.map((entry) => entry.kind)).toContain('counter_spell');
+    expect(declined.state.stack).toEqual([]);
   });
 });

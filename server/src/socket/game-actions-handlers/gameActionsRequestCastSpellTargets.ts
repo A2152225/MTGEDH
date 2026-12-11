@@ -287,7 +287,26 @@ export function tryComputeRequestCastSpellTargets(
         const auraMatch = oracleText.match(/enchant\s+(creature|permanent|player|artifact|land|opponent|enchantment)/i);
         const auraTargetType = auraMatch ? auraMatch[1].toLowerCase() : 'creature';
 
-        if (auraTargetType === 'player' || auraTargetType === 'opponent') {
+        if (/enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracleText)) {
+          validTargetList = (game.state.players || []).flatMap((player: any) => {
+            const playerGraveyard = Array.isArray(player?.graveyard) ? player.graveyard : [];
+            const zoneGraveyard = Array.isArray(game.state?.zones?.[player.id]?.graveyard)
+              ? game.state.zones[player.id].graveyard
+              : [];
+            const graveyard = playerGraveyard.length > 0 ? playerGraveyard : zoneGraveyard;
+            return graveyard
+              .filter((card: any) => /\bcreature\b/i.test(String(card?.type_line || '')))
+              .map((card: any) => ({
+                id: String(card?.id || ''),
+                kind: 'graveyard_card',
+                name: card?.name || 'Creature',
+                controller: player.id,
+                zone: 'graveyard',
+                typeLine: card?.type_line,
+              }))
+              .filter((entry: any) => entry.id);
+          });
+        } else if (auraTargetType === 'player' || auraTargetType === 'opponent') {
           validTargetList = (game.state.players || [])
             .filter((p: any) => {
               if (auraTargetType === 'opponent' && p.id === playerId) return false;

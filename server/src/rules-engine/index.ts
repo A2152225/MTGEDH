@@ -332,6 +332,18 @@ export function permanentHasIndestructible(
   return hasIndestructible(state, perm) || attachmentGrantsIndestructible(state, perm);
 }
 
+function graveyardStillHasCard(state: Readonly<GameState>, cardId: string): boolean {
+  const wanted = String(cardId || '').trim();
+  if (!wanted) return false;
+  const piles: any[][] = [];
+  for (const player of (state as any).players || []) {
+    if (Array.isArray(player?.graveyard)) piles.push(player.graveyard);
+    const zonePile = (state as any).zones?.[String(player?.id || '')]?.graveyard;
+    if (Array.isArray(zonePile)) piles.push(zonePile);
+  }
+  return piles.some((pile) => pile.some((card: any) => String(card?.id || '').trim() === wanted));
+}
+
 // Pure SBA pass
 export function applyStateBasedActions(state: Readonly<GameState>): EngineSBAResult {
   sbaIdenticalCreatureStatsMemo = new Map();
@@ -375,7 +387,14 @@ function applyStateBasedActionsUnmemoized(state: Readonly<GameState>): EngineSBA
 
       const attachedTo = String((perm as any).attachedTo || (perm as any).enchanting || '').trim();
       if (!attachedTo) {
-        pushDestroy(perm.id);
+        const pendingCardId = String(
+          (perm as any).enchantedGraveyardCardId || (perm.card as any)?.enchantedGraveyardCardId || '',
+        ).trim();
+        const oracle = String((perm.card as any)?.oracle_text || '');
+        const waitingOnGraveyardCreature = pendingCardId
+          && /enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracle)
+          && graveyardStillHasCard(state, pendingCardId);
+        if (!waitingOnGraveyardCreature) pushDestroy(perm.id);
         continue;
       }
       const targetPermanent = battlefieldPermanents.find((p) => p.id === attachedTo);

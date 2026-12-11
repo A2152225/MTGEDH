@@ -21,14 +21,16 @@ export function readActivationStepXValue(stepAny: any): number | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
 }
 
-/** Replace {X} and a bare X in cost or effect text with the announced value. */
+/** Replace {X} and a bare X in cost or effect text with the announced value. "times X" stays a quantity. */
 export function substituteActivationX(text: string, xValue: number | undefined): string {
   const s = String(text || '');
   if (xValue === undefined) return s;
+  const value = String(xValue);
   return s
-    .replace(/\{X\}/gi, `{${xValue}}`)
-    .replace(/\bX\b/g, String(xValue))
-    .replace(/\bx\b/g, String(xValue));
+    .replace(/\{X\}/gi, `{${value}}`)
+    .replace(/\b[Xx]\b/g, (match, offset, source) => (
+      /\btimes\s+$/i.test(String(source).slice(Math.max(0, Number(offset) - 12), Number(offset))) ? match : value
+    ));
 }
 
 export function applyStepActivationX(stepAny: any, text: string): string {

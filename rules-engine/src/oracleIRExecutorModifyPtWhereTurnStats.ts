@@ -310,7 +310,14 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
       if (antecedentStepIndex != null && ctx?.stepLedger?.has(antecedentStepIndex)) {
         return resolveSnapshotCountAtAntecedent(ctx, antecedentStepIndex);
       }
-      const revealed = Number(runtime?.lastRevealedCardCount ?? 0);
+      const contextCount = Number(ctx?.lastRevealedCardCount);
+      const resumedCount = Number(ctx?.referenceAmount);
+      const runtimeCount = Number(runtime?.lastRevealedCardCount);
+      const revealed = Number.isFinite(contextCount)
+        ? contextCount
+        : Number.isFinite(resumedCount)
+          ? resumedCount
+          : runtimeCount;
       return Number.isFinite(revealed) ? Math.max(0, revealed) : 0;
     }
   }

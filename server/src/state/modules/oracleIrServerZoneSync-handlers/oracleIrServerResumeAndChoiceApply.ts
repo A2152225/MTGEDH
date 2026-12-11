@@ -496,6 +496,7 @@ export function resumeOracleIRStepWithChoiceFromResolution(
     targetSpellId?: string;
     allowOptional?: boolean;
     xValue?: number;
+    referenceAmount?: number;
     lastMovedCards?: readonly unknown[];
     lastMovedCountByPlayer?: Readonly<Record<string, number>>;
   },
@@ -523,6 +524,7 @@ export function resumeOracleIRStepWithChoiceFromResolution(
   clearResumedPlayerChoiceGaps(state, params.steps, { sourceId: params.sourceId, sourceName: params.sourceName });
   const choiceStepIndex = resolveOracleIrChoiceStepIndex(state);
   const xValue = Number(params.xValue);
+  const referenceAmount = Number(params.referenceAmount);
 
   const irCtx = buildOracleIRExecutionContext(
     {
@@ -534,6 +536,9 @@ export function resumeOracleIRStepWithChoiceFromResolution(
       stepLedger: readStepLedgerFromState(state),
       appliedStepKinds: readAppliedStepKindsFromState(state),
       ...(Number.isFinite(xValue) ? { xValue } : {}),
+      ...(Number.isFinite(referenceAmount)
+        ? { referenceAmount: Math.max(0, Math.floor(referenceAmount)) }
+        : {}),
       ...(typeof params.selectorContext?.targetPermanentId === 'string'
         ? { targetPermanentId: String(params.selectorContext.targetPermanentId) }
         : {}),
@@ -747,6 +752,7 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       sourceName: String(step?.oracleIrSourceName || step?.sourceName || '').trim() || undefined,
       steps: choiceSteps,
       ...(priorChosenObjectIds.length > 0 ? { chosenObjectIds: priorChosenObjectIds } : {}),
+      targetSpellId: String(step?.oracleIrTargetSpellId || '').trim() || undefined,
       selectorContext: {
         moveZoneDestination: destination,
         ...(priorChosenObjectIds.length > 0 ? { chosenObjectIds: priorChosenObjectIds } : {}),
@@ -965,6 +971,9 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     ...(chosenObjectIds ? { chosenObjectIds } : {}),
     ...(Object.keys(mergedSelectorContext).length > 0 ? { selectorContext: mergedSelectorContext } : {}),
     ...(Number.isFinite(Number(step?.oracleIrXValue)) ? { xValue: Number(step.oracleIrXValue) } : {}),
+    ...(Number.isFinite(Number(step?.oracleIrReferenceAmount))
+      ? { referenceAmount: Math.max(0, Math.floor(Number(step.oracleIrReferenceAmount))) }
+      : {}),
     allowOptional:
       (firstStep as { optional?: boolean })?.optional === true
       || /^you may\b/i.test(String((firstStep as any)?.raw || '')),

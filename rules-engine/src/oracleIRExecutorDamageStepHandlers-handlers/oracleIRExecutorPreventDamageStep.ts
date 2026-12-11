@@ -191,6 +191,33 @@ function applyPreventDamageStepForRecipient(
       };
     }
   }
+  // "The next time a red source of your choice would deal damage this turn, prevent that damage"
+  // (Pilgrim of Justice / Virtue): one use, limited to that color, any recipient.
+  const nextTimeColoredSource = rawLower.match(
+    /^the next time a (white|blue|black|red|green) source of your choice would deal damage this turn, prevent that damage\.?$/,
+  );
+  if (step.amount === 'all' && nextTimeColoredSource) {
+    const colorLetter: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const colorName = String(nextTimeColoredSource[1] || '');
+    const effect = {
+      ...createSourceColorDamagePreventionEffect({
+        state,
+        sourceId: ctx.sourceId,
+        sourceName: ctx.sourceName,
+        controllerId: ctx.controllerId,
+        targetSourceId: '*',
+        colors: [colorLetter[colorName] || ''],
+        description: `Prevent the next damage a ${colorName} source would deal this turn`,
+      }),
+      consumeOnUse: true,
+    };
+    return {
+      applied: true,
+      state: registerDamagePreventionEffect(state, effect),
+      log: [effect.description],
+    };
+  }
+
   // "The next time target creature would deal damage this turn, prevent that damage": one-shot
   // shield against that creature's next damage, to any recipient.
   const nextTimeNamedSource = rawLower.match(

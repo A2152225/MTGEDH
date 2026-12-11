@@ -451,7 +451,7 @@ export function isThatOwnerOrControllerSelector(raw: string | undefined): boolea
     .replace(/[’]/g, "'")
     .trim()
     .toLowerCase();
-  return /^(?:that|the) [a-z0-9][a-z0-9 -]*'s (?:controller|owner)$/i.test(s);
+  return /^(?:that|the|target) [a-z0-9][a-z0-9 -]*'s (?:controller|owner)$/i.test(s);
 }
 
 export function isThoseOpponentsSelector(raw: string | undefined): boolean {

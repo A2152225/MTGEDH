@@ -93,4 +93,28 @@ describe('Return target spell to its owner\'s hand', () => {
     expect(battlefield.map((perm) => perm.id)).not.toContain('sol-ring');
     expect(battlefield.map((perm) => perm.id)).toContain('omnath');
   });
+
+  it('returns the spell Narset copied to its owner hand', () => {
+    const ir = parseOracleTextToIR(
+      "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy.",
+      "Narset's Reversal",
+    );
+    const steps = ir.abilities[0]?.steps ?? [];
+    const result = applyOracleIRStepsToGameState(makeState(), steps, {
+      controllerId: 'p1',
+      sourceId: 'stack_sink',
+      sourceName: "Narset's Reversal",
+      sourceObjectType: 'spell',
+      targetSpellId: 'stack_swords',
+      deferStackSpellCopiesToServer: true,
+    });
+
+    const p2 = result.state.players.find((player) => player.id === 'p2') as any;
+    const stack = ((result.state as any).stack || []) as any[];
+    expect(result.appliedSteps.map((step) => step.kind)).toEqual(['copy_spell', 'move_zone']);
+    expect(result.automationGaps.map((gap) => gap.reasonCode)).toEqual(['server_stack_copy_required']);
+    expect(stack.map((item) => item.id)).toEqual(['stack_sink']);
+    expect((p2.hand || []).map((card: any) => card.id)).toEqual(['swords-card']);
+    expect((result.state as any).oracleIrReturnedStackSpellSnapshots?.stack_swords?.card?.name).toBe('Swords to Plowshares');
+  });
 });

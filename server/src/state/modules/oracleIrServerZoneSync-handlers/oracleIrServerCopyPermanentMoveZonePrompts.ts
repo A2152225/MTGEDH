@@ -332,24 +332,38 @@ export function queueMoveZoneDestinationChoicePromptsFromOracleIRResult(
     queuedKeys.add(queueKey);
 
     const graveyardReturn = /\bgraveyard\b/i.test(String((step as { raw?: string }).raw || ''));
+    const libraryPlacementChoice = destinations.every((destination) => {
+      const normalized = String(destination || '').trim();
+      return normalized === 'top' || normalized === 'bottom';
+    });
     const options = destinations.map((destination) => {
       const normalized = String(destination || '').trim();
       const battlefieldLabel = graveyardReturn ? 'To the battlefield' : 'Put onto the battlefield';
       const handLabel = graveyardReturn ? 'To your hand' : 'Put into your hand';
+      const label = normalized === 'top'
+        ? "Top of its owner's library"
+        : normalized === 'bottom'
+          ? "Bottom of its owner's library"
+          : normalized === 'battlefield'
+            ? battlefieldLabel
+            : handLabel;
       return {
         id: normalized,
-        label: normalized === 'battlefield' ? battlefieldLabel : handLabel,
+        label,
         description: normalized,
       };
     });
     const targetPermanentId = String(params.irCtx.targetPermanentId || '').trim();
+    const targetSpellId = String(params.irCtx.targetSpellId || '').trim();
 
     ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
       type: ResolutionStepType.OPTION_CHOICE,
       playerId: params.controller,
-      description: graveyardReturn
-        ? `${sourceName}: Return it to the battlefield or to your hand`
-        : `${sourceName}: Put the chosen cards onto the battlefield or into your hand`,
+      description: libraryPlacementChoice
+        ? `${sourceName}: Put that card on the top or the bottom of its owner's library`
+        : graveyardReturn
+          ? `${sourceName}: Return it to the battlefield or to your hand`
+          : `${sourceName}: Put the chosen cards onto the battlefield or into your hand`,
       mandatory: true,
       sourceId,
       sourceName,
@@ -360,6 +374,7 @@ export function queueMoveZoneDestinationChoicePromptsFromOracleIRResult(
       oracleIrChoiceStepJson: JSON.stringify([step]),
       oracleIrPriorChosenObjectIdsJson: JSON.stringify(Array.from(new Set(priorChosenObjectIds))),
       ...(targetPermanentId ? { oracleIrTargetPermanentId: targetPermanentId } : {}),
+      ...(targetSpellId ? { oracleIrTargetSpellId: targetSpellId } : {}),
       oracleIrControllerId: params.controller,
       oracleIrSourceId: sourceId,
       oracleIrSourceName: sourceName,

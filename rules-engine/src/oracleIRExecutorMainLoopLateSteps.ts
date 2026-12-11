@@ -1,4 +1,5 @@
 import { tryApplyKeywordActionLifeDesignation } from './oracleIRExecutorKeywordActionLifeDesignation';
+import { tryApplyEnchantAbilitySwap } from './oracleIRExecutorEnchantAbilitySwap';
 import { bindConditionalWhereX } from './oracleIRExecutorConditionalWhereXBinding';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 // Origin parent: oracleIRExecutorMainLoop.ts
@@ -52,6 +53,7 @@ export function tryApplyMainLoopLateSteps(
   step: OracleEffectStep,
 ): true | undefined {
   if (tryApplyKeywordActionLifeDesignation(ctx, step)) return true;
+  if (tryApplyEnchantAbilitySwap(ctx, step)) return true;
   const startNextState = ctx.nextState;
   let nextState = ctx.nextState;
   let currentCtx = ctx.currentCtx;

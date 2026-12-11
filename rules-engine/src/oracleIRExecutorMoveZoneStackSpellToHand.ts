@@ -7,13 +7,17 @@
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { tryReturnEnchantedGraveyardCreature } from './oracleIRExecutorMoveZoneEnchantedGraveyardCreature';
 import { resolveOracleIrBoundTargetSpellId } from './oracleIrTargetBinding';
 import { getControllerId } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 
-function whatNamesATargetSpell(whatText: string): boolean {
-  return /\btarget\s+spell\b/i.test(whatText);
+function whatNamesATargetSpell(whatText: string): 'explicit' | 'pronoun' | null {
+  if (/\btarget\s+spell\b/i.test(whatText)) return 'explicit';
+  const normalized = whatText.replace(/\u2019/g, "'").trim().toLowerCase();
+  if (normalized === 'it' || normalized === 'that spell' || normalized === 'the spell') return 'pronoun';
+  return null;
 }
 
 function isStackSpellEntry(entry: any): boolean {
@@ -37,6 +41,8 @@ export function tryApplyMoveZoneStackSpellToHand(
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
   ctx: OracleIRExecutionContext,
 ): MoveZoneStepHandlerResult | undefined {
+  const enchantedReturn = tryReturnEnchantedGraveyardCreature(state, step, ctx);
+  if (enchantedReturn) return enchantedReturn;
   if (step.to !== 'hand') return undefined;
   const whatText = String(
     (step.what as { text?: string; raw?: string } | undefined)?.text
@@ -44,7 +50,8 @@ export function tryApplyMoveZoneStackSpellToHand(
       || step.raw
       || '',
   ).trim();
-  if (!whatNamesATargetSpell(whatText)) return undefined;
+  const naming = whatNamesATargetSpell(whatText);
+  if (!naming) return undefined;
 
   const targetSpellId = resolveOracleIrBoundTargetSpellId(ctx);
   if (!targetSpellId) return undefined;
@@ -54,6 +61,9 @@ export function tryApplyMoveZoneStackSpellToHand(
     (entry) => isStackSpellEntry(entry) && stackEntryMatchesId(entry, targetSpellId),
   );
   if (spellIndex < 0) {
+    // "return it" can mean a permanent or a card already in a zone. Only an
+    // explicit "target spell" is stuck when that spell is gone.
+    if (naming === 'pronoun') return undefined;
     return {
       applied: false,
       message: `Skipped move zone (target spell unavailable): ${step.raw}`,
@@ -96,9 +106,20 @@ export function tryApplyMoveZoneStackSpellToHand(
   });
   const updatedStack = stack.filter((_, index) => index !== spellIndex);
   const spellName = String(card.name || 'spell');
+  // The copy bridge runs after this step. Keep the stack object so a copy of
+  // this spell can still be pushed once the original is in its owner's hand.
+  const returnedSnapshots = {
+    ...((state as any).oracleIrReturnedStackSpellSnapshots || {}),
+    [String(spell?.id || targetSpellId)]: spell,
+  };
 
   return buildAppliedResult({
-    state: { ...(state as any), stack: updatedStack, players: updatedPlayers } as GameState,
+    state: {
+      ...(state as any),
+      stack: updatedStack,
+      players: updatedPlayers,
+      oracleIrReturnedStackSpellSnapshots: returnedSnapshots,
+    } as GameState,
     log: [`Returned ${spellName} to its owner's hand`],
     movedCards: [card],
     fromZone: 'stack',

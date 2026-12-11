@@ -7,6 +7,7 @@ import type { OracleEffectStep } from './oracleIR';
 import { resolveSingleCreatureTargetId } from './oracleIRExecutorCreatureStepUtils';
 import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
+import { getStackItems } from './stackOperations';
 import {
   applyGainClassLevelStep,
   applyMonstrosityStep,
@@ -395,6 +396,45 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         for (const id of getChosenObjectIds(currentCtx)) collect(id);
         for (const value of (Array.isArray((currentCtx as any).targetIds) ? (currentCtx as any).targetIds : [])) collect(value);
         for (const value of (Array.isArray((currentCtx as any).targets) ? (currentCtx as any).targets : [])) collect(value);
+        const choiceText = String((step.target as any)?.text || step.raw || '');
+        const choosesStackObject = /\btarget\s+(?:[a-z-]+\s+)*(?:spell or ability|spells?|abilit(?:y|ies))\b/i.test(choiceText);
+        if (choosesStackObject) {
+          const stackIds = new Set(
+            getStackItems((nextState as any)?.stack)
+              .map((item: any) => String(item?.id || '').trim())
+              .filter(Boolean),
+          );
+          const sourceId = String(currentCtx.sourceId || '').trim();
+          if (sourceId) stackIds.delete(sourceId);
+          const boundSpellId = String(
+            currentCtx.targetSpellId || currentCtx.selectorContext?.targetSpellId || '',
+          ).trim();
+          const chosenSpellId = (boundSpellId && stackIds.has(boundSpellId) ? boundSpellId : '')
+            || boundIds.find((id) => stackIds.has(id))
+            || (stackIds.size === 1 ? [...stackIds][0] : '');
+          if (!chosenSpellId) {
+            recordSkippedStep(
+              step,
+              `Skipped choose target spell (requires player choice): ${step.raw}`,
+              'player_choice_required',
+              { classification: 'player_choice' },
+            );
+            break;
+          }
+          currentCtx = {
+            ...currentCtx,
+            targetSpellId: chosenSpellId,
+            selectorContext: {
+              ...(currentCtx.selectorContext || {}),
+              targetSpellId: chosenSpellId,
+              chosenObjectIds: [chosenSpellId],
+            },
+          };
+          setLastStepOutcome(step, 'applied');
+          log.push(`Chose target spell ${chosenSpellId}`);
+          appliedSteps.push(step);
+          break;
+        }
         // "choose target creature card in your graveyard" (Bortuk Bonerattle): bind the chosen graveyard card.
         const graveyardCardIds = pickBoundGraveyardCardTargetIds(
           nextState, String((step.target as any)?.text || step.raw || ''), String(currentCtx.controllerId || '').trim(), boundIds,

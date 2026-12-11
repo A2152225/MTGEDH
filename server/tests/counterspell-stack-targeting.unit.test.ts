@@ -421,3 +421,59 @@ describe('Mindbreak Trap stack targeting', () => {
     expect(shouldFizzleStackSpellForMissingTargets(state, item, 'p1')).toBe(false);
   });
 });
+
+describe('shared graveyard return modal targeting', () => {
+  const oracle = 'Choose up to two. Return those cards from your graveyard to your hand.\n• Target artifact card.\n• Target creature card.';
+
+  it('treats a bullet that only names the card as a graveyard target', () => {
+    expect(inferStackTargetLocations(oracle).has('graveyard')).toBe(true);
+    const state = {
+      players: [{ id: 'p1', life: 40 }],
+      battlefield: [{ id: 'trinket', controller: 'p1', card: { name: 'Sweep Trinket', type_line: 'Artifact' } }],
+      zones: {
+        p1: { graveyard: [{ id: 'gy-memnite', name: 'Memnite', type_line: 'Artifact Creature — Construct' }] },
+      },
+      stack: [],
+    };
+    const item = {
+      type: 'spell',
+      controller: 'p1',
+      targets: ['gy-memnite'],
+      card: { name: 'Call Damage Control', type_line: 'Instant', oracle_text: oracle },
+    };
+    expect(shouldFizzleStackSpellForMissingTargets(state, item, item.card, 'p1')).toBe(false);
+    expect(shouldFizzleStackSpellForMissingTargets(
+      state,
+      { ...item, targets: ['trinket'] },
+      item.card,
+      'p1',
+    )).toBe(true);
+  });
+});
+
+describe('creature-type targets beside a graveyard mode', () => {
+  const oracle = 'Choose one —\n• Destroy target Cleric.\n• Return target Cleric card from your graveyard to your hand.\n• Target player loses 2 life.';
+
+  it('keeps destroy target Cleric as a battlefield target', () => {
+    const locations = inferStackTargetLocations(oracle);
+    expect(locations.has('battlefield')).toBe(true);
+    expect(locations.has('graveyard')).toBe(true);
+    expect(locations.has('player')).toBe(true);
+    const state = {
+      players: [
+        { id: 'p1', life: 40 },
+        { id: 'p2', life: 40 },
+      ],
+      battlefield: [{ id: 'cleric', controller: 'p2', card: { name: 'Sweep Cleric', type_line: 'Creature — Cleric' } }],
+      zones: { p1: { graveyard: [{ id: 'gy-bolt', name: 'Lightning Bolt', type_line: 'Instant' }] } },
+      stack: [],
+    };
+    const card = { name: 'Misery Charm', type_line: 'Instant', oracle_text: oracle };
+    expect(shouldFizzleStackSpellForMissingTargets(state, {
+      type: 'spell',
+      controller: 'p1',
+      targets: ['cleric'],
+      card,
+    }, card, 'p1')).toBe(false);
+  });
+});

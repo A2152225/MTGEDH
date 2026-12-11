@@ -49,6 +49,15 @@ export function tryParseSimpleActionDiscardVoteClauses(args: SimpleActionClauseP
   }
 
   {
+    const revealAnyNumberFromHand = clause.match(/^reveal\s+any\s+number\s+of\s+(.+?)\s+cards\s+in\s+your\s+hand\.?$/i);
+    if (revealAnyNumberFromHand) {
+      return withMeta({
+        kind: 'reveal_hand',
+        who: { kind: 'you' },
+        raw: rawClause,
+      });
+    }
+
     const discardAnyNumber = clause.match(new RegExp(`^${PLAYER_SUBJECT_PREFIX}(?:may\\s+)?discards?\\s+any\\s+number\\s+of\\s+cards$`, 'i'));
     if (discardAnyNumber) {
       return withMeta({

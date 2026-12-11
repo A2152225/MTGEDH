@@ -34,7 +34,7 @@ import {
   collectRevealedThisWayCardsLedgerFirst,
 } from './oracleIRLedgerCardAccess';
 import { parseSimpleBattlefieldSelector } from './oracleIRExecutorBattlefieldParser';
-import { isUndecidedLibraryPlacementChoice } from './oracleIRExecutorMoveZoneLibraryPlacementChoice';
+import { libraryPlacementChoiceSkip } from './oracleIRExecutorMoveZoneLibraryPlacementChoice';
 import {
 } from './oracleIRExecutorPlayerUtils';
 import { resolveReferencedPlayerZone, resolveReferencedPlayerZoneFromSuffix } from './oracleIRExecutorReferenceUtils';
@@ -810,14 +810,8 @@ export function applyMoveZoneStep(
   const parsedOnePileSplit = getOnePileSplitKind(step);
   // No branch below can settle "on your choice of the top or bottom" - the position is chosen on
   // resolution, so skip and let the resolution queue prompt rather than defaulting to top.
-  if (isUndecidedLibraryPlacementChoice(step, ctx)) {
-    return {
-      applied: false,
-      message: `Skipped move zone (library placement is a player choice): ${step.raw}`,
-      reason: 'player_choice_required',
-      options: { classification: 'player_choice' },
-    };
-  }
+  const libraryPlacementSkip = libraryPlacementChoiceSkip(step, ctx);
+  if (libraryPlacementSkip) return libraryPlacementSkip;
 
   const contextualBoundCardZone = resolveContextualBoundCardZone(nextState, step, ctx, runtime);
   const sourceCardZone = resolveSourceCardZoneLocation(nextState, step.what as any, ctx, step.raw);

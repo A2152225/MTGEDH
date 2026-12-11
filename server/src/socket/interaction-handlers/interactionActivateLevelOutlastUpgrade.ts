@@ -241,7 +241,10 @@ export async function tryHandleActivateLevelOutlastUpgrade(
   // Handle Monstrosity abilities (Rule 702.94)
   // "{cost}: Monstrosity N" means "If this permanent isn't monstrous, put N +1/+1 counters on it and it becomes monstrous."
   const monstrosityMatch = oracleText.match(/(\{[^}]+\}(?:\{[^}]+\})*)\s*:\s*monstrosity\s+(\d+)/i);
-  const isMonstrosityAbility = /-monstrosity-(\d+)$/i.test(abilityId);
+  const scopedMonstrosityAmount = String(scopedAbilityText || '').match(/^\s*monstrosity\s+(\d+)\b/i);
+  // Buttons and the sweep send `-ability-0`. The printed effect is still Monstrosity N.
+  const isMonstrosityAbility = /-monstrosity-(\d+)$/i.test(abilityId)
+    || (isGenericActivatedAbilityId && Boolean(scopedMonstrosityAmount) && monstrosityMatch?.[2] === scopedMonstrosityAmount?.[1]);
 
   if (isMonstrosityAbility && monstrosityMatch) {
     const monstrosityCost = monstrosityMatch[1];
@@ -317,7 +320,10 @@ export async function tryHandleActivateLevelOutlastUpgrade(
   // Handle Adapt abilities (Rule 702.140)
   // "{cost}: Adapt N" means "If this permanent has no +1/+1 counters on it, put N +1/+1 counters on it."
   const adaptMatch = oracleText.match(/(\{[^}]+\}(?:\{[^}]+\})*)\s*:\s*adapt\s+(\d+)/i);
-  const isAdaptAbility = /-adapt-(\d+)$/i.test(abilityId);
+  const scopedAdaptAmount = String(scopedAbilityText || '').match(/^\s*adapt\s+(\d+)\b/i);
+  // Buttons and the sweep send `-ability-0`. The printed effect is still Adapt N.
+  const isAdaptAbility = /-adapt-(\d+)$/i.test(abilityId)
+    || (isGenericActivatedAbilityId && Boolean(scopedAdaptAmount) && adaptMatch?.[2] === scopedAdaptAmount?.[1]);
 
   if (isAdaptAbility && adaptMatch) {
     const adaptCost = adaptMatch[1];

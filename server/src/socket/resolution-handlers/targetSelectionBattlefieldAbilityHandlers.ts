@@ -258,6 +258,7 @@ export async function handleBattlefieldAbilityTargetSelection(
       ? stepAny.lastSacrificedPermanents.map((entry: any) => ({ ...entry }))
       : undefined,
     sourceLastKnown: stepAny?.sourceLastKnown ? { ...stepAny.sourceLastKnown } : undefined,
+    ...(typeof stepAny?.xValue === 'number' && Number.isFinite(stepAny.xValue) ? { xValue: Math.max(0, Math.floor(stepAny.xValue)) } : null),
   } as any;
 
   if (battlefieldAbilityType === 'equip') {
@@ -317,6 +318,7 @@ export async function handleBattlefieldAbilityTargetSelection(
         cardName,
         abilityText,
         activatedAbilityText: activatedAbilityText || undefined,
+        ...(typeof stackItem.xValue === 'number' ? { xValue: stackItem.xValue } : null),
         targets: selectedTargetIds,
         targetDetails: battlefieldAbilityTargetDetails(selectedTargetIds, validTargets),
         copyRetargetValidTargets: validTargets.map((target: any) => ({ ...target })),

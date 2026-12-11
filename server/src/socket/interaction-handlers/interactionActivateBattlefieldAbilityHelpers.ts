@@ -508,10 +508,13 @@ export function costRequiresSelfExert(costText: string): boolean {
 
   export function applyXValueToText(text: string, xValue?: number): string {
     if (typeof xValue !== 'number' || !Number.isFinite(xValue)) return String(text || '');
+    const value = String(xValue);
     return String(text || '')
-      .replace(/\{X\}/gi, `{${xValue}}`)
-      .replace(/\bX\b/g, String(xValue))
-      .replace(/\bx\b/g, String(xValue));
+      .replace(/\{X\}/gi, `{${value}}`)
+      // "three times X cards" stays a quantity the mill resolver multiplies by the chosen X.
+      .replace(/\b[Xx]\b/g, (match, offset, source) => (
+        /\btimes\s+$/i.test(String(source).slice(Math.max(0, Number(offset) - 12), Number(offset))) ? match : value
+      ));
   }
 
 export function extractActivatedAbilitiesFromText(text: string): Array<{ cost: string; effect: string; fullText: string }> {

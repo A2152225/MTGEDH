@@ -1,6 +1,6 @@
 // Origin parent: oracleIRExecutorMoveZoneStepHandlers.ts
 // Cluster: library-placement destinations that are a player choice rather than a fixed position.
-// Public entry symbols: isUndecidedLibraryPlacementChoice
+// Public entry symbols: isUndecidedLibraryPlacementChoice, libraryPlacementChoiceSkip
 //
 // getLibraryPlacement() collapses "top or bottom" to 'top' so a destination always resolves. That
 // is wrong for wordings like "on your choice of the top or bottom of its owner's library": the
@@ -9,6 +9,7 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import type { StepSkipResult } from './oracleIRExecutorMoveZoneStepTypes';
 
 type MoveZoneStep = Extract<OracleEffectStep, { kind: 'move_zone' }>;
 
@@ -41,4 +42,21 @@ export function isUndecidedLibraryPlacementChoice(
   const toRaw = String(step.toRaw || '');
   const raw = String(step.raw || '');
   return CHOICE_PATTERNS.some((pattern) => pattern.test(toRaw) || pattern.test(raw));
+}
+
+/** Skip result that asks the controller to choose the top or the bottom. */
+export function libraryPlacementChoiceSkip(
+  step: MoveZoneStep,
+  ctx?: OracleIRExecutionContext,
+): StepSkipResult | null {
+  if (!isUndecidedLibraryPlacementChoice(step, ctx)) return null;
+  return {
+    applied: false,
+    message: `Skipped move zone (library placement is a player choice): ${step.raw}`,
+    reason: 'player_choice_required',
+    options: {
+      classification: 'player_choice',
+      metadata: { moveZoneDestinationChoice: ['top', 'bottom'] },
+    },
+  };
 }

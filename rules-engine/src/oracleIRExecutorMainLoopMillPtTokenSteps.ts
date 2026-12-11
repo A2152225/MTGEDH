@@ -367,14 +367,13 @@ export function tryApplyMainLoopMillPtTokenSteps(
         applyHandledStepResult(step, result, (appliedResult) => {
           if (typeof appliedResult.lastRevealedCardCount === 'number') {
             lastRevealedCardCount = Math.max(0, Number(appliedResult.lastRevealedCardCount) || 0);
-          }
-          if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
-            lastMovedCards = [...appliedResult.lastMovedCards];
+            const revealed = Array.isArray(appliedResult.lastMovedCards) ? [...appliedResult.lastMovedCards] : [];
+            if (revealed.length > 0) lastMovedCards = revealed;
             currentCtx = {
               ...currentCtx,
-              lastMovedCards,
-              lastRevealedCards: lastMovedCards,
               lastRevealedCardCount,
+              lastRevealedCards: revealed,
+              ...(revealed.length > 0 ? { lastMovedCards: revealed } : {}),
             };
           }
           const revealedPlayers = resolvePlayers(nextState, step.who, currentCtx);

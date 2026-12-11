@@ -154,6 +154,12 @@ export function hasExhaustedOnceDuringEachGraveyardCastActivation(
   return Boolean(used && Object.keys(used).length > 0);
 }
 
+/** Planeswalker loyalty costs, with or without the printed brackets: +1, [−2], 0, [−X]. */
+export function isLoyaltyAbilityCostText(cost: string): boolean {
+  const trimmed = String(cost || '').trim().replace(/[−–—]/g, '-');
+  return /^\[?[+-]?(?:\d+|[xX])\]?$/.test(trimmed);
+}
+
 export function isRecognizedActivatedAbilityCostText(cost: string): boolean {
   const trimmed = String(cost || '').trim();
   const costLower = trimmed.toLowerCase();
@@ -161,6 +167,7 @@ export function isRecognizedActivatedAbilityCostText(cost: string): boolean {
   // Trigger prefixes are never activation costs (Aethergeode Miner AON path).
   if (/^(?:whenever|when|at the beginning of)\b/i.test(trimmed)) return false;
   return (
+    isLoyaltyAbilityCostText(trimmed) ||
     cost.includes('{') ||
     costLower.includes('tap') ||
     costLower.includes('sacrifice') ||

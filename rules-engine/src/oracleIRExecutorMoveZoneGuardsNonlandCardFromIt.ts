@@ -28,6 +28,28 @@ import {
 import { getLibraryPlacement } from './oracleIRExecutorMoveZoneContextualCardResolvers';
 import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders';
 
+function findCounteredSpellInGraveyard(
+  state: any,
+  targetSpellId: string,
+): { card: any; cardId: string } | null {
+  const players = Array.isArray(state?.players) ? state.players : [];
+  for (const player of players) {
+    const playerId = String(player?.id || '').trim();
+    const piles = [
+      ...(Array.isArray(player?.graveyard) ? player.graveyard : []),
+      ...(Array.isArray(state?.zones?.[playerId]?.graveyard) ? state.zones[playerId].graveyard : []),
+    ];
+    for (const card of piles) {
+      const cardId = String(card?.id || '').trim();
+      const counteredId = String(card?.counteredStackItemId || '').trim();
+      if (cardId === targetSpellId || counteredId === targetSpellId) {
+        return { card, cardId: cardId || counteredId };
+      }
+    }
+  }
+  return null;
+}
+
 export function tryApplyMoveZoneGuardsFromNonlandCardFromIt(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const { state, step, ctx, runtime, nextState, log, controllerId, effectiveWithCounters, battlefieldEntryOverrides, finalizeAppliedResult, attachmentResolution } = args;
   const {
@@ -192,8 +214,15 @@ export function tryApplyMoveZoneGuardsFromNonlandCardFromIt(args: MoveZoneGuardA
         ...(Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : []),
         ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
       ];
-      const counteredCard = movedCards[movedCards.length - 1];
-      const counteredCardId = String((counteredCard as any)?.id || '').trim();
+      let counteredCard = movedCards[movedCards.length - 1];
+      let counteredCardId = String((counteredCard as any)?.id || '').trim();
+      if (!counteredCardId && targetSpellId && targetSpellId !== 'stack-spell-1') {
+        const found = findCounteredSpellInGraveyard(nextState, targetSpellId);
+        if (found) {
+          counteredCard = found.card;
+          counteredCardId = found.cardId;
+        }
+      }
       if (counteredCardId) {
         const ownerId = String(
           (counteredCard as any)?.owner ||

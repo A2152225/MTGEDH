@@ -131,4 +131,23 @@ export function propagateCastMetadataToEnteringPermanent(item: any, effectiveCar
       (newPermanent.card as any).xValue = xValue;
     }
   }
+
+  const oracle = String(
+    (effectiveCard as any)?.oracle_text
+    || (effectiveCard as any)?.oracleText
+    || (item as any)?.card?.oracle_text
+    || '',
+  );
+  if (/enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracle)) {
+    const rawTarget = Array.isArray((item as any)?.targets) ? (item as any).targets[0] : undefined;
+    const targetId = String(
+      typeof rawTarget === 'string' ? rawTarget : rawTarget?.id || '',
+    ).trim();
+    if (targetId) {
+      (newPermanent as any).enchantedGraveyardCardId = targetId;
+      if (newPermanent.card && typeof newPermanent.card === 'object') {
+        (newPermanent.card as any).enchantedGraveyardCardId = targetId;
+      }
+    }
+  }
 }

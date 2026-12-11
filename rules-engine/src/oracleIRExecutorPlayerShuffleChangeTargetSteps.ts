@@ -36,7 +36,11 @@ export function applyExileNamedCardsFromZonesStep(
       const targetSpellId = resolveOracleIrBoundTargetSpellId(ctx);
       const stack = Array.isArray((state as any).stack) ? (state as any).stack : [];
       const spell = stack.find((entry: any) => String(entry?.id || '').trim() === targetSpellId);
-      return String(spell?.card?.name || spell?.name || '').trim();
+      const fromStack = String(spell?.card?.name || spell?.name || '').trim();
+      if (fromStack) return fromStack;
+      // The countered spell has already left the stack. Its name is on the moved card.
+      const referenced = resolveReferencedObject(state, ctx);
+      return String(referenced?.card?.name || referenced?.name || '').trim();
     }
     if (step.nameSource === 'referenced_card_name') {
       const referenced = resolveReferencedObject(state, ctx);

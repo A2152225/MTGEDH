@@ -11,6 +11,9 @@ export function applyChosenMoveZoneDestination(
   ctx: OracleIRExecutionContext,
 ): Extract<OracleEffectStep, { kind: 'move_zone' }> {
   const chosen = String(ctx.selectorContext?.moveZoneDestination || '').trim();
+  if ((chosen === 'top' || chosen === 'bottom') && step.to === 'library') {
+    return { ...step, libraryPlacement: chosen };
+  }
   if (chosen !== 'hand' && chosen !== 'battlefield') return step;
   if (step.to !== 'hand' && step.to !== 'battlefield') return step;
   if (chosen === step.to) return step;

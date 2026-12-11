@@ -207,6 +207,22 @@ export function tryParseZoneAndRemovalClause(args: {
 }): OracleEffectStep | null {
   const { clause, rawClause, withMeta } = args;
 
+  const controllerExilesWithDelay = clause.match(
+    /^(?:target|that) spell(?:'|’)s controller exiles it with (x|\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten) delay counters? on it$/i,
+  );
+  if (controllerExilesWithDelay) {
+    const qty = parseQuantity(String(controllerExilesWithDelay[1] || '').trim());
+    const withCounters = qty.kind === 'number' && qty.value > 0 ? { delay: qty.value } : undefined;
+    return withMeta({
+      kind: 'move_zone',
+      what: parseObjectSelector('it'),
+      to: 'exile',
+      toRaw: 'exile',
+      ...(withCounters ? { withCounters } : {}),
+      raw: rawClause,
+    });
+  }
+
   const forEachOpponentReturnMatch = clause.match(/^for\s+each\s+opponent,\s+return\s+(.+?)\s+to\s+(.+)$/i);
   if (forEachOpponentReturnMatch) {
     return parseMoveZoneStep({
@@ -300,6 +316,17 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
+  const counterEachSpellYouDontControlMatch = clause.match(
+    /^counter\s+each\s+spell\s+you\s+(?:don't|do\s+not)\s+control$/i,
+  );
+  if (counterEachSpellYouDontControlMatch) {
+    return withMeta({
+      kind: 'counter_spell',
+      target: parseObjectSelector("each spell you don't control"),
+      raw: rawClause,
+    });
+  }
+
   const counterTargetedStackObjectMatch = clause.match(/^counter\s+(target\s+.+)$/i);
   if (counterTargetedStackObjectMatch && /\b(?:spell|spells|ability|abilities)\b/i.test(String(counterTargetedStackObjectMatch[1] || ''))) {
     return withMeta({
@@ -309,7 +336,7 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
-  const counterContextualStackObjectMatch = clause.match(/^counter\s+(that\s+(?:spell\s+or\s+ability|spell|ability)|it)$/i);
+  const counterContextualStackObjectMatch = clause.match(/^counter\s+(that\s+(?:spell\s+or\s+ability|spell|ability)|the\s+spell|it)$/i);
   if (counterContextualStackObjectMatch) {
     return withMeta({
       kind: 'counter_spell',
