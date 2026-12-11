@@ -632,6 +632,17 @@ export function applyDiscardStep(
       chosenIds = chosenIds.filter((id) => eligible.has(id));
       if (chosenIds.length === 0 && eligibleIds.length <= Math.max(0, amount | 0)) chosenIds = eligibleIds;
     }
+    if (!revealedHandChooserId(step, ctx)) {
+      const handOwner = state.players.find((player) => player.id === players[0]) as any;
+      const ownedHand = Array.isArray(handOwner?.hand) ? handOwner.hand : [];
+      const eligible = new Set(
+        ownedHand
+          .filter((card: any) => handCardMatchesDiscardTarget(card, step.target, ctx))
+          .map((card: any) => String(card?.id || '').trim())
+          .filter(Boolean),
+      );
+      chosenIds = chosenIds.filter((id) => eligible.has(id));
+    }
     const targetText = String((step.target as any)?.text || '').trim().toLowerCase();
     if (
       chosenIds.length !== Math.max(0, amount | 0) &&

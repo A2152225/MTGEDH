@@ -103,7 +103,13 @@ export function parseClassList(text: string): readonly string[] | null {
 export function parseColorQualifiedClassSpec(
   text: string,
   normalizeManaColorCode: NormalizeManaColorCode
-): { readonly classes: readonly string[]; readonly requiredColor?: string; readonly colorlessOnly?: boolean } | null {
+): {
+  readonly classes: readonly string[];
+  readonly requiredColor?: string;
+  readonly colorlessOnly?: boolean;
+  readonly requiredColors?: readonly string[];
+  readonly colorsAreUnion?: boolean;
+} | null {
   const normalized = String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!normalized) return null;
 
@@ -111,6 +117,21 @@ export function parseColorQualifiedClassSpec(
   if (colorlessMatch) {
     const classes = parseClassList(String(colorlessMatch[1] || ''));
     return classes ? { classes, colorlessOnly: true } : null;
+  }
+
+  const colorUnion = normalized.match(
+    /^((?:white|blue|black|red|green)(?:\s+(?:and\/or|or|and)\s+(?:white|blue|black|red|green))+)\s+(.+)$/i,
+  );
+  if (colorUnion) {
+    const colorWords = String(colorUnion[1] || '').split(/\s+(?:and\/or|or|and)\s+/i);
+    const requiredColors = colorWords
+      .map((word) => normalizeManaColorCode(word))
+      .filter((color): color is string => Boolean(color));
+    const classes = parseClassList(String(colorUnion[2] || ''));
+    if (requiredColors.length === 0 || !classes) return null;
+    // "black and/or red" / "black or red" is any listed color. "red and white" is every listed color.
+    const colorsAreUnion = /\band\/or\b|\bor\b/i.test(String(colorUnion[1] || ''));
+    return { classes, requiredColors, colorsAreUnion };
   }
 
   const colorMatch = normalized.match(/^(white|blue|black|red|green)\s+(.+)$/i);
@@ -132,11 +153,18 @@ export function countPermanentsByClasses(
   hasExecutorClass: HasExecutorClass,
   typeLineLower: TypeLineLower,
   requiredColor?: string,
-  colorlessOnly?: boolean
+  colorlessOnly?: boolean,
+  requiredColors?: readonly string[],
+  colorsAreUnion?: boolean,
 ): number {
   return permanents.filter((permanent: any) => {
     const colors = getColors(permanent);
-    if (requiredColor && !colors.includes(requiredColor)) return false;
+    if (requiredColors && requiredColors.length > 0) {
+      const matches = colorsAreUnion
+        ? requiredColors.some((color) => colors.includes(color))
+        : requiredColors.every((color) => colors.includes(color));
+      if (!matches) return false;
+    } else if (requiredColor && !colors.includes(requiredColor)) return false;
     if (colorlessOnly && Array.isArray(colors) && colors.length > 0) return false;
     return classes.some((klass) => {
       if (klass === 'permanent') return hasExecutorClass(permanent, 'permanent');

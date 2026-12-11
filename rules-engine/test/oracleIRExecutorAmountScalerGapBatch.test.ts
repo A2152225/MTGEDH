@@ -57,7 +57,35 @@ describe('keyword-list creature scaler (Tsagan)', () => {
       tryResolveControlledCreatureKeywordScaler(game, 'p1' as any, 'for each creature you control with first strike or double strike'),
     ).toBe(2);
     expect(tryResolveControlledCreatureKeywordScaler(game, 'p1' as any, 'for each creature you control with flying')).toBe(0);
+    expect(tryResolveControlledCreatureKeywordScaler(game, 'p1' as any, 'for each creature you control [with flying]')).toBe(0);
     expect(tryResolveControlledCreatureKeywordScaler(game, 'p1' as any, 'for each creature you control')).toBeNull();
+  });
+
+  it('draws one card for each creature you control with flying when cleave was not paid', () => {
+    const library = [
+      { id: 'lib-1', name: 'Forest', type_line: 'Basic Land — Forest' },
+      { id: 'lib-2', name: 'Island', type_line: 'Basic Land — Island' },
+    ];
+    const game = state([
+      creature('bird', 'p1', { keywords: ['flying'], card: { name: 'Bird', type_line: 'Creature — Bird', keywords: ['flying'] } }),
+      creature('bear', 'p1'),
+      creature('opp-bird', 'p2', { keywords: ['flying'], card: { name: 'Opp', type_line: 'Creature — Bird', keywords: ['flying'] } }),
+    ], {
+      players: [
+        { id: 'p1', name: 'P1', seat: 0, life: 40, library: [...library], hand: [], graveyard: [], exile: [] },
+        { id: 'p2', name: 'P2', seat: 1, life: 40, library: [], hand: [], graveyard: [], exile: [] },
+      ],
+    });
+    const steps = stepsOf('Draw a card for each creature you control [with flying].', 'Winged Portent');
+    const result = applyOracleIRStepsToGameState(
+      game,
+      steps,
+      buildOracleIRExecutionContext({ controllerId: 'p1', sourceName: 'Winged Portent' }),
+    );
+    expect((result.automationGaps || []).map((gap) => gap.reasonCode)).toEqual([]);
+    const p1 = (result.state.players || []).find((player) => player.id === 'p1') as { hand?: unknown[]; library?: unknown[] };
+    expect(p1?.hand).toHaveLength(1);
+    expect(p1?.library).toHaveLength(1);
   });
 
   it('applies +1/+0 per qualifying creature to creatures you control', () => {

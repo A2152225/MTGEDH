@@ -6,7 +6,7 @@ import { runIssuesCli, issuesToCsv } from '../src/db/issueReportsCli.js';
 import { formatIssueSummary, summarizeCardState, summarizeGameContext, recentLogLines } from '../src/db/issueReportsCliFormat.js';
 import { readFileSync } from 'node:fs';
 import { games } from '../src/socket/socket.js';
-import { ISSUE_DESCRIPTION_MAX } from '../../shared/src/issueReport.js';
+import { GENERAL_FEEDBACK_SUBJECT, GENERAL_FEEDBACK_ZONE, ISSUE_DESCRIPTION_MAX } from '../../shared/src/issueReport.js';
 
 process.env.ISSUE_REPORTS_SQLITE_FILE = ':memory:';
 
@@ -129,6 +129,79 @@ describe('reportIssue handler', () => {
     const gy = getIssueReport((processIssueReport(sock(), { gameId, cardId: 'og1', cardName: 'Public Gy Card', zone: 'graveyard', description: 'x' }) as any).id)!;
     expect(gy.card_owner).toBe(opp);
     expect(JSON.stringify(getIssueReport((hand as any).id))).not.toContain('OPP LIBRARY');
+  });
+
+  it('stores general feedback with no card, even when the payload names one', () => {
+    const res = processIssueReport(sock(), {
+      scope: 'general',
+      gameId,
+      cardId: 'c1',
+      permanentId: 'perm1',
+      cardName: 'Grizzly Bears',
+      zone: 'battlefield',
+      category: 'ui_problem',
+      description: 'The join screen is hard to find',
+      recentLog: ['sat down'],
+    });
+    expect(res.ok).toBe(true);
+    const row = getIssueReport((res as any).id)!;
+    expect(row.card_name).toBe(GENERAL_FEEDBACK_SUBJECT);
+    expect(row.card_zone).toBe(GENERAL_FEEDBACK_ZONE);
+    expect(row.card_id).toBeNull();
+    expect(row.permanent_id).toBeNull();
+    expect(row.card_oracle_text).toBeNull();
+    expect(row.card_oracle_id).toBeNull();
+    expect(row.card_type_line).toBeNull();
+    expect(row.card_state).toBeNull();
+    expect(row.card_controller).toBeNull();
+    expect(row.card_owner).toBeNull();
+    expect(row.player_name).toBe('Robert');
+    expect(row.game_id).toBe(gameId);
+    expect(row.category).toBe('ui_problem');
+    expect(JSON.stringify(row)).not.toContain('Grizzly');
+    const ctx = JSON.parse(row.game_context!);
+    expect(ctx).toMatchObject({ turn: 4, phase: 'combat' });
+    expect(ctx.recentLog).toEqual(['sat down']);
+    const summary = formatIssueSummary(row);
+    expect(summary).toContain('Kind:        General feedback (not attached to a card)');
+    expect(summary).toContain('Card state:  (not a card report)');
+    expect(summary).not.toContain('Card:');
+    const shown: string[] = [];
+    expect(runIssuesCli(['show', String(row.id)], { out: (line) => shown.push(line), err: () => {} })).toBe(0);
+    expect(shown.join('\n')).toContain('Kind:       General feedback (not attached to a card)');
+    expect(shown.join('\n')).not.toContain('Grizzly');
+  });
+
+  it('accepts lobby feedback with no game and ignores a game the socket is not in', () => {
+    const lobby = {
+      id: 'sock-9',
+      data: { accountUserId: 'acct-1', accountDisplayName: 'Ada' },
+      rooms: new Set<string>(),
+    } as any;
+    const res = processIssueReport(lobby, {
+      scope: 'general',
+      gameId,
+      cardName: 'Grizzly Bears',
+      description: 'Deck builder search is slow',
+    });
+    expect(res.ok).toBe(true);
+    const row = getIssueReport((res as any).id)!;
+    expect(row.player_id).toBe('acct-1');
+    expect(row.player_name).toBe('Ada');
+    expect(row.game_id).toBe('');
+    expect(row.game_context).toBeNull();
+    expect(row.card_name).toBe(GENERAL_FEEDBACK_SUBJECT);
+    expect(row.card_zone).toBe(GENERAL_FEEDBACK_ZONE);
+    expect(JSON.stringify(row)).not.toContain('Grizzly');
+    expect(JSON.stringify(row)).not.toContain('SECRET');
+    expect(formatIssueSummary(row)).toContain('Game:        (not in a game)');
+
+    const guest = processIssueReport(
+      { id: 'abc', data: {}, rooms: new Set() } as any,
+      { scope: 'general', description: 'hello from the lobby' },
+    );
+    expect(getIssueReport((guest as any).id)!.player_id).toBe('guest:abc');
+    expect(processIssueReport(lobby, { scope: 'general', description: '   ' })).toMatchObject({ ok: false, code: 'DESCRIPTION_REQUIRED' });
   });
 
   it('registers the reportIssue socket event and answers via ack', () => {

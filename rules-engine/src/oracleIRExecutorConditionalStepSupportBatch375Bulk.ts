@@ -282,8 +282,8 @@ export function evaluateBatch375BulkConditionalClause(params: Batch375BulkParams
   }
 
   if (normalizedRaw === "you've drawn two or more cards this turn") {
-    const drawn = Number((nextState as any)?.cardsDrawnThisTurn?.[String(controllerId || '').trim()] ?? NaN);
-    return Number.isFinite(drawn) ? drawn >= 2 : null;
+    const drawn = Number((nextState as any)?.cardsDrawnThisTurn?.[String(controllerId || '').trim()] ?? 0);
+    return Number.isFinite(drawn) ? drawn >= 2 : false;
   }
 
   if (normalizedRaw === 'you have 200 or more cards in your library') {

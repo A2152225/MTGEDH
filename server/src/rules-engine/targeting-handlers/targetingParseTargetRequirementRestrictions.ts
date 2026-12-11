@@ -162,6 +162,7 @@ export function stripTargetTypeRestrictionSuffix(rawTargetType: string | undefin
   if (!text) return '';
   text = text.replace(/\bwith\s+(?:power or toughness|power|toughness)\s+\d+\s+or\s+(?:greater|less)\b/gi, ' ');
   text = text.replace(/\bthat dealt (?:combat )?damage to you this turn\b/gi, ' ');
+  text = text.replace(/\bcontrolled by different players\b/gi, ' ');
   text = text.replace(/\bthat (?:attacked|blocked) this turn\b/gi, ' ');
   text = text.replace(/\bthat entered(?: (?:the )?battlefield)? this turn\b/gi, ' ');
   text = text.replace(/\b(?:attacking or blocking|untapped|tapped|attacking|blocking)\b/gi, ' ');

@@ -18,6 +18,15 @@ describe('triggerEffectTextExtraction', () => {
     expect(effect.toLowerCase()).toContain("each opponent who didn't");
   });
 
+  it('stops a quoted token ability before the next activated ability', () => {
+    const oracle =
+      'When Urza enters, create a 0/0 colorless Construct artifact creature token with "This token gets +1/+1 for each artifact you control."\nTap an untapped artifact you control: Add {U}.';
+    const effect = extractTriggerEffectAfterPrefix(oracle, 'When Urza enters, '.length);
+    expect(effect).toBe(
+      'create a 0/0 colorless Construct artifact creature token with "This token gets +1/+1 for each artifact you control."',
+    );
+  });
+
   it('stops before the next triggered ability on the same card', () => {
     const oracle =
       'When this creature enters, create a 0/1 white Goat creature token.\nWhenever you attack, draw a card.';

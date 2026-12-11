@@ -341,6 +341,24 @@ export function tryApplyMainLoopMillPtTokenSteps(
             referenceAmount: lastReferenceAmount,
             lastGreatestDiscardedCardCount,
           };
+          // "That player" after "target player discards" is the player who just discarded.
+          const whoKind = step.who?.kind;
+          if (whoKind === 'target_player' || whoKind === 'target_opponent') {
+            const discardedPlayers = resolvePlayers(nextState, step.who, currentCtx);
+            if (discardedPlayers.length === 1) {
+              const discardedPlayerId = discardedPlayers[0];
+              currentCtx = {
+                ...currentCtx,
+                targetPlayerId: discardedPlayerId,
+                ...(whoKind === 'target_opponent' ? { targetOpponentId: discardedPlayerId } : {}),
+                selectorContext: {
+                  ...(currentCtx.selectorContext || {}),
+                  targetPlayerId: discardedPlayerId,
+                  ...(whoKind === 'target_opponent' ? { targetOpponentId: discardedPlayerId } : {}),
+                },
+              };
+            }
+          }
         });
         break;
       }

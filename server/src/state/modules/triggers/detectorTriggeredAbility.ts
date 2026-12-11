@@ -22,6 +22,8 @@ export interface TriggeredAbility {
   manaCost?: string; // For "sacrifice unless you pay" triggers
   mandatory: boolean;
   oncePerTurn?: boolean;
+  /** "When this land enters untapped" — the word is the trigger condition, not an effect. */
+  requiresEnteredUntapped?: boolean;
   /** "for the first time during each of your turns" (Tale of Katara and Toph). */
   onlyOnControllerTurn?: boolean;
   requiresTarget?: boolean;

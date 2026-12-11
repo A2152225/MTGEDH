@@ -575,6 +575,30 @@ function scoreChoiceTargetFallback(
   return isSelf ? 5 : 0;
 }
 
+/** "controlled by different players": keep one chosen object per controller, then fill from the legal list. */
+export function preferTargetsControlledByDifferentPlayers(step: any, selectedIds: readonly string[]): string[] {
+  const text = `${step?.description || ''} ${step?.abilityText || ''} ${step?.activatedAbilityText || ''} ${step?.spellCastContext?.oracleText || ''}`;
+  if (!/\bcontrolled by different players\b/i.test(text)) return [...selectedIds];
+  const valid = Array.isArray(step?.validTargets) ? step.validTargets : [];
+  const controllerOf = (id: string) => String(
+    valid.find((entry: any) => String(entry?.id || '') === id)?.controller || '',
+  ).trim();
+  const needed = Math.max(selectedIds.length, Number(step?.minTargets || 0));
+  const chosen: string[] = [];
+  const usedControllers = new Set<string>();
+  const take = (id: string) => {
+    const controller = controllerOf(id);
+    if (!id || !controller || usedControllers.has(controller) || chosen.includes(id)) return;
+    usedControllers.add(controller);
+    chosen.push(id);
+  };
+  for (const id of selectedIds) take(String(id || ''));
+  for (const option of valid) take(String(option?.id || ''));
+  return chosen.length >= Math.min(needed, usedControllers.size) && chosen.length >= Number(step?.minTargets || 0)
+    ? chosen.slice(0, needed)
+    : [...selectedIds];
+}
+
 export function chooseAITargetSelectionsForChoiceStep(
   game: any,
   playerId: PlayerID,

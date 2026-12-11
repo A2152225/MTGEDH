@@ -299,6 +299,16 @@ export function buildOracleIRExecutionContext(
     ...(hintUnlessSacrificesChoice || baseUnlessSacrificesChoice
       ? { unlessSacrificesChoice: hintUnlessSacrificesChoice ?? baseUnlessSacrificesChoice }
       : {}),
+    ...(baseSel?.anyPlayerMayChoice === 'pay' || baseSel?.anyPlayerMayChoice === 'decline'
+      ? { anyPlayerMayChoice: baseSel.anyPlayerMayChoice }
+      : {}),
+    ...(baseSel?.anyPlayerMayPayerId ? { anyPlayerMayPayerId: baseSel.anyPlayerMayPayerId } : {}),
+    ...(Array.isArray(baseSel?.anyPlayerMayDeclinedPlayerIds)
+      ? { anyPlayerMayDeclinedPlayerIds: [...baseSel.anyPlayerMayDeclinedPlayerIds] }
+      : {}),
+    ...(baseSel?.anyPlayerMaySacrificePermanentId
+      ? { anyPlayerMaySacrificePermanentId: baseSel.anyPlayerMaySacrificePermanentId }
+      : {}),
   };
 
   const mergedTargetSpellId =
@@ -331,6 +341,8 @@ export function buildOracleIRExecutionContext(
       typeof referenceAmount === 'undefined' &&
       !hintTargetSpellId &&
       !hintTargetPermanentId &&
+      !hintTargetCreatureId &&
+      !selectorContext.targetCreatureId &&
       !hintSourceObjectType &&
       !hintSourceColors &&
       !hintCastFromZone &&

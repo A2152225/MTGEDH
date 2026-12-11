@@ -6,13 +6,21 @@
  */
 import { getCardOracleText } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 
+function namesCyclingKeyword(entry: unknown): boolean {
+  const text = String(entry || '')
+    .toLowerCase()
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/[^a-z]/g, '');
+  return text.endsWith('cycling');
+}
+
 export function cardHasCyclingAbility(card: any): boolean {
   for (const keywords of [card?.keywords, card?.card?.keywords]) {
-    if (Array.isArray(keywords) && keywords.some((entry: any) => String(entry || '').toLowerCase() === 'cycling')) {
-      return true;
-    }
+    if (Array.isArray(keywords) && keywords.some((entry) => namesCyclingKeyword(entry))) return true;
   }
-  return /\bcycling\b/i.test(getCardOracleText(card));
+  // Printed "Cycling {2}", "Cycling—Pay 2 life", or "Plainscycling {2}".
+  // Mentioning cycling in rules text is not the ability.
+  return /(?:^|[\n.;])\s*(?:basic\s+landcycling|[a-z]+cycling|cycling)\s*(?:\{|[\u2014\u2013-])/i.test(getCardOracleText(card));
 }
 
 export function cardHasKickerAbility(card: any): boolean {

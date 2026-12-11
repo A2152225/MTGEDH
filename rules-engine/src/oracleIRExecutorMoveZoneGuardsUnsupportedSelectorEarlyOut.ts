@@ -5,6 +5,7 @@
 
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
+import { tryReturnThoseBattlefieldObjectsToOwnersHands } from './oracleIRExecutorMoveZoneThoseBattlefieldObjects';
 
 export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const {
@@ -563,6 +564,8 @@ export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZone
     !topCardLibraryOwnerId &&
     !bottomCardLibraryOwnerId
   ) {
+    const returned = tryReturnThoseBattlefieldObjectsToOwnersHands(args);
+    if (returned) return returned;
     return {
       applied: false,
       message: `Skipped move zone (unsupported selector): ${step.raw}`,

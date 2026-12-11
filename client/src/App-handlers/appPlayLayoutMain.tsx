@@ -15,6 +15,7 @@ import { AddAIToGameControl } from "../components/AddAIToGameControl";
 import GameList from "../components/GameList";
 import { AuthSessionPanel } from "../components/AuthSessionPanel";
 import { SettingsMenu } from "../components/SettingsMenu";
+import { openGeneralFeedback } from "../utils/reportIssueStore";
 import { MobilePregameActionBanner } from "../components/MobilePregameActionBanner";
 import { getMobilePrimaryActionMode } from "../utils/mobilePlayActions";
 import { findSerumPowderCardsInHand } from "../utils/serumPowderCard";
@@ -175,8 +176,32 @@ export function renderAppPlayLayoutMain(p: Record<string, any>) {
               <span style={{ color: "#a78bfa" }}>🎮</span>
               Join / Active Games
             </div>
-            <div style={{ fontSize: 14, color: "#a78bfa" }}>
-              {joinCollapsed ? "▸" : "▾"}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button
+                type="button"
+                data-testid="general-feedback-button"
+                title="Send feedback that is not about a specific card"
+                aria-label="Send feedback"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openGeneralFeedback();
+                }}
+                style={{
+                  backgroundColor: "#b45309",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 4,
+                  padding: "2px 10px",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Feedback
+              </button>
+              <div style={{ fontSize: 14, color: "#a78bfa" }}>
+                {joinCollapsed ? "▸" : "▾"}
+              </div>
             </div>
           </div>
 

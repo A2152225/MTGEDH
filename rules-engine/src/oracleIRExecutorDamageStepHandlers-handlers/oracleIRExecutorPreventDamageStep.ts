@@ -34,6 +34,23 @@ export function applyPreventDamageStep(
   step: Extract<OracleEffectStep, { kind: 'prevent_damage' }>,
   ctx: OracleIRExecutionContext
 ): PreventDamageStepHandlerResult {
+  const redirectRaw = String((step as { raw?: string }).raw || '');
+  if (/the next time an instant or sorcery spell would deal damage to you this turn, that spell deals that damage to its controller instead/i.test(redirectRaw)) {
+    const controllerId = String(ctx.controllerId || '').trim() as PlayerID;
+    const shield = createTargetAllDamagePreventionEffect({
+      state,
+      sourceId: ctx.sourceId,
+      sourceName: ctx.sourceName,
+      controllerId,
+      targetPlayerId: controllerId,
+      description: 'redirect-next-spell-damage-to-controller',
+    });
+    return {
+      applied: true,
+      state: registerDamagePreventionEffect(state, { ...shield, consumeOnUse: true }),
+      log: ['The next instant or sorcery spell that would deal damage to you deals that damage to its controller instead'],
+    };
+  }
   const result = applyPreventDamageStepForRecipient(state, step, ctx);
   const nextState = (result as any)?.applied ? (result as any).state : undefined;
   if (!nextState) return result;

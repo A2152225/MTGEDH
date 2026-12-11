@@ -101,8 +101,17 @@ export function omitBridgedStepCarryOver<T extends Record<string, unknown>>(
   if (!bridged) return result;
 
   const next = { ...result, skipLedgerFlush: true } as T & { skipLedgerFlush?: boolean };
+  const record = next as Record<string, unknown>;
+  // The bridge already recorded the exile, so lastExiledCards is dropped to avoid a second ledger write.
+  // "If it's a land card, put it into your hand" still has to see that card, and lastMovedCards is the
+  // carry that later steps and the effect-program binding keep.
+  const exiled = record.lastExiledCards;
+  const moved = record.lastMovedCards;
+  if (Array.isArray(exiled) && exiled.length > 0 && !(Array.isArray(moved) && moved.length > 0)) {
+    record.lastMovedCards = exiled;
+  }
   for (const key of BRIDGED_STEP_CARRY_OVER_KEYS) {
-    if (key in next) delete (next as Record<string, unknown>)[key];
+    if (key in next) delete record[key];
   }
   if ('lastExiledCardCount' in next) {
     delete (next as Record<string, unknown>).lastExiledCardCount;

@@ -1,3 +1,4 @@
+import { isCreatureTypeWord } from '../../shared/src/creatureTypes.js';
 import { shouldSkipSentencePeriodSplit } from './oracleIRAbbreviationPeriodGuard';
 
 function escapeRegex(value: string): string {
@@ -27,6 +28,7 @@ export function printedShortNameAliases(face: string): readonly string[] {
     if (normalized.length < 3) return;
     if (normalized.toLowerCase() === base.toLowerCase()) return;
     if (SHORT_SELF_NAME_STOP.has(normalized.toLowerCase())) return;
+    if (isCreatureTypeWord(normalized)) return;
     if (!aliases.some((entry) => entry.toLowerCase() === normalized.toLowerCase())) aliases.push(normalized);
   };
 
@@ -237,6 +239,13 @@ export function normalizeOracleTextSelfReferences(oracleText: string, cardName?:
     return text.replace(pattern, (whole: string, lead: string, _name: string, offset: number, full: string) => {
       const after = full.slice(offset + whole.length);
       if (singleWord && /^\s+(?:target|up to|all|each|another|any|two|three|x)\b/i.test(after)) return whole;
+      // "target nontoken Rebel" names the creature type, even when that word is also this card's short name.
+      if (singleWord && isCreatureTypeWord(_name)) {
+        const before = full.slice(0, offset + String(lead || '').length);
+        if (/(?:\btarget|\bnontoken|\btoken|\beach|\ball|\banother|\bother|\bevery|\bany|\bchoose)\s+(?:[a-z'-]+\s+){0,4}$/i.test(before)) {
+          return whole;
+        }
+      }
       return `${lead}this permanent`;
     });
   }, ballots.masked);

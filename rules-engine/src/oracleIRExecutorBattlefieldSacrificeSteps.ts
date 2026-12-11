@@ -17,9 +17,11 @@ import { collectSacrificeChoiceBoundIds } from './oracleIRExecutorBattlefieldSac
 import { sacrificeStepResult } from './oracleIRExecutorBattlefieldSacrificeStepResult';
 import { isNamedSelfSacrificeReference } from './oracleIRExecutorBattlefieldStackExileHelpers';
 import {
+  basePowerOrToughnessAtMostLimit,
   extractSacrificeWhatText,
   isPermanentAttackingForSacrifice,
   parseSacrificeWhat,
+  permanentBasePowerOrToughnessAtMost,
   resolveAttachmentReferencePermanents,
   sacrificeRequiresAttackingCreature,
 } from './oracleIRExecutorBattlefieldSacrificeWhat';
@@ -410,6 +412,9 @@ function applySacrificeStepUnprotected(
     ));
     const matchesSacrificeTypes = (perm: any) =>
       sacrificeTypeWords.length === 0 || sacrificeTypeWords.some((type) => permanentMatchesType(perm, type));
+    const baseLimit = basePowerOrToughnessAtMostLimit(sacrificeWhatText);
+    const meetsBaseLimit = (perm: any) =>
+      baseLimit === null || permanentBasePowerOrToughnessAtMost(perm, baseLimit);
     const wantsAttacking = sacrificeRequiresAttackingCreature(sacrificeWhatText);
     if (
       /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|\d+)\s+(?:creatures?|permanents?|artifacts?|enchantments?|lands?)\b/i.test(
@@ -428,6 +433,7 @@ function applySacrificeStepUnprotected(
       const matchesPlayer = (perm: any) =>
         String((perm as any)?.controller || '').trim() === playerId &&
         matchesSacrificeTypes(perm) &&
+        meetsBaseLimit(perm) &&
         (!wantsAttacking || isPermanentAttackingForSacrifice(perm));
 
       const boundMatches = battlefield.filter((perm: any) => {
@@ -485,6 +491,7 @@ function applySacrificeStepUnprotected(
           chosenIds.includes(permanentId) &&
           players.includes(String((perm as any)?.controller || '').trim()) &&
           matchesSacrificeTypes(perm) &&
+          meetsBaseLimit(perm) &&
           (!wantsAttacking || isPermanentAttackingForSacrifice(perm))
         );
       });
@@ -704,5 +711,6 @@ function applySacrificeStepUnprotected(
     log: result.log,
     lastSacrificedCreaturesPowerTotal: Math.max(0, sacrificedCreaturesPowerTotal),
     lastSacrificedPermanents,
+    ...(/^any number of\b/i.test(sacrificeWhatText) ? { count: toRemove.length } : {}),
   });
 }

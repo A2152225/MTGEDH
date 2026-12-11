@@ -118,9 +118,22 @@ export function buildQuantityStepFromClauseParts(args: {
   readonly optional?: boolean;
   readonly sequence?: 'then';
 }): OracleEffectStep {
-  const { amount, whereX } = parseQuantityWithOptionalWhereX(args.quantityTail);
+  const parsedQuantity = parseQuantityWithOptionalWhereX(args.quantityTail);
+  const whereX = parsedQuantity.whereX;
   const discardCardType =
     args.kind === 'discard' ? discardQuantityCardTypeFilter(args.quantityTail) : null;
+  // "discard a land card" is one card of that type, not an unresolved reference.
+  let amount = parsedQuantity.amount;
+  if (discardCardType && (amount.kind === 'reference_amount' || amount.kind === 'unknown')) {
+    const { quantityPart } = splitQuantityTailAndWhereX(args.quantityTail);
+    const prefix = normalizeOracleText(quantityPart).match(
+      /^(?:any number of|up to (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\b/i,
+    );
+    if (prefix) {
+      const counted = parseQuantity(prefix[0]);
+      if (counted.kind === 'number' || counted.kind === 'x' || counted.kind === 'any_number') amount = counted;
+    }
+  }
   const step: OracleEffectStep = {
     kind: args.kind,
     who: args.who,

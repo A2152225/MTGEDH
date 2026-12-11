@@ -107,6 +107,16 @@ export async function handleTargetSelectionResponse(
     debugWarn(1, `[Resolution] Invalid target selection: one or more targets not in valid targets list (got=${JSON.stringify(selections)})`);
     return;
   }
+  const differentPlayersText = `${targetStepData.description || ''} ${(targetStepData as any).abilityText || ''} ${(targetStepData as any).spellCastContext?.oracleText || ''}`;
+  if (/\bcontrolled by different players\b/i.test(differentPlayersText)) {
+    const controllers = normalizedSelections.map((id) => String(
+      (validTargets.find((entry) => String(entry.id) === id) as { controller?: string } | undefined)?.controller || '',
+    ).trim()).filter(Boolean);
+    if (new Set(controllers).size !== normalizedSelections.length) {
+      debugWarn(1, `[Resolution] Invalid target selection: objects must be controlled by different players (got=${JSON.stringify(selections)})`);
+      return;
+    }
+  }
   if (violatesFlagbearerRequirement(game.state, String(pid), step, normalizedSelections)) {
     debugWarn(1, `[Resolution] Invalid target selection: must choose at least one Flagbearer (got=${JSON.stringify(selections)})`);
     io.to(gameId).emit("chat", { id: `m_${Date.now()}`, gameId, from: "system", message: "You must choose at least one Flagbearer as a target if able.", ts: Date.now() });

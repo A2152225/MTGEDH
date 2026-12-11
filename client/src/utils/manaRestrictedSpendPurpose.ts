@@ -23,6 +23,7 @@ export interface RestrictedManaSpendPurpose {
   isArtifact?: boolean;
   isActivatedAbility?: boolean;
   isInstantOrSorcery?: boolean;
+  isPlaneswalker?: boolean;
   isLegendary?: boolean;
   isMulticolored?: boolean;
   isColorless?: boolean;
@@ -123,6 +124,8 @@ export function canUseRestrictedManaClient(
       return p.isActivatedAbility === true;
     case 'instant_sorcery':
       return p.isInstantOrSorcery === true;
+    case 'planeswalker_spells':
+      return p.isPlaneswalker === true;
     case 'legendary':
       return p.isLegendary === true;
     case 'multicolored':
@@ -186,6 +189,7 @@ export function buildRestrictedManaPurposeForSpell(
     ...(typeLine.includes('creature') ? { isCreature: true } : {}),
     ...(isArtifact ? { isArtifact: true } : {}),
     ...((typeLine.includes('instant') || typeLine.includes('sorcery')) ? { isInstantOrSorcery: true } : {}),
+    ...(typeLine.includes('planeswalker') ? { isPlaneswalker: true } : {}),
     ...(typeLine.includes('legendary') ? { isLegendary: true } : {}),
     ...(extras?.isCommander === true ? { isCommander: true } : {}),
   };

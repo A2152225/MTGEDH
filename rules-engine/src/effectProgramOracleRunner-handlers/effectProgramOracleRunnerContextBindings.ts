@@ -252,6 +252,11 @@ export function deriveOracleIRContextFromEffectProgramBindings(
     }
 
     const selections = normalizeChoiceResponseSelections(response);
+    if (choiceType === 'graveyard_selection') {
+      selectorContext.chosenObjectIds = selections;
+      selectorContext.graveyardUpToChoiceAnswered = true;
+      continue;
+    }
     const firstSelection = selections[0];
     if (!firstSelection) {
       continue;

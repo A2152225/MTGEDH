@@ -100,6 +100,63 @@ describe('mass destroy with a deferred commander replacement', () => {
     expect(ids).toEqual(['big', 'plains']);
   });
 
+  it('keeps cleave bracket words when the cleave cost was not paid', () => {
+    const state = asGameState({
+      players: [{ id: p1, graveyard: [] }],
+      battlefield: [
+        creature('memnite', { card: { name: 'Memnite', type_line: 'Artifact Creature', cmc: 0 } }),
+        creature('bears', { card: { name: 'Grizzly Bears', type_line: 'Creature', cmc: 2 } }),
+        creature('giant', { card: { name: 'Hill Giant', type_line: 'Creature', cmc: 4 } }),
+        {
+          id: 'plains',
+          controller: p1,
+          owner: p1,
+          type_line: 'Basic Land — Plains',
+          card: { name: 'Plains', type_line: 'Basic Land — Plains', cmc: 0 },
+        },
+      ],
+    });
+
+    const result = applyDestroyStep(
+      state,
+      {
+        kind: 'destroy',
+        target: { kind: 'raw', text: 'all creatures [with mana value 2 or less]' },
+        raw: 'Destroy all creatures [with mana value 2 or less].',
+      } as any,
+      { controllerId: p1, sourceId: 'path' } as any,
+    );
+
+    assertApplied(result);
+    const ids = (result.state?.battlefield || []).map((perm: any) => perm.id).sort();
+    expect(ids).toEqual(['giant', 'plains']);
+  });
+
+  it('destroys the attacking creature named inside unpaid cleave brackets', () => {
+    const state = asGameState({
+      players: [{ id: p1, graveyard: [] }],
+      battlefield: [
+        creature('bear'),
+        creature('raider', { attacking: p1, card: { name: 'Raider', type_line: 'Creature — Human', cmc: 2 } }),
+      ],
+    });
+
+    const result = applyDestroyStep(
+      state,
+      {
+        kind: 'destroy',
+        target: { kind: 'raw', text: 'target [attacking] creature' },
+        raw: 'Destroy target [attacking] creature.',
+      } as any,
+      { controllerId: p1, sourceId: 'fierce', targetCreatureId: 'raider' } as any,
+    );
+
+    assertApplied(result);
+    const ids = (result.state?.battlefield || []).map((perm: any) => perm.id);
+    expect(ids).toContain('bear');
+    expect(ids).not.toContain('raider');
+  });
+
   it('leaves flying creatures indestructible under Sephara and still destroys Sephara', () => {
     const sepharaOracle =
       'Flying, lifelink\nOther creatures you control with flying have indestructible.';

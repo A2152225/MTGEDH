@@ -64,6 +64,7 @@ function buildAISpellRestrictedManaPurpose(card: any): RestrictedManaSpendPurpos
     ...(typeLine.includes('artifact') ? { isArtifact: true } : {}),
     ...(typeLine.includes('legendary') ? { isLegendary: true } : {}),
     ...((/\binstant\b/.test(typeLine) || /\bsorcery\b/.test(typeLine)) ? { isInstantOrSorcery: true } : {}),
+    ...(typeLine.includes('planeswalker') ? { isPlaneswalker: true } : {}),
   };
 }
 

@@ -26,7 +26,9 @@ const etbParseCache = new WeakMap<object, Map<string, { id: string; triggers: Tr
  */
 export function detectETBTriggers(card: any, permanent?: any, gameState?: any): TriggeredAbility[] {
   if (!permanentHasTriggeredAbilities(permanent, gameState)) return []; // Humility / Torpor Orb gate
-  if (!card || typeof card !== 'object') return detectETBTriggersUncached(card, permanent, gameState);
+  if (!card || typeof card !== 'object') {
+    return omitTriggerThatNeededAnUntappedEntry(detectETBTriggersUncached(card, permanent, gameState), permanent);
+  }
   const { grantedAbilities } = mergeDetectorOracleWithContinuousGrants('', permanent, gameState);
   const key = [card.name, card.oracle_text, card.layout, Array.isArray(card.card_faces) ? card.card_faces.map((f: any) => `${f?.name}|${f?.oracle_text}`).join('#') : '',
     Array.isArray(card.keywords) ? card.keywords.join(',') : '', grantedAbilities.join('\u0002'), permanent?.transformed ? 1 : 0, permanent?.escapedFrom ? 1 : 0].join('\u0001');
@@ -39,14 +41,19 @@ export function detectETBTriggers(card: any, permanent?: any, gameState?: any): 
     perCard.set(key, hit);
   }
   try {
-    return hit.triggers.map((t: any) => {
-    const copy = structuredClone(t);
-    if (copy.permanentId === hit!.id) copy.permanentId = permanent?.id || '';
-    return copy;
-    });
+    return omitTriggerThatNeededAnUntappedEntry(hit.triggers.map((t: any) => {
+      const copy = structuredClone(t);
+      if (copy.permanentId === hit!.id) copy.permanentId = permanent?.id || '';
+      return copy;
+    }), permanent);
   } catch {
-    return detectETBTriggersUncached(card, permanent, gameState);
+    return omitTriggerThatNeededAnUntappedEntry(detectETBTriggersUncached(card, permanent, gameState), permanent);
   }
+}
+
+function omitTriggerThatNeededAnUntappedEntry(triggers: TriggeredAbility[], permanent?: any): TriggeredAbility[] {
+  if (permanent?.tapped !== true) return triggers;
+  return triggers.filter((trigger) => trigger.requiresEnteredUntapped !== true);
 }
 
 function detectETBTriggersUncached(card: any, permanent?: any, gameState?: any): TriggeredAbility[] {
@@ -160,6 +167,16 @@ function detectETBTriggersUncached(card: any, permanent?: any, gameState?: any):
     const strip = (text: unknown) => String(text || '').replace(/\s*This ability triggers only once each turn\.?/gi, '').trim();
     if (trigger.effect) trigger.effect = strip(trigger.effect);
     if (trigger.description) trigger.description = strip(trigger.description);
+  }
+  // "When this land enters untapped, ..." The word untapped is how it entered,
+  // not a step. Keep it off the effect (Quark's Bar, Mystic Sanctuary).
+  for (const trigger of triggers as TriggeredAbility[]) {
+    const effect = String(trigger.effect || '');
+    if (!/^\s*untapped\s*,/i.test(effect)) continue;
+    const stripUntapped = (text: unknown) => String(text || '').replace(/^\s*untapped\s*,\s*/i, '').trim();
+    trigger.requiresEnteredUntapped = true;
+    if (trigger.effect) trigger.effect = stripUntapped(trigger.effect);
+    if (trigger.description) trigger.description = stripUntapped(trigger.description);
   }
   return triggers;
 }

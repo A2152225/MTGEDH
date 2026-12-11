@@ -222,7 +222,7 @@ export function parseAlternateCosts(oracleText: string, cardManaCost: string, ca
     });
   }
 
-  const mayhemMatch = text.match(/mayhem\s*[Ã¢â‚¬â€-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
+  const mayhemMatch = text.match(/mayhem\s*(?:[\u2014-])?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
   if (mayhemMatch) {
     costs.push({
       id: 'mayhem',
@@ -232,7 +232,7 @@ export function parseAlternateCosts(oracleText: string, cardManaCost: string, ca
     });
   }
 
-  const webSlingingMatch = text.match(/web-slinging\s*[Ã¢â‚¬â€-]?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
+  const webSlingingMatch = text.match(/web-slinging\s*(?:[\u2014-])?\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
   if (webSlingingMatch) {
     costs.push({
       id: 'web_slinging',
@@ -293,6 +293,17 @@ export function parseAlternateCosts(oracleText: string, cardManaCost: string, ca
     });
   }
   
+  // More Than Meets the Eye: cast the card converted for this cost
+  const meetsTheEyeMatch = text.match(/more than meets the eye\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
+  if (meetsTheEyeMatch) {
+    costs.push({
+      id: 'more-than-meets-the-eye',
+      label: 'More Than Meets the Eye',
+      description: 'Cast this card converted',
+      manaCost: meetsTheEyeMatch[1].replace(/\s+/g, ''),
+    });
+  }
+
   // Disturb - cast transformed from graveyard
   const disturbMatch = text.match(/disturb\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
   if (disturbMatch) {
@@ -399,7 +410,7 @@ export function parseAlternateCosts(oracleText: string, cardManaCost: string, ca
   
   // Suspend - exile with time counters, cast for free when last counter removed
   if (lowerText.includes('suspend')) {
-    const suspendMatch = text.match(/suspend\s+(\d+)[Ã¢â‚¬â€\-]\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
+    const suspendMatch = text.match(/suspend\s+(\d+)[\u2014-]\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
     if (suspendMatch) {
       costs.push({
         id: 'suspend',

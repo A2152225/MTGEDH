@@ -17,6 +17,7 @@ import { tryEvaluateConditionalKicked } from './oracleIRExecutorConditionalStepK
 import { tryEvaluateConditionalSpellCastFlagOrKeyword } from './oracleIRExecutorConditionalStepSpellCastFlagOrKeyword.js';
 import { tryEvaluateConditionalYouHaveGraveyard } from './oracleIRExecutorConditionalStepYouHaveGraveyard.js';
 import { tryEvaluateConditionalItsStatComparison } from './oracleIRExecutorConditionalStepItsStatComparison.js';
+import { tryEvaluateConditionalStillOnTopOfLibrary } from './oracleIRExecutorConditionalStepStillOnTop.js';
 import { tryEvaluateWinIfCastSameNameThisGame } from './oracleIRExecutorWinIfCastSameNameThisGame.js';
 import { tryEvaluateWinIfControlDifferentNames } from './oracleIRExecutorWinIfControlDifferentNames.js';
 
@@ -155,6 +156,16 @@ export function evaluateConditionalWrapperCondition(
       evaluateRecursive: evaluateConditionalWrapperCondition,
     });
     if (kicked !== undefined) return kicked;
+  }
+
+  {
+    const stillOnTop = tryEvaluateConditionalStillOnTopOfLibrary({
+      normalizedRaw,
+      nextState,
+      controllerId,
+      ctx,
+    });
+    if (stillOnTop !== undefined) return stillOnTop;
   }
 
   {

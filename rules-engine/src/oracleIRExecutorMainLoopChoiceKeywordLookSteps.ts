@@ -432,7 +432,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
           });
           // A single "target creature" with several candidates still bound is ambiguous; let the
           // resolver (which applies the controller pool) pick instead of binding all of them.
-          const singular = !/\btargets\b|\bany number of\b|\bup to\b/.test(targetText);
+          const singular = !/\btargets\b|\bcreatures\b|\bpermanents\b|\bany number\b|\bup to\b|\b(?:two|three|four|five)\b/.test(targetText);
           boundIds.splice(0, boundIds.length, ...(singular && legal.length > 1 ? [] : legal));
         }
         if (boundIds.length > 0) {

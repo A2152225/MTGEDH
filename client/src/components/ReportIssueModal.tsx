@@ -32,6 +32,8 @@ const headerIconButtonStyle: React.CSSProperties = {
 
 export interface ReportIssueModalProps {
   open: boolean;
+  /** `general` is the top-of-app Feedback panel. It never names a card. */
+  variant?: 'card' | 'general';
   cardName: string;
   zoneLabel?: string;
   submitting?: boolean;
@@ -42,7 +44,8 @@ export interface ReportIssueModalProps {
 }
 
 export function ReportIssueModal(props: ReportIssueModalProps): React.ReactElement | null {
-  const { open, cardName, zoneLabel, submitting, errorMessage, onSubmit, onCancel } = props;
+  const { open, variant = 'card', cardName, zoneLabel, submitting, errorMessage, onSubmit, onCancel } = props;
+  const general = variant === 'general';
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<IssueCategory | ''>('');
   const [touched, setTouched] = useState(false);
@@ -62,8 +65,8 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
       }}
       role="dialog"
       aria-modal="false"
-      aria-label={`Report an issue with ${cardName}`}
-      data-testid="report-issue-panel"
+      aria-label={general ? 'Send feedback' : `Report an issue with ${cardName}`}
+      data-testid={general ? 'general-feedback-panel' : 'report-issue-panel'}
       style={{
         ...panelStyle,
         zIndex: 11000,
@@ -95,13 +98,13 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
           flexShrink: 0,
         }}
       >
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#fca5a5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {'\u26A0'} Report Issue
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: general ? '#fcd34d' : '#fca5a5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {general ? 'Feedback' : '\u26A0 Report Issue'}
         </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }} data-no-drag>
           <button
             type="button"
-            aria-label={minimized ? 'Restore report issue panel' : 'Minimize report issue panel'}
+            aria-label={minimized ? (general ? 'Restore feedback panel' : 'Restore report issue panel') : (general ? 'Minimize feedback panel' : 'Minimize report issue panel')}
             title={minimized ? 'Restore' : 'Minimize'}
             data-testid="report-issue-minimize"
             onClick={toggleMinimized}
@@ -111,7 +114,7 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
           </button>
           <button
             type="button"
-            aria-label="Close report issue panel"
+            aria-label={general ? 'Close feedback panel' : 'Close report issue panel'}
             title="Close"
             data-testid="report-issue-close"
             onClick={onCancel}
@@ -133,10 +136,19 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
         }}
         aria-hidden={minimized}
       >
-        <div style={{ fontSize: 14, color: '#9ca3af' }}>
-          <strong style={{ color: '#fff' }} data-testid="report-issue-card-name">{cardName}</strong>
-          {zoneLabel ? <span> {'\u00B7'} {zoneLabel}</span> : null}
-        </div>
+        {general ? (
+          <div style={{ fontSize: 14, color: '#d1d5db' }} data-testid="general-feedback-notice">
+            This note is saved as general feedback. It is not attached to a card, so it can be reviewed on its own.
+          </div>
+        ) : (
+          <div style={{ fontSize: 14, color: '#9ca3af' }}>
+            <strong style={{ color: '#fff' }} data-testid="report-issue-card-name">{cardName}</strong>
+            {zoneLabel ? <span> {'\u00B7'} {zoneLabel}</span> : null}
+            <div style={{ marginTop: 8, fontSize: 12, lineHeight: 1.4 }}>
+              Notes that are not about this card belong in Feedback at the top of the screen. Those are saved on their own, separate from {cardName}.
+            </div>
+          </div>
+        )}
 
         <label style={{ display: 'block', marginTop: 16, fontSize: 13, color: '#d1d5db' }} htmlFor="report-issue-category">
           Category (optional)
@@ -155,7 +167,7 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
         </select>
 
         <label style={{ display: 'block', marginTop: 12, fontSize: 13, color: '#d1d5db' }} htmlFor="report-issue-description">
-          Describe the issue
+          {general ? 'Your feedback' : 'Describe the issue'}
         </label>
         <textarea
           id="report-issue-description"
@@ -164,7 +176,7 @@ export function ReportIssueModal(props: ReportIssueModalProps): React.ReactEleme
           maxLength={ISSUE_DESCRIPTION_MAX}
           rows={7}
           autoFocus
-          placeholder="What happened, and what did you expect to happen?"
+          placeholder={general ? 'What should we look at? This note is not tied to a card.' : 'What happened, and what did you expect to happen?'}
           onChange={(e) => setDescription(e.target.value)}
           onBlur={() => setTouched(true)}
           style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 6, background: '#0f0f1e', color: '#fff', border: '1px solid #444', resize: 'vertical', boxSizing: 'border-box' }}

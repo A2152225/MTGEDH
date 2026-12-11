@@ -276,6 +276,17 @@ describe('resolveEffectiveManaCostForCastStep', () => {
   });
 });
 
+describe('More Than Meets the Eye alternate cost', () => {
+  it('offers the converted cast for the printed keyword cost', () => {
+    const oracle = 'More Than Meets the Eye {R}{W} (You may cast this card converted for {R}{W}.)';
+    const costs = parseAlternateCosts(oracle, '{2}{R}{W}', 'Arcee, Sharpshooter');
+    expect(costs.find((cost) => cost.id === 'more-than-meets-the-eye')).toMatchObject({
+      id: 'more-than-meets-the-eye',
+      manaCost: '{R}{W}',
+    });
+  });
+});
+
 describe('Impending alternate cost', () => {
   it('offers Impending N as an alternate cast option with the impending mana cost', () => {
     const oracle =

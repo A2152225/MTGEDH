@@ -121,7 +121,7 @@ export interface ClientToServerEvents {
   // Clear all ignored cards
   clearIgnoredCards: (payload: { gameId: GameID }) => void;
 
-  // Player-submitted card issue report (right-click "Report Issue"); stored in the separate issue-reports DB.
+  // Player-submitted report: card right-click "Report Issue", or general "Feedback" (scope 'general', no card).
   reportIssue: (payload: IssueReportRequest, ack?: (result: IssueReportResult) => void) => void;
   
   // Combat declarations

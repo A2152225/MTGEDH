@@ -672,7 +672,12 @@ export function parseResidualManaPhasingAndAttachGuardsSix(
   }
 
   if (/^two\s+target\s+players\s+exchange\s+life\s+totals$/i.test(raw)) {
-    return staticMetadata('two target players', 'exchange life totals');
+    return [{
+      kind: 'exchange_life',
+      who: parsePlayerSelector('two target players'),
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
   }
 
   if (/^under\s+your\s+control$/i.test(raw)) {

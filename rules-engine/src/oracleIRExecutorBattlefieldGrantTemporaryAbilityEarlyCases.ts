@@ -32,6 +32,12 @@ import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { applyTemporarySetBasePowerToughness } from './oracleIRExecutorCreatureStepUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 
+function grantExpiresAt(duration: unknown): 'end_of_turn' | 'leaves_battlefield' {
+  const value = String(duration || '').trim();
+  if (value === 'until_next_turn' || value === 'indefinite') return 'leaves_battlefield';
+  return 'end_of_turn';
+}
+
 export function tryApplyGrantTemporaryAbilityEarlyCases(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'grant_temporary_ability' }>,
@@ -554,7 +560,7 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
       const nextState = applyTemporaryEffectToPermanents(state, selfTargets, ctx, {
         descriptions,
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -592,7 +598,7 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
       const nextState = applyTemporaryEffectToPermanents(state, selfTargets, ctx, {
         descriptions: descriptions.length > 0 ? descriptions : [stepRaw],
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -658,7 +664,7 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
       const nextState = applyTemporaryEffectToPermanents(state, damagedTargets, ctx, {
         descriptions: descriptions.length > 0 ? descriptions : [stepRaw],
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId
           ? { expiresOnControllerTurn: controllerId }
           : {}),
@@ -710,7 +716,7 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
       const nextState = applyTemporaryEffectToPermanents(state, massTargets, ctx, {
         descriptions: descriptions.length > 0 ? descriptions : [stepRaw],
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {

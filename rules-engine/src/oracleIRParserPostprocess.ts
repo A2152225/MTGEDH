@@ -5,6 +5,7 @@ export {
   mergeSearchLibraryPutOnTopFollowupAbilities,
   mergeSearchLibraryToHandFollowupAbilities,
   mergeSearchLibraryShuffleFollowupAbilities,
+  mergeSameNameChosenPermanentSearchAbilities,
   expandRepeatThisProcessOnceAbilities,
   mergeLookSelectTopFollowupAbilities
 } from './oracleIRParserPostprocessSearchLibraryLookSelectImpulse';

@@ -67,19 +67,23 @@ function splitMultiTypeReturnFromYourGraveyardToHand(
   const parts = normalizedList.split(/\s*,\s*/).map(part => part.trim()).filter(Boolean);
   if (parts.length <= 1) return null;
 
-  const typedClauses: string[] = [];
+  const typedClauses: Array<{ typeText: string; targetWord: string }> = [];
   for (const part of parts) {
-    const match = part.match(/^up to one target (.+?) card$/i);
+    // "target" is optional: Druidic Ritual says "up to one creature card and up to one land card".
+    const match = part.match(/^up to one (target )?(.+?) card$/i);
     if (!match) return null;
-    typedClauses.push(String(match[1] || '').trim());
+    typedClauses.push({
+      typeText: String(match[2] || '').trim(),
+      targetWord: match[1] ? 'target ' : '',
+    });
   }
 
-  return typedClauses.map(typeText => ({
+  return typedClauses.map(({ typeText, targetWord }) => ({
     kind: 'move_zone',
-    what: { kind: 'raw', text: `up to one target ${typeText} card from your graveyard` },
+    what: { kind: 'raw', text: `up to one ${targetWord}${typeText} card from your graveyard` },
     to: 'hand',
     toRaw: step.toRaw,
-    raw: `Return up to one target ${typeText} card from your graveyard to ${step.toRaw}`,
+    raw: `Return up to one ${targetWord}${typeText} card from your graveyard to ${step.toRaw}`,
   }));
 }
 
@@ -648,7 +652,7 @@ function isBatch382MisparseExecutableStep(step: OracleEffectStep): boolean {
   }
 
   if (step.kind === 'deal_damage') {
-    if (/^\(each deals damage equal to its power to the other\.\)$/i.test(rawOriginal)) {
+    if (/^\(?\s*each deals damage equal to (?:its|their) power to the other\b/i.test(rawOriginal)) {
       return true;
     }
   }

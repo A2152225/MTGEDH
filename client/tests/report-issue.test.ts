@@ -7,6 +7,7 @@ import { ZoneCardContextMenu } from '../src/components/ZoneCardContextMenu';
 import { HandCardContextMenu } from '../src/components/HandCardContextMenu';
 import { CardContextMenu } from '../src/components/CardContextMenu';
 import {
+  buildGeneralFeedbackPayload,
   buildIssueReportPayload,
   submitIssueReport,
   validateIssueDescription,
@@ -14,6 +15,7 @@ import {
 import {
   closeReportIssue,
   getReportIssueUiState,
+  openGeneralFeedback,
   openReportIssue,
   openReportIssueMenu,
 } from '../src/utils/reportIssueStore';
@@ -43,6 +45,16 @@ describe('Report Issue menu option', () => {
     expect(getReportIssueUiState().kind).toBe('closed');
     openReportIssue(target);
     closeReportIssue();
+    openGeneralFeedback();
+    expect(getReportIssueUiState()).toEqual({ kind: 'feedback' });
+    closeReportIssue();
+  });
+
+  it('the top bar opens general feedback instead of a card report', () => {
+    const src = readFileSync(new URL('../src/App-handlers/appPlayLayoutMain.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('data-testid="general-feedback-button"');
+    expect(src).toContain('openGeneralFeedback()');
+    expect(src).toContain('event.stopPropagation()');
   });
 
   // Menus that use effects/portals cannot be fully rendered without a DOM, so verify the wiring in source for those,
@@ -87,6 +99,26 @@ describe('ReportIssueModal', () => {
   it('renders nothing when closed', () => {
     expect(renderToStaticMarkup(React.createElement(ReportIssueModal, { open: false, cardName: 'X', onSubmit: () => {}, onCancel: () => {} }))).toBe('');
   });
+
+  it('general feedback does not show a card name, even if one is passed in', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ReportIssueModal, {
+        open: true,
+        variant: 'general',
+        cardName: 'Grizzly Bears',
+        zoneLabel: 'Battlefield',
+        onSubmit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(html).toContain('general-feedback-panel');
+    expect(html).toContain('general-feedback-notice');
+    expect(html).toContain('Your feedback');
+    expect(html).toContain('not attached to a card');
+    expect(html).not.toContain('Grizzly Bears');
+    expect(html).not.toContain('report-issue-card-name');
+    expect(html).not.toContain('Battlefield');
+  });
 });
 
 describe('submit payload', () => {
@@ -106,6 +138,41 @@ describe('submit payload', () => {
     });
     expect(validateIssueReportRequest(payload).ok).toBe(true);
     expect(buildIssueReportPayload({ gameId: 'g1', target, description: 'x', category: '' })).not.toHaveProperty('category');
+  });
+
+  it('builds general feedback with no card, and validation drops a card sent alongside it', () => {
+    const payload = buildGeneralFeedbackPayload({
+      gameId: 'g1',
+      description: '  The lobby is confusing.  ',
+      category: 'ui_problem',
+      recentLog: ['a'],
+    });
+    expect(payload).toEqual({
+      scope: 'general',
+      gameId: 'g1',
+      category: 'ui_problem',
+      description: 'The lobby is confusing.',
+      recentLog: ['a'],
+    });
+    expect(payload).not.toHaveProperty('cardName');
+    expect(buildGeneralFeedbackPayload({ description: 'x', category: '', gameId: '  ' })).toEqual({
+      scope: 'general',
+      description: 'x',
+    });
+    const validated = validateIssueReportRequest({
+      ...payload,
+      cardId: 'c1',
+      cardName: 'Grizzly Bears',
+      permanentId: 'p1',
+      zone: 'battlefield',
+    });
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.value).toEqual(payload);
+      expect(validated.value).not.toHaveProperty('cardName');
+      expect(validated.value).not.toHaveProperty('cardId');
+      expect(validated.value).not.toHaveProperty('zone');
+    }
   });
 
   it('emits reportIssue and resolves with the ack; times out gracefully', async () => {

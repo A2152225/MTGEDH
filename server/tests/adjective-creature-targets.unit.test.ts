@@ -48,4 +48,19 @@ describe('adjective creature targets', () => {
     expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Bear' }), nonlegendary!)).toBe(true);
     expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Legendary Creature — Human Wizard' }), nonlegendary!)).toBe(false);
   });
+
+  it('targets a nontoken creature of the printed type', () => {
+    const rebel = parseAdjectiveCreatureTarget(
+      "{3}: Put target nontoken Rebel on the bottom of its owner's library.",
+    );
+    expect(rebel).toMatchObject({ nontokenOnly: true, typeWords: ['rebel'] });
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Rebel' }), rebel!)).toBe(true);
+    expect(permanentMatchesAdjectiveCreatureTarget({ ...perm({ type_line: 'Creature — Rebel' }), isToken: true }, rebel!)).toBe(false);
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Bear' }), rebel!)).toBe(false);
+    const anyNontoken = parseAdjectiveCreatureTarget('{2}: Destroy target nontoken creature.');
+    expect(anyNontoken).toMatchObject({ nontokenOnly: true });
+    expect(anyNontoken?.typeWords).toBeUndefined();
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Bear' }), anyNontoken!)).toBe(true);
+    expect(permanentMatchesAdjectiveCreatureTarget({ ...perm({ type_line: 'Creature — Bear' }), isToken: true }, anyNontoken!)).toBe(false);
+  });
 });

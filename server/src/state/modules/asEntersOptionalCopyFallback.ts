@@ -18,23 +18,33 @@ export type OptionalEntersAsCopyFallback = {
 };
 
 const COPY_RE =
-  /you may have (?:this (?:artifact|enchantment|creature|permanent|land)|.+?) enter(?:s)?(?:\s+tapped)? as a copy of any ([^.]+?)\./i;
+  /you may have (?:this (?:artifact|enchantment|creature|permanent|land|planeswalker)|.+?) enter(?:s)?(?:\s+tapped)? as a copy of (?:any )?([^.]+?)\./i;
 
 function classify(raw: string): { copyType: string; copyTypes: string[]; controllerOnly: boolean; noun: string } | null {
   const text = normalizeOraclePatternText(String(raw || '')).replace(/\u2019/g, "'").toLowerCase().trim();
   if (!text) return null;
-  const controllerOnly = /\byou control\b/.test(text);
-  const hasArtifact = /\bartifact\b/.test(text);
-  const hasEnchantment = /\benchantment\b/.test(text);
-  const hasCreature = /\bcreature\b/.test(text);
-  const hasLand = /\bland\b/.test(text);
-  const hasPermanent = /\bpermanent\b/.test(text);
+  // Type words in "except ..." are the copy exception, not the thing being copied.
+  const sourcePhrase = text.split(/,\s*except\b/)[0];
+  // "a creature card in a graveyard" is not a battlefield permanent (Body Double).
+  if (/\b(?:graveyard|exile|hand|library)\b/.test(sourcePhrase)) return null;
+  const controllerOnly = /\byou control\b/.test(sourcePhrase);
+  const nonland = /\bnonland\b/.test(sourcePhrase);
+  const hasArtifact = /\bartifact\b/.test(sourcePhrase);
+  const hasEnchantment = /\benchantment\b/.test(sourcePhrase);
+  const hasCreature = /\bcreature\b/.test(sourcePhrase);
+  const hasPlaneswalker = /\bplaneswalker\b/.test(sourcePhrase);
+  const hasLand = /\bland\b/.test(sourcePhrase) && !nonland;
+  const hasPermanent = /\bpermanent\b/.test(sourcePhrase);
   const types: string[] = [];
   if (hasArtifact) types.push('artifact');
   if (hasEnchantment) types.push('enchantment');
   if (hasCreature) types.push('creature');
+  if (hasPlaneswalker) types.push('planeswalker');
   if (hasLand) types.push('land');
-  if (!types.length && hasPermanent) types.push('permanent');
+  if (!types.length && hasPermanent) {
+    if (nonland) types.push('artifact', 'enchantment', 'creature', 'planeswalker', 'battle');
+    else types.push('permanent');
+  }
   if (!types.length) return null;
   let copyType = 'permanent';
   if (types.length === 1) copyType = types[0];

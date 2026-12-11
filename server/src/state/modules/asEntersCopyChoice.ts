@@ -11,6 +11,25 @@ import type { PlayerID } from '../../../../shared/src/index.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../resolution/index.js';
 import { getAsEntersChoiceRequirements } from './asEntersChoiceRequirements.js';
 
+/** Permanent ids whose as-enters copy choice is still unanswered. A printed 0/0 must not die to SBA first. */
+export function permanentIdsWaitingToEnterAsCopy(gameId: string): Set<string> {
+  const ids = new Set<string>();
+  const trimmed = String(gameId || '').trim();
+  if (!trimmed || trimmed === 'unknown') return ids;
+  const steps = ResolutionQueueManager.getQueue(trimmed).steps || [];
+  for (const step of steps) {
+    if ((step as any)?.asEntersCopyChoice !== true) continue;
+    const id = String(
+      (step as any).selfBecomeCopySourcePermanentId
+      || (step as any).permanentId
+      || (step as any).sourceId
+      || '',
+    ).trim();
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
 export function checkAsEntersCopyChoiceForNewPermanents(game: any, gameId: string): void {
   if (!game || !gameId) return;
   const battlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];

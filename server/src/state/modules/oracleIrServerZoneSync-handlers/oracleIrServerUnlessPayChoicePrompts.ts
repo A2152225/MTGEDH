@@ -197,7 +197,7 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.OPTION_CHOICE,
         playerId: payerId,
-        description: `${sourceName}: Any player may ${paymentLabel}. If a player does, counter this spell.`,
+        description: `${sourceName}: ${String((skippedStep as any)?.raw || `Any player may ${paymentLabel}`).replace(/\s+/g, ' ').trim()}`,
         mandatory: false,
         sourceId,
         sourceName,

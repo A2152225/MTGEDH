@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Shared "any player may <payment>. If a player does, <effect>" patterns
  * (Dash Hopes / Temporal Extortion / Phantasmagorian / Brain Gorgers).
  */
@@ -41,7 +41,7 @@ export function parseAnyPlayerMayPayment(paymentRaw: string): AnyPlayerMayPaymen
     return { kind: 'discard', amount };
   }
 
-  const sac = raw.match(/^sacrifice\s+((?:a|an|one)\s+creature(?:\s+of\s+their\s+choice)?)$/i);
+  const sac = raw.match(/^sacrifice\s+((?:a|an|one)\s+(?:creature|land)(?:\s+of\s+their\s+choice)?)$/i);
   if (sac) {
     return { kind: 'sacrifice', what: String(sac[1] || 'a creature').trim() };
   }
@@ -54,16 +54,25 @@ export function buildAnyPlayerMayStep(
   _counterTargetRaw: string,
   raw: string,
 ): OracleEffectStep {
+  return buildAnyPlayerMayFollowupStep(payment, [
+    {
+      kind: 'counter_spell',
+      target: { kind: 'raw', text: 'this spell' },
+      raw: 'counter this spell',
+    } as OracleEffectStep,
+  ], raw);
+}
+
+/** any_player_may whose nested steps are the printed "if a player does" effect. */
+export function buildAnyPlayerMayFollowupStep(
+  payment: AnyPlayerMayPayment,
+  steps: readonly OracleEffectStep[],
+  raw: string,
+): OracleEffectStep {
   return {
     kind: 'any_player_may',
     payment,
-    steps: [
-      {
-        kind: 'counter_spell',
-        target: { kind: 'raw', text: 'this spell' },
-        raw: 'counter this spell',
-      } as OracleEffectStep,
-    ],
+    steps: [...steps],
     raw,
   } as OracleEffectStep;
 }
@@ -97,6 +106,12 @@ function isIfPlayerDoesCounter(step: OracleEffectStep): boolean {
   return false;
 }
 
+function isIfPlayerDoesConditional(step: OracleEffectStep): boolean {
+  if (step.kind !== 'conditional') return false;
+  const cond = String((step as any).condition?.raw || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return cond === 'a player does';
+}
+
 /**
  * Merge adjacent grant_static("any player may …") + counter("If a player does…")
  * into a single any_player_may step.
@@ -111,7 +126,7 @@ export function repairAnyPlayerMayTaxSteps(
     const step = steps[i]!;
     const next = steps[i + 1];
 
-    if (next && isAnyPlayerMayGrantStatic(step) && isIfPlayerDoesCounter(next)) {
+    if (next && isAnyPlayerMayGrantStatic(step) && (isIfPlayerDoesCounter(next) || isIfPlayerDoesConditional(next))) {
       const paymentRaw = String((step as any).raw || (step as any).effectText?.[0] || '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -119,7 +134,7 @@ export function repairAnyPlayerMayTaxSteps(
       const payment = parseAnyPlayerMayPayment(paymentPart);
       const counterRaw = String((next as any).raw || '').replace(/\s+/g, ' ').trim();
       const counterMatch = counterRaw.match(COUNTER_IF_PLAYER_DOES_RE);
-      if (payment) {
+      if (payment && isIfPlayerDoesCounter(next)) {
         const compoundRaw = `any player may ${describeAnyPlayerMayPayment(payment)}. ${counterRaw}`.trim();
         out.push(
           buildAnyPlayerMayStep(
@@ -128,6 +143,15 @@ export function repairAnyPlayerMayTaxSteps(
             compoundRaw,
           ),
         );
+        i += 1;
+        continue;
+      }
+      const followup = isIfPlayerDoesConditional(next) && Array.isArray((next as any).steps)
+        ? ((next as any).steps as OracleEffectStep[])
+        : [];
+      if (payment && followup.length > 0) {
+        const compoundRaw = `any player may ${describeAnyPlayerMayPayment(payment)}. ${counterRaw}`.trim();
+        out.push(buildAnyPlayerMayFollowupStep(payment, followup, compoundRaw));
         i += 1;
         continue;
       }

@@ -214,22 +214,25 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
   }
 
   if (parsedShuffleGyIntoLibrary && step.to === 'library') {
+    const owner = nextState.players.find((player) => player.id === controllerId) as any;
+    const graveyard = Array.isArray(owner?.graveyard) ? owner.graveyard : [];
     if (typeof parsedShuffleGyIntoLibrary === 'object' && parsedShuffleGyIntoLibrary.cardType) {
-      return finalizeAppliedResult({
-        applied: true,
+      const shuffledCount = graveyard.filter((card: any) => cardMatchesType(card, parsedShuffleGyIntoLibrary.cardType)).length;
+      return buildAppliedResult({
         state: shuffleTypedCardsFromPlayerGraveyardIntoLibrary(
           nextState,
           controllerId,
           parsedShuffleGyIntoLibrary.cardType
         ),
         log: [`Shuffled typed graveyard cards into library: ${step.raw}`],
-      });
+        lastReferenceAmount: shuffledCount,
+      }, ctx);
     }
-    return finalizeAppliedResult({
-      applied: true,
+    return buildAppliedResult({
       state: shufflePlayerGraveyardIntoLibrary(nextState, controllerId),
       log: [`Shuffled graveyard into library: ${step.raw}`],
-    });
+      lastReferenceAmount: graveyard.length,
+    }, ctx);
   }
 
   const linkedExileBulkEarly = tryApplyMoveZoneLinkedExileBulkStep({

@@ -169,6 +169,21 @@ export async function handleManaColorSelectionResponse(
       }
     }
 
+    if (stepData.requireDistinctColors === true) {
+      const positive = Object.entries(distribution).filter(([, value]) => Number(value || 0) > 0);
+      const distinct = positive.length === totalAmount && positive.every(([, value]) => Number(value) === 1);
+      if (!distinct) {
+        emitToPlayer(io, pid as any, 'error', {
+          code: 'INVALID_DISTRIBUTION',
+          message: `Choose ${totalAmount} different colors.`,
+        });
+        return;
+      }
+    }
+
+    const manaRestriction = String(stepData.manaRestriction || '').trim();
+    const manaRestrictedTo = String(stepData.manaRestrictedTo || '').trim() || undefined;
+
     // Storage counter special-case: remove counters as part of the "add mana" resolution.
     if (stepData.isStorageCounter) {
       const battlefield = game.state?.battlefield || [];
@@ -200,7 +215,21 @@ export async function handleManaColorSelectionResponse(
       if (amount <= 0) continue;
       const poolKey = codeToPoolKey[color];
       if (poolKey) {
-        manaPool[poolKey] = Number(manaPool[poolKey] || 0) + amount;
+        if (manaRestriction) {
+          const { addRestrictedManaToPool } = await import('../util.js');
+          addRestrictedManaToPool(
+            game.state,
+            pid,
+            poolKey as any,
+            amount,
+            manaRestriction as any,
+            manaRestrictedTo,
+            permanentId || step.sourceId,
+            cardName || step.sourceName,
+          );
+        } else {
+          manaPool[poolKey] = Number(manaPool[poolKey] || 0) + amount;
+        }
         addedMana[String(poolKey)] = (addedMana[String(poolKey)] || 0) + amount;
         if (isTreasureSource) {
           try {
@@ -519,6 +548,13 @@ export async function handleManaColorSelectionResponse(
       abilityId,
       manaColor,
       addedMana,
+      ...(stepData.manaRestriction
+        ? {
+            manaRestriction: String(stepData.manaRestriction),
+            ...(stepData.manaRestrictedTo ? { manaRestrictedTo: String(stepData.manaRestrictedTo) } : {}),
+            cardName: cardName || undefined,
+          }
+        : {}),
       ...(irManaChoice ? { skipSourceTap: true } : {}),
       ...(retainUntil ? { retainUntil } : {}),
       lifeLost: Number.isFinite(Number(stepData.manaLifeLossAmount || 0)) && Number(stepData.manaLifeLossAmount || 0) > 0

@@ -17,12 +17,16 @@ import {
   parseMoveZoneDelayedReturnThisCreatureUnderTargetPlayer,
 } from './oracleIRExecutorZoneOps';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
+import { tryApplyChosenNameRevealLibrarySplit } from './oracleIRExecutorChosenNameRevealLibrarySplit';
 
 export function tryApplyMoveZoneEarlyGuardSteps(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
   ctx: OracleIRExecutionContext
 ): MoveZoneStepHandlerResult | null {
+  const chosenNameSplit = tryApplyChosenNameRevealLibrarySplit(state, step, ctx);
+  if (chosenNameSplit) return chosenNameSplit;
+
   const graveyardCardPerPreventedDamage = String((step.what as any)?.text || step.raw || '')
     .trim()
     .toLowerCase();

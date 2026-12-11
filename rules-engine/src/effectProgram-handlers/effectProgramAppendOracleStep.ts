@@ -13,6 +13,10 @@ import { discardSelectorRequiresPlayerChoice } from '../oracleIRExecutorPlayerSt
 import { readOptionalStepChoiceWho } from '../effectProgramOptionalChoicePlayer';
 import { isAnyNumberTapOrUntapStep } from '../oracleIRExecutorTapAnyNumberSelection';
 import { parseChooseExactlyNPermanentChoice } from '../oracleIRChooseExactlyNPermanentChoice';
+import {
+  graveyardUpToReturnChoiceRequest,
+  isUntargetedUpToGraveyardReturnStep,
+} from './effectProgramGraveyardUpToReturnChoice.js';
 import { appendVillainousPerTargetModeSteps } from '../effectProgramAppendVillainousPerTargetMode';
 import { shouldSkipResolvedTargetInstruction } from '../effectProgramSkipResolvedTargetInstruction';
 import type {
@@ -356,7 +360,8 @@ function appendOracleStepToEffectProgram(args: {
 
   function oracleChoiceStepNeedsCommandContinuation(step: OracleEffectStep): boolean {
     const kind = String((step as any).kind || '');
-    return kind === 'choose_mode'
+    return isUntargetedUpToGraveyardReturnStep(step)
+      || kind === 'choose_mode'
       || kind === 'explore'
       || kind === 'proliferate'
       || kind === 'populate'
@@ -636,6 +641,7 @@ function oracleStepNeedsChoice(
   step: OracleEffectStep,
   priorSteps: readonly EffectProgramStep[] = []
 ): boolean {
+  if (isUntargetedUpToGraveyardReturnStep(step)) return true;
   const kind = String((step as any).kind || '');
   if (kind === 'explore' && isSupportedExploreChoiceStep(step)) {
     return true;
@@ -683,6 +689,8 @@ function buildChoiceRequestForOracleStep(
   input: BuildEffectProgramFromOracleIRInput,
   step: OracleEffectStep
 ): EffectProgramChoiceRequest {
+  const graveyardReturn = graveyardUpToReturnChoiceRequest(input, step);
+  if (graveyardReturn) return graveyardReturn;
   const kind = String((step as any).kind || '');
   const exactChoice = kind === 'player_choice'
     ? parseChooseExactlyNPermanentChoice(String((step as any).raw || ''))

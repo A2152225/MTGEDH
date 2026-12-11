@@ -552,6 +552,80 @@ function parseSearchLibraryShuffleFollowupGroup(
   };
 }
 
+const PERMANENT_COUNT_WORDS: Readonly<Record<string, number>> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+};
+
+function parsePermanentCount(raw: string): number | null {
+  const text = String(raw || '').trim().toLowerCase();
+  if (PERMANENT_COUNT_WORDS[text]) return PERMANENT_COUNT_WORDS[text];
+  const numeric = Number(text);
+  return Number.isFinite(numeric) && numeric > 0 ? Math.floor(numeric) : null;
+}
+
+/**
+ * "Choose N permanents you control. For each, you may search for a card with the
+ * same name. Put those cards onto the battlefield tapped, then shuffle."
+ * One library card per chosen permanent, not a hand tutor plus an unbound "those cards".
+ */
+export function mergeSameNameChosenPermanentSearchAbilities(
+  abilities: readonly OracleIRAbility[],
+): OracleIRAbility[] {
+  return abilities.map((ability) => {
+    const effect = normalizeOracleText(String(ability.effectText || (ability as { text?: string }).text || ''));
+    const choose = effect.match(/\bchoose\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+permanents you control\b/i);
+    if (!choose || !/\bfor each of those permanents\b/i.test(effect)) return ability;
+    const count = parsePermanentCount(String(choose[1] || ''));
+    if (!count) return ability;
+
+    const searchIndex = ability.steps.findIndex((step) =>
+      step.kind === 'search_library'
+      && /same name as that permanent/i.test(
+        `${String((step as { criteria?: { text?: string } }).criteria?.text || '')} ${String((step as { raw?: string }).raw || '')}`,
+      ),
+    );
+    if (searchIndex < 0) return ability;
+    const moveIndex = ability.steps.findIndex((step, index) =>
+      index > searchIndex
+      && step.kind === 'move_zone'
+      && (step as { to?: string }).to === 'battlefield'
+      && /those cards/i.test(String((step as { what?: { text?: string }; raw?: string }).what?.text || (step as { raw?: string }).raw || '')),
+    );
+    if (moveIndex < 0) return ability;
+    const shuffleIndex = ability.steps.findIndex((step, index) => index > moveIndex && step.kind === 'shuffle_library');
+    const drop = new Set<number>([searchIndex, moveIndex]);
+    if (shuffleIndex >= 0) drop.add(shuffleIndex);
+
+    const mergedStep = {
+      kind: 'search_library',
+      who: { kind: 'you' },
+      criteria: { kind: 'raw', text: `one card with the same name as each of ${count} permanents you control` },
+      destination: 'battlefield',
+      entersTapped: true,
+      optional: true,
+      shuffle: true,
+      maxResults: count,
+      raw: String(ability.effectText || (ability as { text?: string }).text || ''),
+    } as OracleEffectStep;
+
+    const steps: OracleEffectStep[] = [];
+    ability.steps.forEach((step, index) => {
+      if (index === searchIndex) steps.push(mergedStep);
+      else if (!drop.has(index)) steps.push(step);
+    });
+    return { ...ability, steps };
+  });
+}
+
 export function mergeSearchLibraryShuffleFollowupAbilities(
   abilities: readonly OracleIRAbility[],
 ): OracleIRAbility[] {

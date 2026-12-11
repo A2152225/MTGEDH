@@ -2,7 +2,12 @@
  * Human-friendly multi-line summaries of issue reports for `issues`, `issues open`, `issues closed`.
  * Pure functions (no DB access) so they can be unit-tested; `show <id>` still prints the full JSON.
  */
+import { GENERAL_FEEDBACK_ZONE } from '../../../shared/src/issueReport.js';
 import type { IssueReportRow } from './issueReports.js';
+
+function isGeneralFeedback(row: { card_zone: string }): boolean {
+  return row.card_zone === GENERAL_FEEDBACK_ZONE;
+}
 
 const RECENT_LOG_LINES = 5;
 
@@ -91,8 +96,10 @@ export function formatIssueSummary(row: IssueReportRow): string {
   const lines = [
     `#${row.id}  [${status}]  ${row.created_at_local ?? row.created_at}`,
     `  Player:      ${row.player_name ?? row.player_id} (${row.player_id})`,
-    `  Game:        ${row.game_id}`,
-    `  Card:        ${row.card_name} [${row.card_zone}]${row.card_type_line ? ' - ' + row.card_type_line : ''}`,
+    `  Game:        ${row.game_id || '(not in a game)'}`,
+    isGeneralFeedback(row)
+      ? '  Kind:        General feedback (not attached to a card)'
+      : `  Card:        ${row.card_name} [${row.card_zone}]${row.card_type_line ? ' - ' + row.card_type_line : ''}`,
     `  Category:    ${row.category ?? '(none)'}`,
     `  Description: ${row.description.replace(/\s*\n\s*/g, ' / ')}`,
     row.resolved_at
@@ -100,7 +107,11 @@ export function formatIssueSummary(row: IssueReportRow): string {
       : '  Resolved:    no',
   ];
   if (row.resolved_at) lines.push(`  Notes:       ${row.resolution_notes ?? '(none)'}`);
-  lines.push(`  Card state:  ${summarizeCardState(row.card_state)}`);
+  lines.push(
+    isGeneralFeedback(row)
+      ? '  Card state:  (not a card report)'
+      : `  Card state:  ${summarizeCardState(row.card_state)}`,
+  );
   lines.push(`  Game state:  ${summarizeGameContext(row.game_context)}`);
   const log = recentLogLines(row.game_context);
   if (log.length) {

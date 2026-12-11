@@ -29,4 +29,26 @@ describe('Sink into Stupor targets', () => {
     const targets = buildSpellTargetListFromRequirements(game, 'p1', reqs);
     expect(targets.map((target) => target.id).sort()).toEqual(['sol-ring', 'stack_swords']);
   });
+
+  it('accepts any spell or permanent for Return target spell or permanent', () => {
+    const reqs = parseTargetRequirements("Return target spell or permanent to its owner's hand.");
+    expect(reqs.targetTypes).toEqual(['spell', 'permanent']);
+    expect(reqs.targetControllerConstraint).toBeUndefined();
+
+    const game = {
+      state: {
+        players: [{ id: 'p1', name: 'A2' }, { id: 'p2', name: 'King2' }],
+        battlefield: [
+          { id: 'bears', controller: 'p1', card: { name: 'Grizzly Bears', type_line: 'Creature — Bear' } },
+          { id: 'forest', controller: 'p2', card: { name: 'Forest', type_line: 'Basic Land — Forest' } },
+        ],
+        stack: [
+          { id: 'stack_bolt', type: 'spell', controller: 'p2', card: { name: 'Lightning Bolt', type_line: 'Instant' } },
+        ],
+      },
+    };
+
+    const targets = buildSpellTargetListFromRequirements(game, 'p1', reqs);
+    expect(targets.map((target) => target.id).sort()).toEqual(['bears', 'forest', 'stack_bolt']);
+  });
 });

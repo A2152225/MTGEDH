@@ -33,6 +33,7 @@ export type AmongThemMoveCriteria = MoveZoneSingleTargetCriteria & {
   readonly differentPowers?: boolean;
   readonly bfHandSplit?: boolean;
   readonly bfLibraryBottomSplit?: boolean;
+  readonly bfGraveyardSplit?: boolean;
   readonly handGySplit?: boolean;
   readonly handLibraryBottomSplit?: boolean;
   readonly entersTappedFromWhat?: boolean;
@@ -457,6 +458,18 @@ export function parseMoveZoneTypedCardFromAmongThem(
 
   const splitAmongThem = parseAmongThemSplitFromMoveZoneParts(cleaned, step);
   if (splitAmongThem) return splitAmongThem;
+
+  if (
+    /^a land card from among them onto the battlefield tapped and the rest$/i.test(cleaned)
+    && step?.to === 'graveyard'
+  ) {
+    return {
+      cardType: 'land',
+      maxCount: 1,
+      bfGraveyardSplit: true,
+      entersTappedFromWhat: true,
+    };
+  }
 
   if (/^a land card from among them onto the battlefield and the rest$/i.test(cleaned)) {
     return { cardType: 'land', bfHandSplit: true };

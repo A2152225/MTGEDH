@@ -17,7 +17,9 @@ export function resolveInstantOrSorceryStackItem(
   const sourceCard: any = options.effectiveCard || options.card;
   const fullText = String(sourceCard?.oracle_text || '');
   const resolutionText = stripTurnScopedTriggerSentences(fullText);
-  if (resolutionText && resolutionText !== fullText.trim()) {
+  // An empty result still counts: a spell that is only "until end of turn, whenever ..."
+  // has already been registered and must not also resolve that effect now.
+  if (resolutionText !== fullText.trim()) {
     options = { ...options, effectiveCard: { ...sourceCard, oracle_text: resolutionText } } as InstantSorceryStackResolveOptions;
   }
   const prefaceResult = tryResolveInstantSorceryPreface(ctx, options);

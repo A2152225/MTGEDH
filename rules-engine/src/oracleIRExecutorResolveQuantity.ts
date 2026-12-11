@@ -486,7 +486,18 @@ export function resolveOracleQuantity(
 
     // Anaphoric leftovers only. A specified phrase like "the damage dealt to target
     // opponent this turn" must not inherit lastReferenceAmount from a prior discard.
-    if (/^(?:that many(?: cards?)?|that much|the same number)$/i.test(normalized) || /\bthis way\b/i.test(normalized)) {
+    // "mills that many" after a shuffle reads the count stored on the execution context
+    // when the mill step does not receive a separate runtime snapshot.
+    if (/^(?:that many(?: cards?)?|that much|the same number)$/i.test(normalized)) {
+      const runtimeAmount = Number(runtime?.lastReferenceAmount);
+      const ctxAmount = Number((ctx as { lastReferenceAmount?: number }).lastReferenceAmount ?? ctx.referenceAmount);
+      const amount = Number.isFinite(runtimeAmount) ? runtimeAmount : ctxAmount;
+      if (Number.isFinite(amount)) {
+        const base = Math.max(0, amount);
+        return multiplier > 1 ? base * multiplier : base;
+      }
+    }
+    if (/\bthis way\b/i.test(normalized)) {
       const runtimeAmount = Number(runtime?.lastReferenceAmount);
       if (Number.isFinite(runtimeAmount)) {
         const base = Math.max(0, runtimeAmount);

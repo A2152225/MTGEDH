@@ -21,8 +21,12 @@ import {
 } from './oracleIRParserSimpleActionHelpers';
 import type { SimpleActionClauseParseArgs } from './oracleIRParserSimpleActionHelpers';
 import { parseAnimateAbilityList, parseAnimateTypeWords } from './oracleIRParserAnimateTypeText';
+import { tryParseCounterOrKeywordChoiceClause } from './oracleIRParserCounterOrKeywordChoice';
 
 export function tryParseSimpleActionCounterSearchClauses(args: SimpleActionClauseParseArgs): OracleEffectStep | null {
+  const counterOrKeywordChoice = tryParseCounterOrKeywordChoiceClause(args);
+  if (counterOrKeywordChoice) return counterOrKeywordChoice;
+
   const { clause, rawClause, withMeta } = args;
   const tryParseSimpleActionClause = args.parseRest;
 

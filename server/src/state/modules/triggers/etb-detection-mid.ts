@@ -78,8 +78,10 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
     const ifYouDoContinuationMatch = remainder.match(/^[.?!]\s*(if\s+you\s+do,\s+[^.?!]+(?:[.?!]|$))/i);
     if (ifYouDoContinuationMatch) {
       const continuation = String(ifYouDoContinuationMatch[1] || '').trim().replace(/[.?!]\s*$/, '');
-      if (continuation && !new RegExp(`${continuation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(effectText)) {
-        effectText = `${effectText}. ${continuation}`;
+      // The extracted effect already ends with this sentence, including its period.
+      const effectWithoutTerminal = effectText.replace(/[.?!]\s*$/, '').trim();
+      if (continuation && !effectWithoutTerminal.toLowerCase().endsWith(continuation.toLowerCase())) {
+        effectText = `${effectWithoutTerminal}. ${continuation}`;
       }
     }
 

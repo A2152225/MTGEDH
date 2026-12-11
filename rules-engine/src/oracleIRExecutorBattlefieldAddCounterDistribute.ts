@@ -125,17 +125,26 @@ export function addCountersToZoneCardsById(
     return nextPermanent;
   });
 
-  return {
-    state: updatedCount > 0
-      ? ({
-          ...(state as any),
-          players: players as any,
-          ...(battlefieldChanged ? { battlefield: nextBattlefield as any } : {}),
-        } as GameState)
-      : state,
-    updatedCards,
-    updatedCount,
-  };
+  const nextState = updatedCount > 0
+    ? ({
+        ...(state as any),
+        players: players as any,
+        ...(battlefieldChanged ? { battlefield: nextBattlefield as any } : {}),
+      } as GameState)
+    : state;
+  if (updatedCount > 0) {
+    for (const player of players as any[]) {
+      const playerId = String(player?.id || '').trim();
+      if (!playerId) continue;
+      const original = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === playerId) as any;
+      for (const zoneName of ['graveyard', 'hand', 'exile', 'library'] as const) {
+        if (player?.[zoneName] !== original?.[zoneName] && Array.isArray(player[zoneName])) {
+          writePlayerZoneCards(nextState, playerId as PlayerID, player, zoneName, player[zoneName]);
+        }
+      }
+    }
+  }
+  return { state: nextState, updatedCards, updatedCount };
 }
 
 

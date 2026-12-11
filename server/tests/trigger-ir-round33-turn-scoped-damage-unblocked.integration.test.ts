@@ -20,6 +20,7 @@ const SPELLS: Record<string, [string, string, any[]?]> = {
   arc: ['Arcbond', 'Choose target creature. Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player.', ['a1']],
   glyph: ['Glyph of Life', 'Choose target Wall creature. Whenever that creature is dealt damage by an attacking creature this turn, you gain that much life.', ['w1']],
   gaze: ['Gaze of Pain', 'Until end of turn, whenever a creature you control attacks and isn\'t blocked, you may choose to have it deal damage equal to its power to a target creature. If you do, it assigns no combat damage this turn.'],
+  vengeance: ['Right of Vengeance', 'Until end of turn, whenever a creature deals combat damage to you, destroy that creature and create a 2/1 red Klingon Warrior creature token with haste.'],
   bonus: ['Bonus Round', 'Until end of turn, whenever a player casts an instant or sorcery spell, that player copies it and may choose new targets for the copy.'],
   waltz: ['Waltz of Rage', 'Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn.', ['m1']],
   gnaw: ['Gnawing Crescendo', 'Creatures you control get +2/+0 until end of turn. Whenever a nontoken creature you control dies this turn, create a 1/1 black Rat creature token with "This token can\'t block."'],
@@ -117,6 +118,12 @@ describe('round 33: dealt-damage and attacks-unblocked turn-scoped watchers', ()
     g.state.battlefield.find((p: any) => p.id === 'm1').attacking = undefined;
     g.state.battlefield.find((p: any) => p.id === 'o1').attacking = 'p1';
     expect(getParsedAttacksUnblockedTriggers(g, 'p1').filter((t: any) => String(t.permanentId).startsWith('turn-scoped:')).length).toBe(0);
+  });
+
+  it('Right of Vengeance waits until a creature deals combat damage to you', () => {
+    const g = setup('r33_vengeance', 'vengeance', [bear('a1', 'p2')]);
+    expect(g.state.battlefield.map((perm: any) => perm.card?.name)).toEqual(['Grizzly Bears']);
+    expect(turnScopedTexts(g).join('\n')).toMatch(/whenever a creature deals combat damage to you/i);
   });
 
   it('Bonus Round: any player casting an instant or sorcery triggers; creature spells do not', () => {

@@ -110,6 +110,10 @@ export const MODIFY_PT_WHERE_ALIASES: Record<string, string> = {
 
 export function normalizeModifyPtWhereRaw(whereRaw: string): string {
   let raw = normalizeOracleText(whereRaw);
+  // Party (and similar) reminders sit in the where-clause: "(Your party consists of ...)".
+  // A truncated closing paren still has to come off or the exact count phrase never matches.
+  raw = raw.replace(/\([^)]*\)/g, ' ').replace(/\([^)]*$/g, ' ');
+  raw = raw.replace(/\s+/g, ' ').trim().replace(/[.;:,]+$/g, '').trim();
   raw = raw.replace(/^where\s+/i, '');
   if (raw && !/^x is\b/i.test(raw)) {
     raw = `x is ${raw}`;

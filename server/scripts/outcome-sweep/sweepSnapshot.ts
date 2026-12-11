@@ -98,7 +98,10 @@ function poolTotal(pool: any): number {
   const long = ['white', 'blue', 'black', 'red', 'green', 'colorless'];
   const short = ['W', 'U', 'B', 'R', 'G', 'C'];
   const sum = (keys: string[]) => keys.reduce((acc, key) => acc + (Number(pool[key]) || 0), 0);
-  return Math.max(sum(long), sum(short));
+  const restricted = Array.isArray(pool.restricted)
+    ? pool.restricted.reduce((acc: number, entry: any) => acc + (Number(entry?.amount) || 0), 0)
+    : 0;
+  return Math.max(sum(long), sum(short)) + restricted;
 }
 
 export function takeSweepSnapshot(game: any): SweepSnapshot {

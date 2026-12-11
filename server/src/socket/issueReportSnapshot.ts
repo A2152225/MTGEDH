@@ -6,7 +6,7 @@
  *  - hand / library: ONLY the reporting player's own cards
  *  - never opponents' hands or libraries, and never a face-down card's identity for a non-owner.
  */
-import type { IssueReportRequest, IssueZone } from '../../../shared/src/issueReport.js';
+import type { CardIssueReportRequest, IssueZone } from '../../../shared/src/issueReport.js';
 import { getCurrentPowerToughness } from '../state/modules/currentPowerToughness.js';
 import { getMarkedDamage } from '../../../shared/src/markedDamage.js';
 
@@ -54,7 +54,7 @@ function idOf(x: any): string {
   return String(x?.id ?? x?.card?.id ?? '');
 }
 
-function matchesCard(entry: any, req: IssueReportRequest): boolean {
+function matchesCard(entry: any, req: CardIssueReportRequest): boolean {
   const ids = [idOf(entry), String(entry?.card?.id ?? '')].filter(Boolean);
   return (req.cardId && ids.includes(req.cardId)) || (!!req.permanentId && idOf(entry) === req.permanentId);
 }
@@ -105,7 +105,7 @@ function buildPermanentState(perm: any, state: any): Record<string, unknown> {
 }
 
 /** Locates the reported card inside the zone the client named, restricted to what the reporter may see. */
-export function buildIssueCardSnapshot(game: any, playerId: string, req: IssueReportRequest): IssueCardSnapshot {
+export function buildIssueCardSnapshot(game: any, playerId: string, req: CardIssueReportRequest): IssueCardSnapshot {
   const state = game?.state ?? {};
   const base: IssueCardSnapshot = {
     found: false,
@@ -214,7 +214,7 @@ export function buildIssueCardSnapshot(game: any, playerId: string, req: IssueRe
 }
 
 /** Public turn/phase/priority/stack context; no hand or library contents. */
-export function buildIssueGameContext(game: any, req: IssueReportRequest): Record<string, unknown> {
+export function buildIssueGameContext(game: any, req: { recentLog?: string[] }): Record<string, unknown> {
   const state = game?.state ?? {};
   const players: any[] = Array.isArray(state.players) ? state.players : [];
   const nameOf = (id: unknown) => players.find((p) => p?.id === id)?.name ?? null;

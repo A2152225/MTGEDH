@@ -11,7 +11,10 @@ import type { GameState } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolveReferencedObject } from './oracleIRExecutorReferenceUtils';
 import { getPermanentTextFragments } from './permanentText';
-import { tryEvaluateRevealedLandCardWasSubtype } from './oracleIRExecutorRevealedCardsThisWay';
+import {
+  tryEvaluateChosenNameWasRevealed,
+  tryEvaluateRevealedLandCardWasSubtype,
+} from './oracleIRExecutorRevealedCardsThisWay';
 
 const KEYWORD_ALTERNATIVE =
   '(?:flying|reach|trample|first strike|double strike|deathtouch|lifelink|vigilance|haste|menace|hexproof|indestructible|defender|toxic|infect|wither)';
@@ -86,6 +89,9 @@ export function tryEvaluateConditionalSpellCastFlagOrKeyword(params: {
 
   const revealedLand = tryEvaluateRevealedLandCardWasSubtype(normalizedRaw, ctx);
   if (revealedLand !== undefined) return revealedLand;
+
+  const chosenNameRevealed = tryEvaluateChosenNameWasRevealed(normalizedRaw, ctx);
+  if (chosenNameRevealed !== undefined) return chosenNameRevealed;
 
   const keywordClause = normalizedRaw.match(KEYWORD_CLAUSE);
   if (keywordClause) {

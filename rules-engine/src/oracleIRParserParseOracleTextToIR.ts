@@ -122,6 +122,7 @@ import {
   mergeSagaChapterCopyFollowupAbilities,
   mergeSearchLibraryPutOnTopFollowupAbilities,
   mergeSearchLibraryShuffleFollowupAbilities,
+  mergeSameNameChosenPermanentSearchAbilities,
   mergeSearchLibraryToHandFollowupAbilities,
   mergeTopLibraryBottomRandomTailAbilities,
   parseBareTriggerEffectFragmentSteps,
@@ -219,6 +220,7 @@ import {
   wrapIfYouDoConditionOnParsedAbilities,
 } from './oracleIRParserPostprocess';
 import {
+  dropBaseDuplicatedByInsteadElse,
   repairIntraAbilityInsteadConditionalSteps,
 } from './oracleIRParserPostprocessInsteadReplacementSteps';
 import { extractQuotedAbilityRiderSteps } from './oracleIRParserPostprocessQuotedAbilityRiders';
@@ -469,6 +471,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = upgradeXAtLeastAlternateMoveDestinations(abilities);
   abilities = repairSplitChooseModeBulletAbilities(abilities);
   abilities = repairGapClosureAbilitySteps(abilities);
+  abilities = mergeSameNameChosenPermanentSearchAbilities(abilities);
   abilities = mergeSearchLibraryShuffleFollowupAbilities(abilities);
   abilities = repairRandomChooseModeSagaAbilities(abilities);
   abilities = repairMonarchInsteadConditionalAbilities(abilities);
@@ -529,6 +532,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = lowerConditionalAmassClauseAbilities(abilities);
   // Leftover "... where X is ..." abilities can appear after earlier sentence-where-X sharing.
   abilities = shareSentenceWhereXDefinitions(abilities);
+  abilities = dropBaseDuplicatedByInsteadElse(abilities);
 
   return {
     normalizedOracleText,

@@ -12,6 +12,7 @@ import type { OracleIRExecutionContext, OracleIRExecutionOptions } from './oracl
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveOptionalStepChoosingPlayerId } from './effectProgramOptionalChoicePlayer';
 import { buildSacrificeTargetSelectionOptions } from './oracleIRExecutorBattlefieldStepHandlers';
+import { fillGraveyardUpToReturnChoiceEvent } from './effectProgram-handlers/effectProgramGraveyardUpToReturnChoice';
 import { getPopulateTargets } from './keywordActions/populate';
 import { parseOracleTextToIR } from './oracleIRParser';
 import type { OracleEffectStep, OracleIRResult } from './oracleIR';
@@ -305,6 +306,9 @@ function createOracleIRChoiceEvent(
   if (!request) {
     return undefined;
   }
+
+  const graveyardReturn = fillGraveyardUpToReturnChoiceEvent(args, ctx);
+  if (graveyardReturn) return graveyardReturn;
 
   const payload = request.payload || {};
   if (request.type === ChoiceEventType.TARGET_SELECTION && String((payload as any).oracleStepKind || '') === 'sacrifice') {

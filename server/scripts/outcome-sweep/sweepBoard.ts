@@ -6,6 +6,7 @@
  * counters, exile, crew, upkeep objects) get that overlay from seedSituationBoards.
  */
 import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../shared/src/creatureTypes.js';
+import { unfoldPrintedBracketWords } from '../../../rules-engine/src/oracleIRExecutorBattlefieldTargetReferenceText.js';
 
 export const SWEEP_P1 = 'p1';
 export const SWEEP_P2 = 'p2';
@@ -232,6 +233,7 @@ function seedHandCard(state: any, pid: string, card: any): void {
  * Planeswalkers and nonX creatures are already on the base board.
  */
 export function seedCardTargetNeeds(state: any, text: string): void {
+  text = unfoldPrintedBracketWords(text);
   if (!Array.isArray(state.battlefield)) return;
   if (/\bnonbasic lands?\b/.test(text)) {
     for (const i of [1, 2]) {
@@ -326,7 +328,7 @@ export function seedSituationBoards(state: any, text: string): void {
   if (!Array.isArray(state.battlefield)) return;
 
   if (/\bwith flying\b|\bflying creatures?\b|\bcreature with flying\b/.test(lower)) {
-    const you = /\bflying creatures? you control\b|\bcreature with flying you control\b/.test(lower);
+    const you = /\bflying creatures? you control\b|\bcreature with flying you control\b|\bcreatures? you control with flying\b/.test(lower);
     placeSituationPermanent(state, you ? SWEEP_P1 : SWEEP_P2, `${you ? 'p1' : 'p2'}_bf_flying`, 'Sweep Falcon',
       'Creature — Bird', {}, { keywords: ['flying'], oracle_text: 'Flying', power: '2', toughness: '2' });
   }

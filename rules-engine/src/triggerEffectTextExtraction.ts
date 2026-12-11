@@ -56,14 +56,34 @@ function splitSentences(text: string): string[] {
   const sentences: string[] = [];
   let current = '';
   let parenDepth = 0;
+  let inQuote = false;
 
   for (let i = 0; i < source.length; i += 1) {
     const char = source[i];
     if (char === '(') parenDepth += 1;
     if (char === ')') parenDepth = Math.max(0, parenDepth - 1);
 
+    // A period inside "..." is not the end of the outer sentence. The sentence
+    // ends when that quote closes (Urza's Construct: ...control." then the next ability).
+    if (char === '"') {
+      const closingQuotedSentence = inQuote
+        && source[i - 1] === '.'
+        && parenDepth === 0
+        && (i === source.length - 1 || /\s/.test(source[i + 1] || ''));
+      current += char;
+      inQuote = !inQuote;
+      if (closingQuotedSentence) {
+        const trimmed = current.trim();
+        if (trimmed) sentences.push(trimmed);
+        current = '';
+        while (source[i + 1] === ' ') i += 1;
+      }
+      continue;
+    }
+
     if (
       char === '.'
+      && !inQuote
       && parenDepth === 0
       && (i === source.length - 1 || /\s/.test(source[i + 1] || ''))
       && !shouldSkipSentencePeriodSplit(current, source.slice(i + 1))

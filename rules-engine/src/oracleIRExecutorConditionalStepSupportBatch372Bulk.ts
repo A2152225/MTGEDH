@@ -113,7 +113,7 @@ function isNight(nextState: GameState): boolean | null {
   if (dayNight === 'day') return false;
   if ((nextState as any)?.isNight === true) return true;
   if ((nextState as any)?.isNight === false) return false;
-  return null;
+  return false;
 }
 
 export function evaluateBatch372BulkConditionalClause(params: Batch372BulkParams): boolean | null {
@@ -521,8 +521,10 @@ export function evaluateBatch372BulkConditionalClause(params: Batch372BulkParams
     if (mvMatch) {
       const threshold = params.parseSmallNumberWord(String(mvMatch[1] || ''));
       if (threshold === null) return null;
-      const total = Number((ctx as any)?.totalManaValueExiledThisWay ?? NaN);
-      return Number.isFinite(total) ? total <= threshold : null;
+      const stamped = Number((ctx as any)?.totalManaValueExiledThisWay ?? NaN);
+      // Nothing exiled this way is a total of zero, which is or-less any positive limit.
+      const total = Number.isFinite(stamped) ? stamped : 0;
+      return total <= threshold;
     }
   }
 

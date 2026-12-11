@@ -12,6 +12,7 @@ import {
   applyInstantSorceryCopyStackSpellRiders,
 } from './stackResolveSpellPostCategorizeRidersUtils.js';
 import { tryApplyInstantSorceryLegacyBodyHandlers } from './stackResolveInstantSorceryLegacyBodyUtils.js';
+import { queueDanceWithCalamityExilePrompt } from './stackResolveSpellLibraryTopPromptUtils.js';
 import {
   tryHandleInstantSorceryLegacyModalResolution,
 } from './stackResolveSpellLegacyModalUtils.js';
@@ -47,6 +48,9 @@ export function tryResolveInstantSorceryLegacyResolution(
   } = preface;
 
   if (oracleIrSpellHandled) {
+    if ((item as any)?.oracleIrDeferredFinalize !== true) {
+      queueDanceWithCalamityExilePrompt(ctx, controller, effectiveCard);
+    }
     const gameId = String((ctx as any).gameId || 'unknown');
     const pendingResolutionSteps = gameId !== 'unknown'
       ? ResolutionQueueManager.getQueue(gameId).steps?.length ?? 0

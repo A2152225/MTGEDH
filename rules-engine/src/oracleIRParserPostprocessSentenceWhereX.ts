@@ -5,9 +5,11 @@
  * party." splits into lose_life (amount X) and gain_life (amount X, whereX = party size). Only the
  * last clause carries the where-X definition, so the first X is left unknown. Copy the definition
  * onto the earlier steps of the same sentence whose amount is X and that have none of their own.
+ * A following sentence that is only "X is ..." (including unpaid cleave brackets) defines those X amounts.
  * Public entry: shareSentenceWhereXDefinitions.
  */
 import type { OracleIRAbility } from './oracleIR';
+import { unfoldPrintedBracketWords } from './oracleIRExecutorBattlefieldTargetReferenceText';
 import { parsePlayerSelector } from './oracleIRParserUtils';
 
 function comparable(text: unknown): string {
@@ -158,8 +160,49 @@ function repairDrawAndLoseLifeWhereXFromAbilityText(abilities: readonly OracleIR
   });
 }
 
+function standaloneWhereXDefinition(ability: OracleIRAbility): { kind: 'where'; raw: string } | null {
+  const source = String(
+    (ability as { effectText?: string; text?: string }).effectText
+    || (ability as { text?: string }).text
+    || (Array.isArray(ability.steps) ? (ability.steps[0] as { raw?: string })?.raw : '')
+    || '',
+  );
+  const text = unfoldPrintedBracketWords(source)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.;:,!?]+$/g, '')
+    .trim()
+    .toLowerCase();
+  const match = text.match(/^x is (.+)$/);
+  if (!match) return null;
+  const whereRaw = String(match[1] || '').trim();
+  return whereRaw ? { kind: 'where', raw: whereRaw } : null;
+}
+
+/** "[X is the number of creatures you control.]" is the definition for the previous sentence's X. */
+function attachFollowingWhereXSentence(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  if (abilities.length < 2) return [...abilities];
+  const next: OracleIRAbility[] = [];
+  for (let index = 0; index < abilities.length; index += 1) {
+    const ability = abilities[index]!;
+    const following = abilities[index + 1];
+    const whereX = following ? standaloneWhereXDefinition(following) : null;
+    const steps = Array.isArray(ability.steps) ? ability.steps : [];
+    if (whereX && steps.some(usesXWithoutDefinition)) {
+      next.push({
+        ...ability,
+        steps: steps.map((step: any) => (usesXWithoutDefinition(step) ? { ...step, whereX } : step)),
+      } as OracleIRAbility);
+      index += 1;
+      continue;
+    }
+    next.push(ability);
+  }
+  return next;
+}
+
 export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
-  const shared = abilities.map((ability) => {
+  const shared = attachFollowingWhereXSentence(abilities).map((ability) => {
     const steps = Array.isArray(ability.steps) ? ability.steps : [];
     if (steps.length < 2 || !steps.some((step: any) => step?.whereX)) return ability;
     const sentences = sentencesOf(String((ability as any).effectText || (ability as any).text || ''));

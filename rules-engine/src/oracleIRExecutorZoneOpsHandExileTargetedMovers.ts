@@ -6,6 +6,7 @@
 import type { GameState, PlayerID } from '../../shared/src';
 import { type OracleIrBattlefieldEntryContext } from './oracleIRExecutorBattlefieldEntryCommit';
 import { stampCardPutIntoGraveyardThisTurn } from './oracleIRExecutorPlayerUtils';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import {
   addBattlefieldPermanentsToState,
   createBattlefieldPermanentsFromCards,
@@ -117,6 +118,39 @@ export function moveTargetedCardFromHand(
   };
 }
 
+function readExileCards(state: GameState, playerId: PlayerID, player: any): any[] {
+  const fromPlayer = Array.isArray(player?.exile) ? player.exile : [];
+  const fromZones = (state as any)?.zones?.[playerId]?.exile;
+  const zoneCards = Array.isArray(fromZones) ? fromZones : [];
+  if (fromPlayer.length === 0) return [...zoneCards];
+  if (zoneCards.length === 0 || zoneCards === fromPlayer) return [...fromPlayer];
+  const seen = new Set(fromPlayer.map((card: any) => String(card?.id || '').trim()).filter(Boolean));
+  return [
+    ...fromPlayer,
+    ...zoneCards.filter((card: any) => {
+      const id = String(card?.id || '').trim();
+      return Boolean(id) && !seen.has(id);
+    }),
+  ];
+}
+
+function commitExileToZone(
+  state: GameState,
+  playerId: PlayerID,
+  keptExile: readonly any[],
+  destination: 'hand' | 'graveyard' | 'library' | 'exile',
+  destinationCards: readonly any[],
+): GameState {
+  const nextPlayers = state.players.map((entry) => (entry.id === playerId ? { ...entry } : entry));
+  const nextState = { ...state, players: nextPlayers as any } as GameState;
+  const nextPlayer = nextPlayers.find((entry) => entry.id === playerId);
+  writePlayerZoneCards(nextState, playerId, nextPlayer, 'exile', [...keptExile]);
+  if (destination !== 'exile') {
+    writePlayerZoneCards(nextState, playerId, nextPlayer, destination, [...destinationCards]);
+  }
+  return nextState;
+}
+
 export function moveTargetedCardFromExile(
   state: GameState,
   playerId: PlayerID,
@@ -143,7 +177,7 @@ export function moveTargetedCardFromExile(
   const wantedId = String(targetCardId || '').trim();
   if (!wantedId) return { kind: 'impossible' };
 
-  const exile = Array.isArray(player.exile) ? [...player.exile] : [];
+  const exile = readExileCards(state, playerId, player);
   const index = exile.findIndex(card => String((card as any)?.id || '').trim() === wantedId);
   if (index < 0) return { kind: 'impossible' };
 
@@ -169,13 +203,12 @@ export function moveTargetedCardFromExile(
       };
     }
 
-    const hand = Array.isArray(player.hand) ? [...player.hand] : [];
-    const updatedPlayers = state.players.map(p =>
-      p.id === playerId ? ({ ...(p as any), exile: kept, hand: [...hand, card] } as any) : p
+    const hand = readPlayerZoneCards(state, playerId, player, 'hand').filter(
+      (entry: any) => String(entry?.id || '').trim() !== wantedId,
     );
     return {
       kind: 'applied',
-      state: { ...state, players: updatedPlayers as any } as any,
+      state: commitExileToZone(state, playerId, kept, 'hand', [...hand, card]),
       log: [`${playerId} returns 1 card from exile to hand`],
     };
   }
@@ -198,14 +231,13 @@ export function moveTargetedCardFromExile(
       };
     }
 
-    const graveyard = Array.isArray(player.graveyard) ? [...player.graveyard] : [];
-    const movedCard = stampCardPutIntoGraveyardThisTurn(state, card);
-    const updatedPlayers = state.players.map(p =>
-      p.id === playerId ? ({ ...(p as any), exile: kept, graveyard: [...graveyard, movedCard] } as any) : p
+    const graveyard = readPlayerZoneCards(state, playerId, player, 'graveyard').filter(
+      (entry: any) => String(entry?.id || '').trim() !== wantedId,
     );
+    const movedCard = stampCardPutIntoGraveyardThisTurn(state, card);
     return {
       kind: 'applied',
-      state: { ...state, players: updatedPlayers as any } as any,
+      state: commitExileToZone(state, playerId, kept, 'graveyard', [...graveyard, movedCard]),
       log: [`${playerId} puts 1 card from exile to graveyard`],
     };
   }
@@ -229,14 +261,13 @@ export function moveTargetedCardFromExile(
       };
     }
 
-    const library = Array.isArray(player.library) ? [...player.library] : [];
-    const nextLibrary = destination === 'library_top' ? [card, ...library] : [...library, card];
-    const updatedPlayers = state.players.map(p =>
-      p.id === playerId ? ({ ...(p as any), exile: kept, library: nextLibrary } as any) : p
+    const library = readPlayerZoneCards(state, playerId, player, 'library').filter(
+      (entry: any) => String(entry?.id || '').trim() !== wantedId,
     );
+    const nextLibrary = destination === 'library_top' ? [card, ...library] : [...library, card];
     return {
       kind: 'applied',
-      state: { ...state, players: updatedPlayers as any } as any,
+      state: commitExileToZone(state, playerId, kept, 'library', nextLibrary),
       log: [`${playerId} puts 1 card from exile on the ${destination === 'library_top' ? 'top' : 'bottom'} of their library`],
     };
   }
@@ -271,12 +302,10 @@ export function moveTargetedCardFromExile(
     undefined,
     attachment.enchantedPlayerId,
   );
-  const updatedPlayers = state.players.map(p =>
-    p.id === playerId ? ({ ...(p as any), exile: kept } as any) : p
-  );
+  const exileState = commitExileToZone(state, playerId, kept, 'exile', kept);
   return {
     kind: 'applied',
-    state: addBattlefieldPermanentsToState({ ...state, players: updatedPlayers as any } as any, newPermanent),
+    state: addBattlefieldPermanentsToState(exileState, newPermanent),
     log: [`${controllerId} puts 1 card from ${playerId}'s exile onto the battlefield`],
     movedPermanentIds: newPermanent.map(perm => String((perm as any)?.id || '').trim()).filter(Boolean),
   };

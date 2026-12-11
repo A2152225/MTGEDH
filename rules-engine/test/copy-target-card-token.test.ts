@@ -69,6 +69,34 @@ describe('copy of an already chosen target', () => {
     expect((result.automationGaps || []).some((gap) => gap.stepKind === 'create_token')).toBe(false);
   });
 
+  it('gives the chosen player a token copy of the chosen creature you control', () => {
+    const effectText = "Target player creates a token that's a copy of target creature you control.";
+    const steps = collectSpellResolutionEffectSteps(effectText, 'Echocasting Symposium');
+    const state = {
+      players: [{ id: p1 }, { id: 'p2' }],
+      battlefield: [
+        { id: 'bear', controller: p1, card: { name: 'Grizzly Bears', type_line: 'Creature — Bear', power: '2', toughness: '2' } },
+        { id: 'memnite', controller: p1, card: { name: 'Memnite', type_line: 'Artifact Creature — Construct', power: '1', toughness: '1' } },
+        { id: 'giant', controller: 'p2', card: { name: 'Hill Giant', type_line: 'Creature — Giant', power: '3', toughness: '3' } },
+      ],
+    } as GameState;
+
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: p1,
+      sourceName: 'Echocasting Symposium',
+      sourceObjectType: 'spell',
+      targetPlayerId: 'p2' as PlayerID,
+      selectorContext: { targetPlayerId: 'p2', chosenObjectIds: ['p2', 'bear'] },
+    });
+
+    const result = applyOracleIRStepsToGameState(state, steps, ctx, { allowOptional: true });
+    const token = (result.state as GameState).battlefield?.find((perm) => perm.isToken);
+
+    expect(token?.card?.name).toBe('Grizzly Bears');
+    expect(token?.controller).toBe('p2');
+    expect((result.automationGaps || []).some((gap) => gap.reasonCode === 'player_choice_required')).toBe(false);
+  });
+
   it('does not treat the demonstrate reminder as a cast trigger', () => {
     const info = detectCastTrigger(
       "Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nCreate a token that's a copy of target permanent you control.",

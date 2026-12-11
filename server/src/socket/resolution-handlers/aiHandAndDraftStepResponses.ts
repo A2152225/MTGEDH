@@ -79,8 +79,17 @@ export function buildAiHandAndDraftStepResponse(
         C: 'colorless',
       };
 
+      const distributionTotal = Math.max(0, Number(stepData.totalAmount ?? stepData.amount ?? 0));
+      const distinctDistribution = stepData.requireDistinctColors === true
+        ? Object.fromEntries(
+            (allowedCodes.length > 0 ? allowedCodes : ['W', 'U', 'B', 'R', 'G'])
+              .filter((code: string) => code !== 'C')
+              .slice(0, distributionTotal)
+              .map((code: string) => [code, 1]),
+          )
+        : { [chosenCode]: distributionTotal };
       const manaSelections: any = selectionKind === 'distribution'
-        ? { [chosenCode]: Math.max(0, Number(stepData.totalAmount ?? stepData.amount ?? 0)) }
+        ? distinctDistribution
         : (codeToPoolKey[chosenCode] || 'colorless');
 
       const response: ResolutionStepResponse = {

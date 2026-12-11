@@ -58,4 +58,54 @@ describe('printed short names mean this object', () => {
     const counter = steps.find((step) => step.kind === 'add_counter');
     expect(String((counter as any)?.target?.text || '')).not.toMatch(/this permanent/i);
   });
+
+  it('keeps target nontoken Rebel as the creature type on Rebel Informer', () => {
+    const steps = counterSteps(
+      "Put target nontoken Rebel on the bottom of its owner's library.",
+      'Rebel Informer',
+    );
+    const move = steps.find((step) => step.kind === 'move_zone');
+    const what = String((move as any)?.what?.text || (move as any)?.raw || '');
+    expect(what).toMatch(/rebel/i);
+    expect(what).not.toMatch(/this permanent/i);
+    const state = asGameState({
+      players: [
+        { id: controllerId, library: [{ id: 'filler', name: 'Forest' }], hand: [], graveyard: [] },
+        { id: 'p2', library: [{ id: 'p2-filler', name: 'Island' }], hand: [], graveyard: [] },
+      ],
+      battlefield: [
+        {
+          id: 'rebel',
+          name: 'Aven Trooper',
+          controller: 'p2',
+          owner: 'p2',
+          type_line: 'Creature — Rebel',
+          card: { id: 'rebel-card', name: 'Aven Trooper', type_line: 'Creature — Rebel' },
+        },
+        {
+          id: 'bear',
+          name: 'Grizzly Bears',
+          controller: controllerId,
+          owner: controllerId,
+          type_line: 'Creature — Bear',
+          card: { id: 'bear-card', name: 'Grizzly Bears', type_line: 'Creature — Bear' },
+        },
+      ],
+    });
+    const result = applyOracleIRStepsToGameState(state, steps, {
+      controllerId,
+      sourceName: 'Rebel Informer',
+      targetCreatureId: 'rebel',
+    });
+    const battlefield = (result.state?.battlefield || []) as Array<{ id?: string }>;
+    expect(battlefield.some((perm) => perm.id === 'rebel')).toBe(false);
+    expect(battlefield.some((perm) => perm.id === 'bear')).toBe(true);
+    const owner = (result.state?.players || []).find((player) => player.id === 'p2') as { library?: Array<{ id?: string }> } | undefined;
+    const library = owner?.library || [];
+    expect(library[library.length - 1]?.id).toBe('rebel-card');
+    expect(library[0]?.id).toBe('p2-filler');
+    const self = counterSteps('Put a +1/+1 counter on Rebel Informer.', 'Rebel Informer');
+    const counter = self.find((step) => step.kind === 'add_counter');
+    expect(String((counter as any)?.target?.text || '')).toMatch(/this permanent/i);
+  });
 });

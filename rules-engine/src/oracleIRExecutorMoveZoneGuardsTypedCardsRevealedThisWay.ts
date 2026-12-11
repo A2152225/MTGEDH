@@ -97,7 +97,7 @@ export function tryApplyMoveZoneGuardsFromTypedCardsRevealedThisWay(args: MoveZo
       }
       matchingRefs.splice(0, matchingRefs.length, picked || matchingRefs[0]);
     }
-    const matchingIds = matchingRefs.map((ref) => ref.cardId);
+    const matchingIds = matchingRefs.map((ref) => ref.cardId);
     if (matchingRefs.length === 0 && !parsedRevealedThisWayRestToLibrary) {
       return buildAppliedResult({ state: nextState, log: [`No matching revealed-this-way cards: ${step.raw}`] });
     }
@@ -407,8 +407,9 @@ export function tryApplyMoveZoneGuardsFromTypedCardsRevealedThisWay(args: MoveZo
       });
     }
     if (
-      parsedTypedCardFromAmongThem.bfLibraryBottomSplit &&
-      (step.to === 'library' || step.to === 'battlefield')
+      (parsedTypedCardFromAmongThem.bfLibraryBottomSplit &&
+        (step.to === 'library' || step.to === 'battlefield')) ||
+      (parsedTypedCardFromAmongThem.bfGraveyardSplit && step.to === 'graveyard')
     ) {
       const candidateIds = resolveContextualCardIdsInZones(nextState, ctx, runtime, [
         'library',
@@ -513,7 +514,9 @@ export function tryApplyMoveZoneGuardsFromTypedCardsRevealedThisWay(args: MoveZo
         combinedLog.push(...(result.log || []));
         movedBattlefieldIds.push(...((result as any).movedPermanentIds || []));
       }
-      const restResult = moveContextualRestToLibraryBottom(workingState, controllerId, ctx, runtime, bfIds);
+      const restResult = parsedTypedCardFromAmongThem.bfGraveyardSplit
+        ? moveContextualRestAfterPrimaryMove(workingState, controllerId, ctx, runtime, bfIds, 'graveyard')
+        : moveContextualRestToLibraryBottom(workingState, controllerId, ctx, runtime, bfIds);
       workingState = restResult.state;
       combinedLog.push(...restResult.log);
       return buildAppliedResult({

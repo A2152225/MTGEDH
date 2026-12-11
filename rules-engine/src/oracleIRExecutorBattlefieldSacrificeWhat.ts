@@ -466,6 +466,26 @@ export function parseSacrificeWhat(what: { readonly kind: string; readonly text?
   return null;
 }
 
+/** "creatures each with base power or toughness N or less" — either base stat may qualify. */
+export function basePowerOrToughnessAtMostLimit(text: string): number | null {
+  const match = String(text || '').match(/\bbase power or toughness (\d+) or less\b/i);
+  if (!match) return null;
+  const limit = Number(match[1]);
+  return Number.isFinite(limit) ? limit : null;
+}
+
+export function permanentBasePowerOrToughnessAtMost(permanent: any, limit: number): boolean {
+  const read = (baseKey: string, printedKey: string): number | null => {
+    const raw = permanent?.[baseKey] ?? permanent?.card?.[printedKey] ?? permanent?.[printedKey];
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  };
+  const power = read('basePower', 'power');
+  const toughness = read('baseToughness', 'toughness');
+  if (power === null && toughness === null) return false;
+  return (power !== null && power <= limit) || (toughness !== null && toughness <= limit);
+}
+
 export function extractSacrificeWhatText(step: Extract<OracleEffectStep, { kind: 'sacrifice' }>): string {
   const direct = String((step.what as any)?.text || (step.what as any)?.raw || '').trim();
   if (direct) return direct;
@@ -611,8 +631,12 @@ function buildSacrificeTargetSelectionOptionsUnprotected(
     return null;
   }
 
+  const baseLimit = basePowerOrToughnessAtMostLimit(sacrificeWhatText);
+  const limitedCandidates = baseLimit === null
+    ? candidates
+    : candidates.filter((permanent) => permanentBasePowerOrToughnessAtMost(permanent, baseLimit));
   const uniqueCandidates = Array.from(
-    new Map(candidates.map(permanent => [String((permanent as any)?.id || '').trim(), permanent])).values()
+    new Map(limitedCandidates.map(permanent => [String((permanent as any)?.id || '').trim(), permanent])).values()
   ).filter(permanent => String((permanent as any)?.id || '').trim());
 
   const bounds = inferSacrificeChoiceBounds(sacrificeWhatText, parsed, uniqueCandidates.length);

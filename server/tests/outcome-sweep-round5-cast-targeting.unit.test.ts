@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildSpellTargetSelectionClauses } from '../src/socket/game-actions-handlers/gameActionsSpellTargetSelection.js';
+import { buildSpellTargetListFromRequirements, buildSpellTargetSelectionClauses } from '../src/socket/game-actions-handlers/gameActionsSpellTargetSelection.js';
 import { resolveCastSpellParsedTargeting } from '../src/socket/game-actions-handlers/gameActionsCastSpellParsedTargeting.js';
 import { parseTapUntapAbilityText } from '../src/socket/interaction-handlers/interactionActivateBattlefieldAbilityHelpers.js';
 import { buildActivatedAbilityValidTargets } from '../src/socket/resolutionActivatedAbilityTargetingUtils.js';
@@ -40,6 +40,32 @@ describe('outcome-sweep round 5: non-targeting uses of "target"', () => {
 });
 
 describe('outcome-sweep round 5: multi-target cast prompts', () => {
+  it('offers a permanent card from your graveyard, not a battlefield permanent', () => {
+    const text = "Choose target permanent card in your graveyard. If it has mana value 3 or less, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your hand.\nYou gain 3 life.";
+    const reqs = reqsOf(text);
+    expect(reqs.targetTypes).toEqual(['graveyard_permanent_card']);
+    expect(reqs.graveyardScope).toBe('your');
+    const game = fakeGame([perm('bf', 'p1', 'Creature — Bear')]);
+    (game.state as any).zones = {
+      p1: {
+        graveyard: [
+          { id: 'gy-bears', name: 'Grizzly Bears', type_line: 'Creature — Bear', cmc: 2 },
+          { id: 'gy-bolt', name: 'Lightning Bolt', type_line: 'Instant', cmc: 1 },
+        ],
+      },
+    };
+    expect(buildSpellTargetListFromRequirements(game, 'p1', reqs).map((target) => target.id)).toEqual(['gy-bears']);
+    expect(reqsOf('Destroy target creature.').targetTypes).toEqual(['creature']);
+  });
+
+  it('splits a target player who creates a copy of a target creature you control', () => {
+    const text = "Target player creates a token that's a copy of target creature you control.";
+    const clauses = clausesOf(text, [perm('bear', 'p1', 'Creature — Bear'), perm('memnite', 'p1', 'Artifact Creature — Construct'), perm('giant', 'p2', 'Creature — Giant')]);
+    expect(clauses.map((clause) => clause.clauseText)).toEqual(['target player', 'target creature you control']);
+    expect(clauses[0].validTargetList.map((target) => target.id)).toEqual(['p1', 'p2']);
+    expect(clauses[1].validTargetList.map((target) => target.id)).toEqual(['bear', 'memnite']);
+  });
+
   it('splits bite spells into source and victim clauses', () => {
     const clauses = clausesOf('Target creature you control deals damage equal to its power to target creature you don\'t control.');
     expect(clauses.map((c) => c.clauseText)).toEqual(['Target creature you control', 'target creature you don\'t control']);

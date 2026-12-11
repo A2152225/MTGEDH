@@ -653,8 +653,8 @@ export function tryBatch389DealDamageStep(
 ): Batch389StepResult | null {
   const raw = normalizeRaw(step);
 
-  if (/^\(each deals damage equal to its power to the other\.\)$/i.test(raw)) {
-    return { applied: true, state, log: ['Resolved mutual combat damage reminder'] };
+  if (/^\(?\s*each deals damage equal to (?:its|their) power to the other\b/.test(raw)) {
+    return { applied: true, state, log: ['Fight reminder text has no effect'] };
   }
 
   if (/it deals twice that much damage to itself(?: instead)?/i.test(raw)) {

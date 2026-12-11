@@ -5,6 +5,12 @@ exile view modals, and stack items) and choose **Report Issue**. A modal asks fo
 characters) and an optional category (Rules / Wrong outcome, Missing effect, UI problem, Crash / Error, Other).
 The report is stored on the server for later review. Nothing is shown to other players.
 
+**Feedback** on the Join / Active Games bar (top of the app, visible while that bar is collapsed) submits a note that
+is not about a card. Use it for lobby, UI, and other notes that should not be saved against whatever card was last
+right-clicked. Those rows use `card_zone = general` and `card_name = General feedback`, with no card id, oracle text,
+or card state. A card name sent on the same payload is discarded. When the player is in a game, the public game
+context and recent log are still stored. From the lobby, `game_id` is empty and no game snapshot is stored.
+
 ## Where it is stored
 
 - Separate SQLite file (not the game database): **`server/data/issue-reports.sqlite`** (gitignored through `/server/data/`).
@@ -24,7 +30,7 @@ The report is stored on the server for later review. Nothing is shown to other p
 | `card_id`, `permanent_id` | card id and (battlefield) permanent id |
 | `card_name`, `card_oracle_id`, `card_scryfall_id` | oracle/scryfall ids when the card data has them |
 | `card_type_line`, `card_oracle_text` | as the server sees the card (current text) |
-| `card_zone` | battlefield / hand / graveyard / exile / library / commander / stack |
+| `card_zone` | battlefield / hand / graveyard / exile / library / commander / stack, or `general` for Feedback |
 | `card_controller`, `card_owner` | |
 | `card_state` | JSON: tapped, counters, attachments/attachedTo, current + base power/toughness, damage, loyalty, modifiers, temporary effects, granted abilities, timestamp |
 | `game_context` | JSON: turn, phase, step, active player, priority holder, stack summary, battlefield count, last ~20 log lines the reporter saw |

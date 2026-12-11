@@ -29,6 +29,7 @@ import {
 } from "../../state/resolution/index.js";
 import { debug, debugWarn } from "../../utils/debug.js";
 import { chooseAITargetSelectionsForChoiceStep } from "../ai.js";
+import { preferTargetsControlledByDifferentPlayers } from "../ai-handlers/aiTargetChoiceHandlers.js";
 import { canPermanentBeTargetedByPlayer } from "../../rules-engine/targeting";
 import { getEffectivePower, getEffectiveToughness } from "../util.js";
 import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
@@ -223,7 +224,7 @@ export function buildAiTargetSelectionStepResponse(
       const filteredValidTargets = helpers.getFilteredValidTargetsForStep(gameId, targetStep);
       const suggestedIds: string[] = Array.isArray((targetStep as any).aiSuggestedSelections) ? (targetStep as any).aiSuggestedSelections.map(String) : [];
       const suggestionLegal = suggestedIds.length > 0 && suggestedIds.every((id) => filteredValidTargets.some((t: any) => String(t?.id) === id));
-      const selections = suggestionLegal
+      const rawSelections = suggestionLegal
         ? suggestedIds
         : (targetStep as any).opponentChosenTargets === true
         ? chooseAIOpponentChosenTargets(game, String(step.playerId), targetStep, filteredValidTargets)
@@ -231,6 +232,10 @@ export function buildAiTargetSelectionStepResponse(
           ...targetStep,
           validTargets: filteredValidTargets,
         });
+      const selections = preferTargetsControlledByDifferentPlayers({
+        ...targetStep,
+        validTargets: filteredValidTargets,
+      }, rawSelections);
 
       const response: ResolutionStepResponse = {
         stepId: step.id,

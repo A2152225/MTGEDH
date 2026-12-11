@@ -14,6 +14,7 @@ import type { Server } from 'socket.io';
 import { appendEvent } from '../../db/index.js';
 import type { GameContext } from '../../state/context.js';
 import { maybeResumeOracleIRStepsAfterResolution } from '../../state/modules/oracleIrServerZoneSync.js';
+import { clearChooseThenSacrificeRestAnsweredGaps } from '../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js';
 import {
   chooseThenSacrificeRestBatchComplete,
   clearChooseThenSacrificeRestBatch,
@@ -111,6 +112,7 @@ export async function handleChooseThenSacrificeRestTargetSelection(
     affectedPlayerIds: updated!.affectedPlayerIds,
     choices: updated!.choices,
   });
+  clearChooseThenSacrificeRestAnsweredGaps(game.state, { sourceId, sourceName });
   const resumeStepsJson = String(updated?.resumeStepsJson || stepAny.oracleIrResumeStepsJson || '').trim();
   clearChooseThenSacrificeRestBatch(game.state, batchId);
 

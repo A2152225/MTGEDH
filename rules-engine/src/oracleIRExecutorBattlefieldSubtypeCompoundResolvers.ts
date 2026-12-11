@@ -91,7 +91,9 @@ export function resolveSubtypeOrCompoundBattlefieldPermanents(
 
   const excludeSource = Boolean(subtypeCreatureMatch[1]);
   const rawSubtype = String(subtypeCreatureMatch[2] || '').trim();
-  if (!rawSubtype || /^(?:creature|artifact|enchantment|land|permanent|nonland|target|another target)$/i.test(rawSubtype)) return null;
+  // "all untapped creatures" is a status, not a subtype. An empty subtype match
+  // would skip the mass selector that already knows tapped / untapped / colors.
+  if (!rawSubtype || /^(?:creature|artifact|enchantment|land|permanent|nonland|target|another target|untapped|tapped|attacking|blocking|modified|nontoken|token|legendary|face-down|white|blue|black|red|green)$/i.test(rawSubtype)) return null;
   const subtypes = splitSubtypeUnion(rawSubtype);
   if (subtypes.length === 0) return null;
   const filterText = String(subtypeCreatureMatch[3] || '').trim().toLowerCase();

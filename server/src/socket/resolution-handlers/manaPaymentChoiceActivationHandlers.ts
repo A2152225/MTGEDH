@@ -30,6 +30,7 @@ import {
   isCombinationOrAnyColorManaField,
   resolveAllowedColorsForCombinationMana,
 } from "../../state/modules/manaColorSelectionStepUtils.js";
+import { buildDifferentColorsManaChoiceFields } from "../../state/modules/differentColorsMana.js";
 import { maybeMarkPowerUpAbilityUsedFromActivationContext } from "../../state/modules/marvelMechanicsHelpers.js";
 import {
   ResolutionQueueManager,
@@ -536,6 +537,42 @@ export async function tryHandleManaPaymentChoiceActivation(
         } catch {
           // ignore persistence failures
         }
+        broadcastGame(io, game, gameId);
+        return true;
+      }
+
+      const differentColors = buildDifferentColorsManaChoiceFields(
+        [activatedAbilityText, abilityText].filter(Boolean).join('\n'),
+        cardName,
+      );
+      if (differentColors) {
+        ResolutionQueueManager.addStep(gameId, {
+          type: ResolutionStepType.MANA_COLOR_SELECTION,
+          playerId: pid as PlayerID,
+          sourceId: permanentId,
+          sourceName: cardName,
+          sourceImage: (permanent.card as any)?.image_uris?.small || (permanent.card as any)?.image_uris?.normal,
+          description: differentColors.description,
+          mandatory: true,
+          selectionKind: differentColors.selectionKind,
+          permanentId,
+          abilityId,
+          cardName,
+          abilityText,
+          activatedAbilityText,
+          totalAmount: differentColors.totalAmount,
+          amount: differentColors.totalAmount,
+          allowedColors: differentColors.allowedColors,
+          availableColors: differentColors.availableColors,
+          requireDistinctColors: true,
+          tappedPermanentsForCost: requiresTap ? [permanentId] : [],
+          ...(differentColors.manaRestriction
+            ? {
+                manaRestriction: differentColors.manaRestriction,
+                ...(differentColors.manaRestrictedTo ? { manaRestrictedTo: differentColors.manaRestrictedTo } : {}),
+              }
+            : null),
+        } as any);
         broadcastGame(io, game, gameId);
         return true;
       }

@@ -49,6 +49,35 @@ function getRecordedManaSpentTotal(stackItem: any): number | null {
 }
 
 
+export function queueDanceWithCalamityExilePrompt(
+  ctx: GameContext,
+  controller: PlayerID,
+  effectiveCard: any,
+): void {
+  const oracleTextLower = String(effectiveCard?.oracle_text || effectiveCard?.oracleText || '').toLowerCase();
+  const name = String(effectiveCard?.name || '');
+  if (!isDanceWithCalamitySpell(name, oracleTextLower)) return;
+  if (typeof (ctx as any).shuffleLibrary === 'function') {
+    (ctx as any).shuffleLibrary(controller);
+  }
+  const effectId = uid('dance_with_calamity');
+  const lib = (ctx as any).libraries?.get?.(controller) || [];
+  queueResolveTopOfStackPrompt(ctx, {
+    type: ResolutionStepType.DANCE_WITH_CALAMITY,
+    playerId: controller,
+    description: `${name || 'Dance with Calamity'}: Exile the top card, or stop and cast spells from among the exiled cards.`,
+    mandatory: true,
+    sourceId: effectId,
+    sourceName: name || 'Dance with Calamity',
+    sourceImage: effectiveCard?.image_uris?.normal || effectiveCard?.image_uris?.small,
+    effectId,
+    exiledCards: [],
+    totalManaValue: 0,
+    canContinue: Array.isArray(lib) && lib.length > 0,
+  } as any);
+  debug(2, `[resolveTopOfStack] ${name} queued direct Dance with Calamity prompt`);
+}
+
 export function applyInstantSorceryLibraryTopCardPromptHandlers(
   ctx: GameContext,
   options: {
@@ -182,29 +211,6 @@ export function applyInstantSorceryLibraryTopCardPromptHandlers(
       } as any);
       debug(2, `[resolveTopOfStack] ${effectiveCard.name} queued direct Lim-Dul's Vault prompt`);
     }
-  }
-
-  if (isDanceWithCalamitySpell(effectiveCard.name, oracleTextLower)) {
-    if (typeof (ctx as any).shuffleLibrary === 'function') {
-      (ctx as any).shuffleLibrary(controller);
-    }
-
-    const effectId = uid('dance_with_calamity');
-    const lib = (ctx as any).libraries?.get?.(controller) || [];
-    queueResolveTopOfStackPrompt(ctx, {
-      type: ResolutionStepType.DANCE_WITH_CALAMITY,
-      playerId: controller as PlayerID,
-      description: `${effectiveCard.name || 'Dance with Calamity'}: Exile the top card, or stop and cast spells from among the exiled cards.`,
-      mandatory: true,
-      sourceId: effectId,
-      sourceName: effectiveCard.name || 'Dance with Calamity',
-      sourceImage: effectiveCard.image_uris?.normal || effectiveCard.image_uris?.small,
-      effectId,
-      exiledCards: [],
-      totalManaValue: 0,
-      canContinue: Array.isArray(lib) && lib.length > 0,
-    } as any);
-    debug(2, `[resolveTopOfStack] ${effectiveCard.name} queued direct Dance with Calamity prompt`);
   }
 
   // Handle Genesis Wave: Reveal top X, you may put any number of permanents with MV <= X onto battlefield, rest to graveyard

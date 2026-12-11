@@ -78,6 +78,35 @@ export function getSearchLibraryMatches(
   const normalizedText = normalizeOracleText(criteria.text);
   if (!normalizedText || normalizedText === 'card' || normalizedText === 'cards') return cards;
 
+  const sameNameEachPermanent = normalizedText.match(
+    /^one card with the same name as each of (\d+) permanents you control$/,
+  );
+  if (sameNameEachPermanent) {
+    const limit = Math.max(0, Number(sameNameEachPermanent[1]) || 0);
+    const controllerId = String(ctx.controllerId || '').trim();
+    const permanents = ((state.battlefield || []) as any[]).filter((permanent) => {
+      const controller = String(permanent?.controller || permanent?.controllerId || '').trim();
+      return controllerId !== '' && controller === controllerId;
+    });
+    const byName = new Map<string, any[]>();
+    for (const card of cards) {
+      const name = normalizeOracleText(String(card?.name || ''));
+      if (!name) continue;
+      const pile = byName.get(name);
+      if (pile) pile.push(card);
+      else byName.set(name, [card]);
+    }
+    const chosen: any[] = [];
+    for (const permanent of permanents) {
+      if (chosen.length >= limit) break;
+      const name = normalizeOracleText(String(permanent?.card?.name || permanent?.name || ''));
+      const pile = byName.get(name);
+      const card = pile?.shift();
+      if (card) chosen.push(card);
+    }
+    return chosen;
+  }
+
   const basicLandSearch = parseBasicLandLibrarySearchCriteria(normalizedText);
   if (basicLandSearch) {
     return cards.filter((card) => cardIsBasicLandForLibrarySearch(card, basicLandSearch.requiredBasicType));

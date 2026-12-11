@@ -16,6 +16,7 @@ import {
   requiresTargeting,
 } from "../../rules-engine/targeting";
 import { isOracleIrSpellPrimaryEnabled } from "../../state/modules/oracleIrFeatureFlags.js";
+import { unfoldPrintedBracketWords } from "../../../../rules-engine/src/oracleIRExecutorBattlefieldTargetReferenceText.js";
 import { stripCastTargetReminderText } from "./castTargetReminderText.js";
 import { augmentCastTargetRequirements } from "./castSpellTargetPatternFallbacks.js";
 
@@ -186,7 +187,11 @@ export function resolveCastSpellParsedTargeting(args: {
   controllerId?: string;
 }): CastSpellParsedTargeting {
   // Reminder text never adds a cast target (awaken / delayed earthbend / flying reminders).
-  args = { ...args, oracleText: stripCastTargetReminderText(args.oracleText) };
+  // Unpaid cleave keeps the words inside square brackets (CR 702.148a).
+  args = {
+    ...args,
+    oracleText: unfoldPrintedBracketWords(stripCastTargetReminderText(args.oracleText)),
+  };
   // Generic oracle-pattern fallbacks: divided damage, adjective/subtype targets, creature-only stats.
   const targetReqs = augmentCastTargetRequirements(args.oracleText, parseTargetRequirements(args.oracleText, {
     xValue: args.xValue,

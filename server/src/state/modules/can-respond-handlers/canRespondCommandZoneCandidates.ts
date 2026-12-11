@@ -233,6 +233,7 @@ export function getCommandZoneCommanderCandidates(
             ...(typeLine.includes('creature') ? { isCreature: true } : {}),
             ...(typeLine.includes('artifact') ? { isArtifact: true } : {}),
             ...((typeLine.includes('instant') || typeLine.includes('sorcery')) ? { isInstantOrSorcery: true } : {}),
+            ...(typeLine.includes('planeswalker') ? { isPlaneswalker: true } : {}),
             ...(typeLine.includes('legendary') ? { isLegendary: true } : {}),
           },
         })

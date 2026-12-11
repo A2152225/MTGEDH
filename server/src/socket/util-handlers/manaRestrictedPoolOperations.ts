@@ -210,6 +210,7 @@ export type RestrictedManaSpendPurpose = {
   isCommander?: boolean;
   isActivatedAbility?: boolean;
   isInstantOrSorcery?: boolean;
+  isPlaneswalker?: boolean;
   cardId?: string;
   creatureType?: string;
   spellType?: string;
@@ -264,6 +265,8 @@ export function canUseRestrictedMana(
       return purpose.isActivatedAbility === true;
     case 'instant_sorcery':
       return purpose.isInstantOrSorcery === true;
+    case 'planeswalker_spells':
+      return purpose.isPlaneswalker === true;
     case 'chosen_type_creature_spell':
     case 'chosen_type_creature_source':
       if (purpose.isCreature !== true) {

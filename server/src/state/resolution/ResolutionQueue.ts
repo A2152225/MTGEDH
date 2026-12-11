@@ -429,6 +429,7 @@ function mapChoiceEventType(choiceType: string): ResolutionStepType {
     scry: ResolutionStepType.SCRY,
     surveil: ResolutionStepType.SURVEIL,
     fateseal: ResolutionStepType.FATESEAL,
+    graveyard_selection: ResolutionStepType.GRAVEYARD_SELECTION,
   };
   
   return typeMap[choiceType] || ResolutionStepType.OPTION_CHOICE;

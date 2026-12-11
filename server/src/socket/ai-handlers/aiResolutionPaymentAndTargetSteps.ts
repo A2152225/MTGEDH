@@ -63,11 +63,17 @@ export async function handleAIResolutionPaymentAndTargetSteps(
         if (selectionKind === 'distribution') {
           const totalAmount = Math.max(0, Number(stepAny.totalAmount ?? stepAny.amount ?? 0));
           const distribution: Record<string, number> = {};
-          if (totalAmount > 0) {
+          if (stepAny.requireDistinctColors === true) {
+            const colors = (allowedCodes.length > 0 ? allowedCodes : ['W', 'U', 'B', 'R', 'G'])
+              .filter((code: string) => code !== 'C');
+            for (let i = 0; i < totalAmount && i < colors.length; i++) {
+              distribution[colors[i]] = 1;
+            }
+          } else if (totalAmount > 0) {
             distribution[chosenCode] = totalAmount;
           }
           ResolutionQueueManager.completeStep(gameId, step.id, createResponse(distribution));
-          debug(1, `[AI] mana_color_selection: distributed ${totalAmount} mana as ${chosenCode}`);
+          debug(1, `[AI] mana_color_selection: distributed ${totalAmount} mana as ${stepAny.requireDistinctColors === true ? Object.keys(distribution).join(',') : chosenCode}`);
           break;
         }
 

@@ -345,6 +345,27 @@ export function resolveDestroyTargets(
     }
   }
 
+  {
+    const attachedAurasAndEquipment = targetText.match(
+      /^all (?:auras and equipment|equipment and auras) attached to (?:that|target) (?:creature|permanent)$/i,
+    );
+    if (attachedAurasAndEquipment) {
+      const hostId = String(
+        ctx.targetCreatureId ||
+          ctx.targetPermanentId ||
+          ctx.selectorContext?.targetCreatureId ||
+          ''
+      ).trim();
+      if (!hostId) return [];
+      return battlefield.filter((perm: any) => {
+        if (String((perm as any)?.attachedTo || '').trim() !== hostId) return false;
+        const isAura = permanentMatchesType(perm, 'enchantment');
+        const isEquipment = permanentMatchesType(perm, 'artifact') && typeLineHasSubtype(perm, 'equipment');
+        return isAura || isEquipment;
+      });
+    }
+  }
+
   if (/^all untapped creatures that didn't attack this turn(?:, except for creatures that couldn't attack)?$/i.test(targetText)) {
     return battlefield.filter((perm: any) => {
       if (!permanentMatchesType(perm, 'creature')) return false;

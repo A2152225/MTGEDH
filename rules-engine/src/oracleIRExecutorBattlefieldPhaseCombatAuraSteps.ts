@@ -297,7 +297,7 @@ export function applyBecomeAuraStep(
   // "This permanent loses this ability and becomes an Aura" names the source itself; resolving it through the
   // generic selector would pick up the bound enchant target (targetPermanentId) as the Aura.
   const becomeTargetText = String((step.target as any)?.text || '').trim().toLowerCase();
-  const namesSource = /^(?:this\s+(?:permanent|creature|enchantment|artifact)|~)$/.test(becomeTargetText)
+  const namesSource = /^(?:it|this\s+(?:permanent|creature|enchantment|artifact)|~)$/.test(becomeTargetText)
     || (Boolean(becomeTargetText) && becomeTargetText === String(ctx.sourceName || '').trim().toLowerCase());
   const sourceTargetIds = namesSource && String(ctx.sourceId || '').trim()
     ? [String(ctx.sourceId || '').trim()]
@@ -311,18 +311,23 @@ export function applyBecomeAuraStep(
     };
   }
 
-  const enchantTargetIds = resolveTapOrUntapTargetIds(state, step.attachTarget || step.enchant, {
-    ...ctx,
-    targetPermanentId: String((ctx.selectorContext as any)?.attachmentTargetId || ctx.targetPermanentId || '').trim() || undefined,
-  });
-  const enchantTargetId = enchantTargetIds.find(id => id !== auraId) || '';
-  if (!enchantTargetId) {
-    return {
-      applied: false,
-      message: `Skipped become Aura (requires enchant target): ${step.raw}`,
-      reason: 'player_choice_required',
-      options: { classification: 'player_choice' },
-    };
+  const enchantText = String((step.enchant as any)?.text || '').trim();
+  const needsImmediateAttach = Boolean(step.attachTarget) || /^target\b/i.test(enchantText);
+  let enchantTargetId = '';
+  if (needsImmediateAttach) {
+    const enchantTargetIds = resolveTapOrUntapTargetIds(state, step.attachTarget || step.enchant, {
+      ...ctx,
+      targetPermanentId: String((ctx.selectorContext as any)?.attachmentTargetId || ctx.targetPermanentId || '').trim() || undefined,
+    });
+    enchantTargetId = enchantTargetIds.find(id => id !== auraId) || '';
+    if (!enchantTargetId) {
+      return {
+        applied: false,
+        message: `Skipped become Aura (requires enchant target): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
   }
 
   const battlefield = ((state.battlefield || []) as BattlefieldPermanent[]).map((perm: any) => {
@@ -341,7 +346,7 @@ export function applyBecomeAuraStep(
         ...perm,
         card: { ...card, type_line: typeLine },
         type_line: typeLine,
-        attachedTo: enchantTargetId,
+        ...(enchantTargetId ? { attachedTo: enchantTargetId } : {}),
         isAura: true,
         enchantTarget: step.enchant,
         losesThisAbility: Boolean(step.losesThisAbility),
@@ -349,7 +354,7 @@ export function applyBecomeAuraStep(
         ...(step.endEffectCost ? { auraEndEffectCost: step.endEffectCost } : {}),
       } as BattlefieldPermanent;
     }
-    if (permanentId === enchantTargetId) {
+    if (enchantTargetId && permanentId === enchantTargetId) {
       const attachments = Array.isArray(perm.attachments) ? [...perm.attachments] : [];
       return {
         ...perm,
@@ -362,7 +367,7 @@ export function applyBecomeAuraStep(
   return {
     applied: true,
     state: { ...(state as any), battlefield } as GameState,
-    log: [`${auraId} becomes an Aura attached to ${enchantTargetId}`],
+    log: [enchantTargetId ? `${auraId} becomes an Aura attached to ${enchantTargetId}` : `${auraId} becomes an Aura`],
   };
 }
 

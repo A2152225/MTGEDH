@@ -5,6 +5,8 @@ type ColorQualifiedClassSpec = {
   readonly classes: readonly string[];
   readonly requiredColor?: string;
   readonly colorlessOnly?: boolean;
+  readonly requiredColors?: readonly string[];
+  readonly colorsAreUnion?: boolean;
 };
 
 type ResolveContextPlayer = () => { readonly id?: string } | null;
@@ -13,7 +15,9 @@ type CountByClasses = (
   pool: readonly BattlefieldPermanent[],
   classes: readonly string[],
   requiredColor?: string,
-  colorlessOnly?: boolean
+  colorlessOnly?: boolean,
+  requiredColors?: readonly string[],
+  colorsAreUnion?: boolean,
 ) => number;
 
 export function tryEvaluateModifyPtWhereControlledCounts(args: {
@@ -40,6 +44,8 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
     parseColorQualifiedClassSpec,
     countByClasses,
   } = args;
+  const countSpec = (pool: readonly BattlefieldPermanent[], spec: ColorQualifiedClassSpec): number =>
+    countByClasses(pool, spec.classes, spec.requiredColor, spec.colorlessOnly, spec.requiredColors, spec.colorsAreUnion);
 
   {
     const m = raw.match(/^x is the number of mounts and vehicles(?: you control)?$/i);
@@ -137,7 +143,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
       let opponentCount = 0;
       for (const opponentId of opponentIds) {
         const oppPermanents = battlefield.filter((p: any) => String((p as any)?.controller || '').trim() === opponentId);
-        const hasMatchingPermanent = countByClasses(oppPermanents, spec.classes, spec.requiredColor, spec.colorlessOnly) > 0;
+        const hasMatchingPermanent = countSpec(oppPermanents, spec) > 0;
         if (hasMatchingPermanent) opponentCount += 1;
       }
 
@@ -162,11 +168,22 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
   }
 
   {
+    // "the number of green creatures on the battlefield" counts every player's permanents.
+    const m = raw.match(/^x is the number of (.+) on the battlefield$/i);
+    if (m) {
+      const spec = parseColorQualifiedClassSpec(String(m[1] || ''));
+      if (spec) {
+        return countSpec(battlefield, spec);
+      }
+    }
+  }
+
+  {
     const m = raw.match(/^x is the number of (.+) you control$/i);
     if (m) {
       const spec = parseColorQualifiedClassSpec(String(m[1] || ''));
       if (spec) {
-        return countByClasses(controlled, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(controlled, spec);
       }
     }
   }
@@ -176,7 +193,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
     if (m) {
       const spec = parseColorQualifiedClassSpec(String(m[1] || ''));
       if (spec) {
-        return countByClasses(opponentsControlled, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(opponentsControlled, spec);
       }
     }
   }
@@ -186,10 +203,12 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
     if (m) {
       const spec = parseColorQualifiedClassSpec(String(m[1] || ''));
       if (spec) {
-        const targetOpponentId = String(ctx?.selectorContext?.targetOpponentId || '').trim();
-        if (!targetOpponentId) return null;
+        const targetOpponentId = String(
+          ctx?.selectorContext?.targetOpponentId || ctx?.selectorContext?.abilityTargetPlayerId || '',
+        ).trim();
+        if (!targetOpponentId || targetOpponentId === controllerId) return null;
         const targetControlled = battlefield.filter((p: any) => String((p as any)?.controller || '').trim() === targetOpponentId);
-        return countByClasses(targetControlled, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(targetControlled, spec);
       }
     }
   }
@@ -229,7 +248,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
         }
         const idSet = new Set(targetOpponentIds);
         const pool = battlefield.filter((p: any) => idSet.has(String((p as any)?.controller || '').trim()));
-        return countByClasses(pool, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(pool, spec);
       }
     }
   }
@@ -242,7 +261,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
         const targetOpponentId = String(ctx?.selectorContext?.targetOpponentId || '').trim();
         if (!targetOpponentId) return null;
         const targetControlled = battlefield.filter((p: any) => String((p as any)?.controller || '').trim() === targetOpponentId);
-        return countByClasses(targetControlled, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(targetControlled, spec);
       }
     }
   }
@@ -257,7 +276,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
         const playerId = String((player as any)?.id || '').trim();
         if (!playerId) return null;
         const targetControlled = battlefield.filter((p: any) => String((p as any)?.controller || '').trim() === playerId);
-        return countByClasses(targetControlled, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(targetControlled, spec);
       }
     }
   }
@@ -273,7 +292,7 @@ export function tryEvaluateModifyPtWhereControlledCounts(args: {
         if (ids.length === 0) return null;
         const idSet = new Set(ids);
         const pool = battlefield.filter((p: any) => idSet.has(String((p as any)?.controller || '').trim()));
-        return countByClasses(pool, spec.classes, spec.requiredColor, spec.colorlessOnly);
+        return countSpec(pool, spec);
       }
     }
   }

@@ -1,5 +1,13 @@
 import type { GameState } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import {
+  cardHasAwakenAbility,
+  cardHasCyclingAbility,
+  cardHasFlashbackAbility,
+  cardHasForetellAbility,
+  cardHasKickerAbility,
+  cardHasMorphAbility,
+} from './oracleIRExecutorZoneOpsKeywordAbilityPredicates';
 
 type PlayerLike = {
   readonly graveyard?: readonly unknown[];
@@ -243,6 +251,26 @@ export function tryEvaluateModifyPtWhereZoneCardCounts(args: {
         return sum + gy.filter((card: any) => cardCountsAsNamedInGraveyard(card, wantedName, normalizeOracleText)).length;
       }, 0);
       return base + count;
+    }
+  }
+
+  {
+    const m = raw.match(/^x is the number of cards with (?:an? )?([a-z]+) ability in your graveyard$/i);
+    if (m) {
+      const keyword = String(m[1] || '').toLowerCase();
+      const hasAbility =
+        keyword === 'cycling' ? cardHasCyclingAbility
+        : keyword === 'kicker' ? cardHasKickerAbility
+        : keyword === 'foretell' ? cardHasForetellAbility
+        : keyword === 'flashback' ? cardHasFlashbackAbility
+        : keyword === 'awaken' ? cardHasAwakenAbility
+        : keyword === 'morph' ? cardHasMorphAbility
+        : null;
+      if (!hasAbility) return null;
+      const controller = findPlayerById(controllerId);
+      if (!controller) return null;
+      const gy = Array.isArray(controller.graveyard) ? controller.graveyard : [];
+      return gy.filter((card) => hasAbility(card)).length;
     }
   }
 

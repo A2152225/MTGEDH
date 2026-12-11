@@ -315,6 +315,7 @@ export type ExactManaSpendPurpose = {
   isAbility?: boolean;
   isActivatedAbility?: boolean;
   isInstantOrSorcery?: boolean;
+  isPlaneswalker?: boolean;
   isLegendary?: boolean;
   isMulticolored?: boolean;
   isColorless?: boolean;
@@ -398,6 +399,8 @@ export function exactManaSpendRestrictionAllowsPurpose(
       return purpose.isActivatedAbility === true;
     case 'instant_sorcery':
       return purpose.isInstantOrSorcery === true;
+    case 'planeswalker_spells':
+      return purpose.isPlaneswalker === true;
     case 'legendary':
       return purpose.isLegendary === true;
     case 'multicolored':

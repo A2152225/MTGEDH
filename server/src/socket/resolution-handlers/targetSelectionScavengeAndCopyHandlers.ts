@@ -184,6 +184,17 @@ export async function handleBecomeCopyOfCreatureTargetSelection(
         ts: Date.now(),
       });
       if (typeof game.bumpSeq === 'function') game.bumpSeq();
+      try {
+        runSBA({
+          state: game.state,
+          libraries: (game as any).libraries,
+          bumpSeq: typeof (game as any).bumpSeq === 'function' ? (game as any).bumpSeq.bind(game) : (() => {}),
+          rng: (game as any).rng,
+          gameId,
+        } as unknown as GameContext);
+      } catch (err) {
+        debugWarn(1, '[Resolution] runSBA after declined copy failed:', err);
+      }
       broadcastGame(io, game, gameId);
     }
     return;

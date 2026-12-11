@@ -15,6 +15,7 @@ import {
 } from "../../../../../rules-engine/src/actions/stateBasedActionsOracleScannerWins.js";
 import { appendEvent } from "../../../db/index.js";
 import { debug, debugWarn } from "../../../utils/debug.js";
+import { permanentIdsWaitingToEnterAsCopy } from "../asEntersCopyChoice.js";
 import { ResolutionQueueManager } from "../../resolution/index.js";
 import { ResolutionStepType } from "../../resolution/types.js";
 import {
@@ -335,7 +336,11 @@ function runSBAUnbatched(ctx: GameContext) {
     }
   }
   if (res.destroys.length) {
+    // Enter-as-a-copy is a replacement. The choice is still open, so the printed
+    // 0/0 (Clone and the rest) must still be here when the player answers.
+    const waitingToCopy = permanentIdsWaitingToEnterAsCopy(String((ctx as any).gameId || ''));
     for (const id of res.destroys) {
+      if (waitingToCopy.has(String(id))) continue;
       if (tryStaticRegenerateInsteadOfDestroy(ctx.state, String(id), { lethalDamageOnly: true })) {
         changed = true;
         continue;

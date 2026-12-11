@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { GENERAL_FEEDBACK_ZONE } from '../../../shared/src/issueReport.js';
 import {
   countIssueReports,
   deleteIssueReport,
@@ -77,8 +78,10 @@ export function formatIssueRow(row: IssueReportRow): string {
   const status = row.resolved_at ? 'RESOLVED' : 'OPEN';
   return [
     `#${row.id}  [${status}]  ${row.created_at}`,
-    `Card:       ${row.card_name} (${row.card_zone})${row.card_type_line ? ' — ' + row.card_type_line : ''}`,
-    `Player:     ${row.player_name ?? row.player_id} (${row.player_id})   Game: ${row.game_id}`,
+    row.card_zone === GENERAL_FEEDBACK_ZONE
+      ? 'Kind:       General feedback (not attached to a card)'
+      : `Card:       ${row.card_name} (${row.card_zone})${row.card_type_line ? ' — ' + row.card_type_line : ''}`,
+    `Player:     ${row.player_name ?? row.player_id} (${row.player_id})   Game: ${row.game_id || '(not in a game)'}`,
     `Category:   ${row.category ?? '(none)'}`,
     `Controller: ${row.card_controller ?? '-'}   Owner: ${row.card_owner ?? '-'}   Build: ${row.client_version ?? '-'}`,
     `Local time: ${row.created_at_local ?? '-'}`,

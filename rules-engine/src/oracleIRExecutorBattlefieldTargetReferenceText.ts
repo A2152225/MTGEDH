@@ -1,9 +1,20 @@
 // Extracted from oracleIRExecutorBattlefieldStepHandlers.ts.
 // Cluster: normalizeBattlefieldTargetReferenceText.
-// Public entry: normalizeBattlefieldTargetReferenceText.
+// Public entry: normalizeBattlefieldTargetReferenceText, unfoldPrintedBracketWords.
+
+/** Cleave's unpaid reading keeps the words inside square brackets (CR 702.148a). Loyalty costs stay bracketed. */
+export function unfoldPrintedBracketWords(value: string): string {
+  return value
+    .replace(/\[([^\]]+)\]/g, (whole, inner: string) => {
+      const text = String(inner || '').trim();
+      if (/^[+\-\u2212]?(?:\d+|x)$/i.test(text)) return whole;
+      return ` ${text} `;
+    })
+    .replace(/[ \t]{2,}/g, ' ');
+}
 
 export function normalizeBattlefieldTargetReferenceText(value: string): string {
-  return String(value || '')
+  return unfoldPrintedBracketWords(String(value || ''))
     .replace(/\u2019/g, "'")
     .trim()
     .replace(/^when you do,\s*/i, '')

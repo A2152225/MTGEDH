@@ -45,6 +45,7 @@ export type ManaRestrictionType =
   | 'commander'           // Can only be spent on commander costs
   | 'activated_abilities' // Can only be spent to activate abilities
   | 'instant_sorcery'     // Can only be spent on instants and sorceries
+  | 'planeswalker_spells' // Can only be spent to cast planeswalker spells
   | 'chosen_type_creature_spell'
   | 'chosen_type_creature_source'
   | 'chosen_type_spell'

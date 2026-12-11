@@ -244,7 +244,8 @@ function pushWhereXSpec(specs: StaticEffectSpec[], source: StaticEffectSpecSourc
 }
 
 // B88: Rolling Hamsphere — "This Vehicle gets +1/+1 for each Hamster you control."
-const LINE_RE = /^(this creature|this vehicle|enchanted creature|equipped creature) gets ([+-]\d+)\/([+-]\d+)(?: for each ([a-z+\/0-9 ~',-]+?))?(?: and ([^.]+))?$/;
+// Urza's Construct — "This token gets +1/+1 for each artifact you control."
+const LINE_RE = /^(this creature|this vehicle|this token|enchanted creature|equipped creature) gets ([+-]\d+)\/([+-]\d+)(?: for each ([a-z+\/0-9 ~',-]+?))?(?: and ([^.]+))?$/;
 
 export function pushCountedAndAttachedPTSpecs(
   specs: StaticEffectSpec[],
@@ -268,7 +269,7 @@ export function pushCountedAndAttachedPTSpecs(
     if (/as long as|until end of turn|where x|^(?:when|whenever|at|if)\b/.test(line)) return;
     const m = line.match(LINE_RE);
     if (!m) return;
-    const attached = m[1] !== 'this creature' && m[1] !== 'this vehicle';
+    const attached = m[1] !== 'this creature' && m[1] !== 'this vehicle' && m[1] !== 'this token';
     const grant: StaticEffectGrant = { power: parseInt(m[2], 10), toughness: parseInt(m[3], 10) };
     let forEachPhrase = m[4] || '';
     let tail = m[5] || '';

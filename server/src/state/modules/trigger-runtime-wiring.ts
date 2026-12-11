@@ -91,6 +91,8 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'unless_pays_life',
   'unless_discards',
   'unless_sacrifices',
+  // "Any player may sacrifice a land. If a player does, ..." (Shivan Wumpus).
+  'any_player_may',
   'reveal_hand',
   'look_hand',
   'conditional',
@@ -118,6 +120,8 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'schedule_delayed_battlefield_action',
   'animate_permanent',
   'attach',
+  // Cloudform / Lightform / Rageform: "it becomes an Aura with enchant creature" then manifest and attach.
+  'become_aura',
   'fight',
   'modify_pt',
   'set_base_pt',

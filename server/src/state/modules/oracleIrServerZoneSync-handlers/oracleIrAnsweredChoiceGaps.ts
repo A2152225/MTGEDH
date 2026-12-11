@@ -114,6 +114,31 @@ export function clearResumedPlayerChoiceGaps(
   });
 }
 
+/**
+ * "Each player chooses N permanents, then sacrifices the rest" is answered by the keep prompts.
+ * Once every chooser has answered and the rest are sacrificed, that deferral is no longer a gap.
+ */
+export function clearChooseThenSacrificeRestAnsweredGaps(
+  state: unknown,
+  source: { sourceId?: string; sourceName?: string },
+): void {
+  if (!state || typeof state !== 'object') return;
+  const holder = state as GapHolder;
+  const gaps = holder.oracleAutomationGaps;
+  if (!Array.isArray(gaps) || gaps.length === 0) return;
+  const sourceName = String(source.sourceName || '').trim().toLowerCase();
+  const sourceId = String(source.sourceId || '').trim();
+  const kept = gaps.filter((gap) => !(
+    gap.classification === 'player_choice'
+    && String(gap.stepKind || '') === 'each_player_choose_then_sacrifice_rest'
+    && (!sourceName || String(gap.sourceName || '').trim().toLowerCase() === sourceName)
+    && (!sourceId || !gap.sourceId || String(gap.sourceId) === sourceId)
+  ));
+  if (kept.length === gaps.length) return;
+  if (kept.length === 0) delete holder.oracleAutomationGaps;
+  else holder.oracleAutomationGaps = kept;
+}
+
 export function clearAnsweredPlayerChoiceGaps(state: unknown, stepData: Record<string, unknown>): void {
   if (!state || typeof state !== 'object') return;
   const holder = state as GapHolder;

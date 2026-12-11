@@ -427,8 +427,9 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
               ? { ...choiceStep, optional: false }
               : choiceStep
           ));
+        let deferredDiscard = false;
         if (resumeSteps.length > 0) {
-          resumeOracleIRStepWithChoiceFromResolution(ctx, {
+          const choiceResult = resumeOracleIRStepWithChoiceFromResolution(ctx, {
             controller: String(stepData.oracleIrControllerId || playerId).trim() as PlayerID,
             sourceId: String(stepData.oracleIrSourceId || stepData.sourceId || '').trim() || undefined,
             sourceName: String(stepData.oracleIrSourceName || stepData.sourceName || '').trim() || undefined,
@@ -438,9 +439,16 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
               ? { xValue: Number(stepData.oracleIrXValue) }
               : {}),
           });
+          // "You may discard a land card. If you do, ..." The card choice still
+          // has to happen. That discard prompt resumes the follow-up. Running it
+          // here as well creates the token twice.
+          deferredDiscard = (choiceResult?.skippedSteps || []).some((choiceStep) => choiceStep.kind === 'discard')
+            || (choiceResult?.automationGaps || []).some((gap) => String(gap.stepKind || '') === 'discard');
+        }
+        if (!deferredDiscard) {
+          maybeResumeOracleIRStepsAfterResolution(ctx, step);
         }
       }
-      maybeResumeOracleIRStepsAfterResolution(ctx, step);
     } else if (stepData.oracleIrUnlessDiscardsChoice === true) {
       let unlessDiscardsSteps: OracleEffectStep[] = [];
       try {

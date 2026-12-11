@@ -60,6 +60,28 @@ export function resolveLandCardFaceForBattlefieldEntry(card: any): any {
     }
   }
 
+  // Adventure lands (Zanarkand // Lasting Fayth): the permanent face is the land.
+  // The combined "Land // Sorcery — Adventure" line is not what enters.
+  if (layout === 'adventure' && cardFaces.length >= 1) {
+    const landFace = cardFaces.find((face: any) => {
+      const faceType = String(face?.type_line || '');
+      return /\bland\b/i.test(faceType) && !/\b(?:instant|sorcery)\b/i.test(faceType);
+    });
+    if (landFace) {
+      return {
+        ...card,
+        name: landFace.name || card.name,
+        type_line: landFace.type_line,
+        oracle_text: landFace.oracle_text || '',
+        mana_cost: landFace.mana_cost ?? card.mana_cost ?? '',
+        power: undefined,
+        toughness: undefined,
+        layout: card.layout,
+        card_faces: card.card_faces,
+      };
+    }
+  }
+
   if (layout === 'modal_dfc' && cardFaces.length >= 1) {
     // A stale face index (e.g. the creature face it last had on the battlefield) is ignored.
     const selectedIndex = typeof card.selectedMDFCFace === 'number'

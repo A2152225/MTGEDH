@@ -6,6 +6,7 @@ import {
   ISSUE_DESCRIPTION_MAX,
   isIssueCategory,
   type IssueCategory,
+  type GeneralIssueReportRequest,
   type IssueReportRequest,
   type IssueReportResult,
 } from '../../../shared/src/issueReport';
@@ -36,6 +37,24 @@ export function buildIssueReportPayload(args: {
     ...(target.permanentId ? { permanentId: target.permanentId } : {}),
     cardName: target.cardName,
     zone: target.zone,
+    ...(category && isIssueCategory(category) ? { category } : {}),
+    description: description.trim(),
+    ...(recentLog && recentLog.length ? { recentLog: recentLog.slice(-20) } : {}),
+  };
+}
+
+/** Payload for the top-of-app Feedback button. Never includes a card. */
+export function buildGeneralFeedbackPayload(args: {
+  gameId?: string | null;
+  description: string;
+  category?: IssueCategory | '' | null;
+  recentLog?: string[];
+}): GeneralIssueReportRequest {
+  const { gameId, description, category, recentLog } = args;
+  const trimmedGameId = typeof gameId === 'string' ? gameId.trim() : '';
+  return {
+    scope: 'general',
+    ...(trimmedGameId ? { gameId: trimmedGameId } : {}),
     ...(category && isIssueCategory(category) ? { category } : {}),
     description: description.trim(),
     ...(recentLog && recentLog.length ? { recentLog: recentLog.slice(-20) } : {}),

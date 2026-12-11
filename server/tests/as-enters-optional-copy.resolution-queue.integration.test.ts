@@ -5,7 +5,11 @@ import { ensureGame } from '../src/socket/util.js';
 import { games } from '../src/socket/socket.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { getAsEntersChoiceRequirements } from '../src/state/modules/asEntersChoiceRequirements.js';
+import { parseOptionalEntersAsCopyOracle } from '../src/state/modules/asEntersOptionalCopyFallback.js';
 import { checkAsEntersCopyChoiceForNewPermanents } from '../src/state/modules/asEntersCopyChoice.js';
+import { runSBA } from '../src/state/modules/counters_tokens.js';
+import { getEvents } from '../src/db/index.js';
+import { createInitialGameState } from '../src/state/gameState.js';
 
 const CARDS = {
   'Sculpting Steel': 'You may have this artifact enter as a copy of any artifact on the battlefield.',
@@ -69,6 +73,24 @@ describe('optional enters-as-copy picker (Clone family type filters)', () => {
 
     const waxen = getAsEntersChoiceRequirements({ name: 'Waxen Shapethief', oracle_text: CARDS['Waxen Shapethief'] }).find((r) => r.kind === 'copy_permanent')!;
     expect(waxen.controllerOnly).toBe(true);
+
+    const spark = getAsEntersChoiceRequirements({
+      name: 'Spark Double',
+      oracle_text: "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+    }).find((r) => r.kind === 'copy_permanent')!;
+    expect(spark.controllerOnly).toBe(true);
+    expect(spark.copyTypes).toEqual(expect.arrayContaining(['creature', 'planeswalker']));
+
+    const clever = getAsEntersChoiceRequirements({
+      name: 'Clever Impersonator',
+      oracle_text: 'You may have this creature enter as a copy of any nonland permanent on the battlefield.',
+    }).find((r) => r.kind === 'copy_permanent')!;
+    expect(clever.copyTypes || []).not.toContain('land');
+    expect(clever.copyTypes || []).toEqual(expect.arrayContaining(['creature', 'artifact']));
+
+    expect(parseOptionalEntersAsCopyOracle(
+      'You may have this creature enter as a copy of any creature card in a graveyard.',
+    )).toBeNull();
   });
 
   it('queues an optional picker and allows declining (cancel to skip)', async () => {
@@ -116,5 +138,64 @@ describe('optional enters-as-copy picker (Clone family type filters)', () => {
     const step = ResolutionQueueManager.getQueue(gameId).steps.find((s: any) => s?.asEntersCopyChoice === true) as any;
     expect(step).toBeDefined();
     expect((step.validTargets || []).map((t: any) => t.id)).toEqual(['bear_1']);
+  });
+
+  it('keeps a printed 0/0 clone until the copy choice is answered, then replays that copy once', async () => {
+    const gameId = createGameId(); tracked.add(gameId);
+    await resetGame(gameId);
+    createGameIfNotExists(gameId, 'commander', 40);
+    const game = ensureGame(gameId)!;
+    (game as any).gameId = gameId;
+    const p1 = 'p1';
+    (game.state as any).players = [
+      { id: p1, name: 'P1', life: 40 },
+      { id: 'p2', name: 'P2', life: 40 },
+    ];
+    (game.state as any).life = { [p1]: 40, p2: 40 };
+    (game.state as any).zones = {
+      [p1]: { hand: [], library: [], graveyard: [], exile: [], handCount: 0, graveyardCount: 0, exileCount: 0 },
+      p2: { hand: [], library: [], graveyard: [], exile: [], handCount: 0, graveyardCount: 0, exileCount: 0 },
+    };
+    const cloneOracle = 'You may have this creature enter as a copy of any creature on the battlefield.';
+    (game.state as any).battlefield = [
+      { id: 'bear_1', controller: p1, owner: p1, card: { name: 'Grizzly Bears', type_line: 'Creature — Bear', power: '2', toughness: '2' }, power: 2, toughness: 2, basePower: 2, baseToughness: 2 },
+      { id: 'clone_1', controller: p1, owner: p1, card: { name: 'Clone', type_line: 'Creature — Shapeshifter', oracle_text: cloneOracle, power: '0', toughness: '0' }, power: 0, toughness: 0, basePower: 0, baseToughness: 0 },
+    ];
+    checkAsEntersCopyChoiceForNewPermanents(game, gameId);
+    const step = ResolutionQueueManager.getQueue(gameId).steps.find((s: any) => s?.asEntersCopyChoice === true) as any;
+    expect(step).toBeDefined();
+
+    runSBA({
+      state: game.state,
+      gameId,
+      bumpSeq: () => {},
+      libraries: new Map([[p1, []], ['p2', []]]),
+    } as any);
+    expect((game.state as any).battlefield.map((p: any) => p.id)).toContain('clone_1');
+
+    const emitted: any[] = [];
+    const { socket, handlers } = createMockSocket(p1, emitted, gameId);
+    registerResolutionHandlers(createMockIo(emitted, [socket]), socket);
+    await handlers['submitResolutionResponse']({ gameId, stepId: step.id, selections: ['bear_1'], cancelled: false });
+    const live = (game.state as any).battlefield.find((p: any) => p.id === 'clone_1');
+    expect(live?.card?.name).toBe('Grizzly Bears');
+
+    const copyEvents = getEvents(gameId).filter((event) => event.type === 'permanentBecomeCopyResolve');
+    expect(copyEvents).toHaveLength(1);
+
+    const replayId = `${gameId}_replay`;
+    const fresh = createInitialGameState(replayId);
+    fresh.applyEvent({ type: 'join', playerId: p1, name: 'P1' } as any);
+    fresh.applyEvent({ type: 'join', playerId: 'p2', name: 'P2' } as any);
+    (fresh.state as any).battlefield = [
+      { id: 'bear_1', controller: p1, owner: p1, card: { name: 'Grizzly Bears', type_line: 'Creature — Bear', power: '2', toughness: '2' }, power: 2, toughness: 2 },
+      { id: 'clone_1', controller: p1, owner: p1, card: { name: 'Clone', type_line: 'Creature — Shapeshifter', oracle_text: cloneOracle, power: '0', toughness: '0' }, power: 0, toughness: 0 },
+    ];
+    const stored = copyEvents[0] as any;
+    fresh.applyEvent({ type: stored.type, ...(stored.payload && typeof stored.payload === 'object' ? stored.payload : {}) } as any);
+    const replayed = (fresh.state as any).battlefield.filter((p: any) => p.id === 'clone_1');
+    expect(replayed).toHaveLength(1);
+    expect(replayed[0]?.card?.name).toBe('Grizzly Bears');
+    ResolutionQueueManager.removeQueue(replayId);
   });
 });

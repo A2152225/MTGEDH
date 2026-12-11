@@ -33,6 +33,12 @@ import { permanentMatchesSelector, permanentMatchesType } from './oracleIRExecut
 import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { tryApplyAdditionalLandsThisTurnGrant } from './oracleIRExecutorAdditionalLandsThisTurn';
 
+function grantExpiresAt(duration: unknown): 'end_of_turn' | 'leaves_battlefield' {
+  const value = String(duration || '').trim();
+  if (value === 'until_next_turn' || value === 'indefinite') return 'leaves_battlefield';
+  return 'end_of_turn';
+}
+
 export function applyGrantTemporaryAbilityStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'grant_temporary_ability' }>,
@@ -97,7 +103,7 @@ export function applyGrantTemporaryAbilityStep(
       const nextState = applyTemporaryEffectToPermanents(state, targets, ctx, {
         descriptions,
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -153,7 +159,7 @@ export function applyGrantTemporaryAbilityStep(
     const nextState = applyTemporaryEffectToPermanents(state, customMassTargets, ctx, {
       descriptions,
       grantedAbilities,
-      expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+      expiresAt: grantExpiresAt(step.duration),
       ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
     });
     // Color-qualified targeting shields ("creatures you control can't be the targets of blue or
@@ -208,7 +214,7 @@ export function applyGrantTemporaryAbilityStep(
       const nextState = applyTemporaryEffectToPermanents(state, massTargets, ctx, {
         descriptions,
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -252,7 +258,7 @@ export function applyGrantTemporaryAbilityStep(
       const nextState = applyTemporaryEffectToPermanents(state, massTargets, ctx, {
         descriptions,
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -313,7 +319,7 @@ export function applyGrantTemporaryAbilityStep(
       const nextState = applyTemporaryEffectToPermanents(state, massTargets, ctx, {
         descriptions,
         grantedAbilities,
-        expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+        expiresAt: grantExpiresAt(step.duration),
         ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
       });
       return {
@@ -397,7 +403,7 @@ export function applyGrantTemporaryAbilityStep(
     const nextState = applyTemporaryEffectToPermanents(state, antecedentTargets, ctx, {
       descriptions: descriptions.length > 0 ? descriptions : [stepRaw],
       grantedAbilities,
-      expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+      expiresAt: grantExpiresAt(step.duration),
       ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
     });
     return {
@@ -472,7 +478,7 @@ export function applyGrantTemporaryAbilityStep(
           const nextState = applyTemporaryEffectToPermanents(state, stampTargets, ctx, {
             descriptions,
             grantedAbilities,
-            expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+            expiresAt: grantExpiresAt(step.duration),
             ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
           });
           return {
@@ -497,12 +503,17 @@ export function applyGrantTemporaryAbilityStep(
   }
 
   if (targets.length > 1 && /^target\b/.test(targetText)) {
-    return {
-      applied: false,
-      message: `Skipped temporary ability grant (needs player choice): ${step.raw}`,
-      reason: 'player_choice_required',
-      options: { classification: 'player_choice' },
-    };
+    const chosenIds = new Set(chosenOnBattlefield);
+    const alreadyChosen = targets.every((perm: any) => chosenIds.has(String(perm?.id || '').trim()));
+    // "Target A and target B each gain …" already chose both creatures at cast.
+    if (!alreadyChosen) {
+      return {
+        applied: false,
+        message: `Skipped temporary ability grant (needs player choice): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
   }
 
   const chosenMana = String(ctx.selectorContext?.chosenMana || '').trim().toUpperCase();
@@ -574,7 +585,7 @@ export function applyGrantTemporaryAbilityStep(
   const nextState = applyTemporaryEffectToPermanents(state, targets, ctx, {
     descriptions,
     grantedAbilities,
-    expiresAt: step.duration === 'until_next_turn' ? 'leaves_battlefield' : 'end_of_turn',
+    expiresAt: grantExpiresAt(step.duration),
     ...(step.duration === 'until_next_turn' && controllerId ? { expiresOnControllerTurn: controllerId } : {}),
   });
 

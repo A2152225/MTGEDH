@@ -271,6 +271,7 @@ export function maybeQueueAnyPlayerMayPaymentSelection(
 
   // sacrifice
   const what = payment.what || 'a creature';
+  const sacrificeType = /\bland\b/i.test(what) && !/\bcreature\b/i.test(what) ? 'land' : 'creature';
   const syntheticSac = {
     kind: 'sacrifice',
     who: { kind: 'you' },
@@ -295,7 +296,7 @@ export function maybeQueueAnyPlayerMayPaymentSelection(
   const queuedSac = ResolutionQueueManager.addStep(gameId, {
     type: ResolutionStepType.TARGET_SELECTION,
     playerId,
-    description: `${sourceName}: Choose a creature to sacrifice`,
+    description: `${sourceName}: Choose a ${sacrificeType} to sacrifice`,
     mandatory: false,
     sourceId,
     sourceName,
@@ -305,7 +306,7 @@ export function maybeQueueAnyPlayerMayPaymentSelection(
     maxTargets: Math.max(1, builtSac.maxTargets || 1),
     targetDescription: `Sacrifice ${what}`,
     sacrificeSelection: true,
-    sacrificePermanentType: 'creature',
+    sacrificePermanentType: sacrificeType,
     sacrificeCount: Math.max(1, builtSac.minTargets || 1),
     sacrificeReason: `${sourceName}: any player may payment`,
     sacrificeSourceName: sourceName,

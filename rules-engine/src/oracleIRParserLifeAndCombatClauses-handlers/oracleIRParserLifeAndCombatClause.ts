@@ -373,6 +373,19 @@ export function tryParseLifeAndCombatClause(args: {
       });
     }
 
+    const nextSpellDamageRedirect = damageClause.match(
+      /^the next time an instant or sorcery spell would deal damage to (you|target player|target opponent) this turn, (?:that spell|it) deals that damage to its controller instead$/i,
+    );
+    if (nextSpellDamageRedirect) {
+      return withMeta({
+        kind: 'prevent_damage',
+        amount: 'all',
+        target: parseObjectSelector(String(nextSpellDamageRedirect[1] || 'you')),
+        duration: 'this_turn',
+        raw: rawClause,
+      });
+    }
+
     const sourceDealsDynamicDamage = damageClause.match(
       /^(.+?)\s+deals?\s+(.+?)\s+damage\s+to\s+([^,]+)(?:,\s*where\s+x\s+is\s+(.+))?$/i
     );

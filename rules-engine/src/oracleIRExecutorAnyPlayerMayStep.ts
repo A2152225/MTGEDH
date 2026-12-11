@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Executor for any_player_may tax windows (Dash Hopes-style).
  * Nested steps apply when a player pays (opposite of unless_* wrappers).
  */
@@ -49,6 +49,15 @@ function getPlayersInApnapOrder(state: GameState, activePlayerId?: string): Play
   return [...ids.slice(start), ...ids.slice(0, start)];
 }
 
+function sacrificePermanentMatches(perm: any, playerId: PlayerID, what: string): boolean {
+  if (String(perm?.controller || '').trim() !== String(playerId)) return false;
+  const typeLine = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
+  const wanted = String(what || '').toLowerCase();
+  if (/\bland\b/.test(wanted)) return /\bland\b/.test(typeLine);
+  if (/\bcreature\b/.test(wanted)) return /\bcreature\b/.test(typeLine);
+  return true;
+}
+
 function playerCanAfford(
   state: GameState,
   playerId: PlayerID,
@@ -73,11 +82,7 @@ function playerCanAfford(
   }
   if (payment.kind === 'sacrifice') {
     const battlefield = Array.isArray((state as any).battlefield) ? (state as any).battlefield : [];
-    return battlefield.some((perm: any) => {
-      if (String(perm?.controller || '').trim() !== String(playerId)) return false;
-      const typeLine = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
-      return /\bcreature\b/.test(typeLine);
-    });
+    return battlefield.some((perm: any) => sacrificePermanentMatches(perm, playerId, payment.what));
   }
   return false;
 }
@@ -178,8 +183,7 @@ function applyPayment(
     if (String(targetPerm?.controller || '').trim() !== String(playerId)) {
       return { state, log: [], ok: false, message: 'sacrifice selection required' };
     }
-    const typeLine = String(targetPerm?.card?.type_line || targetPerm?.type_line || '').toLowerCase();
-    if (!/\bcreature\b/.test(typeLine)) {
+    if (!sacrificePermanentMatches(targetPerm, playerId, payment.what)) {
       return { state, log: [], ok: false, message: 'sacrifice selection required' };
     }
     const [removed] = battlefield.splice(targetIndex, 1);

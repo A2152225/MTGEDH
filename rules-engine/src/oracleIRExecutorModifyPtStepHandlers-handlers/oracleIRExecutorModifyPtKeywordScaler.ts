@@ -8,6 +8,7 @@
  */
 
 import type { GameState, PlayerID } from '../../../shared/src';
+import { unfoldPrintedBracketWords } from '../oracleIRExecutorBattlefieldTargetReferenceText';
 import { permanentMatchesSelectorKeywords, splitSelectorKeywordQualifier } from '../oracleIRSelectorKeywordQualifier';
 
 const CONTROLLED_CREATURE_KEYWORD_SCALER_RE = /^for each creature you control( with .+)$/;
@@ -18,7 +19,11 @@ export function tryResolveControlledCreatureKeywordScaler(
   controllerId: PlayerID,
   normalizedScaler: string,
 ): number | null {
-  const match = String(normalizedScaler || '').match(CONTROLLED_CREATURE_KEYWORD_SCALER_RE);
+  const match = unfoldPrintedBracketWords(String(normalizedScaler || ''))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+    .match(CONTROLLED_CREATURE_KEYWORD_SCALER_RE);
   if (!match) return null;
   const qualifier = splitSelectorKeywordQualifier(`creature${match[1]}`);
   if (!qualifier.keywordsAll && !qualifier.keywordsAny && !qualifier.keywordsNone) return null;

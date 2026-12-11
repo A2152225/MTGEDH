@@ -24,8 +24,14 @@ export const ORACLE_IR_ACTIVATED_ONLY_STEP_KINDS = new Set<string>([
   'roll_visit_attractions',
   // Class enchantment level abilities: "{W}: Level 2" / "{3}{W}: Level 3"
   'gain_class_level',
+  // "{3}{B}{B}: Monstrosity 3": counters and the monstrous flag, once.
+  'monstrosity',
   // Licids: "{U}, {T}: ~ loses this ability and becomes an Aura enchantment ... Attach it to target creature."
   'become_aura',
+  // "Two target players exchange life totals."
+  'exchange_life',
+  'double_life',
+  'triple_life',
 ]);
 
 /** Union used by tryApplyOracleIRToActivatedAbility — must be fully wired before IR runs. */

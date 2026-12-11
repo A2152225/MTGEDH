@@ -183,7 +183,8 @@ export function evaluateBatch370BulkConditionalClause(params: Batch370BulkParams
     if (dayNight === 'day') return false;
     if ((nextState as any)?.isNight === true) return true;
     if ((nextState as any)?.isNight === false) return false;
-    return null;
+    // The game starts as neither day nor night, so "if it's night" is false.
+    return false;
   }
 
   {

@@ -24,6 +24,7 @@
  * splitMultiTargetClause.
  */
 import { permanentMatchesTargetTypeEntry } from "../permanentTargetTypeFilter.js";
+import { matchAnyGraveyardTargetClause } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import { parseAlternativeTypeTarget, permanentMatchesAlternativeTypeEntries } from "./castSpellTargetAlternativeTypes.js";
 import { parseCompoundTypeAlternative } from "./castSpellTargetCompoundTypeAlternatives.js";
 
@@ -286,6 +287,32 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
       },
     };
   }
+
+  // "Choose target permanent card in your graveyard" is a graveyard card. The
+  // single-target matcher stops on the word permanent and offers a battlefield permanent.
+  const graveyardCard = matchAnyGraveyardTargetClause(text);
+  const firstTargetAt = text.search(/\btarget\b/);
+  const currentTypes = Array.isArray(reqs?.targetTypes)
+    ? reqs.targetTypes.map((entry: any) => String(entry || '').toLowerCase())
+    : [];
+  if (
+    graveyardCard
+    && graveyardCard.index === firstTargetAt
+    && !currentTypes.some((entry: string) => entry.startsWith('graveyard_'))
+  ) {
+    const rawType = String(graveyardCard[1] || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const scopeWord = String(graveyardCard[3] || '').trim().toLowerCase();
+    const typeToken = rawType.replace(/\s+/g, '_');
+    reqs = {
+      ...reqs,
+      needsTargets: true,
+      targetTypes: [typeToken ? `graveyard_${typeToken}_card` : 'graveyard_card'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: `target ${rawType ? `${rawType} ` : ''}card in ${scopeWord || 'a'} graveyard`.replace(/\s+/g, ' ').trim(),
+      graveyardScope: !scopeWord || scopeWord === 'your' ? 'your' : 'any',
+    };
+  }
   return reqs as T;
 }
 
@@ -357,7 +384,7 @@ export function splitMultiTargetClauseWithChoosers(
     const restrictToChooserControlled = /\s+of an opponent's choice they control\b/i.test(seg);
     seg = seg.replace(/\s+of an opponent's choice they control\b/i, '');
     seg = seg.replace(/\s+of (?:an opponent's|that player's|their) choice\b/i, '');
-    seg = seg.replace(/\s+(?:gets?|gains?|has|have|loses?|becomes?|can't|cannot|deals?|fights?|to|from|onto|into|until|then|each other|and)\b.*$/i, '');
+    seg = seg.replace(/\s+(?:gets?|gains?|has|have|loses?|becomes?|can't|cannot|deals?|fights?|to|from|onto|into|until|then|each other|each|and)\b.*$/i, '');
     return {
       text: seg.replace(/[,.;]\s*$/, '').trim(),
       ...(chosenByOpponent ? { chosenByOpponent: true } : null),

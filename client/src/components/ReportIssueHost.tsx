@@ -1,7 +1,7 @@
 /**
  * client/src/components/ReportIssueHost.tsx
- * Mounted once (main.tsx). Renders the one-item "Report Issue" menu and the modal, submits over the
- * socket, and shows success/failure toasts.
+ * Mounted once (main.tsx). Renders the one-item "Report Issue" menu, the card report modal, and the
+ * top-of-app general Feedback panel. Submits over the socket and shows success/failure toasts.
  */
 import React, { useEffect, useState } from 'react';
 import { socket } from '../socket';
@@ -15,7 +15,7 @@ import {
   subscribeReportIssue,
   type ReportIssueUiState,
 } from '../utils/reportIssueStore';
-import { buildIssueReportPayload, submitIssueReport } from '../utils/issueReportClient';
+import { buildGeneralFeedbackPayload, buildIssueReportPayload, submitIssueReport } from '../utils/issueReportClient';
 
 const ZONE_LABELS: Record<string, string> = {
   battlefield: 'Battlefield',
@@ -72,35 +72,52 @@ export const ReportIssueHost: React.FC = () => {
     );
   }
 
-  const { target } = ui;
+  const general = ui.kind === 'feedback';
+  const target = ui.kind === 'modal' ? ui.target : null;
   return (
     <ReportIssueModal
+      key={general ? 'general-feedback' : target?.cardId || 'card-report'}
       open
-      cardName={target.cardName}
-      zoneLabel={ZONE_LABELS[target.zone] || target.zone}
+      variant={general ? 'general' : 'card'}
+      cardName={target?.cardName || ''}
+      zoneLabel={target ? (ZONE_LABELS[target.zone] || target.zone) : undefined}
       submitting={submitting}
       errorMessage={error}
       onCancel={() => closeReportIssue()}
       onSubmit={async (description, category) => {
         const ctx = getReportIssueContext();
-        if (!ctx.gameId) {
+        if (!general && !ctx.gameId) {
           setError('You are not in a game.');
           toast.error('Could not send the report: you are not in a game.');
           return;
         }
+        if (!general && !target) return;
         setSubmitting(true);
         setError(null);
         const result = await submitIssueReport(
           socket as any,
-          buildIssueReportPayload({ gameId: ctx.gameId, target, description, category, recentLog: ctx.getRecentLog() }),
+          general
+            ? buildGeneralFeedbackPayload({
+                gameId: ctx.gameId,
+                description,
+                category,
+                recentLog: ctx.gameId ? ctx.getRecentLog() : undefined,
+              })
+            : buildIssueReportPayload({
+                gameId: ctx.gameId as string,
+                target: target!,
+                description,
+                category,
+                recentLog: ctx.getRecentLog(),
+              }),
         );
         setSubmitting(false);
         if (result.ok) {
-          toast.success(`Issue #${result.id} reported. Thank you!`);
+          toast.success(general ? `Feedback #${result.id} sent. Thank you!` : `Issue #${result.id} reported. Thank you!`);
           closeReportIssue();
         } else {
           setError(result.error);
-          toast.error(`Report failed: ${result.error}`);
+          toast.error(general ? `Feedback failed: ${result.error}` : `Report failed: ${result.error}`);
         }
       }}
     />

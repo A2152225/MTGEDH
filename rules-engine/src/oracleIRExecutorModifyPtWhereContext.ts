@@ -92,12 +92,20 @@ export interface ModifyPtWhereEvaluatorContext {
   parseClassList(text: string): readonly string[] | null;
   parseColorQualifiedClassSpec(
     text: string
-  ): { readonly classes: readonly string[]; readonly requiredColor?: string; readonly colorlessOnly?: boolean } | null;
+  ): {
+    readonly classes: readonly string[];
+    readonly requiredColor?: string;
+    readonly colorlessOnly?: boolean;
+    readonly requiredColors?: readonly string[];
+    readonly colorsAreUnion?: boolean;
+  } | null;
   countByClasses(
     permanents: readonly BattlefieldPermanent[],
     classes: readonly string[],
     requiredColor?: string,
-    colorlessOnly?: boolean
+    colorlessOnly?: boolean,
+    requiredColors?: readonly string[],
+    colorsAreUnion?: boolean,
   ): number;
   hasExecutorClass(permanent: BattlefieldPermanent | any, klass: string): boolean;
   countNegatedClass(
@@ -239,7 +247,13 @@ export function createModifyPtWhereEvaluatorContext(
   const parseClassList = (text: string): readonly string[] | null => parseClassListFromUtils(text);
   const parseColorQualifiedClassSpec = (
     text: string
-  ): { readonly classes: readonly string[]; readonly requiredColor?: string; readonly colorlessOnly?: boolean } | null =>
+  ): {
+    readonly classes: readonly string[];
+    readonly requiredColor?: string;
+    readonly colorlessOnly?: boolean;
+    readonly requiredColors?: readonly string[];
+    readonly colorsAreUnion?: boolean;
+  } | null =>
     parseColorQualifiedClassSpecFromUtils(text, normalizeManaColorCode);
 
   const getColorsFromPermanent = (perm: any): readonly string[] => getColorsFromObject(perm);
@@ -249,7 +263,9 @@ export function createModifyPtWhereEvaluatorContext(
     permanents: readonly BattlefieldPermanent[],
     classes: readonly string[],
     requiredColor?: string,
-    colorlessOnly?: boolean
+    colorlessOnly?: boolean,
+    requiredColors?: readonly string[],
+    colorsAreUnion?: boolean,
   ): number =>
     countPermanentsByClassesFromUtils(
       permanents,
@@ -258,7 +274,9 @@ export function createModifyPtWhereEvaluatorContext(
       hasExecutorClass,
       typeLineLower,
       requiredColor,
-      colorlessOnly
+      colorlessOnly,
+      requiredColors,
+      colorsAreUnion,
     );
   const countNegatedClass = (
     permanents: readonly BattlefieldPermanent[],

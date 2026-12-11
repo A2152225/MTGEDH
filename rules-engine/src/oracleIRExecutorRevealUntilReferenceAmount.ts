@@ -10,6 +10,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { cardHasCreatureType, normalizeCreatureTypeWord } from '../../shared/src/creatureTypes';
 import type { GameState, PlayerID } from '../../shared/src';
 import { getCardTypeLineLower, normalizeOracleText } from './oracleIRExecutorPlayerCardInspect';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { cardMatchesHistoric } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 
 function cardMatchesRevealUntilCriterion(card: any, criterion: string): boolean {
@@ -165,6 +166,24 @@ export function resolveRevealUntilReferenceAmountForPlayer(
     return revealUntilMatchingCount(library, targetCount, (card) =>
       cardMatchesRevealUntilCriterion(card, `${typePhrase} card`),
     );
+  }
+
+  if (/^until a card with (?:that|the chosen) name is revealed$/i.test(raw)) {
+    const chosenName = String(
+      ctx?.selectorContext?.chosenCardName || ctx?.chosenCardName || '',
+    ).trim().toLowerCase();
+    if (!chosenName) return null;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const revealedCards: any[] = [];
+    for (let i = 0; i < library.length; i += 1) {
+      const card = library[i];
+      revealedCards.push(card);
+      const name = String(card?.name || card?.card?.name || '').trim().toLowerCase();
+      if (name === chosenName) return { count: i + 1, cards: revealedCards };
+    }
+    return { count: revealedCards.length, cards: revealedCards };
   }
 
   const untilMatch = raw.match(/^until (?:you|they|that player|he or she) reveals? an? (.+)$/i);

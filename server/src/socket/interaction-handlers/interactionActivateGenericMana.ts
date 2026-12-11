@@ -24,6 +24,7 @@ import {
   isCombinationOrAnyColorManaField,
   resolveAllowedColorsForCombinationMana,
 } from "../../state/modules/manaColorSelectionStepUtils.js";
+import { buildDifferentColorsManaChoiceFields } from "../../state/modules/differentColorsMana.js";
 import { triggerAbilityActivatedTriggers } from "../../state/modules/triggers/ability-activated.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { parseWordNumber } from "../../state/utils";
@@ -414,6 +415,45 @@ export async function tryHandleActivateGenericMana(
     }
     // Handle standard mana abilities
     else {
+      const differentColors = buildDifferentColorsManaChoiceFields(selectedManaAbilityText, cardName);
+      if (differentColors) {
+        ResolutionQueueManager.addStep(gameId, {
+          type: ResolutionStepType.MANA_COLOR_SELECTION,
+          playerId: pid as PlayerID,
+          sourceId: permanentId,
+          sourceName: cardName,
+          sourceImage: (permanent.card as any)?.image_uris?.small || (permanent.card as any)?.image_uris?.normal,
+          description: differentColors.description,
+          mandatory: true,
+          selectionKind: differentColors.selectionKind,
+          permanentId,
+          abilityId,
+          cardName,
+          abilityText: String(resolvedAbilityText || '').trim() || String(abilityText || '').trim(),
+          activatedAbilityText: String(resolvedActivatedAbilityText || '').trim(),
+          totalAmount: differentColors.totalAmount,
+          amount: differentColors.totalAmount,
+          allowedColors: differentColors.allowedColors,
+          availableColors: differentColors.availableColors,
+          requireDistinctColors: true,
+          lifeToPayForCost: pendingLifePaymentForCost || undefined,
+          tappedPermanentsForCost: tappedPermanentsForCost,
+          sacrificedPermanentsForCost: sacrificedPermanentsForCost,
+          ...(pendingCounterRemovals.length > 0
+            ? { pendingCounterRemovals: pendingCounterRemovals.map((entry) => ({ ...entry })) }
+            : null),
+          ...(requiresSelfExert ? { requiresSelfExertForCost: true } : null),
+          ...(differentColors.manaRestriction
+            ? {
+                manaRestriction: differentColors.manaRestriction,
+                ...(differentColors.manaRestrictedTo ? { manaRestrictedTo: differentColors.manaRestrictedTo } : {}),
+              }
+            : null),
+        } as any);
+        broadcastGame(io, game, gameId);
+        return true;
+      }
+
       const scopedManaProduction = calculateManaProduction(
         game.state,
         permanent,
@@ -677,15 +717,15 @@ export async function tryHandleActivateGenericMana(
             });
           }
         }
-      } else {
-        io.to(gameId).emit("chat", {
-          id: `m_${Date.now()}`,
-          gameId,
-          from: "system",
-          message: `${getPlayerName(game, pid)} activated ${cardName}'s mana ability.`,
-          ts: Date.now(),
-        });
-      }
+        } else {
+          io.to(gameId).emit("chat", {
+            id: `m_${Date.now()}`,
+            gameId,
+            from: "system",
+            message: `${getPlayerName(game, pid)} activated ${cardName}'s mana ability.`,
+            ts: Date.now(),
+          });
+        }
     }
   // "Whenever a mana ability of this creature resolves" (Tyvar the Bellicose's grant) sees the produced amount.
   if (manaProducedTotal > 0) {

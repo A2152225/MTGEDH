@@ -11,6 +11,7 @@
  * shouldPreferParsedTargetReqs (re-export), resolveTargetCount.
  */
 import type { PlayerID } from "../../../../shared/src/index.js";
+import { isCreatureTypeWord } from "../../../../shared/src/creatureTypes.js";
 import { normalizeGameplayEffectText } from "../../../../rules-engine/src/oracleReminderText.js";
 import {
   canPermanentBeTargetedByPlayer,
@@ -202,6 +203,18 @@ function expandEmbeddedTargetClauses(clauseText: string): ExpandedTargetClause[]
     ];
   }
 
+  // "Target player creates a token that's a copy of target creature you control."
+  // The two targets are not joined by "and target", so the generic splitter misses them.
+  const playerCreatesCopyMatch = normalized.match(
+    /target\s+(player|opponent)\s+creates\s+a\s+token\s+that's\s+a\s+copy\s+of\s+target\s+([^.]+)$/i,
+  );
+  if (playerCreatesCopyMatch) {
+    return [
+      { text: `target ${String(playerCreatesCopyMatch[1] || '').trim()}` },
+      { text: `target ${String(playerCreatesCopyMatch[2] || '').trim()}` },
+    ];
+  }
+
   // Generic "target X fights target Y" / "choose target X and target Y" / "destroy target A and target B".
   const multiTargetSplit = splitMultiTargetClauseWithChoosers(normalized);
   if (multiTargetSplit) return multiTargetSplit;
@@ -311,6 +324,7 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         targetTypeLower === 'enchantment' || targetTypeLower === 'land' || targetTypeLower === 'planeswalker' ||
         targetTypeLower === 'battle' ||
         targetTypeLower === 'nonland permanent' || targetTypeLower === 'noncreature permanent' ||
+        isCreatureTypeWord(targetTypeLower) ||
         ((targetTypeLower.includes('nonland') || targetTypeLower.includes('noncreature')) && !targetTypeLower.includes('spell'))) {
       const permanents = (game.state.battlefield || []).filter((permanent: any) => {
         const typeLine = String(permanent?.card?.type_line || '').toLowerCase();

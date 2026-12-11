@@ -25,7 +25,7 @@ import {
 } from "../applyEventReplayCardMoveLibraryHelpers.js";
 import { debug, debugWarn } from "../../../utils/debug.js";
 import { ResolutionQueueManager } from "../../resolution/index.js";
-import { getOrInitManaPool, recordCreatureSpellHasteManaProduced } from "../../../socket/util.js";
+import { addRestrictedManaToPool, getOrInitManaPool, recordCreatureSpellHasteManaProduced } from "../../../socket/util.js";
 import { getActivatedAbilityScopeText, parseSearchCriteria } from "../../../socket/interaction.js";
 
 function applyRetainedManaFromEvent(state: any, playerId: string, mana: Record<string, number>, retainUntil: string): void {
@@ -408,7 +408,26 @@ export function applyManaPoolEvents(ctx: GameContext, e: GameEvent): boolean {
               const manaToApply = Object.keys(recordedMana).length > 0
                 ? recordedMana
                 : (perm ? inferLegacyManaReplay(ctx.state, perm, playerId, manaColor, (e as any).abilityId) : {});
-              applyRecordedManaToPool(ctx, playerId, manaToApply);
+              const manaRestriction = String((e as any).manaRestriction || '').trim();
+              if (manaRestriction) {
+                const manaRestrictedTo = String((e as any).manaRestrictedTo || '').trim() || undefined;
+                for (const [poolKey, rawAmount] of Object.entries(manaToApply)) {
+                  const amount = Number(rawAmount || 0);
+                  if (!Number.isFinite(amount) || amount <= 0) continue;
+                  addRestrictedManaToPool(
+                    ctx.state,
+                    playerId,
+                    poolKey as any,
+                    amount,
+                    manaRestriction as any,
+                    manaRestrictedTo,
+                    permId != null ? String(permId) : undefined,
+                    (e as any).cardName,
+                  );
+                }
+              } else {
+                applyRecordedManaToPool(ctx, playerId, manaToApply);
+              }
               const retainUntil = String((e as any).retainUntil || '');
               if (retainUntil) applyRetainedManaFromEvent(ctx.state, playerId, manaToApply, retainUntil);
               if ((e as any).manaGrantsCreatureSpellHasteUntilEndOfTurn === true) {

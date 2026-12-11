@@ -180,6 +180,10 @@ export function parseManaSpendRestrictionFromOracle(
     return { restriction: 'multicolored' };
   }
 
+  if (/spend this mana only to cast planeswalker spells/.test(text)) {
+    return { restriction: 'planeswalker_spells' };
+  }
+
   // Queen's Diamond: "Spend this mana only to cast your commander."
   if (/spend this mana only to cast your commander/.test(text)) {
     return { restriction: 'commander' };

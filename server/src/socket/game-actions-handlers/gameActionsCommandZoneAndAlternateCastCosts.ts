@@ -194,6 +194,16 @@ export function buildAlternateCostPaymentExtrasForCast(
     });
   }
 
+  const meetsTheEyeCost = parseKeywordAlternateManaCost(normalizedOracleText, 'more than meets the eye');
+  if (meetsTheEyeCost) {
+    handKeywordAlternateCosts.push({
+      id: 'more-than-meets-the-eye',
+      label: 'More Than Meets the Eye',
+      description: 'Cast this card converted',
+      rawCost: meetsTheEyeCost,
+    });
+  }
+
   // Hand-cast payment extras only. Graveyard-only keywords (flashback, disturb,
   // escape, retrace, harmonize, jump-start) must not appear here — those are
   // offered when casting from the graveyard via the shared GY cast path.

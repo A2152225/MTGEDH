@@ -58,6 +58,13 @@ describe('round 5: attached penalties and counted P/T', () => {
     expect(parseStaticEffectSpecsFromOraclePermanent(a)).toHaveLength(0);
     expect(pt(b, st([b, a]))).toEqual({ power: 4, toughness: 2 });
   });
+  it('a Construct token counts each artifact you control, including itself', () => {
+    const token = P('Construct', 'Token Artifact Creature — Construct', 'This token gets +1/+1 for each artifact you control.');
+    token.card.power = '0';
+    token.card.toughness = '0';
+    token.isToken = true;
+    expect(pt(token, st([token, P('Memnite', 'Artifact Creature — Construct')]))).toEqual({ power: 2, toughness: 2 });
+  });
   it('Nim Lasher counts artifacts you control', () => {
     const c = P('Nim Lasher', CREATURE, 'This creature gets +1/+0 for each artifact you control.');
     expect(pt(c, st([c, P('A', 'Artifact'), P('B', 'Artifact')]))).toEqual({ power: 4, toughness: 2 });

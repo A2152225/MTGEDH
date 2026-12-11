@@ -183,6 +183,8 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
         // ignore
       }
 
+      const discardWho = String((step as { who?: { kind?: string } }).who?.kind || '');
+      const thatPlayerId = String(built.handOwnerPlayerId || built.playerId || '').trim();
       const queuedStep = ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.DISCARD_SELECTION,
         playerId: built.playerId,
@@ -198,6 +200,9 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
         currentHandSize: built.currentHandSize,
         maxHandSize: built.maxHandSize,
         ...(built.handOwnerPlayerId ? { handOwnerPlayerId: built.handOwnerPlayerId } : {}),
+        ...((discardWho === 'target_player' || discardWho === 'target_opponent') && thatPlayerId
+          ? { oracleIrTargetPlayerId: thatPlayerId }
+          : {}),
         reason: 'effect',
         ...((step as any).destination === 'exile' ? { destination: 'exile' } : {}),
       } as any, result, params) as any);

@@ -26,6 +26,7 @@ import {
   parseRevealTopAnyNumberPermanentsToBattlefieldTriple,
 } from './oracleIRParserPostprocessLookChooseFromTopCensus';
 import { parseTargetOpponentRevealUntilControlSequence } from './oracleIRParserPostprocessTargetOpponentRevealUntilControl';
+import { parseChosenNameRevealUntilLibrarySplit } from './oracleIRParserPostprocessChosenNameRevealUntil';
 
 function appendFollowupSentence(base: string | undefined, followup: string | null): string {
   const trimmedBase = String(base || '')
@@ -451,6 +452,13 @@ export function mergeLookChooseFromTopAbilities(
       const next = ability.steps[i + 1];
       const after = ability.steps[i + 2];
       const fourth = ability.steps[i + 3];
+
+      const chosenNameReveal = parseChosenNameRevealUntilLibrarySplit(current, next, after);
+      if (chosenNameReveal) {
+        merged.push(...chosenNameReveal.steps);
+        i += chosenNameReveal.consumed - 1;
+        continue;
+      }
 
       const chosenTypeTopReveal = parseChosenTypeTopLookChooseFromTopSequence(current, next, after, fourth);
       if (chosenTypeTopReveal) {

@@ -1,10 +1,12 @@
 /**
  * Origin parent: interactionActivateGenericNonMana.ts
  * Cluster: activated abilities whose target is "target green creature",
- * "target 1/1 creature", or "target attacking Human" — phrases
- * parseTargetRequirements does not mark as needing a target.
+ * "target 1/1 creature", "target attacking Human", or "target nontoken Rebel" —
+ * phrases parseTargetRequirements does not mark as needing a target.
  * Public: parseAdjectiveCreatureTarget, adjectiveCreatureTargetReqs, permanentMatchesAdjectiveCreatureTarget.
  */
+
+import { isCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
 
 const COLOR_CODE: Record<string, string> = {
   white: 'W',
@@ -24,6 +26,8 @@ export interface AdjectiveCreatureTarget {
   excludeLegendary?: boolean;
   excludeTypeWords?: string[];
   status?: 'attacking' | 'blocking' | 'tapped' | 'untapped';
+  nontokenOnly?: boolean;
+  tokenOnly?: boolean;
 }
 
 function effectText(abilityText: string): string {
@@ -44,6 +48,16 @@ function parseQualifierWords(words: string, phrase: string, effect: string): Adj
   if (supertype) {
     spec.typeWords = [supertype[1]];
     rest = rest.slice(supertype[0].length).trim();
+  }
+  const tokenQualifier = rest.match(/^(nontoken|token)(?:\s+([a-z][a-z'-]*))?$/);
+  if (tokenQualifier) {
+    if (tokenQualifier[1] === 'nontoken') spec.nontokenOnly = true;
+    else spec.tokenOnly = true;
+    const typeWord = String(tokenQualifier[2] || '').trim();
+    if (typeWord && typeWord !== 'creature' && isCreatureTypeWord(typeWord)) {
+      spec.typeWords = [...(spec.typeWords || []), typeWord];
+    }
+    rest = '';
   }
   const negated = rest.match(/^non-?([a-z][a-z'-]*)$/);
   if (negated) {
@@ -70,7 +84,7 @@ function parseQualifierWords(words: string, phrase: string, effect: string): Adj
       return null;
     }
   }
-  if (!spec.colors && spec.power == null && !spec.typeWords && !spec.status && !spec.excludeLegendary && !(spec.excludeTypeWords && spec.excludeTypeWords.length > 0)) return null;
+  if (!spec.colors && spec.power == null && !spec.typeWords && !spec.status && !spec.excludeLegendary && !(spec.excludeTypeWords && spec.excludeTypeWords.length > 0) && !spec.nontokenOnly && !spec.tokenOnly) return null;
   const after = effect.slice(effect.indexOf(phrase) + phrase.length);
   if (/^\s+you control\b/.test(after)) spec.controller = 'you';
   else if (/^\s+(?:an opponent controls|you don't control|you do not control)\b/.test(after)) spec.controller = 'opponent';
@@ -85,6 +99,19 @@ export function parseAdjectiveCreatureTarget(abilityText: string): AdjectiveCrea
   const qualified = effect.match(/\btarget\s+(?:(?:another|other)\s+)?([a-z0-9/'-][a-z0-9/' -]{0,60}?)\s+creatures?\b/);
   if (qualified) {
     return parseQualifierWords(qualified[1], qualified[0], effect);
+  }
+  const bareTokenType = effect.match(/\btarget\s+(nontoken|token)\s+([a-z][a-z'-]*)\b/);
+  if (bareTokenType && (bareTokenType[2] === 'creature' || isCreatureTypeWord(bareTokenType[2]))) {
+    const typeWord = bareTokenType[2];
+    const spec: AdjectiveCreatureTarget = {
+      description: bareTokenType[0].replace(/\s+/g, ' ').trim(),
+      ...(bareTokenType[1] === 'nontoken' ? { nontokenOnly: true } : { tokenOnly: true }),
+      ...(typeWord !== 'creature' && isCreatureTypeWord(typeWord) ? { typeWords: [typeWord] } : {}),
+    };
+    const after = effect.slice(effect.indexOf(bareTokenType[0]) + bareTokenType[0].length);
+    if (/^\s+you control\b/.test(after)) spec.controller = 'you';
+    else if (/^\s+(?:an opponent controls|you don't control|you do not control)\b/.test(after)) spec.controller = 'opponent';
+    return spec;
   }
   const attackingType = effect.match(/\btarget\s+(attacking|blocking)\s+([a-z][a-z'-]*)\b/);
   if (!attackingType) return null;
@@ -141,10 +168,16 @@ function permanentColors(perm: any): string[] {
   return ['W', 'U', 'B', 'R', 'G'].filter((symbol) => cost.includes(`{${symbol}}`));
 }
 
+function permanentIsToken(perm: any): boolean {
+  return perm?.isToken === true || perm?.card?.isToken === true;
+}
+
 export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: AdjectiveCreatureTarget): boolean {
   if (!perm) return false;
   const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
   if (!/\bcreature\b/.test(typeLine)) return false;
+  if (spec.nontokenOnly && permanentIsToken(perm)) return false;
+  if (spec.tokenOnly && !permanentIsToken(perm)) return false;
   if (spec.colors && spec.colors.length > 0) {
     const colors = permanentColors(perm);
     if (!spec.colors.some((color) => colors.includes(color))) return false;

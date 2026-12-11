@@ -206,6 +206,13 @@ export function tryApplyMoveZoneGuardsFromAnotherFromGraveyard(args: MoveZoneGua
 
   if (parsedUpToTargetCountFromGraveyard) {
     const preferredIds = getChosenObjectIds(ctx);
+    // "Up to N" answered with no cards (Druidic Ritual may return zero).
+    if (ctx.selectorContext?.graveyardUpToChoiceAnswered === true && preferredIds.length === 0) {
+      return buildAppliedResult({
+        state: nextState,
+        log: [`Returned no graveyard cards: ${step.raw}`],
+      });
+    }
     const dynamicMaxCount = parsedUpToTargetCountFromGraveyard.useXValue
       ? Math.max(0, Number(ctx.xValue ?? ctx.referenceAmount ?? 3))
       : parsedUpToTargetCountFromGraveyard.useReferenceAmount

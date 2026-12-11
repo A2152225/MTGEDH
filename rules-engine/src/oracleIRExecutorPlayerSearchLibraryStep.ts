@@ -25,6 +25,7 @@ import {
   stampCardsPutIntoGraveyardThisTurn,
   writePlayerZoneCards,
 } from './oracleIRExecutorPlayerUtils';
+import { resolvePlayerLibraryCardsForSearch } from './oracleIRExecutorLibrarySearchCardUtils';
 import { inferSplitLibrarySearchPlan } from './oracleIRSplitLibrarySearch';
 import { usedOracleIrServerBridge } from './oracleIRStepLedgerRuntime';
 import {
@@ -91,7 +92,7 @@ export function applySearchLibraryStep(
       };
     }
 
-    const library = Array.isArray(player.library) ? [...player.library] : [];
+    const library = [...resolvePlayerLibraryCardsForSearch(nextState, playerId, player)];
     const matches = getSearchLibraryMatches(library, step, nextState, ctx);
     if (matches === null) {
       return {

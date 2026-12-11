@@ -19,7 +19,7 @@ function readTypeLine(card: any): string {
   return String(card?.type_line ?? card?.card?.type_line ?? card?.typeLine ?? '').toLowerCase();
 }
 
-function readRevealedCards(ctx: OracleIRExecutionContext, runtime?: { readonly lastMovedCards?: readonly any[] }): any[] {
+export function readRevealedCards(ctx: OracleIRExecutionContext, runtime?: { readonly lastMovedCards?: readonly any[] }): any[] {
   const revealed = (ctx as any)?.lastRevealedCards;
   if (Array.isArray(revealed) && revealed.length > 0) return revealed;
   const runtimeMoved = runtime?.lastMovedCards;
@@ -94,6 +94,23 @@ export function resolveGreatestManaValueAmongRevealedThisWay(
  * "the revealed land card was a Mountain": true when the last revealed land card carries that subtype.
  * Returns undefined for any other clause, null when no land card was revealed to judge.
  */
+function cardName(card: any): string {
+  return String(card?.name || card?.card?.name || '').trim().toLowerCase();
+}
+
+/** "a card with the chosen name was revealed" (Tunnel Vision). Undefined for any other clause. */
+export function tryEvaluateChosenNameWasRevealed(
+  normalizedRaw: string,
+  ctx: OracleIRExecutionContext,
+): boolean | null | undefined {
+  if (normalizedRaw !== 'a card with the chosen name was revealed') return undefined;
+  const chosenName = String(
+    ctx.selectorContext?.chosenCardName || ctx.chosenCardName || '',
+  ).trim().toLowerCase();
+  if (!chosenName) return null;
+  return readRevealedCards(ctx).some((card) => cardName(card) === chosenName);
+}
+
 export function tryEvaluateRevealedLandCardWasSubtype(
   normalizedRaw: string,
   ctx: OracleIRExecutionContext,

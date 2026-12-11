@@ -12,7 +12,7 @@ import type { PlayerID } from "../../../../shared/src/types.js";
 import { ResolutionQueueManager } from "../../state/resolution/ResolutionQueueManager.js";
 import { debug } from "../../utils/debug.js";
 import { getPlayerName } from "../util.js";
-import { chooseAITargetSelectionsForChoiceStep } from "./aiTargetChoiceHandlers.js";
+import { chooseAITargetSelectionsForChoiceStep, preferTargetsControlledByDifferentPlayers } from "./aiTargetChoiceHandlers.js";
 import { chooseAIKynaiosChoiceSelection } from "./aiModeChoiceHandlers.js";
 import { chooseAIOptionSelectionsForStep } from "./aiOptionChoiceHandlers.js";
 
@@ -53,7 +53,10 @@ export async function handleAIResolutionTriggerAndChoiceSteps(
       }
       
       case 'target_selection': {
-        const targetsToSelect = applyFlagbearerRequirement(game.state, String(playerId), step, chooseAITargetSelectionsForChoiceStep(game, playerId, step) as any[]) as any; // B29
+        const targetsToSelect = preferTargetsControlledByDifferentPlayers(
+          step,
+          applyFlagbearerRequirement(game.state, String(playerId), step, chooseAITargetSelectionsForChoiceStep(game, playerId, step) as any[]) as string[],
+        );
         const targetResponse = createResponse(targetsToSelect);
         if (ResolutionQueueManager.completeStep(gameId, step.id, targetResponse)) {
           if ((step as any)?.oracleIrLibraryChaosTargetSelection === true) {

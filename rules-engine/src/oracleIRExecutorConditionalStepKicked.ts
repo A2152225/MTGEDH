@@ -28,7 +28,7 @@ import {
 } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
-import { getAmountOfSpecificManaSymbolSpent } from './oracleIRExecutorManaUtils';
+import { getAmountOfSpecificManaSymbolSpent, getColorsFromObject } from './oracleIRExecutorManaUtils';
 import { findObjectByIdInState } from './oracleIRExecutorModifyPtWhereUtils';
 import { isSearchedLibraryThisWayLedgerFirst } from './oracleIRLedgerCardAccess';
 
@@ -204,6 +204,23 @@ export function tryEvaluateConditionalKicked(
   }
 
   {
+    const colorOr = normalizedRaw.match(
+      /^that (?:permanent|creature|card) is (white|blue|black|red|green) or (white|blue|black|red|green)$/i,
+    );
+    if (colorOr) {
+      const battlefield = getProcessedBattlefield(nextState);
+      const referenced =
+        getReferencedConditionalObject(nextState, battlefield, ctx)
+        ?? movedCardsFromCtx(ctx, lastMovedCards)[0]
+        ?? null;
+      if (!referenced) return false;
+      const symbol: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+      const colors = getColorsFromObject(referenced);
+      return colors.includes(symbol[colorOr[1]!.toLowerCase()]!) || colors.includes(symbol[colorOr[2]!.toLowerCase()]!);
+    }
+  }
+
+  {
     const andParts = splitCompositeCondition(normalizedRaw, 'and');
     if (andParts) {
       const results = andParts.map(part =>
@@ -307,6 +324,16 @@ export function tryEvaluateConditionalKicked(
       return Number.isFinite(count) ? count > 0 : true;
     }
     if (antecedent?.kind === 'applied') return true;
+    // The discard prompt resumes "If you do" in a new pass. That answer is the
+    // antecedent: a card was discarded, so the follow-up happens.
+    if (!antecedent) {
+      const selector = ctx.selectorContext as { discardSelectionAnswered?: boolean } | undefined;
+      const answeredCount = Number((ctx as { referenceAmount?: number }).referenceAmount);
+      if (selector?.discardSelectionAnswered === true && Number.isFinite(answeredCount) && answeredCount > 0) {
+        return true;
+      }
+      if (Array.isArray(lastDiscardedCards) && lastDiscardedCards.length > 0) return true;
+    }
     if (antecedent) return false;
     return false;
   }

@@ -1,4 +1,5 @@
 import type { DamagePreventionEffect, GameState, PlayerID } from '../../shared/src';
+import { adjustLife } from './oracleIRExecutorPlayerUtils';
 import { cardHasCreatureType } from '../../shared/src/creatureTypes';
 import { getColorsFromObject } from './oracleIRExecutorManaUtils';
 import { getStackItems } from './stackOperations';
@@ -304,6 +305,25 @@ export function previewPreventedDamage(
     if (effect?.combatOnly === true && options?.combatDamage !== true) continue;
     if (effect?.unblockedOnly === true && !isUnblockedAttacker(state, normalizedSourceId)) continue;
     if (effect?.sourceLimit && !damageSourceMatchesLimit(effect, sourceObject)) continue;
+
+    if (String(effect?.description || '').startsWith('redirect-next-spell-damage-to-controller')) {
+      const typeLine = `${String(sourceObject?.type_line || '')} ${String(sourceObject?.card?.type_line || '')}`.toLowerCase();
+      if (!/\b(?:instant|sorcery)\b/.test(typeLine)) continue;
+      const redirectTo = String(sourceObject?.controller || sourceObject?.card?.controller || '').trim() as PlayerID;
+      if (!redirectTo || redirectTo === normalizedTargetPlayerId) continue;
+      const consumed = activeEffects.filter((entry) => String(entry?.id || '').trim() !== String(effect?.id || '').trim());
+      const redirected = adjustLife(
+        { ...(state as any), damagePreventionEffects: consumed } as GameState,
+        redirectTo,
+        -amountToApply,
+      );
+      return {
+        prevented: 0,
+        remainingDamage: 0,
+        log: [...staticLog, ...redirected.log, `Redirected ${amountToApply} damage to ${redirectTo}`],
+        state: redirected.state,
+      };
+    }
 
     const requiredColors = Array.isArray(effect?.colors)
       ? effect.colors.map((color) => String(color || '').trim().toUpperCase()).filter(Boolean)

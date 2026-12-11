@@ -13,6 +13,13 @@ import {
 
 export type { EnterTransformedOrConvertedDecision };
 
+/** More Than Meets the Eye pays its printed cost to cast the card converted (CR 702.162a). */
+export function stampMoreThanMeetsTheEyeCast(stackItem: any, alternateCostId: string | undefined): void {
+  if (!stackItem || String(alternateCostId || '').toLowerCase() !== 'more-than-meets-the-eye') return;
+  stackItem.entersConverted = true;
+  if (stackItem.card && typeof stackItem.card === 'object') stackItem.card.entersConverted = true;
+}
+
 export function applyEnterBackFaceToPermanent(permanent: any): void {
   if (!permanent?.card) return;
   permanent.card = applyBackFaceCharacteristicsToCard({ ...permanent.card });

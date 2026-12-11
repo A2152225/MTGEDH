@@ -58,17 +58,25 @@ function resolveDamageInsteadReplacement(alt: any, base: any): OracleEffectStep 
   if (JSON.stringify(alt.who ?? null) !== JSON.stringify(base.who ?? null)) return null;
   if ((alt.division ?? null) !== (base.division ?? null)) return null;
 
+  const retargeted = retargetInsteadAlternative(alt, base);
   // "twice that much" after a fixed amount is just the doubled fixed amount.
-  const altAmountRaw = String(alt.amount?.raw || '').toLowerCase().trim();
-  if (alt.amount?.kind === 'reference_amount' && altAmountRaw === 'twice that much' && base.amount?.kind === 'number') {
-    return { ...alt, amount: { kind: 'number', value: Number(base.amount.value) * 2 } } as OracleEffectStep;
+  const altAmountRaw = String(retargeted.amount?.raw || '').toLowerCase().trim();
+  if (retargeted.amount?.kind === 'reference_amount' && altAmountRaw === 'twice that much' && base.amount?.kind === 'number') {
+    return { ...retargeted, amount: { kind: 'number', value: Number(base.amount.value) * 2 } } as OracleEffectStep;
   }
   // "twice that much" after "damage equal to its power" doubles the same stat.
-  if (alt.amount?.kind === 'reference_amount' && altAmountRaw === 'twice that much' && base.amount?.kind === 'object_stat') {
+  if (retargeted.amount?.kind === 'reference_amount' && altAmountRaw === 'twice that much' && base.amount?.kind === 'object_stat') {
     const multiplier = Number.isFinite(Number(base.amount.multiplier)) ? Number(base.amount.multiplier) : 1;
-    return { ...alt, amount: { ...base.amount, multiplier: multiplier * 2 } } as OracleEffectStep;
+    return { ...retargeted, amount: { ...base.amount, multiplier: multiplier * 2 } } as OracleEffectStep;
   }
-  return alt as OracleEffectStep;
+  return retargeted as OracleEffectStep;
+}
+
+/** "that creature" in the replacement names the base step's target. Keep that selector so the chosen object is still the one dealt to. */
+function retargetInsteadAlternative(alt: any, base: any): any {
+  const altTarget = selectorText(alt?.target);
+  if (base?.target && BACK_REFERENCE_SELECTOR.test(altTarget)) return { ...alt, target: base.target };
+  return alt;
 }
 
 function selectorIdentity(step: any): string {
@@ -113,6 +121,26 @@ function resolveInsteadReplacementStep(alt: OracleEffectStep, base: OracleEffect
 
   if (String(alt.kind || '') === 'deal_damage' && String(base.kind || '') === 'deal_damage') {
     return resolveDamageInsteadReplacement(alt, base);
+  }
+
+  // "Return target permanent to its owner's hand. If that permanent is red or green, put it on top
+  // of its owner's library instead." The alternative names the same object and a different zone.
+  if (String(alt.kind || '') === 'move_zone' && String(base.kind || '') === 'move_zone') {
+    const altWhat = selectorText((alt as any).what);
+    if (!/^(?:it|that permanent|that creature|that card)$/.test(altWhat)) return null;
+    if (String((alt as any).to || '') === String((base as any).to || '')) return null;
+    const baseWhat = (base as any).what;
+    if (!baseWhat) return null;
+    return { ...(alt as any), what: baseWhat } as OracleEffectStep;
+  }
+
+  // "gets -2/-2. If it's night, that creature gets -13/-13 instead." Only one pump applies.
+  if (String(alt.kind || '') === 'modify_pt' && String(base.kind || '') === 'modify_pt') {
+    const altTarget = selectorText((alt as any).target);
+    const baseTarget = selectorText((base as any).target);
+    if (altTarget !== baseTarget && !BACK_REFERENCE_SELECTOR.test(altTarget)) return null;
+    if ((alt as any).duration && (base as any).duration && (alt as any).duration !== (base as any).duration) return null;
+    return retargetInsteadAlternative(alt, base);
   }
 
   return null;
@@ -225,10 +253,39 @@ function foldResidualObjectTypeDamageInstead(steps: readonly OracleEffectStep[])
   return out;
 }
 
+function stepRawKey(step: OracleEffectStep | undefined): string {
+  return String((step as any)?.raw || '')
+    .replace(/[\u2019]/g, "'")
+    .replace(/[.]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** The base sentence is also emitted as its own spell ability. Once it lives in elseSteps, that copy would apply again. */
+export function dropBaseDuplicatedByInsteadElse(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  const elseKeys = new Set<string>();
+  for (const ability of abilities) {
+    for (const step of ability.steps || []) {
+      if (String(step.kind) !== 'conditional' || !/\binstead\b/i.test(String((step as any).raw || ''))) continue;
+      for (const elseStep of ((step as any).elseSteps || []) as OracleEffectStep[]) {
+        const key = stepRawKey(elseStep);
+        if (key) elseKeys.add(key);
+      }
+    }
+  }
+  if (elseKeys.size === 0) return [...abilities];
+  return abilities.filter((ability) => {
+    const steps = ability.steps || [];
+    if (steps.length !== 1 || String(steps[0]?.kind) === 'conditional') return true;
+    return !elseKeys.has(stepRawKey(steps[0]));
+  });
+}
+
 export function repairIntraAbilityInsteadConditionalSteps(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
-  return abilities.map((original) => {
+  const folded = abilities.map((original) => {
     const residualFolded = original.steps?.length
       ? foldResidualObjectTypeDamageInstead(foldResidualTwiceDamageInstead(original.steps))
       : original.steps;
@@ -259,4 +316,21 @@ export function repairIntraAbilityInsteadConditionalSteps(
       ],
     };
   });
+  return dropBaseDuplicatedByInsteadElse(retargetFoldedInsteadAlternatives(folded));
+}
+
+/** An instead-clause folded earlier still says "that creature". Point it at the base step's target. */
+function retargetFoldedInsteadAlternatives(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  return abilities.map((ability) => ({
+    ...ability,
+    steps: (ability.steps || []).map((step) => {
+      if (String(step.kind) !== 'conditional' || !/\binstead\b/i.test(String((step as any).raw || ''))) return step;
+      const elseSteps = (step as any).elseSteps as OracleEffectStep[] | undefined;
+      const inner = (step as any).steps as OracleEffectStep[] | undefined;
+      if (!elseSteps || elseSteps.length !== 1 || !inner || inner.length !== 1) return step;
+      const alt = resolveInsteadReplacementStep(inner[0]!, elseSteps[0]!);
+      if (!alt) return step;
+      return { ...step, steps: [alt] } as OracleEffectStep;
+    }),
+  }));
 }

@@ -66,6 +66,8 @@ export interface OracleIRSelectorContext {
   readonly convokedCreatureIds?: readonly string[];
   /** Bound chosen objects for multi-selection antecedents such as "the chosen creatures". */
   readonly chosenObjectIds?: readonly string[];
+  /** An "up to N from your graveyard" prompt was answered, including a choice of zero cards. */
+  readonly graveyardUpToChoiceAnswered?: boolean;
   /** Combat trigger subject for pronouns like "that creature" in block/become-blocked effects. */
   readonly combatOpponentCreatureId?: string;
   /** Explicit chosen dungeon id for venture selection. */

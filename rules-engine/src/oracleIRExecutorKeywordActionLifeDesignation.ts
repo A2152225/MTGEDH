@@ -84,6 +84,26 @@ export function tryApplyKeywordActionLifeDesignation(
   }
 
   if (kind === 'exchange_life') {
+    if (/two target players exchange life totals/i.test(String(anyStep.raw || ''))) {
+      const ids = (loop.nextState.players || [])
+        .map((entry: any) => String(entry?.id || '').trim())
+        .filter(Boolean);
+      if (ids.length !== 2) {
+        loop.applyHandledStepResult(step, choice(`Choose two players to exchange life totals: ${anyStep.raw}`));
+        return true;
+      }
+      const left = lifeOf(loop.nextState, ids[0]);
+      const right = lifeOf(loop.nextState, ids[1]);
+      const first = becomeLife(loop.nextState, ids[0] as PlayerID, right);
+      const second = becomeLife(first.state, ids[1] as PlayerID, left);
+      loop.applyHandledStepResult(step, {
+        applied: true,
+        state: second.state,
+        log: [...first.log, ...second.log],
+        replayMutations: [...first.replayMutations, ...second.replayMutations],
+      });
+      return true;
+    }
     const you = resolvePlayers(loop.nextState, anyStep.who, ctx);
     const them = resolvePlayers(loop.nextState, anyStep.with, ctx);
     if (you.length !== 1 || them.length !== 1 || you[0] === them[0]) {

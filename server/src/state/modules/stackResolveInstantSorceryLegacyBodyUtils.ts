@@ -14,7 +14,7 @@ import {
   applyInstantSorceryLibrarySearchSpellHandlers,
 } from './stackResolveSpellLibraryHandlersUtils.js';
 import { applyInstantSorceryJoinForcesAndTemptingOfferHandlers } from './stackResolveSpellMultiplayerPromptUtils.js';
-import { applyInstantSorceryLibraryTopCardPromptHandlers } from './stackResolveSpellLibraryTopPromptUtils.js';
+import { applyInstantSorceryLibraryTopCardPromptHandlers, queueDanceWithCalamityExilePrompt } from './stackResolveSpellLibraryTopPromptUtils.js';
 import { applyInstantSorcerySpecialAndRemovalRiders } from './stackResolveSpellLateRidersUtils.js';
 import { applySimpleTargetedTemporarySpellEffects } from './oracleIrSpellLegacyTargetBuffUtils.js';
 import { handleDispatch } from './oracleIrSpellLegacyDispatchUtils.js';
@@ -65,6 +65,8 @@ export function tryApplyInstantSorceryLegacyBodyHandlers(
     && isTargetOnlySpellSpecOwnedByOracleIr(categorizeOp, oracleText, spellName);
   const uncategorizedResolvedByIr = uncategorizedSpellFallbackApplied > 0
     && isUncategorizedSpellOwnedByOracleIr(categorizeOp, oracleText, spellName);
+  // IR records an empty exile total. The continue-or-stop prompt is the exile loop.
+  queueDanceWithCalamityExilePrompt(ctx, controller, effectiveCard);
   if ((oracleIrSpellHandled && shouldSkipLegacySpellBodyHandlers(oracleText, spellName)) || targetOnlyResolvedByIr || uncategorizedResolvedByIr) {
     applyInstantSorceryGraveyardConditionalTokenRider(ctx, {
       controller,

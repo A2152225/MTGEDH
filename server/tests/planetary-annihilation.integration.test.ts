@@ -154,6 +154,9 @@ describe('Planetary Annihilation', () => {
       expect(permanent).toBeTruthy();
       expect(Number(permanent.damageMarked || 0)).toBe(6);
     }
+    expect((ctx.state.oracleAutomationGaps || []).filter(
+      (gap: any) => gap.stepKind === 'each_player_choose_then_sacrifice_rest',
+    )).toEqual([]);
 
     ResolutionQueueManager.clearAllSteps(gameId);
   });

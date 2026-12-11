@@ -11,6 +11,7 @@ import { debug } from "../../utils/debug.js";
 import type { PaymentItem } from "../../../../shared/src/index.js";
 import { stampReplayedGraveyardCastStackFlags } from "../../state/modules/stackReplayUtils.js";
 import { parseImpendingInfo, parsePrototypeInfo } from "../../state/modules/alternate-costs.js";
+import { stampMoreThanMeetsTheEyeCast } from "../../state/modules/enterBattlefieldFaceApplication.js";
 import type { SpellCastSourceZone } from "./gameActionsCastCostReduction.js";
 import { applyOnCastKeywordsAfterSpellStacked } from "../../state/modules/onCastKeywordsAfterStack.js";
 
@@ -165,6 +166,7 @@ export function stampCastSpellStackItemFromHand(
                     (topStackItem as any).card.prototypeToughness = (topStackItem as any).prototypeToughness;
                   }
                 }
+                stampMoreThanMeetsTheEyeCast(topStackItem, altLower);
               }
 
               // Intervening-if support: "if mana from a Treasure was spent to cast it".
@@ -379,6 +381,7 @@ export function stampCastSpellStackItemFromHand(
                     (topStackItem as any).card.prototypeToughness = (topStackItem as any).prototypeToughness;
                   }
                 }
+                stampMoreThanMeetsTheEyeCast(topStackItem, altLower);
               }
 
               // Intervening-if support: "if mana from a Treasure was spent to cast it".
