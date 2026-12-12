@@ -57,6 +57,8 @@ export type OracleEffectStepA =
       readonly sides: number;
       readonly count?: number;
       readonly chooseOneResult?: boolean;
+      /** "Roll a d20 and add the total mana value of those cards." */
+      readonly addTotalManaValueOfChosenCards?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

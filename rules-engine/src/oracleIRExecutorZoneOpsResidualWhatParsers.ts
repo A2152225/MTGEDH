@@ -49,7 +49,8 @@ export function parseMoveZoneShuffleAnyNumberTargetCardsFromTargetPlayerGraveyar
 }): boolean {
   if (what.kind !== 'raw') return false;
   const raw = String((what as any).text || '').trim().toLowerCase().replace(/[.\s]+$/g, '');
-  return raw === "any number of target cards from target player's graveyard";
+  return raw === "any number of target cards from target player's graveyard"
+    || /^up to (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) target cards from target player's graveyard$/.test(raw);
 }
 
 export function parseMoveZoneExileXTargetCardsFromTargetPlayerGraveyard(what: {

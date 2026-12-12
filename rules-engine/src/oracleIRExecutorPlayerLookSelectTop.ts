@@ -51,9 +51,10 @@ export function lookSelectTopCardsForPlayer(
   const looked = library.slice(0, actualLookCount);
   let chosen: any[];
   let rest: any[];
+  const lookedIds = new Set(looked.map((card) => String((card as { id?: string })?.id || '').trim()).filter(Boolean));
   const normalizedChosenIds = (Array.isArray(chosenObjectIds) ? chosenObjectIds : [])
     .map((id) => String(id || '').trim())
-    .filter(Boolean);
+    .filter((id) => lookedIds.has(id));
   if (normalizedChosenIds.length > 0) {
     const chosenIdSet = new Set(normalizedChosenIds);
     chosen = looked

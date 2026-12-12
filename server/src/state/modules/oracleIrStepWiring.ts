@@ -32,6 +32,8 @@ export const ORACLE_IR_ACTIVATED_ONLY_STEP_KINDS = new Set<string>([
   'exchange_life',
   'double_life',
   'triple_life',
+  // "Harness The Mind Stone" / "Harness this permanent."
+  'harness',
 ]);
 
 /** Union used by tryApplyOracleIRToActivatedAbility — must be fully wired before IR runs. */

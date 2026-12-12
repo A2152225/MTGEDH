@@ -17,7 +17,18 @@ import {
   resolvePlayers,
   resolveUnknownMillUntilAmountForPlayer,
 } from './oracleIRExecutorPlayerUtils';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
+
+/** "mills half their library, rounded down/up" is half that player's library. */
+function halfLibraryMillCount(state: GameState, playerId: PlayerID, amount: unknown): number | null {
+  const raw = String((amount as { raw?: string } | null)?.raw || '').toLowerCase().replace(/,/g, '').replace(/\s+/g, ' ').trim();
+  const match = raw.match(/^half (?:their|his or her|your) library rounded (up|down)$/);
+  if (!match) return null;
+  const player = (state.players || []).find((entry) => entry.id === playerId);
+  const size = readPlayerZoneCards(state, playerId, player, 'library').length;
+  return match[1] === 'up' ? Math.ceil(size / 2) : Math.floor(size / 2);
+}
 
 export function applyPutOnBottomStep(
   state: GameState,
@@ -133,6 +144,7 @@ export function applyMillStep(
       resolveOracleQuantity(state, ctx.controllerId, millStep.amount, ctxForPlayer, {
         whereX: millStep.whereX,
       }) ??
+      halfLibraryMillCount(state, playerId, millStep.amount) ??
       resolveUnknownMillUntilAmountForPlayer(state, playerId, step.amount);
     if (resolvedCount === null) {
       return {

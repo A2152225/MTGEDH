@@ -4,6 +4,7 @@
  * Public: ConditionalCondition, LastActionOutcome, resolveUnlessPayInnerCondition, parseSmallNumberWord, and other clause helpers
  */
 import type { GameState, PlayerID } from '../../shared/src';
+import { parseNumberWord } from '../../shared/src/textUtils';
 import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../shared/src/creatureTypes';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -525,34 +526,7 @@ function countYourGraveyardCards(params: {
 }
 
 function parseSmallNumberWord(raw: string): number | null {
-  const text = String(raw || '').trim().toLowerCase();
-  if (!text) return null;
-  if (/^\d+$/.test(text)) return parseInt(text, 10);
-
-  const lookup: Record<string, number> = {
-    zero: 0,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-    thirteen: 13,
-    fourteen: 14,
-    fifteen: 15,
-    sixteen: 16,
-    seventeen: 17,
-    eighteen: 18,
-    nineteen: 19,
-    twenty: 20,
-  };
-  return Number.isFinite(lookup[text]) ? lookup[text] : null;
+  return parseNumberWord(raw);
 }
 
 function matchesTypeLine(value: unknown, typeName: string): boolean {

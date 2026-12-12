@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { inferTriggeredAbilityTargetMetadata, evaluateUpToXTargetCount } from '../src/state/modules/inferTriggeredAbilityTargetMetadata';
+import { parseTargetRequirements } from '../src/rules-engine/targeting-handlers/targetingParseTargetRequirements';
 import { parseOracleTextToIR } from '../../rules-engine/src/oracleIRParser';
 import { applyOracleIRStepsToGameState } from '../../rules-engine/src/oracleIRExecutor';
 
@@ -23,6 +24,13 @@ describe('ui42 up to X target (Martok)', () => {
   it('X tracks attacked count, 0 when none', () => {
     expect(evaluateUpToXTargetCount(EFFECT.toLowerCase(), { gameState: state(['p2', 'p3', 'p4']), controllerId: 'p1' } as any)).toBe(3);
     expect(evaluateUpToXTargetCount(EFFECT.toLowerCase(), { gameState: state([]), controllerId: 'p1' } as any)).toBe(0);
+  });
+  it('each of X targets is X any-targets', () => {
+    const reqs = parseTargetRequirements('Firestorm deals X damage to each of X targets.');
+    expect(reqs.needsTargets).toBe(true);
+    expect(reqs.targetTypes).toEqual(['any']);
+    expect(reqs.minTargetsIsX).toBe(true);
+    expect(reqs.maxTargetsIsX).toBe(true);
   });
   it('fixed up to N still works', () => {
     const m = inferTriggeredAbilityTargetMetadata('put a +1/+1 counter on up to one target creature.', { gameState: state([]), controllerId: 'p1' } as any);

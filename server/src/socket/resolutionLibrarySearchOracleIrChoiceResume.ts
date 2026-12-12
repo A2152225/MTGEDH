@@ -78,6 +78,10 @@ export async function tryHandleLibrarySearchOracleIrChoiceResume(
     // Never fall through to legacy library-search handlers when Oracle IR consumed the
     // choice response — legacy split/battlefield code would duplicate permanents.
     if (resumed !== null) {
+      const movedForFollowUp = (resumed as unknown as { lastMovedCards?: readonly unknown[] }).lastMovedCards;
+      if (Array.isArray(movedForFollowUp) && movedForFollowUp.length > 0) {
+        (step as any).oracleIrLastMovedCardsJson = JSON.stringify(movedForFollowUp);
+      }
       if (oracleIrLibrarySearchResumeApplied(resumed)) {
       const compoundResumePersistFields = readOracleIrCompoundResumePersistFields(searchStep);
       const ledgerPersistFields = readOracleIrLedgerPersistFields(game.state);

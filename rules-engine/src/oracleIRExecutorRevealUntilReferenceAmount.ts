@@ -12,6 +12,7 @@ import type { GameState, PlayerID } from '../../shared/src';
 import { getCardTypeLineLower, normalizeOracleText } from './oracleIRExecutorPlayerCardInspect';
 import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { cardMatchesHistoric } from './oracleIRExecutorZoneOpsCardTypeMatchers';
+import { evaluateModifyPtWhereX } from './oracleIRExecutorModifyPtWhereEvaluator';
 
 function cardMatchesRevealUntilCriterion(card: any, criterion: string): boolean {
   const normalized = normalizeOracleText(criterion).replace(/^an?\s+/i, '').trim();
@@ -21,6 +22,9 @@ function cardMatchesRevealUntilCriterion(card: any, criterion: string): boolean 
     return cardMatchesHistoric(card) && !typeLine.includes('instant') && !typeLine.includes('sorcery');
   }
   if (normalized === 'nonland card') return !typeLine.includes('land');
+  if (normalized === 'permanent card') {
+    return !typeLine.includes('instant') && !typeLine.includes('sorcery');
+  }
   if (normalized === 'land card') return typeLine.includes('land');
   if (/^creature card\b/i.test(normalized)) return typeLine.includes('creature');
   {
@@ -184,6 +188,71 @@ export function resolveRevealUntilReferenceAmountForPlayer(
       if (name === chosenName) return { count: i + 1, cards: revealedCards };
     }
     return { count: revealedCards.length, cards: revealedCards };
+  }
+
+  const untilXWhere = raw.match(/^until (?:you|they|that player|he or she) reveals? x (.+?) cards?,?\s*where x is (.+)$/i);
+  if (untilXWhere) {
+    const whereValue = evaluateModifyPtWhereX(
+      state,
+      (ctx?.controllerId || playerId) as PlayerID,
+      `x is ${String(untilXWhere[2] || '').trim()}`,
+      undefined,
+      ctx,
+    );
+    if (whereValue === null) return null;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const criterion = `${String(untilXWhere[1] || '').trim()} card`;
+    return revealUntilMatchingCount(library, Math.max(0, Math.floor(whereValue)), (card) =>
+      cardMatchesRevealUntilCriterion(card, criterion));
+  }
+
+  const untilXValue = raw.match(/^until (?:you|they|that player|he or she) reveals? x (.+)$/i);
+  if (untilXValue) {
+    const xValue = Number(ctx?.xValue);
+    if (!Number.isFinite(xValue)) return null;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const criterion = String(untilXValue[1] || '').trim().replace(/cards$/i, 'card');
+    return revealUntilMatchingCount(library, Math.max(0, Math.floor(xValue)), (card) =>
+      cardMatchesRevealUntilCriterion(card, criterion));
+  }
+
+  const untilThatMany = raw.match(/^until (?:you|they|that player|he or she) reveals? that many (.+)$/i);
+  if (untilThatMany) {
+    const antecedent = [
+      ...(Array.isArray(ctx?.lastExiledCards) ? ctx.lastExiledCards : []),
+      ...(Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : []),
+    ];
+    const seen = new Set<string>();
+    const unique = antecedent.filter((card: any) => {
+      const id = String(card?.id || card?.card?.id || '').trim();
+      if (!id) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    if (unique.length === 0) return null;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const criterion = String(untilThatMany[1] || '').trim().replace(/cards$/i, 'card');
+    return revealUntilMatchingCount(library, unique.length, (card) =>
+      cardMatchesRevealUntilCriterion(card, criterion));
+  }
+
+  const untilCount = raw.match(/^until (?:you|they|that player|he or she) reveals? (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (.+)$/i);
+  if (untilCount) {
+    const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const word = String(untilCount[1] || '').toLowerCase();
+    const targetCount = words[word] ?? Number.parseInt(word, 10);
+    const criterion = String(untilCount[2] || '').trim().replace(/cards$/i, 'card');
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player || !Number.isFinite(targetCount) || targetCount <= 0) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    return revealUntilMatchingCount(library, targetCount, (card) => cardMatchesRevealUntilCriterion(card, criterion));
   }
 
   const untilMatch = raw.match(/^until (?:you|they|that player|he or she) reveals? an? (.+)$/i);

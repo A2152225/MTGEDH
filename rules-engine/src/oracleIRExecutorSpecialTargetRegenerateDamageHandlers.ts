@@ -18,6 +18,7 @@ import { tryChosenCreaturePowerSweepDealDamageStep } from './oracleIRExecutorCho
 import { tryBatch386DealDamageStep, tryBatch386RegenerateStep } from './oracleIRExecutorSpecialTargetHandlersBatch386Bulk';
 import { tryBatch389DealDamageStep } from './oracleIRExecutorSpecialTargetHandlersBatch389Bulk';
 import { tryBatch391DealDamageStep } from './oracleIRExecutorSpecialTargetHandlersBatch391Bulk';
+import { resolveEnchantedCreaturePermanentId } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import {
   collectBoundIds,
   normalizeClause,
@@ -53,6 +54,22 @@ export function trySpecialRegenerateStep(
         ],
       } as GameState,
       log: [`Created regeneration shield for ${itId}`],
+    };
+  }
+  if (target === 'enchanted creature' || target === 'enchanted permanent' || target === 'equipped creature') {
+    const hostId = resolveEnchantedCreaturePermanentId(state, ctx);
+    if (!hostId) return { applied: true, state, log: ['No enchanted creature to regenerate'] };
+    const controllerId = String(ctx.controllerId || '').trim();
+    return {
+      applied: true,
+      state: {
+        ...(state as any),
+        regenerationShields: [
+          ...(Array.isArray((state as any).regenerationShields) ? (state as any).regenerationShields : []),
+          createRegenerationShield(hostId, controllerId || hostId),
+        ],
+      } as GameState,
+      log: [`Created regeneration shield for ${hostId}`],
     };
   }
   if (target === 'this creature' || target === 'this permanent') {

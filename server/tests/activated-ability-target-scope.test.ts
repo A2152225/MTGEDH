@@ -113,4 +113,23 @@ describe('activated ability target scope (multi-type lists, "another target")', 
       .map((target) => target.id);
     expect(ids).toEqual(['villain']);
   });
+
+  it('offers a spell or ability already on the stack', () => {
+    const board = game();
+    board.state.stack = [
+      { id: 'spark', type: 'spell', controller: 'p2', canBeCountered: true, card: { name: 'Shock', type_line: 'Instant', mana_cost: '{R}' } },
+      { id: 'trinket', type: 'activated_ability', controller: 'p2', sourceName: 'Trinket', description: 'Draw a card.' },
+    ];
+    const counter = 'Counter target instant or sorcery spell.';
+    expect(buildActivatedAbilityValidTargets(board, 'p1', parseTargetRequirements(counter), { abilityText: counter }).map((target) => target.id)).toEqual(['spark']);
+    const ability = 'Counter target activated ability.';
+    expect(buildActivatedAbilityValidTargets(board, 'p1', parseTargetRequirements(ability), { abilityText: ability }).map((target) => target.id)).toEqual(['trinket']);
+    const either = 'Copy target activated or triggered ability you control.';
+    const eitherReqs = parseTargetRequirements(either);
+    expect(eitherReqs.targetTypes).toEqual(['ability']);
+    expect(eitherReqs.targetControllerConstraint).toBe('you');
+    expect(buildActivatedAbilityValidTargets(board, 'p1', eitherReqs, { abilityText: either }).map((target) => target.id)).toEqual([]);
+    board.state.stack.push({ id: 'yours', type: 'ability', controller: 'p1', sourceName: 'Trinket', description: 'Draw a card.' });
+    expect(buildActivatedAbilityValidTargets(board, 'p1', eitherReqs, { abilityText: either }).map((target) => target.id)).toEqual(['yours']);
+  });
 });

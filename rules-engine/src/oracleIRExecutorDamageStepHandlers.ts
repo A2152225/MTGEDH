@@ -34,8 +34,10 @@ import { resolveSinglePermanentDamageTargetId } from './oracleIRExecutorDamageSt
 import { findSourceObject } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionLookups';
 import type { PreventDamageStepHandlerResult } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionStepTypes';
 import { resolveControlledPermanentCountDamageAmount } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamageControlledCountAmount';
+import { tryApplyForEachPlayerAndTheirCreaturesDamage } from './oracleIRExecutorDamageMassRecipientFallback';
 import { pronounDamageSourceId } from './oracleIRExecutorDamagePronounSource';
 import { resolveDamageTargetFallback } from './oracleIRExecutorDamageExtendedTargetFallback';
+import { tryApplyEachPermanentDealsToItsSubject } from './oracleIRExecutorDamageEachToItsSubject';
 import { isSingleTargetDamagePhrase, tryApplyCompoundOrDividedDamage } from './oracleIRExecutorDamageBoundTargetFallback';
 import { permanentIsExcludedAntecedentCreature } from './oracleIRSelectorExclusionQualifier';
 export type { PreventDamageStepHandlerResult };
@@ -653,6 +655,9 @@ export function applyDealDamageStep(
   const fightEarly = trySpecialDealDamageStep(state, step, ctx, 0);
   if (fightEarly) return normalizeSpecialDamageResult(fightEarly);
 
+  const eachDeals = tryApplyEachPermanentDealsToItsSubject(state, step, ctx);
+  if (eachDeals) return eachDeals;
+
   const players = resolvePlayersFromDamageTarget(state, step.target as any, ctx);
   const boundPlayerId = resolveDamageAmountBoundPlayerId(state, step, ctx, players);
   const amount = resolveDamageAmount(
@@ -664,6 +669,13 @@ export function applyDealDamageStep(
     step.whereX,
   );
   if (amount === null && players.length === 0) {
+    const perPlayerCreatures = tryApplyForEachPlayerAndTheirCreaturesDamage({
+      state,
+      step,
+      ctx,
+      applyBoundTarget: (next, boundStep, boundCtx) => applyDealDamageStep(next, boundStep, boundCtx, runtime),
+    });
+    if (perPlayerCreatures) return perPlayerCreatures;
     return {
       applied: false,
       message: `Skipped deal damage (unknown amount): ${step.raw}`,

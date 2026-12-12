@@ -23,6 +23,30 @@ export function parseResidualTextChangeAndCatalogGuardsOne(
     ...sequence,
   } as unknown as OracleEffectStep];
 
+  const incubateX = raw.match(/^(?:then\s+)?incubate\s+x,\s+where\s+x\s+is\s+(.+)$/i);
+  if (incubateX) {
+    const whereRaw = String(incubateX[1] || '').trim().replace(/[.;:,]+$/g, '').trim();
+    return [
+      {
+        kind: 'create_token',
+        who: { kind: 'you' },
+        amount: { kind: 'number', value: 1 },
+        token: 'Incubator',
+        raw: 'create an Incubator token',
+        ...sequence,
+      } as unknown as OracleEffectStep,
+      {
+        kind: 'add_counter',
+        amount: { kind: 'x' },
+        whereX: { kind: 'where', raw: whereRaw },
+        counter: '+1/+1',
+        target: { kind: 'raw', text: 'that token' },
+        raw: `put X +1/+1 counters on that token, where X is ${whereRaw}`,
+        ...sequence,
+      } as unknown as OracleEffectStep,
+    ];
+  }
+
   if (/^(?:forbidden\b|forest,\s+or\s+plains\b|forests\s+you\s+control\s+are\b|foretelling\s+cards\b|forget\s*\(|fossilize\b|four-faced\b|fox\s+offering\b|freerunning-|fumiko\s+has\b|gates\s+you\s+control\s+enter\b|gen\s+gets\b|get\s+rid\s+of\s+the\s+monarchy\b|giant\s+growth\b|give\s+that\s+permanent\s+or\s+player\b|go\s+for\s+the\s+goal!|goblin\s+offering\b|goblin,\s+or\s+orc\b|gooooaaaalll!|gorm\s+must\s+be\s+blocked\b|graft\b|grazing\s+type\b|grek\s+gets\b)/i.test(raw)) {
     return staticMetadata('pass34 residual', raw);
   }

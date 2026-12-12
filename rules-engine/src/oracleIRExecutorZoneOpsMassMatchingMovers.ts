@@ -281,7 +281,7 @@ export function exileAllMatchingFromGraveyard(
     readonly faceDown?: boolean;
     readonly shuffleExiledPile?: boolean;
   }
-): { state: GameState; log: string[]; moved?: any[] } {
+): { state: GameState; log: string[]; moved?: any[]; movedCards?: readonly any[] } {
   const player = state.players.find(p => p.id === playerId) as any;
   if (!player) return { state, log: [] };
 
@@ -344,6 +344,7 @@ export function exileAllMatchingFromGraveyard(
     state: { ...state, players: updatedPlayers as any } as any,
     log: [`${playerId} exiles ${moved.length} card(s) from graveyard`],
     moved,
+    movedCards: exiledCards,
   };
 }
 

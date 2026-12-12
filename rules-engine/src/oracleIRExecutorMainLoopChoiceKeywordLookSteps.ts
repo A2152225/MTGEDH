@@ -397,6 +397,27 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         for (const value of (Array.isArray((currentCtx as any).targetIds) ? (currentCtx as any).targetIds : [])) collect(value);
         for (const value of (Array.isArray((currentCtx as any).targets) ? (currentCtx as any).targets : [])) collect(value);
         const choiceText = String((step.target as any)?.text || step.raw || '');
+        const anyTargetChoice = /^(?:choose\s+)?any target\.?$/i.test(choiceText.trim());
+        if (anyTargetChoice && boundIds.length > 0) {
+          const playerIds = new Set(((nextState.players || []) as any[]).map((player) => String(player?.id || '').trim()));
+          const permanentIds = new Set(((nextState.battlefield || []) as any[]).map((perm) => String(perm?.id || '').trim()));
+          const legal = boundIds.filter((id) => playerIds.has(id) || permanentIds.has(id));
+          const chosen = legal.length > 0 ? legal : boundIds;
+          const first = chosen[0];
+          currentCtx = {
+            ...currentCtx,
+            ...(playerIds.has(first) ? { targetPlayerId: first } : { targetPermanentId: first }),
+            selectorContext: {
+              ...(currentCtx.selectorContext || {}),
+              chosenObjectIds: chosen,
+              ...(playerIds.has(first) ? { targetPlayerId: first } : { targetPermanentId: first }),
+            },
+          };
+          setLastStepOutcome(step, 'applied');
+          log.push(`Chose any target ${chosen.join(', ')}`);
+          appliedSteps.push(step);
+          break;
+        }
         const choosesStackObject = /\btarget\s+(?:[a-z-]+\s+)*(?:spell or ability|spells?|abilit(?:y|ies))\b/i.test(choiceText);
         if (choosesStackObject) {
           const stackIds = new Set(
@@ -464,7 +485,9 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
           }
           const legal = boundIds.filter((id) => {
             const permanent = byId.get(id);
-            if (!permanent || !isExecutorCreature(permanent)) return false;
+            const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
+            const wantsWalker = /\bplaneswalkers?\b/.test(targetText);
+            if (!permanent || (!isExecutorCreature(permanent) && !(wantsWalker && typeLine.includes('planeswalker')))) return false;
             const owner = String(permanent.controller || permanent.controllerId || permanent.owner || '').trim();
             if (wantOpponent && controllerId && owner === controllerId) return false;
             if (wantYours && controllerId && owner !== controllerId) return false;

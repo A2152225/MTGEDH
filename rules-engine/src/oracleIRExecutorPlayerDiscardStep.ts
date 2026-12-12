@@ -31,6 +31,34 @@ import { discardUpToLimit } from './oracleIRExecutorDiscardUpTo';
 import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { playerProtectedFromOpponentDiscard } from './sacrificeCauseProtection';
 
+function splicedCardNames(state: GameState, ctx: OracleIRExecutionContext): Set<string> {
+  const names = new Set<string>();
+  const add = (value: unknown) => {
+    const name = String((value as any)?.name || value || '').trim().toLowerCase();
+    if (name && name !== 'spliced') names.add(name);
+  };
+  const visit = (card: any) => {
+    if (!card) return;
+    for (const list of [card.splicedCardNames, card.card?.splicedCardNames]) {
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) add(entry);
+    }
+  };
+  const targetSpellId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim();
+  for (const card of [...(ctx.lastMovedCards || []), ...((state.stack || []) as any[])]) visit(card);
+  if (targetSpellId) {
+    for (const player of state.players || []) {
+      for (const zone of ['graveyard', 'exile', 'hand'] as const) {
+        const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
+        for (const card of cards) {
+          if (String(card?.id || card?.counteredStackItemId || '') === targetSpellId) visit(card);
+        }
+      }
+    }
+  }
+  return names;
+}
+
 function isDiscardEntireHandStep(step: { raw?: string; amount?: { kind?: string } }): boolean {
   if ((step.amount as any)?.kind === 'all') return true;
   return /discard(?:s)? (?:your|their|his or her|that player's) hand/i.test(String(step.raw || ''));
@@ -284,6 +312,55 @@ export function applyDiscardStep(
     }
   }
 
+  if (/each card with the same name as a card spliced onto (?:that|this) spell/i.test(String(step.raw || ''))) {
+    const players = resolvePlayers(state, step.who, ctx);
+    if (players.length !== 1) {
+      return {
+        applied: false,
+        message: `Skipped discard (unsupported player selector): ${step.raw}`,
+        reason: 'unsupported_player_selector',
+      };
+    }
+    const names = splicedCardNames(state, ctx);
+    const playerId = players[0];
+    const player = state.players.find((entry) => entry.id === playerId) as any;
+    const hand = readPlayerZoneCards(state, playerId, player, 'hand');
+    const matchingIds = names.size === 0
+      ? []
+      : hand
+        .filter((card: any) => names.has(String(card?.name || card?.card?.name || '').trim().toLowerCase()))
+        .map((card: any) => String(card?.id || '').trim())
+        .filter(Boolean);
+    if (matchingIds.length === 0) {
+      return {
+        applied: true,
+        state,
+        log: [names.size === 0 ? `No card was spliced onto that spell: ${step.raw}` : `${playerId} discards 0 spliced-name cards: ${step.raw}`],
+        lastDiscardedCardCount: 0,
+        lastDiscardedCards: [],
+      };
+    }
+    const discarded = discardSpecificCardsForPlayer(state, playerId, matchingIds, bridgeOptions);
+    if (!discarded.applied) {
+      return {
+        applied: false,
+        message: `Skipped discard (failed to apply): ${step.raw}`,
+        reason: 'failed_to_apply',
+      };
+    }
+    return withDiscardLedgerFlags(
+      {
+        applied: true,
+        state: discarded.state,
+        log: discarded.log,
+        lastDiscardedCardCount: discarded.discardedCount,
+        lastDiscardedCards: discarded.discardedCards,
+        lastMovedCards: discarded.discardedCards,
+      },
+      discarded.ledgerRecordedViaBridge,
+    );
+  }
+
   const upToLimit = discardUpToLimit(step);
   if ((step.amount as any)?.kind === 'any_number' || upToLimit !== null) {
     const players = resolvePlayers(state, step.who, ctx);
@@ -409,6 +486,29 @@ export function applyDiscardStep(
       message: `Skipped discard (unsupported player selector): ${step.raw}`,
       reason: 'unsupported_player_selector',
     };
+  }
+
+  if (step.downToFewest) {
+    const handSize = (playerId: string): number => {
+      const player = state.players.find((entry) => entry.id === playerId) as any;
+      return readPlayerZoneCards(state, playerId, player, 'hand').length;
+    };
+    const fewest = Math.min(...players.map(handSize));
+    if (players.some((playerId) => handSize(playerId) > fewest)) {
+      return {
+        applied: false,
+        message: `Each player must discard down to ${fewest} card(s): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
+    return withDiscardLedgerFlags({
+      applied: true,
+      state,
+      log: [`No cards discarded; each player already has ${fewest} or fewer cards: ${step.raw}`],
+      lastDiscardedCardCount: 0,
+      lastDiscardedCards: [],
+    });
   }
 
   if (step.amount.kind === 'all') {
@@ -657,6 +757,26 @@ export function applyDiscardStep(
         );
         if (nameMatches.length === 1) {
           chosenIds = [String(nameMatches[0]?.id || '').trim()].filter(Boolean);
+        }
+      }
+      if (chosenIds.length !== Math.max(0, amount | 0)) {
+        const revealedPool = [
+          ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+          ...(Array.isArray(ctx.lastRevealedCards) ? ctx.lastRevealedCards : []),
+        ];
+        const owner = state.players.find((p) => p.id === players[0]) as any;
+        const zoneHand = readPlayerZoneCards(state, players[0], owner, 'hand');
+        const handIds = new Set(
+          zoneHand.map((card: any) => String(card?.id || '').trim()).filter(Boolean),
+        );
+        const revealedIds = [...new Set(
+          revealedPool
+            .map((card: any) => String(card?.id || '').trim())
+            .filter((id) => handIds.has(id)),
+        )];
+        const needed = Math.max(0, amount | 0);
+        if (needed > 0 && revealedIds.length > 0 && revealedIds.length <= needed) {
+          chosenIds = revealedIds.slice(0, needed);
         }
       }
     }

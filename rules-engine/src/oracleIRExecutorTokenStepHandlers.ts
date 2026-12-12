@@ -589,7 +589,7 @@ export function applyCreateTokenStep(
           step.raw,
           ctx,
           runtime,
-          step.entersTapped,
+          step.entersTapped === true || /\bcreate(?:s)? a tapped\b/i.test(String(step.raw || '')),
           step.withCounters,
           Boolean(step.entersTransformed),
           attackTarget,

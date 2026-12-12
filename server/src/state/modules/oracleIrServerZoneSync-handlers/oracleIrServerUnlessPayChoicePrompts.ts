@@ -273,7 +273,11 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
         optionalPaymentDeclineChoiceId: 'decline',
         oracleIrUnlessPayChoice: true,
         oracleIrUnlessPayKind: 'mana',
-        oracleIrUnlessPayStepsJson: JSON.stringify([skippedStep]),
+        oracleIrUnlessPayStepsJson: JSON.stringify([
+          skippedStep,
+          ...((Array.isArray(result.pendingContinuationSteps) ? result.pendingContinuationSteps : [])
+            .filter((followUp) => followUp !== skippedStep)),
+        ]),
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
@@ -317,7 +321,11 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
         optionalPaymentDeclineChoiceId: 'decline',
         oracleIrUnlessPayChoice: true,
         oracleIrUnlessPayKind: 'life',
-        oracleIrUnlessPayStepsJson: JSON.stringify([skippedStep]),
+        oracleIrUnlessPayStepsJson: JSON.stringify([
+          skippedStep,
+          ...((Array.isArray(result.pendingContinuationSteps) ? result.pendingContinuationSteps : [])
+            .filter((followUp) => followUp !== skippedStep)),
+        ]),
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,

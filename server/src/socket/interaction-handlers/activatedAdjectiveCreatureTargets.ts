@@ -25,9 +25,15 @@ export interface AdjectiveCreatureTarget {
   typeWords?: string[];
   excludeLegendary?: boolean;
   excludeTypeWords?: string[];
-  status?: 'attacking' | 'blocking' | 'tapped' | 'untapped';
+  status?: 'attacking' | 'blocking' | 'tapped' | 'untapped' | 'blocked' | 'unblocked';
   nontokenOnly?: boolean;
   tokenOnly?: boolean;
+  colorlessOnly?: boolean;
+  faceDown?: boolean;
+  attachedAura?: boolean;
+  dividedAnyTargets?: boolean;
+  minTargets?: number;
+  maxTargets?: number;
 }
 
 function effectText(abilityText: string): string {
@@ -68,6 +74,16 @@ function parseQualifierWords(words: string, phrase: string, effect: string): Adj
   if (/^(?:tapped|untapped|attacking or blocking|attacking|blocking)$/.test(words.trim()) && !rest) {
     return null;
   }
+  if (rest === 'colorless') {
+    spec.colorlessOnly = true;
+    rest = '';
+  } else if (rest === 'face-down' || rest === 'facedown') {
+    spec.faceDown = true;
+    rest = '';
+  } else if (rest === 'blocked' || rest === 'unblocked') {
+    spec.status = rest;
+    rest = '';
+  }
   if (rest) {
     const pt = rest.match(/^(\d+)\/(\d+)$/);
     const colors = rest.match(/^(white|blue|black|red|green)(?:\s+(?:or|and\/or)\s+(white|blue|black|red|green))*$/);
@@ -84,7 +100,7 @@ function parseQualifierWords(words: string, phrase: string, effect: string): Adj
       return null;
     }
   }
-  if (!spec.colors && spec.power == null && !spec.typeWords && !spec.status && !spec.excludeLegendary && !(spec.excludeTypeWords && spec.excludeTypeWords.length > 0) && !spec.nontokenOnly && !spec.tokenOnly) return null;
+  if (!spec.colors && spec.power == null && !spec.typeWords && !spec.status && !spec.excludeLegendary && !(spec.excludeTypeWords && spec.excludeTypeWords.length > 0) && !spec.nontokenOnly && !spec.tokenOnly && !spec.colorlessOnly && !spec.faceDown) return null;
   const after = effect.slice(effect.indexOf(phrase) + phrase.length);
   if (/^\s+you control\b/.test(after)) spec.controller = 'you';
   else if (/^\s+(?:an opponent controls|you don't control|you do not control)\b/.test(after)) spec.controller = 'opponent';
@@ -95,6 +111,21 @@ function parseQualifierWords(words: string, phrase: string, effect: string): Adj
 /** Null when the main target parser already owns the phrase, or the qualifier is not one we can check. */
 export function parseAdjectiveCreatureTarget(abilityText: string): AdjectiveCreatureTarget | null {
   const effect = effectText(abilityText);
+  const divided = effect.match(/\bdivided as you choose among (one or two|one, two, or three|up to (?:one|two|three)|any number of) targets?\b/);
+  if (divided) {
+    const phrase = String(divided[1] || '');
+    const maxTargets = /three/.test(phrase) ? 3 : /two/.test(phrase) ? 2 : /any number/.test(phrase) ? 20 : 1;
+    const minTargets = /up to|any number/.test(phrase) ? 0 : 1;
+    return {
+      description: `divided among ${phrase} targets`,
+      dividedAnyTargets: true,
+      minTargets,
+      maxTargets,
+    };
+  }
+  if (/\btarget aura attached to a creature\b/.test(effect)) {
+    return { description: 'target aura attached to a creature', attachedAura: true };
+  }
   if (/\btarget\b[^.]{0,80}\bcreature cards?\b/.test(effect)) return null;
   const qualified = effect.match(/\btarget\s+(?:(?:another|other)\s+)?([a-z0-9/'-][a-z0-9/' -]{0,60}?)\s+creatures?\b/);
   if (qualified) {
@@ -137,6 +168,25 @@ export function adjectiveCreatureTargetReqs(spec: AdjectiveCreatureTarget): {
   targetRestriction?: { type: 'tapped' | 'untapped'; description: string };
   targetFilterRequiredTypeWords?: string[];
 } {
+  if (spec.attachedAura) {
+    return {
+      needsTargets: true,
+      targetTypes: ['enchantment'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: spec.description,
+      castTargetAuraOnCreature: true,
+    } as any;
+  }
+  if (spec.dividedAnyTargets) {
+    return {
+      needsTargets: true,
+      targetTypes: ['any'],
+      minTargets: spec.minTargets ?? 1,
+      maxTargets: spec.maxTargets ?? 1,
+      targetDescription: spec.description,
+    };
+  }
   const status = spec.status === 'tapped' || spec.status === 'untapped' ? spec.status : undefined;
   return {
     needsTargets: true,
@@ -172,9 +222,19 @@ function permanentIsToken(perm: any): boolean {
   return perm?.isToken === true || perm?.card?.isToken === true;
 }
 
-export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: AdjectiveCreatureTarget): boolean {
+export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: AdjectiveCreatureTarget, battlefield?: readonly any[]): boolean {
+  if (spec.dividedAnyTargets) return true;
   if (!perm) return false;
   const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+  if (spec.attachedAura) {
+    if (!/\baura\b/.test(typeLine)) return false;
+    const hostId = String(perm?.attachedTo || '').trim();
+    if (!hostId) return false;
+    if (!Array.isArray(battlefield) || battlefield.length === 0) return true;
+    const host = battlefield.find((entry: any) => String(entry?.id || '').trim() === hostId);
+    const hostLine = String(host?.type_line || host?.card?.type_line || '').toLowerCase();
+    return /\bcreature\b/.test(hostLine);
+  }
   if (!/\bcreature\b/.test(typeLine)) return false;
   if (spec.nontokenOnly && permanentIsToken(perm)) return false;
   if (spec.tokenOnly && !permanentIsToken(perm)) return false;
@@ -197,8 +257,12 @@ export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: Adjecti
       if (!new RegExp(`\\b${escaped}\\b`, 'i').test(typeLine)) return false;
     }
   }
+  if (spec.colorlessOnly && permanentColors(perm).length > 0) return false;
+  if (spec.faceDown && perm?.faceDown !== true && perm?.isFaceDown !== true && perm?.card?.faceDown !== true) return false;
   if (spec.status === 'attacking' && !(perm?.attacking || perm?.attackedThisTurn)) return false;
   if (spec.status === 'blocking' && !(perm?.blocking || perm?.blockedThisTurn)) return false;
+  if (spec.status === 'blocked' && !(perm?.blocked || perm?.blockedThisTurn || perm?.isBlocked)) return false;
+  if (spec.status === 'unblocked' && (!(perm?.attacking || perm?.attackedThisTurn) || perm?.blocked || perm?.blockedThisTurn || perm?.isBlocked)) return false;
   if (spec.status === 'tapped' && perm?.tapped !== true) return false;
   if (spec.status === 'untapped' && perm?.tapped === true) return false;
   return true;

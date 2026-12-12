@@ -1,5 +1,5 @@
 import type { GameState, PlayerID } from '../../shared/src';
-import { ChoiceEventType, type ChoiceEvent, type ChoiceOption, type ChoiceResponse } from './choiceEventsTypes';
+import { ChoiceEventType, type ChoiceEvent, type ChoiceOption, type ChoiceResponse, type TargetSelectionEvent } from './choiceEventsTypes';
 import { isEachPlayerMayPutCountersOnCreatureTheyControlStep } from './oracleIRCounterPlacement';
 
 import type {
@@ -197,6 +197,7 @@ export function createChoiceEventFromEffectProgramChoiceRequest(
         minTargets: asNumber(payload.minTargets, 1),
         maxTargets: asNumber(payload.maxTargets, 1),
         targetDescription: String(payload.targetDescription || request.description),
+        ...(payload.targetGrouping ? { targetGrouping: payload.targetGrouping as TargetSelectionEvent['targetGrouping'] } : {}),
       };
 
     case ChoiceEventType.MODE_SELECTION: {

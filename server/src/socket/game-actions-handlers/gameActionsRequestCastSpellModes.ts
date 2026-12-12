@@ -47,6 +47,7 @@ import {
 } from "./gameActionsModalCastModeCosts.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
 import { maybeQueueRequestCastPayXLifeAnnouncement } from "./queueRequestCastPayXLifeAnnouncement.js";
+import { maybeQueueRequestCastDiscardXAnnouncement } from "./queueRequestCastDiscardXAnnouncement.js";
 import { computeSpellCastXUpperBound } from "./spellCastXUpperBound.js";
 import { queueReplicateCastCountPrompt } from "./replicateCastPrompt.js";
 import { queueOffspringCastPrompt } from "./offspringCastPrompt.js";
@@ -508,6 +509,26 @@ export function tryPromptRequestCastSpellModes(
       cardForCast,
       oracleText: baseOracleText,
       typeLine: spellTypeLine,
+      chosenXValue,
+      selectedFaceIndex,
+      castSourceZone,
+      options,
+      isFreeCast,
+      bypassExilePermissionCheck,
+      ignoreTimingRestrictions,
+    })) {
+      return;
+    }
+
+    if (maybeQueueRequestCastDiscardXAnnouncement({
+      game,
+      gameId,
+      playerId,
+      cardId,
+      cardName,
+      cardInHand,
+      cardForCast,
+      oracleText: baseOracleText,
       chosenXValue,
       selectedFaceIndex,
       castSourceZone,

@@ -16,7 +16,7 @@ import {
   repairGapClosureAbilitySteps,
   repairRandomChooseModeSagaAbilities,
 } from '../../../../rules-engine/src/oracleIRParserPostprocess.js';
-import { normalizeGameplayEffectText } from '../../../../rules-engine/src/oracleReminderText.js';
+import { normalizeGameplayEffectText, stripReminderParentheticals } from '../../../../rules-engine/src/oracleReminderText.js';
 import { isSupportedCopyPermanentTriggerPattern } from './trigger-copy-permanent.js';
 
 export { isSupportedCopyPermanentTriggerPattern } from './trigger-copy-permanent.js';
@@ -427,12 +427,82 @@ export function parseTriggerEffectSteps(effectText: string, cardName: string): O
   return structuredClone(cached);
 }
 
+function bareFragmentLeavesProcessTailUnknown(steps: readonly OracleEffectStep[]): boolean {
+  for (const step of steps) {
+    const raw = String((step as { raw?: string }).raw || '');
+    if (
+      step.kind === 'unknown'
+      && /repeat this process|if you search(?:ed)? your library this way/i.test(raw)
+    ) {
+      return true;
+    }
+    if (step.kind === 'conditional') {
+      const conditional = step as Extract<OracleEffectStep, { kind: 'conditional' }>;
+      if (bareFragmentLeavesProcessTailUnknown(conditional.steps || [])) return true;
+      if (bareFragmentLeavesProcessTailUnknown(conditional.elseSteps || [])) return true;
+    }
+  }
+  return false;
+}
+
+function isReminderParentheticalUnknown(step: OracleEffectStep): boolean {
+  if (step.kind !== 'unknown') return false;
+  const raw = String((step as { raw?: string }).raw || '').trim();
+  const inner = raw.replace(/^\(+/, '').replace(/\)+$/, '').trim();
+  if (!inner) return false;
+  // Token-type reminders: "(It's an artifact with indestructible and "{T}: …")".
+  // The bare-fragment trim can eat the closing quote, so match the lead directly.
+  if (/^(?:it['\u2019]?s|they['\u2019]?re)\s+(?:an\s+)?(?:artifacts?|enchantments?|creatures?)(?:\s+with)\b/i.test(inner)) {
+    return true;
+  }
+  // A lift that landed after the sentence period ("token. with indestructible and "{T}: …"").
+  if (/^with\s+\S/i.test(inner) && /\{t\}:/i.test(inner)) {
+    return true;
+  }
+  const balanced = (inner.match(/"/g) || []).length % 2 === 1 ? `${inner}"` : inner;
+  const stripped = stripReminderParentheticals(`Noted. (${balanced})`);
+  return !stripped.toLowerCase().includes(balanced.slice(0, 48).toLowerCase());
+}
+
+function dropReminderParentheticalUnknownSteps(steps: readonly OracleEffectStep[]): OracleEffectStep[] {
+  const out: OracleEffectStep[] = [];
+  for (const step of steps) {
+    if (isReminderParentheticalUnknown(step)) continue;
+    if (step.kind === 'conditional') {
+      const conditional = step as Extract<OracleEffectStep, { kind: 'conditional' }>;
+      const inner = dropReminderParentheticalUnknownSteps(conditional.steps || []);
+      const elseSteps = conditional.elseSteps
+        ? dropReminderParentheticalUnknownSteps(conditional.elseSteps)
+        : undefined;
+      if (inner.length === 0 && (!elseSteps || elseSteps.length === 0)) continue;
+      const stepsUnchanged = inner.length === (conditional.steps || []).length
+        && inner.every((entry, index) => entry === (conditional.steps || [])[index]);
+      const elseUnchanged = !conditional.elseSteps
+        ? !elseSteps
+        : elseSteps?.length === conditional.elseSteps.length
+          && elseSteps.every((entry, index) => entry === conditional.elseSteps?.[index]);
+      out.push(stepsUnchanged && elseUnchanged ? step : {
+        ...conditional,
+        steps: inner,
+        ...(conditional.elseSteps ? { elseSteps } : {}),
+      });
+      continue;
+    }
+    out.push(step);
+  }
+  return out;
+}
+
 function parseTriggerEffectStepsUncached(effectText: string, cardName: string): OracleEffectStep[] {
   const rawText = String(effectText || '').trim();
   if (!rawText) return [];
 
-  const bareFragment = parseBareTriggerEffectFragmentSteps(rawText);
-  if (bareFragment && bareFragment.length > 0) {
+  const parsedBare = parseBareTriggerEffectFragmentSteps(rawText);
+  const bareFragment = parsedBare ? dropReminderParentheticalUnknownSteps(parsedBare) : null;
+  // A leading "if" on the whole effect keeps "repeat this process" and
+  // "if you search your library this way, shuffle" as unknown steps. The full
+  // parse expands that process and the shuffle.
+  if (bareFragment && bareFragment.length > 0 && !bareFragmentLeavesProcessTailUnknown(bareFragment)) {
     return [...bareFragment];
   }
 

@@ -4,7 +4,7 @@
  * Cluster: grant keywords onto a spell still on the stack ("that spell" /
  * "this spell"). Binds via targetSpellId, not the trigger source (Judith is the
  * watcher; Reckless Blaze is the spell).
- * Public: tryApplyGrantKeywordsToStackSpell
+ * Public: tryApplyGrantKeywordsToStackSpell, tryApplyStackSpellProperty
  */
 
 import type { GameState } from '../../shared/src';
@@ -138,4 +138,68 @@ export function tryApplyGrantKeywordsToStackSpell(
     } as GameState,
     log: [`${spellName} gains ${keywords.join(' and ')}`],
   };
+}
+
+/** "Target spell can't be countered" / "target spell becomes colorless": the spell is already chosen. */
+export function tryApplyStackSpellProperty(
+  state: GameState,
+  step: GrantKeywordStep,
+  ctx: OracleIRExecutionContext,
+): BattlefieldStepHandlerResult | null {
+  const effect = Array.isArray(step.effectText) ? step.effectText.join(' ') : '';
+  const raw = `${grantTargetText(step)} ${effect} ${String(step.raw || '')}`.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!/\btarget\b/.test(raw) || !/\bspell\b/.test(raw)) return null;
+  const uncounterable = /can'?t be countered/.test(raw);
+  const colorless = /becomes colorless/.test(raw);
+  const chosenColor = /becomes the chosen colou?r/.test(raw);
+  if (!uncounterable && !colorless && !chosenColor) return null;
+  const chosenLetters = chosenColor ? chosenColorLetters(ctx) : [];
+  if (chosenColor && chosenLetters.length === 0) return null;
+
+  const found = findStackSpell(state, ctx);
+  if (!found) {
+    return {
+      applied: false,
+      message: `Skipped stack-spell change (no deterministic target): ${step.raw}`,
+      reason: 'no_deterministic_target',
+    };
+  }
+
+  const stack = [...((state as any).stack as any[])];
+  const spellName = String(found.entry?.card?.name || found.entry?.name || 'that spell').trim();
+  const card = found.entry?.card ? { ...found.entry.card } : undefined;
+  if (colorless && card) {
+    card.colors = [];
+    card.color_identity = [];
+  }
+  if (chosenColor && card) {
+    card.colors = chosenLetters;
+    card.color_identity = chosenLetters;
+  }
+  stack[found.index] = {
+    ...found.entry,
+    ...(uncounterable ? { canBeCountered: false, cantBeCountered: true } : {}),
+    ...(colorless ? { colors: [] } : {}),
+    ...(chosenColor ? { colors: chosenLetters } : {}),
+    ...(card ? { card } : {}),
+  };
+  const log = uncounterable
+    ? `${spellName} can't be countered`
+    : colorless
+      ? `${spellName} becomes colorless`
+      : `${spellName} becomes ${chosenLetters.join('')}`;
+  return {
+    applied: true,
+    state: { ...(state as any), stack } as GameState,
+    log: [log],
+  };
+}
+
+function chosenColorLetters(ctx: OracleIRExecutionContext): string[] {
+  const raw = String(ctx.selectorContext?.chosenMana || ctx.chosenColor || '').trim();
+  const symbols = raw.toUpperCase().match(/[WUBRG]/g);
+  if (symbols && symbols.length > 0) return [...new Set(symbols)];
+  const byName: Record<string, string> = { WHITE: 'W', BLUE: 'U', BLACK: 'B', RED: 'R', GREEN: 'G' };
+  const named = byName[raw.toUpperCase()];
+  return named ? [named] : [];
 }

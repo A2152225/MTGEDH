@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildSpellTargetListFromRequirements } from '../src/socket/game-actions.js';
+import { augmentCastTargetRequirements } from '../src/socket/game-actions-handlers/castSpellTargetPatternFallbacks.js';
+import { seedSituationStack } from '../scripts/outcome-sweep/sweepBoard.js';
 import { hasValidTargetsForSpell } from '../src/rules-engine/target-availability.js';
 import { evaluateTargeting, parseTargetRequirements } from '../src/rules-engine/targeting.js';
 import type { SpellSpec } from '../src/rules-engine/targeting-handlers/targetingSpellSpecTypes.js';
@@ -154,6 +156,32 @@ describe('Disallow / Voidslime stack targeting', () => {
         oracle_text: disallowOracle,
       }, { conservative: false }),
     ).toBe(true);
+  });
+});
+
+describe('qualified instant and sorcery stack targets', () => {
+  it('offers the seeded blue instant and not a red instant', () => {
+    const oracle = 'Counter target blue instant spell.';
+    const reqs = augmentCastTargetRequirements(oracle, parseTargetRequirements(oracle));
+    expect(String(reqs.targetTypes?.[0] || '')).toContain('instant');
+    expect(String(reqs.targetTypes?.[0] || '')).not.toContain('permanent');
+    const state: any = {
+      stack: [{
+        id: 'red-instant',
+        type: 'spell',
+        controller: 'p2',
+        canBeCountered: true,
+        card: { name: 'Shock', type_line: 'Instant', mana_cost: '{R}' },
+      }],
+      players: [{ id: 'p1' }, { id: 'p2' }],
+      battlefield: [],
+    };
+    seedSituationStack(state, oracle);
+    const targets = buildSpellTargetListFromRequirements({ state }, 'p1', reqs);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]?.kind).toBe('stack');
+    expect(targets[0]?.id).not.toBe('red-instant');
+    expect(state.stack.find((item: any) => item.id === targets[0]?.id)?.card?.mana_cost).toBe('{U}');
   });
 });
 
@@ -448,6 +476,37 @@ describe('shared graveyard return modal targeting', () => {
       item.card,
       'p1',
     )).toBe(true);
+  });
+});
+
+describe('any number of target players', () => {
+  const oracle = 'Destroy all creatures, then any number of target players each mill half their library, rounded down.';
+
+  it('keeps chosen players legal so the spell is not countered before it resolves', () => {
+    const locations = inferStackTargetLocations(oracle);
+    expect(locations.has('player')).toBe(true);
+    expect(locations.has('battlefield')).toBe(false);
+    const state = {
+      players: [
+        { id: 'p1', life: 40 },
+        { id: 'p2', life: 40 },
+      ],
+      battlefield: [{ id: 'bear', controller: 'p2', card: { name: 'Grizzly Bears', type_line: 'Creature — Bear' } }],
+      stack: [],
+    };
+    const card = { name: 'Singularity Rupture', type_line: 'Sorcery', oracle_text: oracle };
+    expect(shouldFizzleStackSpellForMissingTargets(state, {
+      type: 'spell',
+      controller: 'p1',
+      targets: ['p1', 'p2'],
+      card,
+    }, card, 'p1')).toBe(false);
+    expect(shouldFizzleStackSpellForMissingTargets(state, {
+      type: 'spell',
+      controller: 'p1',
+      targets: ['bear'],
+      card,
+    }, card, 'p1')).toBe(true);
   });
 });
 

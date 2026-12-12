@@ -20,6 +20,7 @@
 
 import type { Server } from "socket.io";
 import { parseTargetRequirements } from "../../rules-engine/targeting.js";
+import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import {
   ResolutionQueueManager,
   ResolutionStepType,
@@ -121,9 +122,11 @@ export function tryHandleActivatePayXEnergyCost(
 
 function graveyardTargetEntries(game: any, pid: string, targetReqs: any, abilityText: string): any[] {
   const players: any[] = Array.isArray(game?.state?.players) ? game.state.players : [];
-  const owners = targetReqs.graveyardScope === 'any'
-    ? players.filter((player: any) => player?.id).map((player: any) => String(player.id))
-    : [pid];
+  const owners = graveyardOwnerIdsForCardScope(
+    targetReqs.graveyardScope,
+    players.filter((player: any) => player?.id).map((player: any) => String(player.id)),
+    pid,
+  );
   const exact = typeof targetReqs.targetFilterExactManaValue === 'number'
     ? Number(targetReqs.targetFilterExactManaValue)
     : (abilityText.match(/\bmana value (\d+)\b(?! or)/i) ? Number(abilityText.match(/\bmana value (\d+)\b(?! or)/i)![1]) : undefined);

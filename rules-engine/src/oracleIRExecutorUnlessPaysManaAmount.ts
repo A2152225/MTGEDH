@@ -223,5 +223,13 @@ export function resolveUnlessPaysManaCostString(
   }
 
   const mana = String(step.mana || '').trim();
-  return mana || null;
+  if (!mana) return null;
+  // "unless its controller pays {X}" is the X announced as the spell was cast (Clash of Wills).
+  if (/\{x\}/i.test(mana)) {
+    const announced = Number(ctx.xValue);
+    if (Number.isFinite(announced)) {
+      return mana.replace(/\{x\}/gi, `{${Math.max(0, Math.floor(announced))}}`);
+    }
+  }
+  return mana;
 }

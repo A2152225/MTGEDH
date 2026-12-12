@@ -16,7 +16,7 @@ import {
   mergeSplitChooseModeParsedAbilities,
 } from './oracleIRParserAbilityMerges';
 import { parseAbilityToIRAbility as parseAbilityToIRAbilityFromModule } from './oracleIRParserAbilityToIR';
-import { foldUnlessPaysMayPayOrFollowups } from './oracleIRParserPostprocessUnlessPaysMayPayOrFollowups';
+import { foldUnlessPaysMayPayOrFollowups, foldUnlessPaysTheyDoFollowups } from './oracleIRParserPostprocessUnlessPaysMayPayOrFollowups';
 import { expandChaosZoneTemplateAbilities } from './oracleIRParserChaosZoneTemplates';
 import { mergeRevealTopShareTypeMayCastAbilities } from './oracleIRParserRevealTopShareTypeMayCast';
 import {
@@ -122,6 +122,8 @@ import {
   mergeSagaChapterCopyFollowupAbilities,
   mergeSearchLibraryPutOnTopFollowupAbilities,
   mergeSearchLibraryShuffleFollowupAbilities,
+  mergeForEachOpponentPermanentSameNameSearch,
+  mergeOpponentChoosesTwoOfSearchedAbilities,
   mergeSameNameChosenPermanentSearchAbilities,
   mergeSearchLibraryToHandFollowupAbilities,
   mergeTopLibraryBottomRandomTailAbilities,
@@ -304,6 +306,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = wrapIfYouDoConditionOnParsedAbilities(abilities);
   abilities = expandSimpleConditionalUnknownAbilities(abilities);
   abilities = foldUnlessPaysMayPayOrFollowups(abilities);
+  abilities = foldUnlessPaysTheyDoFollowups(abilities);
   abilities = mergeKinshipRevealConditionalAbilities(abilities);
   abilities = expandCopySpellUnknownAbilities(abilities);
   abilities = mergeDanglingCopySpellAbilities(abilities);
@@ -473,6 +476,8 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = repairGapClosureAbilitySteps(abilities);
   abilities = mergeSameNameChosenPermanentSearchAbilities(abilities);
   abilities = mergeSearchLibraryShuffleFollowupAbilities(abilities);
+  abilities = mergeForEachOpponentPermanentSameNameSearch(abilities);
+  abilities = mergeOpponentChoosesTwoOfSearchedAbilities(abilities, normalizedOracleText);
   abilities = repairRandomChooseModeSagaAbilities(abilities);
   abilities = repairMonarchInsteadConditionalAbilities(abilities);
   abilities = repairIntraAbilityInsteadConditionalSteps(abilities);

@@ -172,12 +172,18 @@ export async function handleXValueSelectionResponse(
       remainingSteps = [];
     }
     const paid = response.cancelled ? 0 : (selectedXValue ?? 0);
+    const chosenObjectIds = Array.isArray(stepAny.oracleIrChosenObjectIds)
+      ? stepAny.oracleIrChosenObjectIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const targetPermanentId = String(stepAny.oracleIrTargetPermanentId || '').trim();
     resumeOracleIRRemainingStepsFromResolution(game, {
       controller: String(stepAny.oracleIrControllerId || pid).trim(),
       sourceId: String(stepAny.oracleIrSourceId || stepAny.sourceId || '').trim() || undefined,
       sourceName: String(stepAny.oracleIrSourceName || stepAny.sourceName || '').trim() || undefined,
       steps: [...paySteps, ...remainingSteps],
       energyPaidThisWay: paid,
+      ...(chosenObjectIds.length > 0 ? { chosenObjectIds } : {}),
+      ...(targetPermanentId ? { selectorContext: { targetPermanentId, chosenObjectIds } } : {}),
     });
     if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
     broadcastGame(io, game, gameId);

@@ -13,7 +13,7 @@
  * Wired through resolutionHandlerDeps. Must not import resolution.ts.
  */
 
-import { permanentHasCreatureTypeNow } from "../../state/creatureTypeNow.js";
+import { permanentMatchesSacrificeSubtype } from "../../state/creatureTypeNow.js";
 import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
 import type { GameContext } from "../../state/context.js";
@@ -120,6 +120,12 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
 
   if ((stepAny as any)?.discardAndSacrificeAbilityAsCost === true) {
     remainingNonManaCostText = remainingNonManaCostText.replace(discardClauseRegex, ' ');
+  }
+  if (stepAny?.exileAbilityAsCost === true) {
+    remainingNonManaCostText = remainingNonManaCostText.replace(
+      /\bexile\s+(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:other\s+)?(?:creature|artifact|enchantment|land|planeswalker|permanent)s?\s+you\s+control\b/gi,
+      ' ',
+    );
   }
 
   remainingNonManaCostText = remainingNonManaCostText.replace(/[\s,]+/g, ' ').trim();
@@ -229,6 +235,9 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
       case 'land':
         okType = tl.includes('land');
         break;
+      case 'planeswalker':
+        okType = tl.includes('planeswalker');
+        break;
       case 'artifact_or_creature':
         okType = tl.includes('artifact') || tl.includes('creature');
         break;
@@ -246,12 +255,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
         okType = false;
     }
     if (!okType) return false;
-    if (sacrificeSubtype) {
-      if (sacrificeType === 'creature') return permanentHasCreatureTypeNow(perm, sacrificeSubtype);
-      const sub = String(sacrificeSubtype).toLowerCase();
-      return tl.includes(sub);
-    }
-    return true;
+    return permanentMatchesSacrificeSubtype(perm, sacrificeType, sacrificeSubtype);
   };
 
   // Repeatable sacrifice-only mana abilities take several sacrifice sets in one prompt.
@@ -319,16 +323,32 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
     gameId,
   } as unknown as GameContext;
 
-  const { movePermanentToGraveyard } = await import('../../state/modules/counters_tokens.js');
+  const exileAsCost = stepAny?.exileAbilityAsCost === true;
+  const { movePermanentToExile, movePermanentToGraveyard } = await import('../../state/modules/counters_tokens.js');
   for (const chosenId of selections) {
     const chosenPerm = battlefield.find((p: any) => p && String(p.id) === String(chosenId));
     const nm = String(chosenPerm?.card?.name || 'permanent');
+    if (exileAsCost) {
+      movePermanentToExile(ctx, String(chosenId));
+      const stillThere = (game.state.battlefield || []).some((perm: any) => perm && String(perm.id) === String(chosenId));
+      if (!stillThere) {
+        sacrificedNames.push(nm);
+        sacrificedIds.push(String(chosenId));
+      }
+      continue;
+    }
     const ok = movePermanentToGraveyard(ctx, String(chosenId), true);
     if (ok) {
       sacrificedNames.push(nm);
       sacrificedIds.push(String(chosenId));
     }
   }
+  const paidPermanentEvent = exileAsCost
+    ? { exiledPermanentsForCost: sacrificedIds }
+    : { sacrificedPermanents: sacrificedIds };
+  const paidPermanentStepFields = exileAsCost
+    ? { exiledPermanentsForCost: sacrificedIds }
+    : { sacrificedPermanentsForCost: sacrificedIds };
 
   if (sacrificedIds.length < sacrificeCount * activationCount) {
     emitToPlayer(io, controllerId as any, 'error', {
@@ -432,7 +452,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
       abilityText,
       activatedAbilityText,
       tappedPermanentsForCost: allTappedPermanentsForCost,
-      sacrificedPermanentsForCost: sacrificedIds,
+      ...paidPermanentStepFields,
       lastSacrificedPermanents: sacrificedPermanentSnapshots,
       discardedCardIdsForCost: Array.isArray((stepAny as any)?.discardedCardIdsForCost)
         ? ((stepAny as any).discardedCardIdsForCost as any[]).map((x: any) => String(x)).filter(Boolean)
@@ -455,7 +475,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
         abilityText,
         activatedAbilityText,
         tappedPermanents: allTappedPermanentsForCost,
-        sacrificedPermanents: sacrificedIds,
+        ...paidPermanentEvent,
         lastSacrificedPermanents: sacrificedPermanentSnapshots,
         lifePaidForCost: Number.isFinite(lifeToPayForCost + prePaidLifeForCost) && (lifeToPayForCost + prePaidLifeForCost) > 0
           ? (lifeToPayForCost + prePaidLifeForCost)
@@ -492,7 +512,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
         abilityText,
         activatedAbilityText: activatedAbilityText || undefined,
         tappedPermanents: allTappedPermanentsForCost,
-        sacrificedPermanents: sacrificedIds,
+        ...paidPermanentEvent,
         lastSacrificedPermanents: sacrificedPermanentSnapshots,
         discardedCardIds: Array.isArray((stepAny as any)?.discardedCardIdsForCost)
           ? ((stepAny as any).discardedCardIdsForCost as any[]).map((x: any) => String(x)).filter(Boolean)
@@ -604,7 +624,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
         cardName,
         amount: finalTotal,
         tappedPermanentsForCost: allTappedPermanentsForCost,
-        sacrificedPermanentsForCost: sacrificedIds,
+        ...paidPermanentStepFields,
       } as any);
       persistSacrificeActivationEvent({ usesStack: false });
       io.to(gameId).emit('chat', {
@@ -677,7 +697,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
     description: abilityText,
     activatedAbilityText: activatedAbilityText || undefined,
     ...(readActivationStepXValue(stepAny) !== undefined ? { xValue: readActivationStepXValue(stepAny) } : null),
-    sacrificedPermanents: sacrificedIds,
+    ...paidPermanentEvent,
     lastSacrificedPermanents: sacrificedPermanentSnapshots,
   } as any;
 

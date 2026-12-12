@@ -423,6 +423,11 @@ function drawEffectSynced(
     return true;
   }
 
+  // "Draw a card for each …" resolves to zero when nothing matches. The draw step
+  // already applied that count; requiring the library to shrink by one rejects it.
+  if (/\b(?:for each|equal to the number|where x is)\b/i.test(normalized)) {
+    return true;
+  }
   const drawMatch = normalized.match(/draw (?:a card|(\d+) cards?)/i);
   const expectedDrawn = drawMatch?.[1] ? parseInt(drawMatch[1], 10) : 1;
   if (!Number.isFinite(expectedDrawn) || expectedDrawn <= 0) {

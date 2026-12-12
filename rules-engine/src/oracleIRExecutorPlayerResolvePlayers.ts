@@ -349,7 +349,12 @@ export function resolvePlayersFromDamageTarget(
 
   if (t === 'you') return resolvePlayers(state, { kind: 'you' }, ctx);
   // Bare "target" is how truncated ability text (and some test stubs) spell any-target.
-  if (t === 'any target' || t === 'target') {
+  if (
+    t === 'any target'
+    || t === 'target'
+    || t === 'the permanent or player'
+    || t === 'that permanent or player'
+  ) {
     // Permanent bindings also set targetPlayerId for pronoun resolution; prefer the
     // chosen permanent when the cast target was a battlefield object.
     const boundPermanentId = normalizeId(ctx.targetPermanentId)

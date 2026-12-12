@@ -22,13 +22,16 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
   const st = ctx.state;
   if (!shouldSkipAllPrompts && additionalCost && additionalCost.type !== 'behold_chosen_type' && !additionalCostPaid) {
     // Need to prompt for additional cost payment
-    if (additionalCost.type === 'discard') {
+    if (additionalCost.type === 'discard' && (!additionalCost.discardIsX || Number(xValue) > 0)) {
+      const discardAmount = additionalCost.discardIsX
+        ? Math.max(1, Math.floor(Number(xValue)))
+        : additionalCost.amount;
       // Check if player has enough cards to discard
       const handCards = zones.hand.filter((c: any) => c.id !== cardId && typeLineMatchesAdditionalCostFilter(c.type_line, additionalCost.filter)); // Exclude the card being cast
-      if (handCards.length < additionalCost.amount) {
+      if (handCards.length < discardAmount) {
         socket.emit("error", {
           code: "CANNOT_PAY_COST",
-          message: `Cannot cast ${cardInHand.name}: You need to discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card(s) but only have ${handCards.length} other card(s) in hand.`,
+          message: `Cannot cast ${cardInHand.name}: You need to discard ${discardAmount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card(s) but only have ${handCards.length} other card(s) in hand.`,
         });
         return true;
       }
@@ -44,14 +47,14 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
           sourceId: cardId,
           sourceName: cardInHand.name,
           sourceImage: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-          description: `As an additional cost to cast ${cardInHand.name}, discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${additionalCost.amount > 1 ? 's' : ''}.`,
+          description: `As an additional cost to cast ${cardInHand.name}, discard ${discardAmount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${discardAmount > 1 ? 's' : ''}.`,
           mandatory: true,
           cardId,
           cardName: cardInHand.name,
           costType: 'discard',
-          amount: additionalCost.amount,
+          amount: discardAmount,
           filter: additionalCost.filter || undefined,
-          title: `Discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${additionalCost.amount > 1 ? 's' : ''} to cast ${cardInHand.name}`,
+          title: `Discard ${discardAmount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${discardAmount > 1 ? 's' : ''} to cast ${cardInHand.name}`,
           imageUrl: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
           availableCards: handCards.map((c: any) => ({
             id: c.id,
@@ -78,7 +81,7 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
         });
       }
 
-      debug(2, `[castSpellFromHand] Queued discard of ${additionalCost.amount} card(s) for ${cardInHand.name}`);
+      debug(2, `[castSpellFromHand] Queued discard of ${discardAmount} card(s) for ${cardInHand.name}`);
       return true; // Wait for discard selection via Resolution Queue
     } else if (additionalCost.type === 'sacrifice') {
       // Find valid sacrifice st.targets

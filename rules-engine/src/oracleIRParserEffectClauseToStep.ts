@@ -106,14 +106,26 @@ export function parseEffectClauseToStep(rawClause: string): OracleEffectStep {
     }
   }
 
-  if (/^for each player, choose up to one target creature card in that player's graveyard$/i.test(clause)) {
-    return withMeta({
-      kind: 'player_choice',
-      who: { kind: 'you' },
-      choice: 'generic',
-      choiceText: clause,
-      raw: rawClause,
-    } as OracleEffectStep);
+  {
+    // Ghouls' Night Out / Afterlife from the Loam / Dredge the Mire: choose a card in each
+    // graveyard, then "put those cards onto the battlefield". A generic player_choice (or a
+    // dropped "for each player, choose" reminder) never binds those cards.
+    const graveyardChoose = clause.match(
+      /^(for each player,?\s+choose|each opponent chooses)\s+(up to (?:one|two|three|\d+)\s+)?(?:a |an |one )?(?:target\s+)?(.+?\bcards?)\s+in\s+(that player's|their)\s+graveyard$/i,
+    );
+    if (graveyardChoose) {
+      const upTo = String(graveyardChoose[2] || '').trim();
+      const cardPhrase = String(graveyardChoose[3] || '').replace(/\bcards\b/i, 'card').trim();
+      const subject = String(graveyardChoose[1] || '').toLowerCase();
+      const their = String(graveyardChoose[4] || '').toLowerCase() === 'their';
+      const owner = their && subject.startsWith('each opponent') ? "an opponent's" : "that player's";
+      const targetText = `${upTo ? `${upTo} ` : ''}target ${cardPhrase} in ${owner} graveyard`.replace(/\s+/g, ' ');
+      return withMeta({
+        kind: 'choose_target_creature',
+        target: { kind: 'raw', text: targetText },
+        raw: rawClause,
+      } as OracleEffectStep);
+    }
   }
 
   if (/^if\s+you\s+gain\s+control\s+of\s+a\s+creature\s+this\s+way,\s+tap\s+it,\s+and\s+it(?:'|’)s\s+attacking\s+that\s+player$/i.test(clause)) {

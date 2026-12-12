@@ -159,6 +159,28 @@ export function resolveAddManaAmount(
     const hostPermanent = attachedToId
       ? ((state.battlefield || []) as any[]).find((permanent) => String(permanent?.id || '').trim() === attachedToId)
       : null;
+    if (subject === 'that_creature' || subject === 'that_permanent') {
+      const ids = [
+        ctx.targetCreatureId,
+        ctx.targetPermanentId,
+        ctx.selectorContext?.targetCreatureId,
+        ctx.selectorContext?.targetPermanentId,
+        ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+        ...(Array.isArray((ctx as { lastTappedMatchingPermanentIds?: readonly unknown[] }).lastTappedMatchingPermanentIds)
+          ? (ctx as { lastTappedMatchingPermanentIds: readonly unknown[] }).lastTappedMatchingPermanentIds
+          : []),
+      ].map((id) => String(id || '').trim()).filter(Boolean);
+      for (const id of ids) {
+        const permanent = ((state.battlefield || []) as any[]).find((entry) => String(entry?.id || '').trim() === id);
+        if (!permanent) continue;
+        if (step.amount.stat === 'mana_value') {
+          const manaValue = getCardManaValue(permanent?.card || permanent);
+          if (manaValue !== null) return manaValue;
+        }
+        if (step.amount.stat === 'power') return readCurrentPower(state, permanent, ctx) ?? readPermanentPower(permanent);
+        if (step.amount.stat === 'toughness') return readCurrentToughness(state, permanent, ctx) ?? readPermanentToughness(permanent);
+      }
+    }
     const statPermanent = (
       hostPermanent
       && (subject === 'it' || subject === 'this_creature' || subject === 'this_permanent' || subject === 'source')

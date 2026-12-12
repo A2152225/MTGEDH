@@ -103,7 +103,7 @@ export function validateCostPaymentStepsBeforeComplete(
   if (step.type === ResolutionStepType.ADDITIONAL_COST_PAYMENT) {
     const stepAny = step as any;
     const mandatory = Boolean(stepAny.mandatory);
-    const costType = String(stepAny.costType || 'discard') as 'discard' | 'sacrifice' | 'remove_counters' | 'reveal' | 'behold' | 'teamwork' | 'pay_life';
+    const costType = String(stepAny.costType || 'discard') as 'discard' | 'sacrifice' | 'remove_counters' | 'reveal' | 'behold' | 'teamwork' | 'pay_life' | 'exile_graveyard';
       if (costType === 'pay_life') {
         return true;
       }
@@ -177,6 +177,18 @@ export function validateCostPaymentStepsBeforeComplete(
                 code: 'INSUFFICIENT_POWER',
                 message: `Selected creatures have total power ${totalPower}, but teamwork requires ${minPower} or more.`,
               });
+              return false;
+            }
+          }
+        } else if (costType === 'exile_graveyard') {
+          const zones = (game.state as any)?.zones?.[pid as any];
+          const graveyard: any[] = Array.isArray(zones?.graveyard) ? zones.graveyard : [];
+          const graveyardIds = new Set(graveyard.map((card: any) => String(card?.id || '')).filter(Boolean));
+          const availableCards: any[] = Array.isArray(stepAny.availableCards) ? stepAny.availableCards : [];
+          const availableIds = new Set(availableCards.map((card: any) => String(card?.id || '')).filter(Boolean));
+          for (const id of selectedIds) {
+            if (!graveyardIds.has(String(id)) && !availableIds.has(String(id))) {
+              socket.emit('error', { code: 'INVALID_SELECTION', message: 'Selected card is not in your graveyard' });
               return false;
             }
           }

@@ -16,6 +16,10 @@ import type { GameContext } from '../../state/context.js';
 import { maybeResumeOracleIRStepsAfterResolution } from '../../state/modules/oracleIrServerZoneSync.js';
 import { clearChooseThenSacrificeRestAnsweredGaps } from '../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js';
 import {
+  assignOnePermanentPerKeepSlot,
+  permanentMatchesSacrificePool,
+} from '../../../../rules-engine/src/oracleIRExecutorEachPlayerChooseSacrificeRest.js';
+import {
   chooseThenSacrificeRestBatchComplete,
   clearChooseThenSacrificeRestBatch,
   getChooseThenSacrificeRestBatch,
@@ -52,6 +56,19 @@ export async function handleChooseThenSacrificeRestTargetSelection(
       .filter(Boolean),
   );
   if (selections.some((id) => !validIds.has(id))) return;
+
+  if (batch.keepSlots?.length && batch.keepSlotKind && batch.sacrificePool) {
+    const battlefieldNow = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+    const pool = battlefieldNow.filter((permanent: any) => {
+      if (String(permanent?.controller || '').trim() !== playerId) return false;
+      return permanentMatchesSacrificePool(permanent, batch.sacrificePool!);
+    });
+    const maximum = assignOnePermanentPerKeepSlot(pool, batch.keepSlots, batch.keepSlotKind);
+    if (selections.length !== maximum.length) return;
+    const selectedPermanents = pool.filter((permanent: any) => selections.includes(String(permanent?.id || '').trim()));
+    const assigned = assignOnePermanentPerKeepSlot(selectedPermanents, batch.keepSlots, batch.keepSlotKind);
+    if (assigned.length !== selections.length) return;
+  }
 
   recordChooseThenSacrificeRestChoice(game.state, batchId, playerId, selections);
 
@@ -109,6 +126,7 @@ export async function handleChooseThenSacrificeRestTargetSelection(
   } as unknown as GameContext;
   const sacrificedIds = sacrificeUnkeptChooseThenSacrificeRest(ctx, {
     keepTypes: updated!.keepTypes,
+    sacrificePool: updated!.sacrificePool,
     affectedPlayerIds: updated!.affectedPlayerIds,
     choices: updated!.choices,
   });

@@ -163,12 +163,24 @@ function resolveExileCounts(
         exileCountByPlayer.set(playerId, Math.max(0, Math.floor(Number(announcedX))));
         continue;
       }
-      const whereMatch = String(options?.rawHint || '').match(/\bwhere\s+x\s+is\s+(.+)$/i);
+      const whereMatch = String(options?.rawHint || '').match(/\bwhere\s+x\s+is\s+(.+?)(?:[.!?]|$)/i);
       if (whereMatch) {
+        const whereText = String(whereMatch[1] || '').trim().replace(/[.;:,]+$/g, '').trim();
+        const fromReference = resolveOracleQuantity(
+          state,
+          playerId,
+          { kind: 'reference_amount', raw: whereText },
+          ctx,
+          { runtime: options?.runtime },
+        );
+        if (fromReference !== null) {
+          exileCountByPlayer.set(playerId, Math.max(0, fromReference));
+          continue;
+        }
         const evaluated = evaluateModifyPtWhereX(
           state,
           playerId,
-          `X is ${String(whereMatch[1] || '').trim()}`,
+          `X is ${whereText}`,
           undefined,
           ctx,
           options?.runtime
@@ -390,7 +402,10 @@ export function applyImpulseExileTopStep(
     };
   }
 
-  const permission = step.permission as 'play' | 'cast' | undefined;
+  const rawPermission = String(step.raw || '');
+  const permission = (step.permission as 'play' | 'cast' | undefined)
+    ?? (/\byou may play\b/i.test(rawPermission) ? 'play' : undefined)
+    ?? (/\byou may cast\b/i.test(rawPermission) ? 'cast' : undefined);
   if (!permission) {
     return {
       applied: false,

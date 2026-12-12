@@ -14,7 +14,7 @@ const CLAUSE_LOCAL_TYPE_WORDS =
   String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|number\s+of|equal\s+to)\b)[^.;])+?)`;
 
 const GRAVEYARD_CARD_TAIL =
-  String.raw`\s+)?cards?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:(your|a|any|an\s+opponent['’]?s?)\s+)?graveyards?`;
+  String.raw`\s+)?cards?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:(your|a|any|an\s+opponent['’]?s?|that\s+player['’]?s?|their)\s+)?graveyards?`;
 
 const ANY_GRAVEYARD_UP_TO_TARGET = new RegExp(
   String.raw`up\s+to\s+(\w+)\s+target\s+(?:` + CLAUSE_LOCAL_TYPE_WORDS + GRAVEYARD_CARD_TAIL,
@@ -34,4 +34,27 @@ export function matchAnyGraveyardUpToTargetClause(text: string): RegExpMatchArra
 /** [1]=type words, [2]=mana value clause, [3]=scope word. */
 export function matchAnyGraveyardTargetClause(text: string): RegExpMatchArray | null {
   return String(text || '').match(ANY_GRAVEYARD_TARGET);
+}
+
+export type GraveyardCardTargetScope = 'your' | 'opponent' | 'any';
+
+/** "your" stays yours. "an opponent's" is only opponents. "a" / "any" / omitted is every graveyard. */
+export function normalizeGraveyardCardScope(rawScope: string | undefined): GraveyardCardTargetScope {
+  const scope = String(rawScope || '').trim().toLowerCase();
+  if (scope === 'your') return 'your';
+  if (scope.includes('opponent')) return 'opponent';
+  return 'any';
+}
+
+export function graveyardOwnerIdsForCardScope(
+  scope: string | undefined,
+  playerIds: readonly string[],
+  casterId: string,
+): string[] {
+  const normalized = normalizeGraveyardCardScope(scope);
+  const ids = playerIds.map((id) => String(id || '').trim()).filter(Boolean);
+  const caster = String(casterId || '').trim();
+  if (normalized === 'opponent') return ids.filter((id) => id !== caster);
+  if (normalized === 'any') return ids;
+  return caster ? [caster] : [];
 }

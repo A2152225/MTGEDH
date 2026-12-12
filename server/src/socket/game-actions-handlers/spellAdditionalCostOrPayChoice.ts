@@ -31,6 +31,9 @@ function describePrintedCost(additionalCost: any): string {
   if (additionalCost?.type === 'discard') {
     return `Discard ${amount === 1 ? 'a' : amount} ${filter ? `${filter} ` : ''}card${amount === 1 ? '' : 's'}`;
   }
+  if (additionalCost?.type === 'reveal') {
+    return `Reveal ${amount === 1 ? 'a' : amount} ${filter ? `${filter} ` : ''}card${amount === 1 ? '' : 's'} from your hand`;
+  }
   return `Sacrifice ${amount === 1 ? (/^[aeiou]/i.test(filter || 'permanent') ? 'an' : 'a') : amount} ${filter || 'permanent'}${amount === 1 ? '' : 's'}`;
 }
 
@@ -40,6 +43,17 @@ function canPayPrintedCost(game: any, playerId: string, cardId: string, addition
     const hand = Array.isArray(game.state?.zones?.[playerId]?.hand) ? game.state.zones[playerId].hand : [];
     return hand.filter((card: any) => card && String(card.id) !== String(cardId)
       && typeLineMatchesAdditionalCostFilter(card.type_line, additionalCost?.filter)).length >= amount;
+  }
+  if (additionalCost?.type === 'reveal') {
+    const filter = String(additionalCost?.filter || '').toLowerCase();
+    const hand = Array.isArray(game.state?.zones?.[playerId]?.hand) ? game.state.zones[playerId].hand : [];
+    return hand.filter((card: any) => {
+      if (!card || String(card.id) === String(cardId)) return false;
+      if (!filter) return true;
+      const name = String(card.name || '').toLowerCase();
+      const typeLine = String(card.type_line || '').toLowerCase();
+      return name.includes(filter) || typeLine.includes(filter);
+    }).length >= amount;
   }
   const pool = (game.state?.battlefield || []).filter((p: any) =>
     p && String(p.controller || '') === String(playerId) && permanentMatchesAdditionalCostTypeFilter(p, additionalCost?.filter));
@@ -61,7 +75,7 @@ export function queueAdditionalCostOrPayChoice(args: {
 }): any | null {
   const { game, gameId, playerId, cardId, cardName, card, additionalCost, effectId } = args;
   const type = String(additionalCost?.type || '');
-  if (type !== 'discard' && type !== 'sacrifice') return null;
+  if (type !== 'discard' && type !== 'sacrifice' && type !== 'reveal') return null;
   if (String(card?.additionalCostOrPayChoice || '') === 'cost') return null;
   const orPayMana = String(additionalCost?.orPayMana || '').trim();
   const orPayLife = Math.max(0, Math.floor(Number(additionalCost?.orPayLife || 0)));

@@ -8,6 +8,7 @@ export function normalizeAnimatePermanentTargetText(value: string): string {
   const trimmed = normalizeBattlefieldTargetReferenceText(value)
     .replace(/^up to one\s+/i, '')
     .replace(/^one\s+/i, '')
+    .replace(/^until end of turn,?\s+/i, '')
     .replace(/\s+becomes?\s+an?\s+.+$/i, '')
     .trim();
   const haveTarget = trimmed.match(/^have\s+(target\s+.+)$/i);

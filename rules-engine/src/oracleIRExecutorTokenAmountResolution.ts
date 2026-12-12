@@ -11,7 +11,9 @@ import { evaluateModifyPtWhereX } from './oracleIRExecutorModifyPtWhereEvaluator
 import { findSourceObjectByIdAcrossState } from './oracleIRExecutorTokenCopySource';
 import { getCardManaValue, quantityToNumber } from './oracleIRExecutorPlayerUtils';
 import { tryResolveForEachReferenceAmount } from './oracleIRExecutorForEachQuantity';
-import { collectThisWayGraveyardObjects } from './oracleIRExecutorReferenceUtils';
+import { collectThisWayDestroyedObjects, collectThisWayGraveyardObjects } from './oracleIRExecutorReferenceUtils';
+import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
+import { evaluateActedThisWayCount } from './oracleIRExecutorActedThisWayCounts';
 
 export type TokenStepRuntime = {
   readonly lastMovedBattlefieldPermanentIds?: readonly string[];
@@ -201,6 +203,99 @@ function resolveForEachTokenAmount(
     return objects.length * (perTokenAmount ?? 1);
   }
 
+  if (/\bsacrificed this way\b/i.test(countedExpression)) {
+    const sacrificed = Array.isArray(runtime?.lastSacrificedPermanents) ? runtime.lastSacrificedPermanents : [];
+    if (sacrificed.length === 0) return null;
+    const counted = sacrificed.filter((card: any) => {
+      const typeLine = String(card?.type_line || card?.typeLine || card?.card?.type_line || '').toLowerCase();
+      if (/\bartifacts?\b/i.test(countedExpression)) return typeLine.includes('artifact');
+      if (/\bcreatures?\b/i.test(countedExpression)) return typeLine.includes('creature');
+      if (/\blands?\b/i.test(countedExpression)) return typeLine.includes('land');
+      return true;
+    });
+    return counted.length * (perTokenAmount ?? 1);
+  }
+
+  if (/\breturned this way\b/i.test(countedExpression) && /\bopponents?\b/i.test(countedExpression)) {
+    const moved = [
+      ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+      ...(Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : []),
+    ];
+    if (moved.length === 0) return null;
+    const spellController = String(ctx.controllerId || '').trim();
+    const opponents = new Set<string>();
+    for (const card of moved) {
+      const typeLine = String((card as any)?.type_line || (card as any)?.card?.type_line || '').toLowerCase();
+      if (/\bcreatures?\b/i.test(countedExpression) && !typeLine.includes('creature')) continue;
+      const who = String((card as any)?.controllerId ?? (card as any)?.controller ?? (card as any)?.card?.controller ?? '').trim();
+      if (who && who !== spellController) opponents.add(who);
+    }
+    return opponents.size * (perTokenAmount ?? 1);
+  }
+
+  if (/\bexiled this way\b/i.test(countedExpression)) {
+    const exiled = Array.isArray((ctx as { lastExiledCards?: readonly unknown[] }).lastExiledCards)
+      ? (ctx as { lastExiledCards: readonly unknown[] }).lastExiledCards
+      : [];
+    if (exiled.length === 0) return null;
+    const wantsCreature = /\bcreatures?\b/i.test(countedExpression);
+    const sourceId = String(ctx.sourceId || '').trim();
+    const seen = new Set<string>();
+    const counted = exiled.filter((card: any) => {
+      const id = String(card?.id || card?.card?.id || '').trim();
+      if (id) {
+        if (seen.has(id)) return false;
+        seen.add(id);
+      }
+      const otherRaw = `${countedExpression} ${String(step?.raw || '')}`;
+      if (sourceId && id === sourceId && /\bother\b/i.test(otherRaw)) return false;
+      const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+      if (/\bartifact or land\b/i.test(countedExpression)) {
+        return typeLine.includes('artifact') || typeLine.includes('land');
+      }
+      if (wantsCreature) return typeLine.includes('creature');
+      return true;
+    });
+    return counted.length * (perTokenAmount ?? 1);
+  }
+
+  if (/\b(?:destroyed|died) this way\b/i.test(countedExpression)) {
+    const expression = countedExpression
+      .replace(/\bnontoken\b/gi, ' ')
+      .replace(/\byou controlled\b/gi, ' ')
+      .replace(/\bthat (?:was|were)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const objects = collectThisWayDestroyedObjects(ctx, expression, runtime, step);
+    let counted = /\bnontoken\b/i.test(countedExpression)
+      ? objects.filter((obj: any) => obj?.isToken !== true && obj?.card?.isToken !== true)
+      : objects;
+    if (/\byou controlled\b/i.test(countedExpression)) {
+      const owner = String(ctx.controllerId || '').trim();
+      counted = counted.filter((obj: any) =>
+        String(obj?.controllerId ?? obj?.controller ?? obj?.card?.controller ?? '').trim() === owner);
+    }
+    return counted.length * (perTokenAmount ?? 1);
+  }
+
+  if (/^(?:of )?those creatures$/i.test(countedExpression)) {
+    const ids = [
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ...(Array.isArray(ctx.chosenObjectIds) ? ctx.chosenObjectIds : []),
+      ...(Array.isArray((ctx as unknown as { targets?: readonly unknown[] }).targets)
+        ? (ctx as unknown as { targets: readonly unknown[] }).targets
+        : []),
+    ].map((id) => String(id || '').trim()).filter(Boolean);
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return null;
+    return unique.length * (perTokenAmount ?? 1);
+  }
+
+  if (/\btapped this way\b/i.test(countedExpression)) {
+    const tapped = evaluateActedThisWayCount(String(controllerId), countedExpression, ctx, state);
+    if (tapped !== null) return tapped * (perTokenAmount ?? 1);
+  }
+
   if (/\bthis way\b/i.test(countedExpression)) {
     const fallbackAmount = readFiniteAmount(runtime?.lastReferenceAmount ?? ctx.referenceAmount);
     if (fallbackAmount !== null) return fallbackAmount;
@@ -293,6 +388,17 @@ export function resolveTokenAmount(
   ctx: OracleIRExecutionContext,
   runtime?: TokenStepRuntime
 ): number | null {
+  const rawText = String(step.raw || '').trim();
+  if (/\bfor each\b/i.test(rawText) && /\bthis way\b/i.test(rawText)) {
+    const controllerIdForEach = (String(ctx.controllerId || '').trim() || ctx.controllerId) as PlayerID;
+    if (controllerIdForEach) {
+      const suffix = /^for each\b/i.test(rawText) ? null : rawText.match(/\bfor each\s+(.+?)\.?$/i);
+      const counted = suffix ? String(suffix[1] || '').trim() : '';
+      const synthetic = counted ? `For each ${counted}, create a token` : rawText;
+      const fromEach = resolveForEachTokenAmount(state, controllerIdForEach, synthetic, ctx, runtime, step);
+      if (fromEach !== null) return fromEach;
+    }
+  }
   const numericAmount = quantityToNumber(step.amount, ctx);
   if (numericAmount !== null) return numericAmount;
   if (step.amount.kind === 'reference_amount') {
@@ -370,6 +476,8 @@ export function resolveTokenAmount(
     .replace(/["')\].]+$/g, '')
     .replace(/[.;:,]+$/g, '')
     .trim();
+  const destroyedThisWay = resolveDestroyedThisWayAmount(whereExpr, ctx, runtime, step);
+  if (destroyedThisWay !== null) return destroyedThisWay * twiceXMultiplier;
   const whereRaw = `X is ${whereExpr}`;
   const targetCreatureId = String(
     ctx.targetCreatureId ||
@@ -391,7 +499,7 @@ export function resolveTokenAmount(
   if (evaluated !== null) return evaluated * twiceXMultiplier;
 
   const normalizedWhere = String(whereRaw || '').trim().toLowerCase();
-  if (/^x is that creature's mana value$/.test(normalizedWhere)) {
+  if (/^x is that (?:creature|artifact|enchantment|permanent)'s mana value$/.test(normalizedWhere)) {
     const creature = targetCreatureId
       ? (state.battlefield || []).find((perm) => String((perm as any)?.id || '').trim() === targetCreatureId)
       : undefined;

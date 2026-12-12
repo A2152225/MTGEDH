@@ -304,6 +304,12 @@ export function applySpliceOntoArcane(spell: any, spliceCard: any): string {
   host.spliceManaCost = spell.spliceManaCost;
   spell.splicedFromHand = spell.splicedFromHand || [];
   spell.splicedFromHand.push(String(spliceCard.id || spliceCard.name || 'spliced'));
+  const splicedName = String(spliceCard.name || spliceCard.card?.name || '').trim();
+  if (splicedName) {
+    spell.splicedCardNames = Array.isArray(spell.splicedCardNames) ? spell.splicedCardNames : [];
+    spell.splicedCardNames.push(splicedName);
+    host.splicedCardNames = spell.splicedCardNames;
+  }
   return cost;
 }
 

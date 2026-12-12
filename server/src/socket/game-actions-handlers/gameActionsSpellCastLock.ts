@@ -207,6 +207,11 @@ export async function processOracleIRInteractions(
   }
 
   for (const ability of (ir?.abilities ?? [])) {
+    // Triggered and static abilities are not the spell resolving. A "you may" on
+    // "when enchanted Swamp is put into a graveyard" must wait for that event.
+    const abilityKind = String(ability?.kind || ability?.type || '').toLowerCase();
+    if (abilityKind === 'triggered' || abilityKind === 'static') continue;
+    if (topItem.type === 'spell' && abilityKind === 'activated') continue;
     for (const step of (ability?.steps ?? [])) {
       // choose_mode is handled at cast time via extractModalModesFromOracleText
       if (step.kind === 'choose_mode') continue;

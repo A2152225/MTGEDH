@@ -74,6 +74,53 @@ function makeState(opts?: {
 }
 
 describe('variable counterspell unless-pay taxes', () => {
+  it('turns the X announced for the spell into the mana its controller must pay', () => {
+    const step = firstUnlessPaysMana(
+      'Counter target spell unless its controller pays {X}.',
+      'Clash of Wills',
+    );
+    expect(step?.mana).toBe('{X}');
+    const state = makeState();
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Clash of Wills',
+      targetSpellId: 'spell-victim',
+      xValue: 3,
+    });
+    expect(resolveUnlessPaysManaCostString(state, step!, ctx)).toBe('{3}');
+  });
+
+  it('counters when the controller declines an unresolved {X}', () => {
+    const oracle = 'Counter target spell unless its controller pays {X}.';
+    const steps = parseOracleTextToIR(oracle, 'Clash of Wills').abilities[0]?.steps ?? [];
+    const state = makeState();
+    const result = applyOracleIRStepsToGameState(state, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Clash of Wills',
+      targetSpellId: 'spell-victim',
+      unlessPaysManaChoice: 'decline',
+    }), { allowOptional: true });
+    expect(result.appliedSteps.map((step) => step.kind)).toContain('counter_spell');
+    expect(result.state.stack).toEqual([]);
+  });
+
+  it('pays the offered amount when the printed cost is still {X}', () => {
+    const oracle = 'Counter target spell unless its controller pays {X}.';
+    const steps = parseOracleTextToIR(oracle, 'Clash of Wills').abilities[0]?.steps ?? [];
+    const state = makeState();
+    state.manaPool.p_victim.colorless = 1;
+    const result = applyOracleIRStepsToGameState(state, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Clash of Wills',
+      targetSpellId: 'spell-victim',
+      unlessPaysManaChoice: 'pay',
+      unlessPaysManaAmount: '{1}',
+    }), { allowOptional: true });
+    expect(result.appliedSteps.map((step) => step.kind)).toEqual(['unless_pays_mana']);
+    expect(result.state.stack).toHaveLength(1);
+    expect(result.state.manaPool.p_victim.colorless).toBe(0);
+  });
+
   it('parses Circular Logic as unless_pays_mana scaled by graveyard count', () => {
     const step = firstUnlessPaysMana(
       'Counter target spell unless its controller pays {1} for each card in your graveyard.\nMadness {U}',
@@ -521,5 +568,45 @@ describe('variable counterspell unless-pay taxes', () => {
     );
     expect(declined.appliedSteps.map((entry) => entry.kind)).toContain('counter_spell');
     expect(declined.state.stack).toEqual([]);
+  });
+
+  it('exiles the spell when it is countered this way instead of putting it in the graveyard', () => {
+    const oracle = "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.";
+    const steps = parseOracleTextToIR(oracle, 'Syncopate').abilities[0]?.steps ?? [];
+    const exileStep = steps.find((step) => step.kind === 'conditional') as unknown as { steps?: Array<{ kind?: string; target?: { text?: string } }> } | undefined;
+    expect(exileStep?.steps?.[0]?.target?.text).toBe('it');
+    const state = makeState();
+    for (const player of state.players) {
+      player.exile = [];
+    }
+    const declined = applyOracleIRStepsToGameState(state, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Syncopate',
+      targetSpellId: 'spell-victim',
+      xValue: 2,
+      unlessPaysManaChoice: 'decline',
+    }), { allowOptional: true });
+    const victim = declined.state.players.find((player: any) => player.id === 'p_victim');
+    expect(declined.automationGaps).toEqual([]);
+    expect(declined.appliedSteps.map((step) => step.kind)).toContain('exile');
+    expect(declined.state.stack).toEqual([]);
+    expect(victim.graveyard).toEqual([]);
+    expect(victim.exile.map((card: any) => card.id)).toEqual(['bolt']);
+
+    const paidState = makeState();
+    for (const player of paidState.players) player.exile = [];
+    paidState.manaPool.p_victim.colorless = 1;
+    const paid = applyOracleIRStepsToGameState(paidState, steps, buildOracleIRExecutionContext({
+      controllerId: 'p_you',
+      sourceName: 'Syncopate',
+      targetSpellId: 'spell-victim',
+      unlessPaysManaChoice: 'pay',
+      unlessPaysManaAmount: '{1}',
+    }), { allowOptional: true });
+    const paidVictim = paid.state.players.find((player: any) => player.id === 'p_victim');
+    expect(paid.automationGaps).toEqual([]);
+    expect(paid.state.stack.map((item: any) => item.id)).toEqual(['spell-victim']);
+    expect(paidVictim.exile).toEqual([]);
+    expect(paidVictim.graveyard).toEqual([]);
   });
 });

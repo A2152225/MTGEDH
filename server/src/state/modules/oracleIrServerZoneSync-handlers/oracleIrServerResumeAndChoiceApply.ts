@@ -28,6 +28,7 @@ import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/ind
 import {
   attachOracleIrResumeMetadata,
   isOracleIrPlayerChoiceGap,
+  scrySurveilResumeSelection,
 } from '../oracleIrServerPromptResumeUtils.js';
 import {
   persistOracleIrCompoundDrawAfterResolution,
@@ -187,46 +188,6 @@ function queueSacrificeChoicePromptsFromOracleIRResult(
 
 bindQueueSacrificeChoicePromptsFromOracleIRResult(queueSacrificeChoicePromptsFromOracleIRResult);
 
-function normalizeOracleIrTopLibraryIdList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((entry) => {
-      if (typeof entry === 'string') return entry.trim();
-      if (entry && typeof entry === 'object') {
-        return String((entry as { id?: string }).id || '').trim();
-      }
-      return '';
-    })
-    .filter(Boolean);
-}
-
-function extractOracleIrTopLibraryOrderingFromResponse(
-  stepKind: 'scry' | 'surveil',
-  selections: unknown,
-): Record<string, unknown> | null {
-  if (!selections || typeof selections !== 'object' || Array.isArray(selections)) {
-    return null;
-  }
-  const record = selections as Record<string, unknown>;
-  const keepTopOrder = normalizeOracleIrTopLibraryIdList(record.keepTopOrder);
-  if (stepKind === 'scry') {
-    const bottomOrder = normalizeOracleIrTopLibraryIdList(record.bottomOrder);
-    if (keepTopOrder.length + bottomOrder.length === 0) return null;
-    return {
-      keepTopOrder,
-      bottomOrder,
-      scryResolutionComplete: true,
-    };
-  }
-  const toGraveyard = normalizeOracleIrTopLibraryIdList(record.toGraveyard);
-  if (keepTopOrder.length + toGraveyard.length === 0) return null;
-  return {
-    keepTopOrder,
-    toGraveyard,
-    surveilResolutionComplete: true,
-  };
-}
-
 export function extractOracleIrSelectionIds(selections: unknown): string[] {
   if (typeof selections === 'string') {
     const id = selections.trim();
@@ -372,6 +333,9 @@ export function resumeOracleIRRemainingStepsFromResolution(
     controller: PlayerID;
     sourceId?: string;
     sourceName?: string;
+    sourceObjectType?: 'spell' | 'ability';
+    alternateCostPaid?: boolean;
+    paidAlternateCostRaw?: string;
     steps: readonly OracleEffectStep[];
     targetPlayerId?: PlayerID;
     targetSpellId?: string;
@@ -383,6 +347,7 @@ export function resumeOracleIRRemainingStepsFromResolution(
     energyPaidThisWay?: number;
     voteChoiceCounts?: Readonly<Record<string, number>>;
     winningVoteChoice?: string | null;
+    lastMovedCards?: readonly unknown[];
   },
 ): OracleIRExecutionResult | null {
   if (!Array.isArray(params.steps) || params.steps.length === 0) {
@@ -411,6 +376,9 @@ export function resumeOracleIRRemainingStepsFromResolution(
       controllerId: params.controller,
       sourceId: params.sourceId,
       sourceName: params.sourceName,
+      ...(params.sourceObjectType ? { sourceObjectType: params.sourceObjectType } : {}),
+      ...(typeof params.alternateCostPaid === 'boolean' ? { alternateCostPaid: params.alternateCostPaid } : {}),
+      ...(params.paidAlternateCostRaw ? { paidAlternateCostRaw: params.paidAlternateCostRaw } : {}),
       targetSpellId: params.targetSpellId,
       currentStepIndex: continuationStepIndex,
       stepLedger: readStepLedgerFromState(state),
@@ -425,6 +393,9 @@ export function resumeOracleIRRemainingStepsFromResolution(
         : {}),
       ...(selectorContext ? { selectorContext } : {}),
       ...(boundBattlefieldIds.length > 0 ? { lastMovedBattlefieldPermanentIds: boundBattlefieldIds } : {}),
+      ...(Array.isArray(params.lastMovedCards) && params.lastMovedCards.length > 0
+        ? { lastMovedCards: params.lastMovedCards }
+        : {}),
       ...(params.voteChoiceCounts ? { voteChoiceCounts: params.voteChoiceCounts } : {}),
       ...(typeof params.winningVoteChoice !== 'undefined'
         ? { winningVoteChoice: params.winningVoteChoice }
@@ -871,14 +842,14 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       selectorContext = { chosenSpellId: selectionIds[0], chosenObjectIds: selectionIds };
     }
   } else if (firstStep?.kind === 'scry' || firstStep?.kind === 'surveil') {
-    const orderingContext = extractOracleIrTopLibraryOrderingFromResponse(
+    const resumed = scrySurveilResumeSelection(
       firstStep.kind,
       response.selections,
+      (step as { oracleIrChosenObjectIds?: unknown }).oracleIrChosenObjectIds,
     );
-    if (!orderingContext) {
-      return null;
-    }
-    selectorContext = orderingContext;
+    if (!resumed) return null;
+    selectorContext = resumed.selectorContext;
+    chosenObjectIds = resumed.chosenObjectIds;
   } else if (
     firstStep?.kind === 'connive'
     || firstStep?.kind === 'discard'

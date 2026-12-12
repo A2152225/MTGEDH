@@ -12,8 +12,12 @@ import type {
   OracleIRExecutionResult,
 } from '../../../../../rules-engine/src/oracleIRExecutor.js';
 import {
+  assignOnePermanentPerKeepSlot,
   chooserPlayerIdsForSacrificeRest,
+  effectiveKeepCountForSacrificeRest,
   permanentMatchesChooseThenSacrificeKeepTypes,
+  permanentMatchesKeepSlot,
+  permanentMatchesSacrificePool,
   playersWhoMustChooseForSacrificeRest,
 } from '../../../../../rules-engine/src/oracleIRExecutorEachPlayerChooseSacrificeRest.js';
 import type { GameContext } from '../../context.js';
@@ -79,40 +83,57 @@ export function queueEachPlayerChooseThenSacrificeRestPrompts(
   const choices: Record<string, string[]> = {};
   const stepConfigs: any[] = [];
   const expectedPlayerIds: string[] = [];
-  const phrase = typePhrase(step.keepTypes, step.keepCount);
-  const amount = step.upTo ? `up to ${step.keepCount}` : String(step.keepCount);
+  const keepCount = effectiveKeepCountForSacrificeRest(state, step, irCtx);
+  const phrase = typePhrase(step.keepTypes, keepCount);
+  const amount = step.upTo ? `up to ${keepCount}` : String(keepCount);
 
+  const slotMode = Boolean(step.keepSlots?.length && step.keepSlotKind && step.sacrificePool);
   for (const playerId of affectedPlayerIds) {
-    const owned = matchingPermanents(battlefield, playerId, step.keepTypes);
+    const owned = slotMode
+      ? battlefield.filter((permanent) => {
+        if (String(permanent?.controller || '').trim() !== playerId) return false;
+        return permanentMatchesSacrificePool(permanent, step.sacrificePool!);
+      })
+      : matchingPermanents(battlefield, playerId, step.keepTypes);
     if (!mustChoose.has(playerId)) {
       choices[playerId] = owned.map((permanent) => String(permanent?.id || '').trim()).filter(Boolean);
       continue;
     }
-    const cap = Math.min(step.keepCount, owned.length);
+    const slots = step.keepSlots || [];
+    const slotKind = step.keepSlotKind || 'type';
+    const suggested = slotMode ? assignOnePermanentPerKeepSlot(owned, slots, slotKind) : [];
+    const candidates = slotMode
+      ? owned.filter((permanent) => slots.some((slot) => permanentMatchesKeepSlot(permanent, slot, slotKind)))
+      : owned;
+    const cap = slotMode ? suggested.length : Math.min(keepCount, owned.length);
+    const slotPhrase = slots.join(', ');
     expectedPlayerIds.push(playerId);
     stepConfigs.push({
       type: ResolutionStepType.TARGET_SELECTION,
       playerId,
-      description: `${sourceName}: choose ${amount} ${phrase} you control to keep. Sacrifice the rest.`,
+      description: slotMode
+        ? `${sourceName}: choose one ${slotPhrase} you control to keep. Sacrifice the rest.`
+        : `${sourceName}: choose ${amount} ${phrase} you control to keep. Sacrifice the rest.`,
       mandatory: true,
       sourceId,
       sourceName,
       sourceImage: options.effectiveCard?.image_uris?.small || options.effectiveCard?.image_uris?.normal,
-      validTargets: owned.map((permanent) => ({
+      validTargets: candidates.map((permanent) => ({
         id: permanent.id,
         label: permanent.card?.name || phrase,
         description: permanent.card?.type_line || phrase,
         imageUrl: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
       })),
-      targetTypes: [...step.keepTypes],
-      minTargets: step.upTo ? 0 : cap,
+      ...(suggested.length > 0 ? { aiSuggestedSelections: suggested } : {}),
+      targetTypes: [...(slotMode ? slots : step.keepTypes)],
+      minTargets: slotMode ? cap : (step.upTo ? 0 : cap),
       maxTargets: cap,
-      targetDescription: `${phrase} you control`,
+      targetDescription: slotMode ? `one of each (${slotPhrase}) you control` : `${phrase} you control`,
       priority: 0,
       chooseThenSacrificeRestChoice: true,
       chooseThenSacrificeRestBatchId: batchId,
       chooseThenSacrificeRestKeepTypes: [...step.keepTypes],
-      chooseThenSacrificeRestKeepCount: step.keepCount,
+      chooseThenSacrificeRestKeepCount: slotMode ? cap : keepCount,
       chooseThenSacrificeRestUpTo: step.upTo === true,
     });
   }
@@ -149,8 +170,11 @@ export function queueEachPlayerChooseThenSacrificeRestPrompts(
     sourceId,
     sourceName,
     keepTypes: [...step.keepTypes],
-    keepCount: step.keepCount,
+    keepCount,
     upTo: step.upTo === true,
+    ...(step.sacrificePool ? { sacrificePool: step.sacrificePool } : {}),
+    ...(step.keepSlots?.length ? { keepSlots: [...step.keepSlots] } : {}),
+    ...(step.keepSlotKind ? { keepSlotKind: step.keepSlotKind } : {}),
     affectedPlayerIds,
     expectedPlayerIds,
     choices,

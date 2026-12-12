@@ -4,6 +4,7 @@ import { readPermanentPower, readPermanentToughness } from './oracleIRExecutorCr
 import { readCurrentPower, readCurrentToughness } from './oracleIRExecutorCurrentPowerToughness';
 import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 import { readLastKnownCountersFromLedger } from './oracleIRExecutorActedThisWayCounts';
+import { findObjectByIdAcrossZones } from './oracleIRExecutorZoneObjectLookup';
 
 type PlayerLike = {
   readonly life?: number;
@@ -103,8 +104,10 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
           ctx?.sourceId ||
           ''
       ).trim();
-      if (!refId) return null;
-      const target = findObjectById(refId) ?? battlefield.find((p: any) => p.id === refId) as any;
+      const live = refId
+        ? (findObjectById(refId) ?? battlefield.find((p: any) => p.id === refId) as any)
+        : null;
+      const target = live || getSourceRef();
       if (!target) return null;
       if (which === 'power') {
         const power = (state ? readCurrentPower(state, target, ctx) : null) ?? readPermanentPower(target);
@@ -326,24 +329,54 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
     }
   }
 
+  const manaValueOfRecordedCard = (): number | null => {
+    const recorded = ctx as {
+      lastRevealedCards?: readonly unknown[];
+      lastMovedCards?: readonly unknown[];
+      lastExiledCards?: readonly unknown[];
+      lastDiscardedCards?: readonly unknown[];
+    } | undefined;
+    const pools = [
+      recorded?.lastRevealedCards,
+      recorded?.lastMovedCards,
+      recorded?.lastExiledCards,
+      recorded?.lastDiscardedCards,
+    ];
+    for (const cards of pools) {
+      if (!Array.isArray(cards) || cards.length === 0) continue;
+      const chosen = cards[cards.length - 1];
+      const mv = getCardManaValue((chosen as { card?: unknown })?.card || chosen);
+      if (Number.isFinite(mv as number)) return mv as number;
+    }
+    return null;
+  };
+  const manaValueOfThatCard = (): number | null => {
+    const recorded = manaValueOfRecordedCard();
+    if (recorded !== null) return recorded;
+    const ref = getSourceRef();
+    if (!ref) return null;
+    const sourceMv = getCardManaValue((ref as { card?: unknown })?.card || ref);
+    return Number.isFinite(sourceMv as number) ? (sourceMv as number) : null;
+  };
+
   {
-    const m = raw.match(/^x is that card'?s mana value$/i);
+    const m = raw.match(/^x is the sacrificed (?:creature|artifact|permanent|land|enchantment|planeswalker)'s mana value$/i);
     if (m) {
-      const ref = getSourceRef();
-      if (!ref) return null;
-      const mv = getCardManaValue((ref as any)?.card || ref);
-      return Number.isFinite(mv as number) ? (mv as number) : null;
+      const snapshot = resolveLastSacrificedSnapshot('card');
+      const manaValue = snapshot?.manaValue;
+      if (typeof manaValue !== 'number' || !Number.isFinite(manaValue)) return null;
+      return manaValue;
     }
   }
 
   {
+    const m = raw.match(/^x is that card'?s mana value$/i);
+    if (m) return manaValueOfThatCard();
+  }
+
+  {
     const m = raw.match(/^x is (?:the )?(?:mana value of the exiled card|exiled card'?s mana value|revealed card'?s mana value|discarded card'?s mana value)$/i);
-    if (m) {
-      const ref = getSourceRef();
-      if (!ref) return null;
-      const mv = getCardManaValue((ref as any)?.card || ref);
-      return Number.isFinite(mv as number) ? (mv as number) : null;
-    }
+    if (m) return manaValueOfThatCard();
   }
 
   {
@@ -386,7 +419,7 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
   }
 
   {
-    const m = raw.match(/^x is (that|this|its) (creature|permanent|artifact|enchantment|planeswalker|card)'?s (power|toughness|mana value|intensity)$/i);
+    const m = raw.match(/^x is (that|this|its) (creature|permanent|artifact|enchantment|planeswalker|card)['\u2019]?s (power|toughness|mana value|intensity)$/i);
     if (m) {
       const refWord = String(m[1] || '').toLowerCase();
       const objectWord = String(m[2] || '').toLowerCase();
@@ -404,21 +437,58 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
         refId = String(targetCreatureId);
       }
 
+      const movedOfType = (): any => (Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : []).find((card: any) => {
+        if (objectWord === 'card' || objectWord === 'permanent') return true;
+        return String(typeLineLower(card) || '').toLowerCase().includes(objectWord);
+      });
       if (!refId) {
+        if (statWord === 'mana value') {
+          const movedMv = getCardManaValue((movedOfType() as any)?.card || movedOfType());
+          if (movedMv !== null) return movedMv;
+        }
         if (!snapshot || statWord === 'intensity') return null;
         if (statWord === 'mana value') return snapshot.manaValue;
         return statWord === 'power' ? snapshot.power : snapshot.toughness;
       }
       const target = (battlefield.find((p: any) => String(p?.id || '').trim() === refId)
+        ?? findObjectById(refId)
+        ?? (state ? findObjectByIdAcrossZones(state, refId) : null)
         ?? (refWord !== 'that' ? getSourceLastKnownPermanent(state, ctx) : null)) as any;
       if (!target) {
+        if (statWord === 'mana value') {
+          const movedMv = getCardManaValue((movedOfType() as any)?.card || movedOfType());
+          if (movedMv !== null) return movedMv;
+        }
+        if (statWord === 'power' || statWord === 'toughness') {
+          const moved = movedOfType();
+          const movedStat = moved
+            ? Number(statWord === 'power'
+              ? (moved.power ?? moved.card?.power)
+              : (moved.toughness ?? moved.card?.toughness))
+            : NaN;
+          if (Number.isFinite(movedStat)) return movedStat;
+        }
         if (!snapshot || statWord === 'intensity') return null;
         if (statWord === 'mana value') return snapshot.manaValue;
         return statWord === 'power' ? snapshot.power : snapshot.toughness;
       }
 
       if (statWord === 'mana value') {
-        return getCardManaValue(target?.card || target);
+        const targetType = String(typeLineLower(target) || '').toLowerCase();
+        const wantsSpecificType = objectWord !== 'card' && objectWord !== 'permanent';
+        const targetMatches = !wantsSpecificType || targetType.includes(objectWord);
+        const targetMv = getCardManaValue(target?.card || target);
+        if (targetMatches && targetMv !== null) return targetMv;
+        const moved = (Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : []).find((card: any) => {
+          if (!wantsSpecificType) return true;
+          return String(typeLineLower(card) || '').toLowerCase().includes(objectWord);
+        });
+        const movedMv = moved ? getCardManaValue((moved as any)?.card || moved) : null;
+        if (movedMv !== null) return movedMv;
+        const source = getSourceRef();
+        const sourceMv = source ? getCardManaValue((source as any)?.card || source) : null;
+        if (sourceMv !== null) return sourceMv;
+        return targetMv;
       }
 
       if (statWord === 'intensity') {

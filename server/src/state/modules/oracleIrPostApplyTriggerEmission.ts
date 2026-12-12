@@ -145,6 +145,7 @@ export function emitTriggersAfterOracleIRApply(
     const noncombatDamagedPlayerIds: string[] = [];
     const noncombatDamagedPermanentIds: string[] = [];
     const noncombatDamageByPermanent: Record<string, number> = {};
+    const noncombatDamageByPlayer: Record<string, number> = {};
 
     // Life gain / loss
     const playerIds = new Set<string>([
@@ -171,6 +172,7 @@ export function emitTriggersAfterOracleIRApply(
             queueDealsDamageToPlayerTriggersFromPermanent(ctx, sourcePermanentId, playerId, lost);
           }
           noncombatDamagedPlayerIds.push(playerId);
+          noncombatDamageByPlayer[playerId] = lost;
           queuePlayerDealtNoncombatDamageIR(ctx, { damagedPlayerId: playerId, damageAmount: lost });
         }
       }
@@ -246,6 +248,7 @@ export function emitTriggersAfterOracleIRApply(
         playerIds: noncombatDamagedPlayerIds,
         permanentIds: noncombatDamagedPermanentIds,
         permanentDamage: noncombatDamageByPermanent,
+        playerDamage: noncombatDamageByPlayer,
       });
     }
     if (sourcePermanentId && damageSourceOnBattlefield && anyNoncombatDamage) {
@@ -260,6 +263,7 @@ export function emitTriggersAfterOracleIRApply(
         playerIds: noncombatDamagedPlayerIds,
         permanentIds: noncombatDamagedPermanentIds,
         permanentDamage: noncombatDamageByPermanent,
+        playerDamage: noncombatDamageByPlayer,
         legacyEffects,
       });
     }

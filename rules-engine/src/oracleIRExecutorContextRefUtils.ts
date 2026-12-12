@@ -19,18 +19,20 @@ export function getContextSourceObject(
 ): any | null {
   const sourceId = getContextSourceId(ctx);
   const found = sourceId ? findObjectById(sourceId) : null;
-  const colors = Array.isArray(ctx?.sourceManaColorsSpent)
+  const hasColorList = Array.isArray(ctx?.sourceManaColorsSpent);
+  const colors = hasColorList
     ? ctx.sourceManaColorsSpent.map((item) => String(item || '').trim()).filter(Boolean)
     : [];
   const spent = Number(ctx?.sourceManaSpentTotal);
   const spentOk = Number.isFinite(spent);
-  const colorPatch = colors.length > 0 ? { manaColorsSpent: colors } : {};
+  // A paid spell with no colored mana spent (Together as One's {6}) is 0 colors, not unknown.
+  const colorPatch = hasColorList || spentOk ? { manaColorsSpent: colors } : {};
   const spentPatch = spentOk ? { manaSpentTotal: Math.max(0, spent) } : {};
   if (found) {
-    if (!colors.length && !spentOk) return found;
+    if (!hasColorList && !spentOk) return found;
     return { ...found, ...spentPatch, ...colorPatch };
   }
-  if (!spentOk && colors.length === 0) return null;
+  if (!spentOk && !hasColorList) return null;
   return {
     id: sourceId || undefined,
     name: ctx?.sourceName,

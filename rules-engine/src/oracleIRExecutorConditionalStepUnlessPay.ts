@@ -159,13 +159,20 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
   }
 
   {
-    const discardedThisWayMatch = normalizedRaw.match(/^a[n]?\s+(.+?)\s+card\s+was\s+discarded\s+this\s+way$/i);
+    const discardedThisWayMatch = normalizedRaw.match(/^(?:a card|a[n]?\s+(.+?)\s+card)\s+was\s+discarded\s+this\s+way$/i);
     if (discardedThisWayMatch) {
       if (lastActionOutcome?.kind === 'impossible') return false;
       const descriptor = String(discardedThisWayMatch[1] || '').trim().toLowerCase();
       const discardedCards = resolveAntecedentDiscardedCards(ctx, { lastDiscardedCards }) as any[];
-      if (discardedCards.length > 0) {
-        return discardedCards.some((card: any) => matchesCardTypeDescriptor(card, descriptor));
+      const movedAfterDiscard = discardedCards.length > 0
+        ? discardedCards
+        : [
+            ...(Array.isArray(lastMovedCards) ? lastMovedCards : []),
+            ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+          ];
+      if (movedAfterDiscard.length > 0) {
+        if (!descriptor) return true;
+        return movedAfterDiscard.some((card: any) => matchesCardTypeDescriptor(card, descriptor));
       }
       if (lastActionOutcome?.stepKind !== 'discard') return false;
       return false;
@@ -206,7 +213,10 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
       if (!hasRecentExile) return null;
 
       const rawDescriptor = String(exiledThisWayMatch[1] || '').trim().toLowerCase();
-      const descriptor = rawDescriptor.replace(/^an?\s+/i, '').trim();
+      const descriptor = rawDescriptor
+        .replace(/^(?:at least one|one or more)\s+/i, '')
+        .replace(/^an?\s+/i, '')
+        .trim();
       if (!descriptor || rawDescriptor === 'a' || rawDescriptor === 'an') return movedCards.length > 0;
       return movedCards.some((card: any) => matchesCardTypeDescriptor(card, descriptor));
     }

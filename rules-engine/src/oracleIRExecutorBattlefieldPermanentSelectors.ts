@@ -303,6 +303,31 @@ export function resolveGrantTemporaryMassTargets(
     return matches.length > 0 ? matches : null;
   }
 
+  if (/^(?:all )?creatures of that type$/i.test(effectiveTargetText)) {
+    const chosenType = String(ctx.selectorContext?.chosenCreatureType || (ctx as { chosenCreatureType?: string }).chosenCreatureType || '').trim().toLowerCase();
+    if (!chosenType) return null;
+    const matches = battlefield.filter(
+      (perm) =>
+        permanentMatchesSelector(
+          perm,
+          { kind: 'battlefield_selector', types: ['creature'], controllerFilter: 'any' },
+          ctx,
+        ) && typeLineHasSubtype(perm, chosenType),
+    );
+    return matches.length > 0 ? matches : null;
+  }
+
+  if (/^the other$/i.test(effectiveTargetText)) {
+    const chosenIds = [
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ...(Array.isArray(ctx.chosenObjectIds) ? ctx.chosenObjectIds : []),
+      ...collectBoundBattlefieldIds(ctx),
+    ].map((id) => String(id || '').trim()).filter(Boolean);
+    const uniqueIds = [...new Set(chosenIds)];
+    const stillThere = battlefield.filter((perm) => uniqueIds.includes(String((perm as any)?.id || '').trim()));
+    return stillThere.length === 1 ? stillThere : null;
+  }
+
   if (/^creatures of the chosen creature type you control$/i.test(effectiveTargetText)) {
     const chosenType = String(ctx.selectorContext?.chosenCreatureType || '').trim().toLowerCase();
     if (!chosenType) return null;

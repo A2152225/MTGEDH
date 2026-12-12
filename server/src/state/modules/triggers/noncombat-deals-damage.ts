@@ -29,6 +29,8 @@ export type NoncombatDamageRecipients = {
   readonly amount?: number;
   /** Applied damage for each permanent recipient, keyed by permanent id. */
   readonly permanentDamage?: Readonly<Record<string, number>>;
+  /** Applied damage for each player recipient, keyed by player id. */
+  readonly playerDamage?: Readonly<Record<string, number>>;
   /** The spell's only target, when that target is one creature. */
   readonly singleCreatureTargetId?: string;
 };
@@ -47,6 +49,7 @@ export function emitNoncombatDamageEvent(ctx: any, event: {
   playerIds?: readonly string[];
   permanentIds?: readonly string[];
   permanentDamage?: Readonly<Record<string, number>>;
+  playerDamage?: Readonly<Record<string, number>>;
 }): any[] {
   try {
     if (!ctx || ctx.isReplaying) return [];
@@ -83,6 +86,7 @@ export function emitNoncombatDamageEvent(ctx: any, event: {
       permanentIds: (event.permanentIds || []).map(String),
       legacyEffects,
       ...(event.permanentDamage ? { permanentDamage: event.permanentDamage } : {}),
+      ...(event.playerDamage ? { playerDamage: event.playerDamage } : {}),
       ...(pseudoSource ? { pseudoSource } : {}),
       ...(pseudoSource?.singleCreatureTargetId ? { singleCreatureTargetId: String(pseudoSource.singleCreatureTargetId) } : {}),
     });
@@ -173,6 +177,15 @@ export function queueNoncombatDealsDamageTriggers(ctx: any, damageSourceId: stri
       damageSourcePermanentIds: [String(damageSource.id)],
       ...(trigger.recipientPlayerId ? { damagedPlayerId: trigger.recipientPlayerId } : {}),
       damageKind: 'noncombat',
+      ...(() => {
+        const dealt = trigger.recipientPlayerId
+          ? recipients.playerDamage?.[trigger.recipientPlayerId] ?? recipients.amount
+          : recipients.amount;
+        return dealt != null && Number.isFinite(Number(dealt)) ? { damageAmount: Math.max(0, Number(dealt)) } : {};
+      })(),
+      ...(trigger.recipientPlayerId && /\bthat player controls\b/i.test(effect)
+        ? { reflexiveTargetBounds: { controllerId: trigger.recipientPlayerId } }
+        : {}),
     };
     const stackItem: any = {
       id: triggerId,

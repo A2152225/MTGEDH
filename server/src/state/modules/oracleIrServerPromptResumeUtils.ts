@@ -94,6 +94,18 @@ export function attachOracleIrResumeMetadata(
     };
   }
 
+  const sourceObjectType = params.irCtx?.sourceObjectType === 'spell' || params.irCtx?.sourceObjectType === 'ability'
+    ? params.irCtx.sourceObjectType
+    : undefined;
+  const alternateCostPaid = params.irCtx?.alternateCostPaid;
+  const paidAlternateCostRaw = String(params.irCtx?.paidAlternateCostRaw || '').trim();
+  const chosenObjectIds = [...new Set([
+    params.irCtx?.targetPermanentId,
+    params.irCtx?.targetCreatureId,
+    params.irCtx?.selectorContext?.targetPermanentId,
+    ...(Array.isArray(params.irCtx?.selectorContext?.chosenObjectIds) ? params.irCtx.selectorContext.chosenObjectIds : []),
+  ].map((id) => String(id || '').trim()).filter(Boolean))];
+  const targetPermanentId = String(params.irCtx?.targetPermanentId || params.irCtx?.selectorContext?.targetPermanentId || '').trim();
   return {
     ...payload,
     ...xValuePayload,
@@ -102,6 +114,11 @@ export function attachOracleIrResumeMetadata(
     oracleIrControllerId: params.controller,
     oracleIrSourceId: params.sourceId,
     oracleIrSourceName: params.sourceName,
+    ...(sourceObjectType ? { oracleIrSourceObjectType: sourceObjectType } : {}),
+    ...(typeof alternateCostPaid === 'boolean' ? { oracleIrAlternateCostPaid: alternateCostPaid } : {}),
+    ...(paidAlternateCostRaw ? { oracleIrPaidAlternateCostRaw: paidAlternateCostRaw } : {}),
+    ...(chosenObjectIds.length > 0 ? { oracleIrChosenObjectIds: chosenObjectIds } : {}),
+    ...(targetPermanentId ? { oracleIrTargetPermanentId: targetPermanentId } : {}),
   };
 }
 
@@ -119,4 +136,46 @@ export function findSkippedOracleStep(
 export function isOracleIrPlayerChoiceGap(gap: { reasonCode?: string }): boolean {
   const reason = String(gap.reasonCode || '');
   return reason === 'player_choice_required' || reason === 'optional_step_requires_player_choice';
+}
+
+function normalizeIdList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) => {
+      if (typeof entry === 'string') return entry.trim();
+      if (entry && typeof entry === 'object') {
+        return String((entry as { id?: string }).id || '').trim();
+      }
+      return '';
+    })
+    .filter(Boolean);
+}
+
+/** Scry/surveil answers replace the selector context. Keep the cast targets that were stored on the prompt. */
+export function scrySurveilResumeSelection(
+  stepKind: 'scry' | 'surveil',
+  selections: unknown,
+  carriedChosenObjectIds: unknown,
+): { readonly selectorContext: Record<string, unknown>; readonly chosenObjectIds?: string[] } | null {
+  if (!selections || typeof selections !== 'object' || Array.isArray(selections)) return null;
+  const record = selections as Record<string, unknown>;
+  const keepTopOrder = normalizeIdList(record.keepTopOrder);
+  let ordering: Record<string, unknown> | null = null;
+  if (stepKind === 'scry') {
+    const bottomOrder = normalizeIdList(record.bottomOrder);
+    if (keepTopOrder.length + bottomOrder.length === 0) return null;
+    ordering = { keepTopOrder, bottomOrder, scryResolutionComplete: true };
+  } else {
+    const toGraveyard = normalizeIdList(record.toGraveyard);
+    if (keepTopOrder.length + toGraveyard.length === 0) return null;
+    ordering = { keepTopOrder, toGraveyard, surveilResolutionComplete: true };
+  }
+  const carried = normalizeIdList(carriedChosenObjectIds);
+  return {
+    selectorContext: {
+      ...ordering,
+      ...(carried.length > 0 ? { chosenObjectIds: carried } : {}),
+    },
+    ...(carried.length > 0 ? { chosenObjectIds: carried } : {}),
+  };
 }

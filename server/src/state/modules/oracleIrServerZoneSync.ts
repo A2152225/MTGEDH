@@ -627,15 +627,32 @@ export function maybeResumeOracleIRStepsAfterResolution(
     }
 
     const resumeContext = buildOracleIrResumeContextFromResolutionStep(step);
+    let lastMovedCards: unknown[] | undefined;
+    try {
+      const parsedMoved = JSON.parse(String(step?.oracleIrLastMovedCardsJson || '[]'));
+      if (Array.isArray(parsedMoved) && parsedMoved.length > 0) lastMovedCards = parsedMoved;
+    } catch {
+      lastMovedCards = undefined;
+    }
     // A paid "may" prompt carries the card the ability looked at ("put it into ..."); its option ids are not objects.
     const antecedentIds = Array.isArray(step?.oracleIrAntecedentCardIds)
       ? (step.oracleIrAntecedentCardIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
       : [];
 
+    const sourceObjectType = step?.oracleIrSourceObjectType === 'spell' || step?.oracleIrSourceObjectType === 'ability'
+      ? step.oracleIrSourceObjectType
+      : undefined;
+    const alternateCostPaid = step?.oracleIrAlternateCostPaid === true || step?.oracleIrAlternateCostPaid === false
+      ? step.oracleIrAlternateCostPaid
+      : undefined;
+    const paidAlternateCostRaw = String(step?.oracleIrPaidAlternateCostRaw || '').trim();
     return resumeOracleIRRemainingStepsFromResolution(ctx, {
       controller: String(step?.oracleIrControllerId || step?.playerId || '').trim() as PlayerID,
       sourceId: String(step?.oracleIrSourceId || step?.sourceId || '').trim() || undefined,
       sourceName: String(step?.oracleIrSourceName || step?.sourceName || '').trim() || undefined,
+      ...(sourceObjectType ? { sourceObjectType } : {}),
+      ...(typeof alternateCostPaid === 'boolean' ? { alternateCostPaid } : {}),
+      ...(paidAlternateCostRaw ? { paidAlternateCostRaw } : {}),
       steps: remainingSteps,
       ...(String(step?.oracleIrTargetPlayerId || '').trim()
         ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
@@ -655,6 +672,7 @@ export function maybeResumeOracleIRStepsAfterResolution(
       ...(Number.isFinite(Number(step?.oracleIrReferenceAmount))
         ? { referenceAmount: Math.max(0, Math.floor(Number(step.oracleIrReferenceAmount))) }
         : {}),
+      ...(lastMovedCards ? { lastMovedCards } : {}),
       triggerItem: String(step?.copyTriggeredAbilityTriggeringStackItemId || '').trim()
         ? {
             id: String(step?.copyTriggeredAbilityTriggerStackItemId || '').trim() || undefined,

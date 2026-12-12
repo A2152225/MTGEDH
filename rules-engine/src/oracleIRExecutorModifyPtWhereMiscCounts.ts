@@ -131,7 +131,19 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of creatures you control with defender$/i);
+    const m = raw.match(/^x is the number of creatures? attacking you$/i);
+    if (m) {
+      return (battlefield as any[]).filter((perm) => {
+        if (String(perm?.controller || '').trim() === String(controllerId || '').trim()) return false;
+        if (!hasExecutorClass(perm, 'creature') || !isAttackingObject(perm)) return false;
+        const attackingPlayerId = String(perm?.attackingPlayerId || perm?.defendingPlayerId || '').trim();
+        return !attackingPlayerId || attackingPlayerId === String(controllerId || '').trim();
+      }).length;
+    }
+  }
+
+  {
+    const m = raw.match(/^x is the number of creatures (?:you control with defender|with defender you control)$/i);
     if (m) {
       return controlled.filter((p: any) => hasExecutorClass(p, 'creature') && hasDefender(p)).length;
     }

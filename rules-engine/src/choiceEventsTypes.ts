@@ -94,6 +94,19 @@ export interface TargetSelectionEvent extends BaseChoiceEvent {
   readonly minTargets: number;
   readonly maxTargets: number;
   readonly targetDescription: string;
+  /** One selection per graveyard owner ("for each player, choose a card in that player's graveyard"). */
+  readonly targetGrouping?: {
+    readonly groupBy: 'controller';
+    readonly minTargetsPerGroup: number;
+    readonly maxTargetsPerGroup: number;
+    readonly groups: readonly {
+      readonly playerId: string;
+      readonly label?: string;
+      readonly targets: readonly ChoiceOption[];
+      readonly minTargets: number;
+      readonly maxTargets: number;
+    }[];
+  };
 }
 
 export interface ModeSelectionEvent extends BaseChoiceEvent {

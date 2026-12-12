@@ -60,6 +60,7 @@ export function buildSelfSourceLastKnownSnapshot(game: any, perm: any): Record<s
     colors: Array.isArray(perm?.card?.colors) ? [...perm.card.colors] : [],
     counters: perm?.counters && typeof perm.counters === 'object' ? { ...perm.counters } : undefined,
     isToken: perm?.isToken === true ? true : undefined,
+    attachedTo: String(perm?.attachedTo || '').trim() || undefined,
     card: perm?.card && typeof perm.card === 'object' ? { ...perm.card } : undefined,
   };
 }

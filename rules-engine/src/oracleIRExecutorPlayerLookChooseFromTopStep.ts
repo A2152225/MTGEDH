@@ -68,7 +68,7 @@ export function buildLookChooseFromTopSelectionOptions(
   const player = state.players.find(entry => entry.id === playerId) as any;
   if (!player) return null;
 
-  const library = Array.isArray(player.library) ? player.library : [];
+  const library = readPlayerZoneCards(state, playerId, player, 'library');
   const lookedCount = Math.max(0, Math.min(library.length, amount | 0));
   if (lookedCount <= 0) return null;
 

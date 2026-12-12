@@ -520,9 +520,8 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
 
   if (normalizedRaw === 'that spell is countered this way') {
     if (lastActionOutcome?.kind === 'impossible') return false;
-    if (lastActionOutcome?.stepKind === 'counter_spell' && lastActionOutcome.kind === 'applied') return true;
-    if (lastActionOutcome?.stepKind === 'counter_spell') return false;
-    return null;
+    // Reached after the counter sentence. Decline or a paid unless means it was not countered.
+    return lastActionOutcome?.stepKind === 'counter_spell' && lastActionOutcome.kind === 'applied';
   }
 
   if (

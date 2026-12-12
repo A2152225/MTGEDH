@@ -9,7 +9,10 @@
 import type { GameContext } from '../context.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import { applyOracleIRStepsToGameState } from '../../../../rules-engine/src/oracleIRExecutor.js';
-import { permanentMatchesChooseThenSacrificeKeepTypes } from '../../../../rules-engine/src/oracleIRExecutorEachPlayerChooseSacrificeRest.js';
+import {
+  permanentMatchesChooseThenSacrificeKeepTypes,
+  permanentMatchesSacrificePool,
+} from '../../../../rules-engine/src/oracleIRExecutorEachPlayerChooseSacrificeRest.js';
 import { runSBA } from './counters_tokens.js';
 import { sacrificePermanent } from './upkeep-triggers.js';
 
@@ -21,6 +24,9 @@ export type ChooseThenSacrificeRestBatch = {
   keepTypes: string[];
   keepCount: number;
   upTo: boolean;
+  sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
+  keepSlots?: string[];
+  keepSlotKind?: 'type' | 'basic_land_type' | 'subtype';
   affectedPlayerIds: string[];
   expectedPlayerIds: string[];
   choices: Record<string, string[]>;
@@ -111,6 +117,7 @@ export function sacrificeUnkeptChooseThenSacrificeRest(
   ctx: GameContext,
   args: {
     keepTypes: readonly string[];
+    sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
     affectedPlayerIds: readonly string[];
     choices: Record<string, readonly string[]>;
   },
@@ -123,7 +130,10 @@ export function sacrificeUnkeptChooseThenSacrificeRest(
     const battlefield = Array.isArray(ctx.state?.battlefield) ? ctx.state.battlefield : [];
     const victims = battlefield.filter((permanent: any) => {
       if (String(permanent?.controller || '').trim() !== playerId) return false;
-      if (!permanentMatchesChooseThenSacrificeKeepTypes(permanent, args.keepTypes)) return false;
+      const inPool = args.sacrificePool
+        ? permanentMatchesSacrificePool(permanent, args.sacrificePool)
+        : permanentMatchesChooseThenSacrificeKeepTypes(permanent, args.keepTypes);
+      if (!inPool) return false;
       const id = String(permanent?.id || '').trim();
       return Boolean(id) && !kept.has(id);
     });

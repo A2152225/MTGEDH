@@ -38,6 +38,7 @@ import { extractOracleCardLookupKeys } from './oracleIrCompiledOverlayLookup.js'
 import { debug, debugWarn } from '../../utils/debug.js';
 import { normalizeOracleIrSelectedModeIds } from './oracleIrModeSelection.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
+import { parseRatherThanPayThisSpellManaCost } from './alternate-costs.js';
 import { isSpellEffectOwnedByOracleIrPrimary } from './oracleIrSpellLegacyRouting.js';
 import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
 import { applyInstantSorceryGraveyardConditionalTokenRider } from './stackResolveSpellPostCategorizeRidersUtils.js';
@@ -114,6 +115,41 @@ function readSourceGrantedAbilities(sourceItem: any): string[] | undefined {
   return names.length > 0 ? names : undefined;
 }
 
+function exiledCostCardsContext(params: TryResolveSpellViaOracleIRParams): { lastExiledCards?: readonly any[] } {
+  const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
+  const raw = (params.sourceItem as any)?.exiledCostCards ?? (card as any)?.exiledCostCards;
+  return Array.isArray(raw) && raw.length > 0 ? { lastExiledCards: raw } : {};
+}
+
+function discardedCostCardsContext(params: TryResolveSpellViaOracleIRParams): { lastDiscardedCards?: readonly any[] } {
+  const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
+  const raw = (params.sourceItem as any)?.discardedCostCards ?? (card as any)?.discardedCostCards;
+  return Array.isArray(raw) && raw.length > 0 ? { lastDiscardedCards: raw } : {};
+}
+
+function readRevealedCostCards(params: TryResolveSpellViaOracleIRParams): { lastRevealedCards?: readonly any[] } {
+  const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
+  const raw = (params.sourceItem as any)?.revealedCostCards ?? (card as any)?.revealedCostCards;
+  return Array.isArray(raw) && raw.length > 0 ? { lastRevealedCards: raw } : {};
+}
+
+function ratherThanPayCostContext(params: TryResolveSpellViaOracleIRParams): {
+  alternateCostPaid?: boolean;
+  paidAlternateCostRaw?: string;
+} {
+  const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
+  const oracle = String(params.oracleText || card?.oracle_text || (card as any)?.oracleText || '');
+  const ratherThan = parseRatherThanPayThisSpellManaCost(oracle);
+  if (!ratherThan) return {};
+  const altId = String(
+    (params.sourceItem as any)?.alternateCostId || (card as any)?.alternateCostId || '',
+  ).trim().toLowerCase();
+  if (altId === 'alternate') {
+    return { alternateCostPaid: true, paidAlternateCostRaw: ratherThan };
+  }
+  return { alternateCostPaid: false };
+}
+
 function buildSpellIrContext(
   params: TryResolveSpellViaOracleIRParams,
   targetBinding: ReturnType<typeof inferOracleIrTargetBinding>,
@@ -153,9 +189,13 @@ function buildSpellIrContext(
       ...(typeof (params.sourceItem as any)?.wasBargained === 'boolean'
         ? { wasBargained: (params.sourceItem as any).wasBargained as boolean }
         : {}),
+      ...ratherThanPayCostContext(params),
       ...(params.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
       ...sacrificedCostLastKnownContext(params.sourceItem),
+      ...discardedCostCardsContext(params),
+      ...exiledCostCardsContext(params),
       ...oracleIrTargetBindingToBaseContext(targetBinding),
+      ...readRevealedCostCards(params),
       selectorContext: {
         ...oracleIrTargetBindingToBaseContext(targetBinding).selectorContext,
         ...(params.chosenColor ? { chosenColor: params.chosenColor } : {}),

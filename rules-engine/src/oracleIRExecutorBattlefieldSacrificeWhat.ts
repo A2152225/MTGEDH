@@ -526,6 +526,15 @@ function inferSacrificeChoiceBounds(
     const maxTargets = max.kind === 'number' ? Math.min(max.value, candidateCount) : candidateCount;
     return { minTargets: 0, maxTargets };
   }
+  const fraction = lower.match(/\ba (half|third|quarter) of the\b/);
+  if (fraction && candidateCount > 0) {
+    const denom = fraction[1] === 'half' ? 2 : fraction[1] === 'third' ? 3 : 4;
+    const count = /rounded down/.test(lower)
+      ? Math.floor(candidateCount / denom)
+      : Math.ceil(candidateCount / denom);
+    const clamped = Math.min(Math.max(0, count), candidateCount);
+    return { minTargets: clamped, maxTargets: clamped };
+  }
   const countMatch = lower.match(/^(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i);
   if (countMatch) {
     const parsedCount = parseQuantity(String(countMatch[1] || '1'));

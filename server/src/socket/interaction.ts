@@ -80,6 +80,7 @@ import { filterLibraryCardsForSearch } from "./library-search.js";
 import { pushWheneverYouExertTriggersOntoStack } from "./exert-triggers.js";
 import { rejectActivationWithoutLegalTargets } from "./interaction-handlers/activationPreCostTargetCheck.js";
 import { announceAIActivationX } from "./interaction-handlers/activationAIAnnouncedX.js";
+import { payRevealHandActivationCost } from "./interaction-handlers/activationCostExtras.js";
 import { withActivationTargetsBeforeCosts } from "./interaction-handlers/activationTargetsBeforeCosts.js";
 import { registerManaHandlers } from "./mana-handlers.js";
 import { canPermanentBeTargetedByPlayer, matchesGraveyardCardTargetType as matchesSharedGraveyardCardTargetType, normalizeRequirementTargetType, parseAbilityTargeting, parseTargetRequirements, selectionRequiresSharedCardType } from "../rules-engine/targeting.js";
@@ -627,6 +628,10 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
     })();
 
     if (await tryHandleActivateCostPromptDiscardExileHand(activateCtx, manaCost, abilityText, requiresTap, abilityConditionText, pendingSpellCardIdForCostSelection, applyXValueToText, buildActivatedAbilityOracleTextForStack, selectedAbilityFullText, selectedAbilityOracleLine, tappedPermanentsForCost, sacrificeType, sacrificeSubtype, sacrificeCount, mustBeOther)) return;
+
+    const revealedCost = payRevealHandActivationCost(activateCtx, manaCost);
+    if (revealedCost === null) return;
+    manaCost = revealedCost;
 
     const resolvedAbilityText = applyXValueToText(abilityText, activateCtx.selectedXValue);
     const resolvedActivatedAbilityText = applyXValueToText(

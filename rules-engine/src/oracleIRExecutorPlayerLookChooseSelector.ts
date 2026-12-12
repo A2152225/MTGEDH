@@ -127,6 +127,19 @@ export function cardMatchesLookChooseSelector(
     return cardMatchesMoveZoneSingleTargetCriteria(card, structuredCriteria, undefined, 0);
   }
 
+  const powerOrLess = normalizedSelector.match(/^(.+?)\s+with\s+power\s+(\d+)\s+or\s+less$/i);
+  if (powerOrLess) {
+    const limit = Number(powerOrLess[2]);
+    const power = Number(card?.power ?? card?.card?.power);
+    if (!Number.isFinite(power) || power > limit) return false;
+    return cardMatchesLookChooseSelector(
+      card,
+      String(powerOrLess[1] || '').trim(),
+      manaValueLimitOverride,
+      chosenCreatureType,
+    );
+  }
+
   const manaValueMatch = normalizedSelector.match(/^(.+?)\s+with\s+mana\s+value\s+(x|\d+)\s+or\s+less$/i);
   const selectorWithoutManaLimit = manaValueMatch
     ? String(manaValueMatch[1] || '').trim()

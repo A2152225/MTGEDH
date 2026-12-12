@@ -4,9 +4,13 @@
  * both sides, artifacts, enchantments, a planeswalker, lands, cards in hand, library and graveyard).
  * Cards whose text names a situation the base board lacks (flying, a creature type, power,
  * counters, exile, crew, upkeep objects) get that overlay from seedSituationBoards.
+ * Counted sacrifices, typed hand and graveyard cards, and remove-N counters come from
+ * seedKeywordBoardNeeds, and only for the shortfall the base board does not already cover.
  */
 import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../shared/src/creatureTypes.js';
+import { NUMBER_WORD_PATTERN, SACRIFICE_ARTIFACT_SUBTYPES, parseNumberWord } from '../../../shared/src/textUtils.js';
 import { unfoldPrintedBracketWords } from '../../../rules-engine/src/oracleIRExecutorBattlefieldTargetReferenceText.js';
+import { countersRemovedFromSource, seedKeywordBoardNeeds } from './sweepBoardKeywordSeeds.js';
 
 export const SWEEP_P1 = 'p1';
 export const SWEEP_P2 = 'p2';
@@ -109,7 +113,7 @@ export function sourcePermanent(card: SweepCard, controller = SWEEP_P1) {
   const face = primaryFace(card);
   const handCard = sweepHandCard(card);
   const loyalty = Number.parseInt(String(face.loyalty ?? ''), 10);
-  const situation = sourceSituationCounters(String(face.oracle_text || card.oracle_text || ''));
+  const situation = sourceSituationCounters(String(face.oracle_text || card.oracle_text || ''), face.name || card.name);
   const counters = {
     ...(Number.isFinite(loyalty) ? { loyalty } : {}),
     ...(situation || {}),
@@ -120,28 +124,24 @@ export function sourcePermanent(card: SweepCard, controller = SWEEP_P1) {
 }
 
 /** Counters the source must already have so "remove / double … from this" can resolve. */
-export function sourceSituationCounters(text: string): Record<string, number> | undefined {
+export function sourceSituationCounters(text: string, cardName?: string): Record<string, number> | undefined {
   const lower = String(text || '').toLowerCase();
-  const counters: Record<string, number> = {};
+  const counters: Record<string, number> = { ...countersRemovedFromSource(lower, cardName) };
   const fromThis = /(?:from|on) (?:this|~|it)\b/.test(lower);
   // "double strike" is not "double the +1/+1 counters on this".
   const doublesOrRemovesPlusCounters = /\b(?:remove|double)\b[^.]{0,48}\+1\/\+1 counters?\b/.test(lower);
-  if (fromThis && doublesOrRemovesPlusCounters) counters['+1/+1'] = 2;
-  const named = lower.match(/\bremove (?:a|an|one|two|three|x|\d+) ([a-z][a-z ]*?) counters? from (?:this|~|it)\b/);
-  if (named) {
-    const key = named[1].replace(/\s+counter$/, '').trim().split(/\s+/)[0];
-    if (key && key !== '+1/+1') counters[key] = 2;
-  }
+  if (fromThis && doublesOrRemovesPlusCounters) counters['+1/+1'] = Math.max(counters['+1/+1'] || 0, 2);
   return Object.keys(counters).length > 0 ? counters : undefined;
 }
 
 /** Puts those counters on a permanent that entered through the real cast path. */
 export function applySourceSituationCounters(perm: any, text: string): void {
-  const extra = sourceSituationCounters(text);
+  const extra = sourceSituationCounters(text, perm?.card?.name);
   if (!extra || !perm) return;
   const counters = { ...(perm.counters || {}) };
   for (const [key, value] of Object.entries(extra)) {
-    if (!(Number(counters[key]) > 0)) counters[key] = value;
+    // Sunburst may already have put one counter on. The text still needs the seeded amount.
+    if (!(Number(counters[key]) >= value)) counters[key] = value;
   }
   perm.counters = counters;
 }
@@ -208,7 +208,33 @@ export function seedCardResourceNeeds(state: any, card: SweepCard): void {
     state.battlefield.push(permanentFrom(vanilla('p1_bf_fodder', 'Sweep Brute', 'Creature \u2014 Beast',
       { mana_cost: '{4}{G}', cmc: 5, power: power[1], toughness: power[1], colors: ['G'] }), SWEEP_P1));
   }
-  seedCardTargetNeeds(state, text);
+  const tapCost = text.match(new RegExp(String.raw`\btap\s+(\d+|${NUMBER_WORD_PATTERN}|x)\s+untapped\s+([a-z][a-z'-]+)`));
+  if (tapCost) {
+    const rawCount = tapCost[1].toLowerCase();
+    const count = rawCount === 'x' ? 2 : (parseNumberWord(rawCount) ?? 1);
+    const word = tapCost[2].replace(/s$/, '');
+    const artifactToken = (SACRIFICE_ARTIFACT_SUBTYPES as readonly string[]).includes(word);
+    const sourceCounts = new RegExp(`\\b${word}s?\\b`, 'i').test(String(card.type_line || ''));
+    const already = (state.battlefield || []).filter((perm: any) => {
+      if (perm?.controller !== SWEEP_P1 || perm.tapped) return false;
+      if (word === 'token') return perm.isToken === true || perm.card?.isToken === true;
+      return String(perm.card?.type_line || '').toLowerCase().includes(word);
+    }).length;
+    const need = Math.max(0, count - already - (sourceCounts ? 1 : 0));
+    for (let i = 0; i < need; i += 1) {
+      const title = word.charAt(0).toUpperCase() + word.slice(1);
+      if (word === 'token') {
+        seedCreature(state, SWEEP_P1, `p1_bf_tap_token_${i}`, 'Sweep Token', ['W'], { isToken: true }, { type_line: 'Token Creature — Soldier', isToken: true });
+      } else if (artifactToken) {
+        state.battlefield.push(permanentFrom(vanilla(`p1_bf_tap_${word}_${i}`, `Sweep ${title}`, `Artifact — ${title}`, { isToken: true }), SWEEP_P1, { isToken: true }));
+      } else if (word === 'gate') {
+        state.battlefield.push(permanentFrom(vanilla(`p1_bf_tap_gate_${i}`, 'Sweep Gate', 'Land — Gate', { oracle_text: '{T}: Add {C}.' }), SWEEP_P1));
+      } else {
+        seedCreature(state, SWEEP_P1, `p1_bf_tap_${word}_${i}`, `Sweep ${title}`, ['U'], {}, { type_line: `Creature — ${title}` });
+      }
+    }
+  }
+  seedCardTargetNeeds(state, text, card.name);
 }
 
 const COLOR_CODES: Array<[string, string]> = [['white', 'W'], ['blue', 'U'], ['black', 'B'], ['red', 'R'], ['green', 'G']];
@@ -234,7 +260,7 @@ function seedHandCard(state: any, pid: string, card: any): void {
  * entered-this-turn and token creatures, Equipment, and matching cards in the opponent's hand.
  * Planeswalkers and nonX creatures are already on the base board.
  */
-export function seedCardTargetNeeds(state: any, text: string): void {
+export function seedCardTargetNeeds(state: any, text: string, cardName?: string): void {
   text = unfoldPrintedBracketWords(text);
   if (!Array.isArray(state.battlefield)) return;
   if (/\bnonbasic lands?\b/.test(text)) {
@@ -255,6 +281,55 @@ export function seedCardTargetNeeds(state: any, text: string): void {
   if (/\btapped creatures?\b/.test(text)) seedCreature(state, SWEEP_P2, 'p2_bf_tapped', 'Sweep Sentry', ['R'], { tapped: true });
   if (/\battacking (?:or blocking )?creatures?\b/.test(text)) {
     seedCreature(state, SWEEP_P2, 'p2_bf_attacker', 'Sweep Raider', ['R'], { attacking: SWEEP_P1, attackedThisTurn: true });
+  }
+  if (/\bcolorless creatures?\b/.test(text)) {
+    seedCreature(state, SWEEP_P2, 'p2_bf_colorless', 'Sweep Golem', []);
+  }
+  if (/\bface-down creatures?\b/.test(text)) {
+    seedCreature(state, SWEEP_P2, 'p2_bf_facedown', 'Sweep Morph', [], { faceDown: true, isFaceDown: true });
+  }
+  if (/\bblocked creatures?\b/.test(text)) {
+    seedCreature(state, SWEEP_P2, 'p2_bf_blocked', 'Sweep Blocked', ['R'], { attacking: SWEEP_P1, attackedThisTurn: true, blocked: true, blockedThisTurn: true });
+  }
+  if (/\bunblocked creatures?\b/.test(text)) {
+    seedCreature(state, SWEEP_P2, 'p2_bf_unblocked', 'Sweep Unblocked', ['R'], { attacking: SWEEP_P1, attackedThisTurn: true });
+  }
+  for (const match of text.matchAll(/\b(attacking|blocking)\s+([a-z][a-z'-]+)(?:\s+or\s+([a-z][a-z'-]+))?/g)) {
+    const status = match[1];
+    const after = text.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 24);
+    const pid = /^\s+you control\b/.test(after) ? SWEEP_P1 : SWEEP_P2;
+    const words = [match[2], match[3]].filter((word) => word && word !== 'creature' && word !== 'or' && isCreatureTypeWord(word));
+    words.forEach((word, index) => {
+      const title = word.charAt(0).toUpperCase() + word.slice(1);
+      const flags = status === 'attacking'
+        ? { attacking: SWEEP_P1, attackedThisTurn: true }
+        : { blocking: true, blockedThisTurn: true };
+      seedCreature(state, pid, `${pid === SWEEP_P1 ? 'p1' : 'p2'}_bf_${status}_${word}_${index}`, `Sweep ${title}`, ['R'], flags, { type_line: `Creature — ${title}` });
+    });
+  }
+  if (/\btarget\b[^.]{0,80}\bmana value x\b/.test(text)) {
+    seedCreature(state, SWEEP_P2, 'p2_bf_mv1', 'Sweep Pip', [], {}, { mana_cost: '{W}', cmc: 1, colors: ['W'] });
+  }
+  const graveyardCard = text.match(/\btarget\s+([a-z][a-z'-]*)\s+cards?\s+from\s+your\s+graveyard/);
+  if (graveyardCard && state.zones?.[SWEEP_P1]?.graveyard) {
+    const word = graveyardCard[1];
+    const title = word.charAt(0).toUpperCase() + word.slice(1);
+    const typeLine = word === 'creature' ? 'Creature — Bear' : title;
+    state.zones[SWEEP_P1].graveyard.push(vanilla('p1_gy_named', `Sweep ${title}`, typeLine, { mana_cost: '{2}', cmc: 2, zone: 'graveyard' }));
+    state.zones[SWEEP_P1].graveyardCount = state.zones[SWEEP_P1].graveyard.length;
+  }
+  if (/\bsacrifice an enchantment\b/.test(text)) {
+    state.battlefield.push(permanentFrom(vanilla('p1_bf_sac_enchant', 'Sweep Oath', 'Enchantment', { mana_cost: '{1}{W}', cmc: 2, colors: ['W'] }), SWEEP_P1));
+  }
+  if (/\baura swap\b|\baura card in your hand\b/.test(text)) {
+    seedHandCard(state, SWEEP_P1, vanilla('p1_hand_aura', 'Sweep Hand Aura', 'Enchantment — Aura',
+      { oracle_text: 'Enchant creature', mana_cost: '{W}', cmc: 1, colors: ['W'] }));
+  }
+  const colorSac = text.match(/\bsacrifice (?:a|an) (white|blue|black|red|green|colorless) (?:permanent|creature|artifact|enchantment|land)\b/);
+  if (colorSac) {
+    const code = COLOR_CODES.find(([word]) => word === colorSac[1]);
+    const title = colorSac[1].charAt(0).toUpperCase() + colorSac[1].slice(1);
+    seedCreature(state, SWEEP_P1, 'p1_bf_color_sac', `Sweep ${title}`, code ? [code[1]] : []);
   }
   if (/\bcreatures? that entered (?:the battlefield )?this turn\b/.test(text)) {
     seedCreature(state, SWEEP_P2, 'p2_bf_newcomer', 'Sweep Newcomer', ['R'], { enteredThisTurn: true });
@@ -300,6 +375,7 @@ export function seedCardTargetNeeds(state: any, text: string): void {
     if (/\benchantment\b/.test(words)) seedHandCard(state, SWEEP_P2, vanilla('p2_hand_enchantment', 'Sweep Charm', 'Enchantment', { mana_cost: '{1}{W}', cmc: 2, colors: ['W'] }));
   }
   seedSituationBoards(state, text);
+  seedKeywordBoardNeeds(state, text, cardName);
 }
 
 function placeSituationPermanent(state: any, pid: string, id: string, name: string, typeLine: string,
@@ -428,7 +504,12 @@ function seedOneQualifiedSpell(state: any, lower: string): boolean {
     && !['colorless', 'multicolored', 'creature', 'noncreature', 'artifact', 'enchantment', 'instant', 'sorcery', 'planeswalker'].includes(word)
     && !word.startsWith('non'),
   );
-  let typeLine = creature ? 'Creature — Bear' : artifact ? 'Artifact' : 'Instant';
+  let typeLine = 'Instant';
+  if (words.includes('sorcery') && !words.includes('instant')) typeLine = 'Sorcery';
+  else if (words.includes('enchantment')) typeLine = 'Enchantment';
+  else if (words.includes('planeswalker')) typeLine = 'Planeswalker';
+  else if (creature) typeLine = 'Creature — Bear';
+  else if (artifact) typeLine = 'Artifact';
   if (subtype) {
     const title = subtype.charAt(0).toUpperCase() + subtype.slice(1);
     typeLine = typeLine.includes('—') ? typeLine.replace('Bear', title) : `${typeLine} — ${title}`;
@@ -443,12 +524,30 @@ function seedOneQualifiedSpell(state: any, lower: string): boolean {
       id: `sweep_stack_qualified_${controller}_card`,
       name: colorless ? 'Sweep Relic' : creature ? 'Sweep Cub' : 'Sweep Spark',
       type_line: typeLine,
-      mana_cost: colorless ? '{1}' : multicolored ? '{W}{U}' : colorWord ? QUALIFIED_SPELL_COLOR[colorWord] : '{R}',
+      mana_cost: withSeedXMana(colorless ? '{1}' : multicolored ? '{W}{U}' : colorWord ? QUALIFIED_SPELL_COLOR[colorWord] : '{R}', lower),
       cmc: multicolored ? 2 : 1,
     },
   };
   if (!state.stack.some((entry: any) => entry?.id === item.id)) state.stack.push(item);
   return true;
+}
+
+function withSeedXMana(cost: string, lower: string): string {
+  if (!/\{x\}/.test(lower) || !/mana cost/.test(lower) || /\{x\}/i.test(cost)) return cost;
+  return `{X}${cost}`;
+}
+
+/** "with a single target" and "that targets you" are only legal when the spell already has that target. */
+function seededSpellFields(lower: string): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  if (/\b(?:with a single target|targets only a single|targets you)\b/.test(lower)) {
+    fields.targets = [{ id: SWEEP_P1, type: 'player' }];
+  }
+  if (/\bwasn'?t cast\b|\bwas not cast\b/.test(lower)) {
+    fields.wasCast = false;
+    fields.isCopy = true;
+  }
+  return fields;
 }
 
 /** A spell (and, when the text asks, an ability) on the stack for counter and copy effects. */
@@ -467,16 +566,29 @@ export function seedSituationStack(state: any, text: string): void {
   const wantsInstant = mentionsSpell && (instantOrSorcery || noncreature || anySpell || !creatureSpell);
   const wantsCreature = creatureSpell || (anySpell && !instantOrSorcery && !noncreature);
   const wantsAbility = /\bability\b/.test(lower);
+  const chosenTarget = seededSpellFields(lower);
+  const abilityController = you && !opponent ? SWEEP_P1 : SWEEP_P2;
+  const abilityKind = /\btriggered abilit/.test(lower) && !/\bactivated abilit/.test(lower)
+    ? 'triggered_ability'
+    : /\bactivated abilit/.test(lower) && !/\btriggered abilit/.test(lower)
+      ? 'activated_ability'
+      : 'ability';
   const push = (item: any) => {
-    if (!state.stack.some((entry: any) => entry?.id === item.id)) state.stack.push(item);
+    const stamped = { ...item, ...chosenTarget };
+    if (stamped.card?.mana_cost) stamped.card = { ...stamped.card, mana_cost: withSeedXMana(String(stamped.card.mana_cost), lower) };
+    if (!state.stack.some((entry: any) => entry?.id === stamped.id)) state.stack.push(stamped);
   };
+  const pushAbility = () => push({
+    id: 'sweep_stack_ability', type: abilityKind, controller: abilityController, isManaAbility: false,
+    sourceName: 'Sweep Trinket', description: 'Draw a card.',
+  });
   if (seedOneQualifiedSpell(state, lower)) {
-    if (wantsAbility) {
-      push({
-        id: 'sweep_stack_ability', type: 'ability', controller: SWEEP_P2, isManaAbility: false,
-        sourceName: 'Sweep Trinket', description: 'Draw a card.',
-      });
+    if (chosenTarget.targets) {
+      for (const entry of state.stack) {
+        if (!Array.isArray(entry?.targets) || entry.targets.length === 0) entry.targets = chosenTarget.targets;
+      }
     }
+    if (wantsAbility) pushAbility();
     return;
   }
   if (wantsInstant) {
@@ -493,12 +605,7 @@ export function seedSituationStack(state: any, text: string): void {
       card: { id: 'sweep_stack_creature_card', name: 'Sweep Cub', type_line: 'Creature — Bear', mana_cost: '{1}{G}', cmc: 2, power: '2', toughness: '2' },
     });
   }
-  if (wantsAbility) {
-    push({
-      id: 'sweep_stack_ability', type: 'ability', controller: SWEEP_P2, isManaAbility: false,
-      sourceName: 'Sweep Trinket', description: 'Draw a card.',
-    });
-  }
+  if (wantsAbility) pushAbility();
 }
 
 /** Seeds the board. The swept card goes to p1's hand unless `placeOnBattlefield` is set. */

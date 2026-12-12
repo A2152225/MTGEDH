@@ -135,11 +135,24 @@ export function evaluateUnlessPaysManaStep(
       };
     }
   }
+  // A resolved "{X}" is not a cost yet. The amount the payer was offered ("{1}") is.
+  const resolvedStillX = /\{x\}/i.test(String(resolvedMana || step.mana || ''));
+  const chosenIsConcrete = Boolean(chosenAmount) && !/\{x\}/i.test(chosenAmount);
   const resolvedManaLabel = (chosenAmount && manaOptions.includes(chosenAmount))
     ? chosenAmount
-    : (resolvedMana || (chosenAmount && manaOptions.length === 0 ? chosenAmount : '') || manaOptions[0] || step.mana);
+    : (resolvedStillX && chosenIsConcrete
+      ? chosenAmount
+      : (resolvedMana || (chosenAmount && manaOptions.length === 0 ? chosenAmount : '') || manaOptions[0] || step.mana));
   const manaCost = parseSupportedManaCostString(resolvedManaLabel, Number(ctx.xValue));
   if (!manaCost) {
+    // Declining does not need a number. "I don't pay {X}" still counters the spell.
+    if (answeredChoice === 'decline') {
+      return {
+        applied: true,
+        shouldApplyNestedSteps: true,
+        log: [`Resolved unless-pays-mana step (payer declined to pay): ${step.raw}`],
+      };
+    }
     const energyAmount = parseEnergyCostAmount(resolvedManaLabel || String(step.mana || ''));
     if (energyAmount > 0) {
       return {

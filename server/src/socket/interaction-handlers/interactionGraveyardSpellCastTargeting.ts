@@ -20,6 +20,7 @@ import {
   parseTargetRequirements,
 } from "../../rules-engine/targeting.js";
 import { cardManaValue } from "../../state/utils";
+import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { persistQueuedGraveyardAbilityStepActivation } from "./interactionActivationEventPersistence.js";
 
@@ -290,9 +291,11 @@ function buildGraveyardSpellCastValidTargets(
           break;
         }
 
-        for (const ownerId of (targetReqs.graveyardScope === 'any'
-          ? players.filter((player: any) => player?.id).map((player: any) => String(player.id))
-          : [controllerId])) {
+        for (const ownerId of graveyardOwnerIdsForCardScope(
+          targetReqs.graveyardScope,
+          players.filter((player: any) => player?.id).map((player: any) => String(player.id)),
+          String(controllerId),
+        )) {
           const graveyard = graveyardCardsAreUntargetable(game.state, String(controllerId), String(ownerId)) ? [] : (Array.isArray(zones?.[ownerId]?.graveyard) ? zones[ownerId].graveyard : []);
           validTargets.push(...graveyard
             .filter((card: any) => {

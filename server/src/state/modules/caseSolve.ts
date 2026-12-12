@@ -4,13 +4,10 @@
 // (condition kind source_is_solved). Unrecognised "To solve" conditions never solve.
 // Public entry symbols: evaluateCaseSolveCondition, processCaseSolveAtEndStep.
 
+import { parseNumberWord } from '../../../../shared/src/textUtils.js';
 import { debug } from '../../utils/debug.js';
 
-const NUMBER_WORDS: Record<string, number> = {
-  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, twenty: 20,
-};
-const num = (word: string): number => NUMBER_WORDS[word.toLowerCase()] ?? (Number(word) || 0);
+const num = (word: string): number => parseNumberWord(word) ?? 0;
 const typeLineOf = (perm: any): string => String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
 const singular = (word: string): string => word.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
 

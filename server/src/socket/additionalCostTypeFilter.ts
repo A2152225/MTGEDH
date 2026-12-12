@@ -96,9 +96,49 @@ export function typeLineMatchesAdditionalCostFilter(
   return alternatives.some((token) => tokenMatchesTypes(token, types));
 }
 
+const COLOR_CODES: Record<string, string> = {
+  white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: 'C',
+};
+
+function permanentColorCodes(permanent: any): string[] {
+  const raw = permanent?.card?.colors ?? permanent?.colors ?? [];
+  return (Array.isArray(raw) ? raw : []).map((code) => String(code || '').toUpperCase());
+}
+
+function matchesColorWord(word: string, colors: string[]): boolean {
+  const code = COLOR_CODES[word];
+  if (!code) return false;
+  if (code === 'C') return colors.length === 0 || colors.every((entry) => entry === 'C');
+  return colors.includes(code);
+}
+
+/**
+ * "Sacrifice a blue permanent" keeps the color word after "permanent" is stripped.
+ * The color is on the card, not the type line.
+ * Returns null when the filter has no color word, so the type-line check still runs.
+ */
+function permanentMatchesColorQualifiedFilter(permanent: any, typeFilter: string): boolean | null {
+  if (!typeFilter) return null;
+  const alternatives = typeFilter.split(/\s+or\s+/).map((part) => part.trim()).filter(Boolean);
+  if (!alternatives.some((alt) => alt.split(/\s+/).some((word) => COLOR_CODES[word]))) return null;
+  const colors = permanentColorCodes(permanent);
+  const typeLine = permanent?.card?.type_line || permanent?.type_line || '';
+  return alternatives.some((alt) => {
+    const words = alt.split(/\s+/).filter(Boolean);
+    const colorWords = words.filter((word) => COLOR_CODES[word]);
+    const typeWords = words.filter((word) => !COLOR_CODES[word]);
+    if (colorWords.length > 0 && !colorWords.every((word) => matchesColorWord(word, colors))) return false;
+    if (typeWords.length === 0) return true;
+    return typeLineMatchesAdditionalCostFilter(typeLine, typeWords.join(' '));
+  });
+}
+
 export function permanentMatchesAdditionalCostTypeFilter(permanent: any, filter?: string | null): boolean {
   const typeLine = permanent?.card?.type_line || permanent?.type_line || '';
-  if (!typeLineMatchesAdditionalCostFilter(typeLine, filter)) return false;
+  const { typeFilter } = splitAdditionalCostQualifiers(normalizeAdditionalCostTypeFilter(filter));
+  const colorMatch = permanentMatchesColorQualifiedFilter(permanent, typeFilter);
+  const typeOk = colorMatch === null ? typeLineMatchesAdditionalCostFilter(typeLine, filter) : colorMatch;
+  if (!typeOk) return false;
   const { qualifiers } = splitAdditionalCostQualifiers(normalizeAdditionalCostTypeFilter(filter));
   return qualifiers.every((q) => {
     const value = permanentStat(permanent, q.stat);

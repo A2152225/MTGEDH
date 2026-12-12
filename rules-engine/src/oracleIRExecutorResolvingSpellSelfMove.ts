@@ -1,8 +1,7 @@
 // CR 608.2n: an instant or sorcery that tells you to move itself (exile it, shuffle it into its
 // owner's library, return it to hand, put it on the bottom) goes there instead of the graveyard.
-// While its instructions run, the spell is no longer on the stack or in any zone, so the
-// exile and move_zone handlers can't find it. This records where the spell should go;
-// the server puts it there as the spell finishes resolving.
+// While its instructions run, the exile and move_zone handlers often cannot find it.
+// This records where the spell should go; the server puts it there as the spell finishes resolving.
 // Public entries: applyResolvingSpellSelfMoveFallback, parseResolvingSpellSelfMove.
 
 import type { GameState } from '../../shared/src';
@@ -26,9 +25,14 @@ const COUNT_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
 };
 
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function parseResolvingSpellSelfMove(
   stepKind: string,
   raw: string,
+  sourceName?: string,
 ): Omit<ResolvingSpellSelfMove, 'sourceId'> | null {
   const text = String(raw || '').replace(/\s+/g, ' ').trim().replace(/[.)]+$/, '').trim();
   if (stepKind === 'exile') {
@@ -52,22 +56,19 @@ export function parseResolvingSpellSelfMove(
     if (new RegExp(String.raw`^return ${SELF} to (?:its owner's|your) hand$`, 'i').test(text)) {
       return { destination: 'hand' };
     }
+    const named = String(sourceName || '').trim();
+    if (named && new RegExp(`^return ${escapeRegex(named)} to (?:its owner's|your) hand$`, 'i').test(text)) {
+      return { destination: 'hand' };
+    }
   }
   return null;
-}
-
-function sourceIsElsewhere(state: GameState, sourceId: string): boolean {
-  const matches = (obj: any) =>
-    String(obj?.id || '').trim() === sourceId || String(obj?.card?.id || '').trim() === sourceId;
-  if (((state as any).battlefield || []).some(matches)) return true;
-  if (((state as any).stack || []).some(matches)) return true;
-  return false;
 }
 
 /**
  * Wraps an exile/move_zone handler result. When the handler skipped because it could not find
  * the source, and the source is the instant or sorcery that is resolving, the step counts as
- * done. The move happens when the spell leaves the stack.
+ * done. The move happens when the spell leaves the stack. The spell may still be on the stack
+ * while its instructions run; the server reads this record as the spell finishes resolving.
  */
 export function applyResolvingSpellSelfMoveFallback<R extends { readonly applied: boolean }>(
   result: R,
@@ -81,9 +82,8 @@ export function applyResolvingSpellSelfMoveFallback<R extends { readonly applied
   if ((ctx as any).sourceObjectType !== 'spell') return result;
   const sourceId = String(ctx.sourceId || '').trim();
   if (!sourceId) return result;
-  const parsed = parseResolvingSpellSelfMove(step.kind, String(step.raw || ''));
+  const parsed = parseResolvingSpellSelfMove(step.kind, String(step.raw || ''), String(ctx.sourceName || ''));
   if (!parsed) return result;
-  if (sourceIsElsewhere(state, sourceId)) return result;
 
   const record: ResolvingSpellSelfMove = { sourceId, ...parsed };
   const name = String(ctx.sourceName || 'This spell');

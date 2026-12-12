@@ -353,6 +353,22 @@ export function tryEvaluateExtendedProwlClause(params: ExtendedConditionalParams
     }
   }
 
+  {
+    const gyPermanentMatch = normalizedRaw.match(
+      /^there are (three|four|five|six|seven|eight|nine|ten|\d+|zero|one|two) or more permanent cards in your graveyard/i,
+    );
+    if (gyPermanentMatch) {
+      const threshold = parseSmallNumberWord(String(gyPermanentMatch[1] || ''));
+      if (threshold === null) return null;
+      const permanentCards = getGraveyardCards(nextState, controllerId).filter((card: any) => {
+        const typeLine = String(card?.type_line || '').toLowerCase();
+        if (/\b(?:instant|sorcery)\b/.test(typeLine)) return false;
+        return /\b(?:creature|land|artifact|enchantment|planeswalker|battle)\b/.test(typeLine);
+      });
+      return permanentCards.length >= threshold;
+    }
+  }
+
   if (normalizedRaw === 'no life is lost this way') {
     const lost = Number(
       (ctx as any).lifeLostThisResolution ??

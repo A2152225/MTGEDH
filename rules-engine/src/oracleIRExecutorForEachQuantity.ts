@@ -55,6 +55,53 @@ function getPlayerHandCount(state: GameState, playerId: PlayerID): number {
   return Array.isArray(player?.hand) ? player.hand.length : 0;
 }
 
+function handCardsOf(state: GameState, playerId: string): readonly unknown[] {
+  const zones = (state as any)?.zones;
+  if (playerId && Array.isArray(zones?.[playerId]?.hand)) return zones[playerId].hand;
+  const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === playerId) as any;
+  return Array.isArray(player?.hand) ? player.hand : [];
+}
+
+const REVEALED_BASIC_AND_COLOR: Record<string, { land: RegExp; landName: string; color: string; symbol: RegExp }> = {
+  mountain: { land: /\bmountain\b/, landName: 'mountain', color: 'R', symbol: /\{R\}/i },
+  forest: { land: /\bforest\b/, landName: 'forest', color: 'G', symbol: /\{G\}/i },
+  island: { land: /\bisland\b/, landName: 'island', color: 'U', symbol: /\{U\}/i },
+  swamp: { land: /\bswamp\b/, landName: 'swamp', color: 'B', symbol: /\{B\}/i },
+  plains: { land: /\bplains\b/, landName: 'plains', color: 'W', symbol: /\{W\}/i },
+};
+
+const BASIC_COLOR_NAME: Record<string, string> = {
+  R: 'red',
+  G: 'green',
+  U: 'blue',
+  B: 'black',
+  W: 'white',
+};
+
+function revealedBasicKey(word: string): string {
+  const normalized = word.toLowerCase();
+  if (normalized.startsWith('mountain')) return 'mountain';
+  if (normalized.startsWith('forest')) return 'forest';
+  if (normalized.startsWith('island')) return 'island';
+  if (normalized.startsWith('swamp')) return 'swamp';
+  if (normalized.startsWith('plain')) return 'plains';
+  return '';
+}
+
+function cardIsBasicOrColor(
+  card: unknown,
+  spec: { land: RegExp; landName: string; color: string; symbol: RegExp },
+): boolean {
+  const obj = card as any;
+  const typeLine = String(obj?.type_line || obj?.card?.type_line || '').toLowerCase();
+  const name = String(obj?.name || obj?.card?.name || '').toLowerCase();
+  if (spec.land.test(typeLine) || name === spec.landName) return true;
+  const colors = obj?.colors || obj?.card?.colors || [];
+  if (Array.isArray(colors) && colors.some((color: unknown) => String(color || '').toUpperCase() === spec.color)) return true;
+  const manaCost = String(obj?.mana_cost || obj?.manaCost || obj?.card?.mana_cost || obj?.card?.manaCost || '');
+  return spec.symbol.test(manaCost);
+}
+
 function evaluateCountExpression(
   state: GameState,
   controllerId: PlayerID,
@@ -220,6 +267,9 @@ export function tryResolveForEachReferenceAmount(
     if (multiplier === null) return null;
 
     const eachPart = String(forEachMatch[2] || '').trim();
+    if (/^players?$/i.test(eachPart)) {
+      return Math.max(0, multiplier * (Array.isArray(state.players) ? state.players.length : 0));
+    }
     if (/^(?:(?:\d+|a|an|one)\s+)?life you gained$/i.test(eachPart)) {
       const eventAmount = Number(options?.runtime?.lastReferenceAmount ?? ctx.referenceAmount);
       if (!Number.isFinite(eventAmount)) return null;
@@ -238,6 +288,39 @@ export function tryResolveForEachReferenceAmount(
         return String(perm?.attachedTo || '').trim() === hostId;
       }).length;
       return Math.max(0, multiplier * counted);
+    }
+    if (/\bexiled this way\b/i.test(eachPart)) {
+      const exiled = Array.isArray((ctx as { lastExiledCards?: readonly unknown[] }).lastExiledCards)
+        ? (ctx as { lastExiledCards: readonly unknown[] }).lastExiledCards
+        : [];
+      if (exiled.length === 0) return null;
+      const wantsCreature = /\bcreatures?\b/i.test(eachPart);
+      const wantsArtifactOrLand = /\bartifact or land\b/i.test(eachPart);
+      const counted = exiled.filter((card: any) => {
+        const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+        if (wantsArtifactOrLand) return typeLine.includes('artifact') || typeLine.includes('land');
+        if (wantsCreature) return typeLine.includes('creature');
+        return true;
+      });
+      return Math.max(0, multiplier * counted.length);
+    }
+    const revealedBasic = eachPart.match(/^(mountains?|forests?|islands?|swamps?|plains?) and (red|green|blue|black|white) cards? in it$/i);
+    if (revealedBasic) {
+      const spec = REVEALED_BASIC_AND_COLOR[revealedBasicKey(String(revealedBasic[1] || ''))];
+      if (!spec || BASIC_COLOR_NAME[spec.color] !== String(revealedBasic[2] || '').toLowerCase()) return null;
+      const revealed = [
+        ...(Array.isArray((ctx as { lastRevealedCards?: readonly unknown[] }).lastRevealedCards)
+          ? (ctx as { lastRevealedCards: readonly unknown[] }).lastRevealedCards
+          : []),
+        ...(Array.isArray((options?.runtime as { lastRevealedCards?: readonly unknown[] } | undefined)?.lastRevealedCards)
+          ? (options?.runtime as { lastRevealedCards: readonly unknown[] }).lastRevealedCards
+          : []),
+      ];
+      const playerId = String(
+        options?.targetPlayerId || ctx.selectorContext?.targetOpponentId || ctx.selectorContext?.targetPlayerId || '',
+      ).trim();
+      const hand = revealed.length > 0 ? revealed : handCardsOf(state, playerId);
+      return Math.max(0, multiplier * hand.filter((card) => cardIsBasicOrColor(card, spec)).length);
     }
     const count = evaluateCountExpression(
       state,

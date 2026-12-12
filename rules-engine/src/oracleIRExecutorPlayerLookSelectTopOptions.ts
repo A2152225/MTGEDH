@@ -11,6 +11,7 @@ import type { ModifyPtRuntime } from './oracleIRExecutorModifyPtStepHandlers';
 import { evaluateModifyPtWhereX } from './oracleIRExecutorModifyPtWhereEvaluator';
 import { getNormalizedChosenIds } from './oracleIRExecutorPlayerStepShared';
 import { quantityToNumber, resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 
 export function buildLookSelectTopSelectionOptions(
@@ -42,7 +43,7 @@ export function buildLookSelectTopSelectionOptions(
   const player = state.players.find(entry => entry.id === playerId) as any;
   if (!player) return null;
 
-  const library = Array.isArray(player.library) ? player.library : [];
+  const library = readPlayerZoneCards(state, playerId, player, 'library');
   const lookedCount = Math.max(0, Math.min(library.length, amount | 0));
   const chooseCount = Math.max(0, Math.min(lookedCount, chooseMax | 0));
   const chooseMin = Math.max(0, Math.min(chooseCount, step.chooseMin ?? (step.optional ? 0 : chooseCount)));
@@ -80,10 +81,20 @@ export function resolveLookSelectAmount(
   const whereMatch = raw.match(/\bwhere\s+x\s+is\s+(.+?)(?:\.\s|$)/i);
   if (!whereMatch) return null;
 
+  const whereText = String(whereMatch[1] || '').trim();
+  const fromClause = resolveOracleQuantity(
+    state,
+    ctx.controllerId,
+    { kind: 'reference_amount', raw: whereText },
+    ctx,
+    { runtime },
+  );
+  if (fromClause !== null) return Math.max(0, fromClause);
+
   const evaluated = evaluateModifyPtWhereX(
     state,
     ctx.controllerId,
-    `X is ${String(whereMatch[1] || '').trim()}`,
+    `X is ${whereText}`,
     undefined,
     ctx,
     runtime
@@ -98,10 +109,12 @@ export function lookSelectTopRequiresPlayerChoice(
   runtime?: ModifyPtRuntime
 ): boolean {
   if (ctx.interactivePlayerChoices === false) return false;
-  if (getNormalizedChosenIds(ctx).length > 0) return false;
   const built = buildLookSelectTopSelectionOptions(state, step, ctx, runtime);
   if (!built) return false;
   if (built.lookedCount <= 0) return false;
+  const lookedIds = new Set(built.availableCards.map((card) => String((card as { id?: string })?.id || '').trim()).filter(Boolean));
+  const chosenAmongLooked = getNormalizedChosenIds(ctx).filter((id) => lookedIds.has(id));
+  if (chosenAmongLooked.length > 0) return false;
   if (built.chooseMin < built.chooseCount) return true;
   if (step.destination === 'library_top') return built.lookedCount > 0;
   return built.lookedCount > built.chooseCount;

@@ -48,6 +48,15 @@ export async function tryHandleGraveyardSelectionOracleIrChoiceResume(
     return false;
   }
 
+  // "It gets +2/+0" / "exile that player's graveyard" follow the creature that just entered.
+  const movedPermanentIds = (Array.isArray(resumed.lastMovedBattlefieldPermanentIds)
+    ? resumed.lastMovedBattlefieldPermanentIds
+    : []
+  ).map((id) => String(id || '').trim()).filter(Boolean);
+  if (movedPermanentIds.length > 0) {
+    (step as any).oracleIrAntecedentCardIds = movedPermanentIds;
+  }
+
   maybeResumeOracleIRStepsAfterResolution(ctx, step);
   game.state = ctx.state;
   syncAllOracleIRPlayerZonesAfterResolution(ctx);

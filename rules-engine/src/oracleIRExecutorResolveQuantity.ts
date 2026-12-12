@@ -23,9 +23,13 @@ import {
 import { getCounterCountOnObject, normalizeCounterName } from './oracleIRExecutorModifyPtWhereUtils';
 import { tryResolveForEachReferenceAmount } from './oracleIRExecutorForEachQuantity';
 import { resolveSacrificedPermanentReferenceAmount } from './oracleIRExecutorSacrificedCostAmount';
+import { resolveLifeReferenceAmount } from './oracleIRExecutorLifeReferenceAmounts';
 import { resolveThatPlayerReferenceAmount } from './oracleIRExecutorThatPlayerAmount';
 import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
 import { tryEvaluateCombatDamageReferenceCount } from './oracleIRExecutorCombatDamageCounts';
+import { latestDiscardedCostCard, sumManaValueOfDiscardedCards, sumManaValueOfOtherSpellsCastThisTurn, sumManaValueOfReferencedCards } from './oracleIRExecutorReferencedCardsManaValue';
+import { tryResolveHalfLifeAmount } from './oracleIRExecutorLifeFractionAmount';
+import { readBoundCreaturePower } from './oracleIRExecutorZoneObjectLookup';
 
 import type { OracleEffectStep } from './oracleIR';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
@@ -185,6 +189,8 @@ export function resolveOracleQuantity(
     if (fromCombat !== null) return Math.max(0, fromCombat);
     const fromRevealedMv = resolveGreatestManaValueAmongRevealedThisWay(raw, ctx, runtime as any);
     if (fromRevealedMv !== null) return Math.max(0, fromRevealedMv);
+    const fromLifeReference = resolveLifeReferenceAmount(state, raw, ctx, runtime, String(controllerId || ''));
+    if (fromLifeReference !== null) return fromLifeReference;
     // "the mana value of target artifact or creature you control" (Fateful Handoff) reads the bound target.
     const boundTargetId = targetCreatureId ?? (/\bof target\b/.test(raw)
       ? String(ctx.targetCreatureId || ctx.targetPermanentId || ctx.selectorContext?.targetPermanentId || '').trim() || undefined
@@ -271,11 +277,31 @@ export function resolveOracleQuantity(
       if (power !== null) return power;
     }
 
+    const lastKnownPower = readSourceLastKnownStat(state, ctx, 'power');
+    if (lastKnownPower !== null) return lastKnownPower;
+
     return null;
   }
 
   if (qty.kind === 'reference_amount') {
     const normalized = normalizeOracleText(String(qty.raw || ''));
+    if (normalized === 'their total mana value' || normalized === 'the total mana value of those cards') {
+      return sumManaValueOfReferencedCards(state, ctx, runtime);
+    }
+    if (normalized === 'the total mana value of the discarded cards') {
+      return sumManaValueOfDiscardedCards(ctx, runtime);
+    }
+    if (normalized === "the total mana value of other spells you've cast this turn") {
+      return sumManaValueOfOtherSpellsCastThisTurn(state, ctx);
+    }
+    const halfLife = tryResolveHalfLifeAmount(state, normalized, ctx);
+    if (halfLife !== null) return halfLife;
+
+    if (normalized === "the exiled card's power") {
+      const exiled = Array.isArray(ctx.lastExiledCards) ? ctx.lastExiledCards : [];
+      const power = Number((exiled[0] as any)?.power ?? (exiled[0] as any)?.card?.power);
+      return exiled.length > 0 && Number.isFinite(power) ? Math.max(0, power) : null;
+    }
     const targetPlayerId = ctx.selectorContext?.targetPlayerId as PlayerID | undefined;
     // "draw that many cards plus one" (Valakut Awakening) is the cards just moved, plus one.
     if (normalized === 'that many cards plus one' || normalized === 'that many plus one') {
@@ -428,6 +454,11 @@ export function resolveOracleQuantity(
       }
     }
 
+    if (/^cards equal to that creature's power$/i.test(normalized)) {
+      const boundPower = readBoundCreaturePower(state, ctx);
+      if (boundPower !== null) return boundPower;
+    }
+
     if (/^cards equal to its power$/i.test(normalized)) {
       const sourcePermanent = getSourceBattlefieldPermanent(state, ctx);
       if (sourcePermanent) {
@@ -480,6 +511,9 @@ export function resolveOracleQuantity(
       if (fromZone !== null) return Math.max(0, fromZone);
       return null;
     }
+
+    const lifeReference = resolveLifeReferenceAmount(state, normalized, ctx, runtime, String(controllerId || ''));
+    if (lifeReference !== null) return lifeReference;
 
     const evaluated = evaluateWhereExpr(normalized);
     if (evaluated !== null) return evaluated;
@@ -542,6 +576,17 @@ export function resolveOracleQuantity(
       }
     }
 
+    if (subject === 'it' && qty.stat === 'power') {
+      const aura = getSourceBattlefieldPermanent(state, ctx) as any;
+      const auraType = String(aura?.card?.type_line || aura?.type_line || '').toLowerCase();
+      const hostId = String(aura?.attachedTo || '').trim();
+      if (aura && auraType.includes('aura') && hostId) {
+        const host = ((state.battlefield || []) as any[]).find((entry) => String(entry?.id || '').trim() === hostId);
+        const hostAmount = readStat(host);
+        if (hostAmount !== null) return hostAmount;
+      }
+    }
+
     if (subject === 'it' || subject === 'that_creature') {
       const antecedentIds = [
         ...(Array.isArray(ctx.lastAntecedentBattlefieldPermanentIds) ? ctx.lastAntecedentBattlefieldPermanentIds : []),
@@ -561,6 +606,13 @@ export function resolveOracleQuantity(
     }
 
     const contextualCards = collectContextualCardsLedgerFirst(ctx, runtime);
+    if (subject === 'the_discarded_card') {
+      const discarded = latestDiscardedCostCard(ctx, runtime);
+      if (discarded) {
+        const discardedAmount = readStat(discarded);
+        if (discardedAmount !== null) return discardedAmount;
+      }
+    }
     if (subject === 'the_milled_card') {
       const milled = [
         ...(Array.isArray((ctx as any).lastMilledCards) ? (ctx as any).lastMilledCards : []),
@@ -591,9 +643,14 @@ export function resolveOracleQuantity(
     if (subject === 'that_creature' || subject === 'it' || subject === 'that_card') {
       const boundIds = [
         String(ctx.targetPermanentId || '').trim(),
+        String(ctx.targetCreatureId || '').trim(),
         String(ctx.selectorContext?.targetPermanentId || '').trim(),
+        String(ctx.selectorContext?.targetCreatureId || '').trim(),
         ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
         ...(Array.isArray(ctx.chosenObjectIds) ? ctx.chosenObjectIds : []),
+        ...(Array.isArray((ctx as { lastTappedMatchingPermanentIds?: readonly unknown[] }).lastTappedMatchingPermanentIds)
+          ? (ctx as { lastTappedMatchingPermanentIds: readonly unknown[] }).lastTappedMatchingPermanentIds
+          : []),
       ]
         .map((id) => String(id || '').trim())
         .filter(Boolean);

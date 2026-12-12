@@ -25,6 +25,14 @@ describe('oracleReminderText', () => {
     expect(normalizeGameplayEffectText(text).toLowerCase()).toBe('you gain life equal to its power.');
   });
 
+  it('keeps a token-type reminder on the create sentence', () => {
+    const line = 'When this creature enters, if an opponent controls more lands than you, create a tapped Vibranium token. (It\'s an artifact with indestructible and "{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.")';
+    const stripped = stripReminderParentheticals(line);
+    expect(stripped).not.toMatch(/\.\s+with\b/i);
+    expect(stripped.toLowerCase()).toContain('vibranium token with indestructible');
+    expect(stripped).toContain('{T}: Add {C}');
+  });
+
   it('strips flying reminder parentheticals but keeps gameplay parens', () => {
     const withReminder = 'Flying (This creature can\'t be blocked except by creatures with flying.)';
     expect(stripReminderParentheticals(withReminder).toLowerCase()).toBe('flying');

@@ -48,11 +48,49 @@ export function findCardByIdAcrossState(state: GameState, sourceId: string): any
   return null;
 }
 
+function sameNameCardsForPermanents(libraryCards: readonly any[], permanents: readonly any[]): any[] {
+  const byName = new Map<string, any[]>();
+  for (const card of libraryCards) {
+    const name = normalizeOracleText(String(card?.name || ''));
+    if (!name) continue;
+    const pile = byName.get(name);
+    if (pile) pile.push(card);
+    else byName.set(name, [card]);
+  }
+  const chosen: any[] = [];
+  for (const permanent of permanents) {
+    const name = normalizeOracleText(String(permanent?.card?.name || permanent?.name || ''));
+    const pile = byName.get(name);
+    const card = pile?.shift();
+    if (card) chosen.push(card);
+  }
+  return chosen;
+}
+
+function permanentsMatchingSameNameFilter(state: GameState, ownerId: string, filter: string): any[] {
+  const wantTapped = /\btapped\b/.test(filter) && !/\buntapped\b/.test(filter);
+  const wantUntapped = /\buntapped\b/.test(filter);
+  const wantNonland = /\bnonland\b/.test(filter);
+  const typeWord = String(filter.match(/\b(artifact|creature|enchantment|planeswalker|battle|land)\b/)?.[1] || '');
+  return ((state.battlefield || []) as any[]).filter((permanent) => {
+    const controller = String(permanent?.controller || permanent?.controllerId || '').trim();
+    if (!ownerId || controller !== ownerId) return false;
+    if (wantTapped && permanent?.tapped !== true) return false;
+    if (wantUntapped && permanent?.tapped === true) return false;
+    const typeLine = normalizeOracleText(String(permanent?.card?.type_line || permanent?.type_line || ''));
+    if (wantNonland && /\bland\b/.test(typeLine)) return false;
+    if (typeWord && typeWord !== 'land' && !typeLine.includes(typeWord)) return false;
+    if (typeWord === 'land' && !/\bland\b/.test(typeLine)) return false;
+    return true;
+  });
+}
+
 export function getSearchLibraryMatches(
   library: readonly any[],
   step: Extract<OracleEffectStep, { kind: 'search_library' }>,
   state: GameState,
-  ctx: OracleIRExecutionContext
+  ctx: OracleIRExecutionContext,
+  libraryOwnerId?: string,
 ): any[] | null {
   const cards = Array.isArray(library) ? library.map(withLibrarySearchFrontFace) : [];
 
@@ -76,7 +114,13 @@ export function getSearchLibraryMatches(
   }
 
   const normalizedText = normalizeOracleText(criteria.text);
-  if (!normalizedText || normalizedText === 'card' || normalizedText === 'cards') return cards;
+  if (
+    !normalizedText
+    || normalizedText === 'card'
+    || normalizedText === 'cards'
+    || normalizedText === 'a card'
+    || normalizedText === 'any card'
+  ) return cards;
 
   const sameNameEachPermanent = normalizedText.match(
     /^one card with the same name as each of (\d+) permanents you control$/,
@@ -88,23 +132,27 @@ export function getSearchLibraryMatches(
       const controller = String(permanent?.controller || permanent?.controllerId || '').trim();
       return controllerId !== '' && controller === controllerId;
     });
-    const byName = new Map<string, any[]>();
-    for (const card of cards) {
-      const name = normalizeOracleText(String(card?.name || ''));
-      if (!name) continue;
-      const pile = byName.get(name);
-      if (pile) pile.push(card);
-      else byName.set(name, [card]);
-    }
-    const chosen: any[] = [];
-    for (const permanent of permanents) {
-      if (chosen.length >= limit) break;
-      const name = normalizeOracleText(String(permanent?.card?.name || permanent?.name || ''));
-      const pile = byName.get(name);
-      const card = pile?.shift();
-      if (card) chosen.push(card);
-    }
-    return chosen;
+    return sameNameCardsForPermanents(cards, permanents).slice(0, limit);
+  }
+
+  const eachOpponentPermanent = normalizedText.match(
+    /^one card with the same name as each (.+) target opponent controls$/,
+  );
+  if (eachOpponentPermanent) {
+    const ownerId = String(
+      libraryOwnerId
+      || ctx.selectorContext?.targetOpponentId
+      || ctx.targetOpponentId
+      || ctx.selectorContext?.targetPlayerId
+      || ctx.targetPlayerId
+      || '',
+    ).trim();
+    const permanents = permanentsMatchingSameNameFilter(
+      state,
+      ownerId,
+      String(eachOpponentPermanent[1] || ''),
+    );
+    return sameNameCardsForPermanents(cards, permanents);
   }
 
   const basicLandSearch = parseBasicLandLibrarySearchCriteria(normalizedText);
@@ -175,6 +223,12 @@ export function resolveSearchLibraryMaxResults(
   }
   if (typeof step.maxResults === 'number' && Number.isFinite(step.maxResults) && step.maxResults > 0) {
     return step.maxResults;
+  }
+  if (
+    step.criteria.kind === 'raw'
+    && /^one card with the same name as each (?!of \d)/i.test(normalizeOracleText(step.criteria.text))
+  ) {
+    return Number.MAX_SAFE_INTEGER;
   }
 
   const whereRaw = String(step.whereX?.raw || '').trim();

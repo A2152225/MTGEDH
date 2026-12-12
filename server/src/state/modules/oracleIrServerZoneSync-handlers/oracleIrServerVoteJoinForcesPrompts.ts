@@ -136,6 +136,24 @@ export function queueJoinForcesPromptsFromOracleIRResult(
       oracleIrSourceId: String(resumePayload.oracleIrSourceId || sourceId || '').trim() || undefined,
       oracleIrSourceName: String(resumePayload.oracleIrSourceName || sourceName).trim() || undefined,
     });
+    // The contribution prompts are the choice. Leaving the deferral on the state
+    // makes a finished Join Forces spell look like it skipped the payment.
+    const joinRaw = String(step.raw || '').trim().toLowerCase().replace(/[—–]/g, '-').replace(/\s+/g, ' ');
+    const dropJoinGap = (entry: any) => (
+      entry?.classification === 'player_choice'
+      && String(entry?.stepKind || '') === 'join_forces'
+      && String(entry?.raw || '').trim().toLowerCase().replace(/[—–]/g, '-').replace(/\s+/g, ' ') === joinRaw
+    );
+    const kept = (result.automationGaps || []).filter((entry) => !dropJoinGap(entry));
+    if (kept.length !== (result.automationGaps || []).length) {
+      (result as unknown as { automationGaps: typeof kept }).automationGaps = kept;
+    }
+    for (const holder of [state, (result as { state?: any }).state]) {
+      if (!holder || !Array.isArray(holder.oracleAutomationGaps)) continue;
+      const keptState = holder.oracleAutomationGaps.filter((entry: any) => !dropJoinGap(entry));
+      if (keptState.length === 0) delete holder.oracleAutomationGaps;
+      else holder.oracleAutomationGaps = keptState;
+    }
     return;
   }
 }
@@ -177,6 +195,20 @@ export function queueTemptingOfferPromptsFromOracleIRResult(
       effectDescription: effectDescription || String(step.raw || sourceName),
       logPrefix: 'oracleIR temptingOffer',
     });
+    const offerRaw = String(step.raw || '').trim();
+    const dropOfferGap = (entry: any) => (
+      entry?.classification === 'player_choice'
+      && String(entry?.stepKind || '') === 'tempting_offer'
+      && String(entry?.raw || '').trim() === offerRaw
+    );
+    const kept = (result.automationGaps || []).filter((entry) => !dropOfferGap(entry));
+    if (kept.length !== (result.automationGaps || []).length) {
+      (result as unknown as { automationGaps: typeof kept }).automationGaps = kept;
+    }
+    const stateGaps = (_state as { oracleAutomationGaps?: any[] } | null)?.oracleAutomationGaps;
+    if (Array.isArray(stateGaps)) {
+      (_state as { oracleAutomationGaps: any[] }).oracleAutomationGaps = stateGaps.filter((entry) => !dropOfferGap(entry));
+    }
     return;
   }
 }

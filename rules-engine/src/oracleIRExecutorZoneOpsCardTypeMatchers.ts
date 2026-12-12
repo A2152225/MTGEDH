@@ -10,6 +10,7 @@
  * parseCompoundCardTypeFromText here so parser leaves do not import the parent.
  */
 import { isValidCreatureType, normalizeCreatureTypeWord } from '../../shared/src/creatureTypes';
+import { parseNumberWord } from '../../shared/src/textUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 
 export type SimpleCardType =
@@ -25,6 +26,7 @@ export type SimpleCardType =
   | 'saga'
   | 'aura'
   | 'nonland'
+  | 'nonland_permanent'
   | 'noncreature_nonland_permanent'
   | 'instant_or_sorcery'
   | 'artifact_or_creature'
@@ -214,26 +216,7 @@ export function cardTypeLineIncludesTerm(card: any, term: string): boolean {
 }
 
 export function parseSmallNumberWord(text: string): number | null {
-  const lower = String(text || '').trim().toLowerCase();
-  if (!lower) return null;
-  if (/^\d+$/.test(lower)) return parseInt(lower, 10);
-  const lookup: Record<string, number> = {
-    a: 1,
-    an: 1,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-  };
-  return Number.isFinite(lookup[lower]) ? lookup[lower] : null;
+  return parseNumberWord(text);
 }
 
 export function parseSimpleCardTypeFromText(text: string): SimpleCardType | null {
@@ -244,7 +227,7 @@ export function parseSimpleCardTypeFromText(text: string): SimpleCardType | null
     .trim();
 
   if (!lower) return null;
-  if (lower === 'nonland permanent') return 'nonland';
+  if (lower === 'nonland permanent') return 'nonland_permanent';
   if (lower === 'noncreature, nonland permanent' || lower === 'noncreature nonland permanent') {
     return 'noncreature_nonland_permanent';
   }
@@ -314,6 +297,7 @@ export function cardMatchesType(card: any, type: SimpleCardType): boolean {
     return cardRepresentsPermanent(card);
   }
   if (type === 'nonland') return !typeLine.includes('land');
+  if (type === 'nonland_permanent') return cardRepresentsPermanent(card) && !typeLine.includes('land');
   if (type === 'noncreature') return !typeLine.includes('creature');
   if (type === 'noncreature_nonland_permanent') {
     return cardRepresentsPermanent(card) && !typeLine.includes('creature') && !typeLine.includes('land');

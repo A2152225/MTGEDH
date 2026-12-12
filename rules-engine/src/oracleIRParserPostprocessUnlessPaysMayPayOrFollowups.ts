@@ -56,3 +56,40 @@ export function foldUnlessPaysMayPayOrFollowups(
     return changed ? { ...ability, steps: next } : ability;
   });
 }
+
+/**
+ * "… unless that permanent's controller or that player pays {2}. If they do, …"
+ * The follow-up is the pay branch (paidSteps). The nested unless steps are the decline branch.
+ */
+export function foldUnlessPaysTheyDoFollowups(
+  abilities: readonly OracleIRAbility[],
+): OracleIRAbility[] {
+  return abilities.map((ability) => {
+    const steps = [...(ability.steps || [])];
+    if (steps.length < 2) return ability;
+    let changed = false;
+    const next: OracleEffectStep[] = [];
+    for (let index = 0; index < steps.length; index += 1) {
+      const step = steps[index];
+      const follow = steps[index + 1];
+      const followRaw = follow ? conditionRawOf(follow) : '';
+      const isPayFollowup = followRaw === 'they do' || followRaw === 'that player does';
+      if (step.kind !== 'unless_pays_mana' || !isPayFollowup || follow?.kind !== 'conditional') {
+        next.push(step);
+        continue;
+      }
+      const paidSteps = Array.isArray((follow as { steps?: readonly OracleEffectStep[] }).steps)
+        ? (follow as { steps: readonly OracleEffectStep[] }).steps
+        : [];
+      if (paidSteps.length === 0) {
+        next.push(step);
+        continue;
+      }
+      const existing = Array.isArray(step.paidSteps) ? step.paidSteps : [];
+      next.push({ ...step, paidSteps: [...existing, ...paidSteps] });
+      index += 1;
+      changed = true;
+    }
+    return changed ? { ...ability, steps: next } : ability;
+  });
+}

@@ -85,11 +85,20 @@ export function tryEvaluateModifyPtWhereBoardStateCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the number of basic land types among lands you control$/i);
+    const m = raw.match(/^x is the number of basic land types? among lands (you control|they control|that player controls)$/i);
     if (m) {
+      const whose = String(m[1] || '').toLowerCase();
+      let pool = controlled as any[];
+      if (whose !== 'you control') {
+        const targetPlayerId = String(
+          ctx?.selectorContext?.targetPlayerId || ctx?.selectorContext?.targetOpponentId || '',
+        ).trim();
+        if (!targetPlayerId) return null;
+        pool = (battlefield as any[]).filter((perm) => String(perm?.controller || '').trim() === targetPlayerId);
+      }
       const basicLandTypes = ['plains', 'island', 'swamp', 'mountain', 'forest'];
       const seen = new Set<string>();
-      for (const p of controlled as any[]) {
+      for (const p of pool) {
         const tl = typeLineLower(p);
         if (!hasExecutorClass(p, 'land')) continue;
         for (const basic of basicLandTypes) {
@@ -319,6 +328,23 @@ export function tryEvaluateModifyPtWhereBoardStateCounts(args: {
         if (String((p as any)?.controller || '').trim() !== targetPlayerId) return false;
         if (!hasExecutorClass(p, 'land')) return false;
         return (p as any)?.tapped !== true && (p as any)?.isTapped !== true;
+      }).length;
+    }
+  }
+
+  {
+    const tappedArtifacts = raw.match(/^x is the number of tapped artifacts? (?:that player controls|they control)$/i);
+    if (tappedArtifacts) {
+      const targetPlayerId = String(
+        ctx?.selectorContext?.targetPlayerId ||
+        ctx?.selectorContext?.targetOpponentId ||
+        ''
+      ).trim();
+      if (!targetPlayerId) return null;
+      return battlefield.filter((p: any) => {
+        if (String((p as any)?.controller || '').trim() !== targetPlayerId) return false;
+        if (!hasExecutorClass(p, 'artifact')) return false;
+        return (p as any)?.tapped === true || (p as any)?.isTapped === true;
       }).length;
     }
   }

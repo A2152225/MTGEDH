@@ -141,7 +141,11 @@ export function applyLookSelectTopStep(
   runtime?: ModifyPtRuntime
 ): PlayerStepHandlerResult {
   const amount = resolveLookSelectAmount(state, step, ctx, runtime);
-  const choose = quantityToNumber(step.choose, ctx);
+  // "put them back in any order" copies the looked amount onto choose. That
+  // amount is often kind `x`, which quantityToNumber cannot read; the looked
+  // count is the number of cards to reorder.
+  const choose = quantityToNumber(step.choose, ctx)
+    ?? (amount !== null && step.choose?.kind === 'x' ? amount : null);
   if (amount === null || choose === null) {
     return {
       applied: false,
@@ -173,6 +177,7 @@ export function applyLookSelectTopStep(
   let nextState = state;
   const log: string[] = [];
   const chosenCards: any[] = [];
+  const restCards: any[] = [];
   let ledgerRecordedViaBridge = false;
   const bridgeOptions = usedOracleIrServerBridge(ctx)
     ? { ctx, stepIndex: Number(ctx.currentStepIndex), stepKind: step.kind }
@@ -204,16 +209,25 @@ export function applyLookSelectTopStep(
     if (Array.isArray(result.chosen) && result.chosen.length > 0) {
       chosenCards.push(...result.chosen);
     }
+    if (Array.isArray((result as { rest?: unknown[] }).rest)) {
+      restCards.push(...((result as { rest: any[] }).rest));
+    }
     if ((result as { ledgerRecordedViaBridge?: boolean }).ledgerRecordedViaBridge) {
       ledgerRecordedViaBridge = true;
     }
   }
 
+  const chosenZone = step.destination === 'graveyard' ? 'graveyard' : 'hand';
+  const restZone = step.restDestination === 'graveyard' ? 'graveyard' : 'library';
+  const movedCards = [
+    ...chosenCards.map((card) => ({ ...card, zone: chosenZone })),
+    ...restCards.map((card) => ({ ...card, zone: restZone })),
+  ];
   return withDiscardLedgerFlags({
     applied: true,
     state: nextState,
     log,
-    ...(chosenCards.length > 0 ? { lastMovedCards: chosenCards } : {}),
+    ...(movedCards.length > 0 ? { lastMovedCards: movedCards } : {}),
   }, ledgerRecordedViaBridge);
 }
 

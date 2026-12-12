@@ -11,7 +11,7 @@ import { buildSweepSummary } from '../scripts/outcome-sweep/sweepReport.js';
 import { compareSweepRuns } from '../scripts/outcome-sweep/sweepCompare.js';
 import { parseSweepArgs } from '../scripts/outcome-sweep/sweepSelect.js';
 import { activationXValue, findZoneAbilities } from '../scripts/outcome-sweep/sweepZoneAbilities.js';
-import { seedCardResourceNeeds, seedCardTargetNeeds, seedSituationStack, sourcePermanent, sourceSituationCounters } from '../scripts/outcome-sweep/sweepBoard.js';
+import { applySourceSituationCounters, seedCardResourceNeeds, seedCardTargetNeeds, seedSituationStack, sourcePermanent, sourceSituationCounters } from '../scripts/outcome-sweep/sweepBoard.js';
 import { changeVerdict } from '../scripts/outcome-sweep/sweepPhaseCore.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -118,7 +118,15 @@ describe('outcome sweep harness gaps', () => {
     const crew = fresh();
     seedCardTargetNeeds(crew, 'crew 6');
     expect(crew.battlefield[0].card.power).toBe('6');
+    const sunburst = { counters: { '+1/+1': 1 } };
+    applySourceSituationCounters(sunburst, 'Remove a +1/+1 counter from this creature: Destroy target creature.');
+    expect(sunburst.counters['+1/+1']).toBe(2);
+    const auraHand = { battlefield: [] as any[], zones: { p1: { hand: [] as any[] } } };
+    seedCardTargetNeeds(auraHand, 'enchant creature\naura swap {2}{u}');
+    expect(auraHand.zones.p1.hand.some((card: any) => /aura/i.test(String(card.type_line || '')))).toBe(true);
     expect(sourceSituationCounters('Remove an oil counter from this creature: Draw a card.')).toEqual({ oil: 2 });
+    expect(sourceSituationCounters('Remove five charge counters from this artifact: It deals 5 damage to any target.')).toEqual({ charge: 5 });
+    expect(sourceSituationCounters('Remove one or more +1/+1 counters from Arcee: It deals that much damage.', 'Arcee, Sharpshooter')).toEqual({ '+1/+1': 2 });
     expect(sourceSituationCounters('{2}{W}: Adapt 1. (If this creature has no +1/+1 counters on it, put a +1/+1 counter on it.)\nWhenever one or more +1/+1 counters are put on this creature, it gains double strike until end of turn.')).toBeUndefined();
     expect(sourcePermanent({ name: 'Sweep Vat', type_line: 'Artifact', oracle_text: 'Remove a +1/+1 counter from this artifact: Draw a card.' } as any).counters).toEqual({ '+1/+1': 2 });
 
@@ -141,9 +149,74 @@ describe('outcome sweep harness gaps', () => {
     seedSituationStack(spirit, 'Counter target Spirit or Arcane spell.');
     expect(spirit.stack).toHaveLength(1);
     expect(spirit.stack[0].card.type_line).toBe('Instant — Spirit');
+    const sorcery = { stack: [] as any[] };
+    seedSituationStack(sorcery, 'Counter target sorcery spell.');
+    expect(sorcery.stack).toHaveLength(1);
+    expect(sorcery.stack[0].card.type_line).toBe('Sorcery');
+    const single = { stack: [] as any[] };
+    seedSituationStack(single, 'Change the target of target spell with a single target.');
+    expect(single.stack.length).toBeGreaterThan(0);
+    expect(single.stack.every((item: any) => Array.isArray(item.targets) && item.targets.length === 1)).toBe(true);
     const ability = { stack: [] as any[] };
     seedSituationStack(ability, 'Counter target activated ability.');
-    expect(ability.stack.map((item: any) => item.type)).toEqual(['ability']);
+    expect(ability.stack.map((item: any) => item.type)).toEqual(['activated_ability']);
+  });
+
+  it('seeds counted sacrifices, typed zones, tap kinds, and off-source counters from the card text', () => {
+    const board = () => ({
+      battlefield: [
+        { id: 'perm_p1_bf_creature', controller: 'p1', tapped: false, card: { type_line: 'Creature — Bear', colors: ['G'] } },
+        { id: 'perm_p1_bf_artifact', controller: 'p1', tapped: false, card: { type_line: 'Artifact Creature — Construct', colors: [] } },
+      ],
+      zones: {
+        p1: {
+          hand: [{ id: 'h0', type_line: 'Instant' }],
+          handCount: 1,
+          graveyard: [
+            { id: 'g0', type_line: 'Creature — Bear' },
+            { id: 'g1', type_line: 'Instant' },
+            { id: 'g2', type_line: 'Land' },
+            { id: 'g3', type_line: 'Artifact Creature — Construct' },
+          ],
+          graveyardCount: 4,
+        },
+        p2: { hand: [], handCount: 0, graveyard: [], graveyardCount: 0 },
+      },
+    });
+    const counted = board();
+    seedCardTargetNeeds(counted, 'sacrifice three other creatures: draw a card.');
+    expect(counted.battlefield.filter((perm: any) => String(perm.card?.type_line || '').toLowerCase().includes('creature') && perm.controller === 'p1')).toHaveLength(3);
+
+    const food = board();
+    seedCardTargetNeeds(food, 'sacrifice a food: draw a card.');
+    expect(food.battlefield.some((perm: any) => perm.isToken && /food/i.test(String(perm.card?.type_line || '')))).toBe(true);
+
+    const plain = board();
+    seedCardTargetNeeds(plain, 'destroy target creature. draw a card.');
+    expect(plain.battlefield).toHaveLength(2);
+    expect(plain.zones.p1.graveyard).toHaveLength(4);
+
+    const exile = board();
+    seedCardTargetNeeds(exile, 'exile seven cards from your graveyard: add {u}.');
+    expect(exile.zones.p1.graveyard).toHaveLength(7);
+    const legendary = board();
+    seedCardTargetNeeds(legendary, 'exile two legendary cards from your graveyard: draw a card.');
+    expect(legendary.zones.p1.graveyard.filter((card: any) => /legendary/i.test(card.type_line))).toHaveLength(2);
+
+    const discard = board();
+    seedCardTargetNeeds(discard, 'discard an artifact card: draw a card.');
+    expect(discard.zones.p1.hand.some((card: any) => /artifact/i.test(card.type_line))).toBe(true);
+
+    const marked = board();
+    seedCardTargetNeeds(marked, 'remove a +1/+1 counter from a creature you control: this creature deals 2 damage to any target.');
+    expect(marked.battlefield.find((perm: any) => perm.id === 'perm_p1_bf_creature')?.counters['+1/+1']).toBe(2);
+
+    const tapped = { battlefield: [] as any[], type_line: 'Creature — Human' };
+    seedCardResourceNeeds(tapped as any, { name: 'Baylen', type_line: 'Creature — Human', oracle_text: 'Tap X untapped tokens you control: Add one mana of any color.' } as any);
+    expect(tapped.battlefield.filter((perm: any) => perm.isToken).length).toBeGreaterThanOrEqual(2);
+    const foods = { battlefield: [] as any[] };
+    seedCardResourceNeeds(foods as any, { name: 'Apothecary', type_line: 'Creature — Human', oracle_text: 'Tap X untapped Foods you control: Create X tokens.' } as any);
+    expect(foods.battlefield.filter((perm: any) => /food/i.test(String(perm.card?.type_line || '')))).toHaveLength(2);
   });
 
   it('downgrades ok to noop when the action recorded an automation gap (sweep false-ok)', () => {

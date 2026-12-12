@@ -744,6 +744,13 @@ export function applyAddCounterStep(
   }
 
   if (resolvedTargets.length === 0) {
+    if (/\bup to\b/i.test(String((step.target as any)?.text || step.raw || ''))) {
+      return {
+        applied: true,
+        state,
+        log: [`Chose no permanent for: ${step.raw}`],
+      };
+    }
     if (isContextualMovedCardReference(normalizedTarget as any)) {
       const movedCardIds = Array.isArray(runtime?.lastMovedCards)
         ? runtime.lastMovedCards.map((card: any) => String(card?.id || '').trim()).filter(Boolean)

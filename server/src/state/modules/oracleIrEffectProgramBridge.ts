@@ -20,6 +20,7 @@ import { queuePendingPreventionFollowUps } from './preventionFollowUpQueue.js';
 import { persistEffectProgramReplayMutationsFromRun } from '../effects/effectProgramReplayMutationPersistence.js';
 import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToLibraryPrompts.js';
 import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToExilePrompts.js';
+import { queueSearchLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerLibrarySearchLookChoosePilePrompts.js';
 
 export interface EffectProgramOracleIrBridgeConfig {
   readonly irCtx: OracleIRExecutionContext;
@@ -135,6 +136,10 @@ export function bridgeOracleIrEffectProgramRunEvents(
     };
     queueHandCardToLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
     queueHandCardToExileChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
+    queueSearchLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, {
+      ...handPromptParams,
+      sourceItem: bridge.triggerItem,
+    });
     emitLifeChangeTriggersFromEffectProgramExecution(ctx, typed.execution.replayMutations);
   }
   // Shields that prevented damage during this run put their "that much" follow-ups on the stack.

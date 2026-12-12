@@ -400,6 +400,8 @@ export function parsePlayerSelector(raw: string | undefined): OraclePlayerSelect
   if (s === 'enchanted player') return { kind: 'enchanted_player' };
   if (/^enchanted\s+[a-z0-9 -]+(?:'s)?\s+controller$/.test(s)) return { kind: 'target_player' };
   if (s === 'its controller') return { kind: 'controller_of_referenced_object' };
+  // "unless that permanent's controller or that player pays {2}" (any target).
+  if (s === "that permanent's controller or that player") return { kind: 'controller_of_referenced_object' };
   if (s === 'its owner') return { kind: 'owner_of_referenced_object' };
   if (s === "its controller's") return { kind: 'controller_of_referenced_object' };
   if (s === "its owner's") return { kind: 'owner_of_referenced_object' };

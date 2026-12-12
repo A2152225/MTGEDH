@@ -198,6 +198,13 @@ export type OracleEffectStepC =
       readonly choosers: OraclePlayerSelector;
       readonly keepTypes: readonly string[];
       readonly keepCount: number;
+      /** Keep count is the fewest matching permanents any chooser controls (Balance). */
+      readonly keepEqualToFewest?: boolean;
+      /** One permanent per slot (Cataclysm, Global Ruin, a party). */
+      readonly keepSlots?: readonly string[];
+      readonly keepSlotKind?: 'type' | 'basic_land_type' | 'subtype';
+      /** Permanents in this pool that were not kept are sacrificed. */
+      readonly sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
       readonly upTo?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';

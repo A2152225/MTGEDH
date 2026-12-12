@@ -164,6 +164,17 @@ function parseKeywordsOnlyParen(inner: string): boolean {
   );
 }
 
+/** Attach lifted token abilities before the create sentence's period, not after it. */
+function spliceCreateTokenAbilityInjection(beforeParen: string, injection: string): string {
+  const trimmed = beforeParen.replace(/\s+$/, '');
+  const createIdx = trimmed.search(/\bcreates?\b/i);
+  if (createIdx < 0) return `${trimmed}${injection}`;
+  const periodRel = trimmed.slice(createIdx).indexOf('.');
+  if (periodRel < 0) return `${trimmed}${injection}`;
+  const periodAt = createIdx + periodRel;
+  return `${trimmed.slice(0, periodAt)}${injection}${trimmed.slice(periodAt)}`;
+}
+
 /**
  * Remove parenthetical regions that match known keyword reminder patterns.
  */
@@ -187,7 +198,7 @@ export function stripReminderParentheticals(text: string): string {
           const injection = formatCreateTokenAbilityInjection(lifted);
           const recent = result.slice(Math.max(0, result.length - 160));
           if (injection && !/\swith\s+indestructible\b/i.test(recent) && !recent.toLowerCase().includes(injection.trim().toLowerCase())) {
-            result += injection;
+            result = spliceCreateTokenAbilityInjection(result, injection);
           }
         }
         i = closeIndex + 1;

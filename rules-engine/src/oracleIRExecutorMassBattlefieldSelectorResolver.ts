@@ -106,6 +106,36 @@ export function resolveMassBattlefieldSelector(
 ): BattlefieldPermanent[] | null {
   let text = cleanSelectorText(targetText);
   if (!text || /\btarget\b/.test(text)) return null;
+  const ofThatType = /^(?:all |each )?creatures of (?:that|the chosen) type$/.test(text);
+  if (ofThatType) {
+    const chosenType = String(
+      ctx.selectorContext?.chosenCreatureType || (ctx as { chosenCreatureType?: string }).chosenCreatureType || '',
+    ).trim().toLowerCase();
+    if (!chosenType) return null;
+    const battlefieldForType = ((state.battlefield || []) as BattlefieldPermanent[]).filter(Boolean);
+    return battlefieldForType.filter((perm) => {
+      const typeLine = getExecutorTypeLineLower(perm);
+      if (!/\bcreature\b/.test(typeLine)) return false;
+      const escaped = chosenType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z])${escaped}($|[^a-z])`).test(typeLine) || permanentKeywordLike(perm, 'changeling');
+    });
+  }
+  const notOfChosenType = /^creatures that aren't of (?:that|the chosen) type$/.test(text);
+  if (notOfChosenType) {
+    const chosenType = String(
+      ctx.selectorContext?.chosenCreatureType || (ctx as { chosenCreatureType?: string }).chosenCreatureType || '',
+    ).trim().toLowerCase();
+    if (!chosenType) return null;
+    const battlefieldForType = ((state.battlefield || []) as BattlefieldPermanent[]).filter(Boolean);
+    const escaped = chosenType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const typePattern = new RegExp(`(^|[^a-z])${escaped}($|[^a-z])`);
+    return battlefieldForType.filter((perm) => {
+      const typeLine = getExecutorTypeLineLower(perm);
+      if (!/\bcreature\b/.test(typeLine)) return false;
+      if (permanentKeywordLike(perm, 'changeling')) return false;
+      return !typePattern.test(typeLine);
+    });
+  }
   const battlefield = ((state.battlefield || []) as BattlefieldPermanent[]).filter(Boolean);
   const controllerId = String(ctx.controllerId || '').trim();
   const sourceId = String(ctx.sourceId || '').trim();

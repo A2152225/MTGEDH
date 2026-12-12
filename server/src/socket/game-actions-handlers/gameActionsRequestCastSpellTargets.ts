@@ -284,7 +284,7 @@ export function tryComputeRequestCastSpellTargets(
           .flatMap((clause) => clause.validTargetList)
           .filter((target, index, all) => all.findIndex((candidate) => String(candidate.id) === String(target.id)) === index);
       } else if (isAura) {
-        const auraMatch = oracleText.match(/enchant\s+(creature|permanent|player|artifact|land|opponent|enchantment)/i);
+        const auraMatch = oracleText.match(/enchant\s+([a-z][a-z'-]*)/i);
         const auraTargetType = auraMatch ? auraMatch[1].toLowerCase() : 'creature';
 
         if (/enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracleText)) {

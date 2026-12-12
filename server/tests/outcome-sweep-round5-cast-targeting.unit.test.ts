@@ -58,6 +58,48 @@ describe('outcome-sweep round 5: multi-target cast prompts', () => {
     expect(reqsOf('Destroy target creature.').targetTypes).toEqual(['creature']);
   });
 
+  it('offers an instant or sorcery only from an opponent graveyard', () => {
+    const text = "Exile target instant or sorcery card from an opponent's graveyard. Copy that card. You may cast the copy without paying its mana cost.";
+    const reqs = reqsOf(text);
+    expect(reqs.graveyardScope).toBe('opponent');
+    const game = fakeGame();
+    (game.state as any).zones = {
+      p1: { graveyard: [{ id: 'own-bolt', name: 'Lightning Bolt', type_line: 'Instant', cmc: 1 }] },
+      p2: {
+        graveyard: [
+          { id: 'opp-bolt', name: 'Lightning Bolt', type_line: 'Instant', cmc: 1 },
+          { id: 'opp-bear', name: 'Grizzly Bears', type_line: 'Creature — Bear', cmc: 2 },
+        ],
+      },
+    };
+    expect(buildSpellTargetListFromRequirements(game, 'p1', reqs).map((target) => target.id)).toEqual(['opp-bolt']);
+  });
+
+  it('offers graveyard nonland permanents and graveyard lands, not battlefield permanents', () => {
+    // Oracle: Return up to two target nonland permanent cards from your graveyard
+    // to your hand, then return up to two target land cards from your graveyard
+    // to the battlefield tapped.
+    const text = 'Return up to two target nonland permanent cards from your graveyard to your hand, then return up to two target land cards from your graveyard to the battlefield tapped.';
+    const game = fakeGame([perm('bf-bear', 'p1', 'Creature — Bear'), perm('bf-rock', 'p1', 'Artifact')]);
+    (game.state as any).zones = {
+      p1: {
+        graveyard: [
+          { id: 'gy-bear', name: 'Grizzly Bears', type_line: 'Creature — Bear' },
+          { id: 'gy-memnite', name: 'Memnite', type_line: 'Artifact' },
+          { id: 'gy-bolt', name: 'Lightning Bolt', type_line: 'Instant' },
+          { id: 'gy-forest', name: 'Forest', type_line: 'Basic Land — Forest' },
+          { id: 'gy-island', name: 'Island', type_line: 'Basic Land — Island' },
+        ],
+      },
+    };
+    const clauses = buildSpellTargetSelectionClauses(game, 'p1', 'Pull Through the Weft', text);
+    expect(clauses).toHaveLength(2);
+    expect(clauses[0].maxTargets).toBe(2);
+    expect(clauses[0].validTargetList.map((target) => target.id).sort()).toEqual(['gy-bear', 'gy-memnite']);
+    expect(clauses[0].validTargetList.every((target) => target.kind === 'graveyard_card')).toBe(true);
+    expect(clauses[1].validTargetList.map((target) => target.id).sort()).toEqual(['gy-forest', 'gy-island']);
+  });
+
   it('splits a target player who creates a copy of a target creature you control', () => {
     const text = "Target player creates a token that's a copy of target creature you control.";
     const clauses = clausesOf(text, [perm('bear', 'p1', 'Creature — Bear'), perm('memnite', 'p1', 'Artifact Creature — Construct'), perm('giant', 'p2', 'Creature — Giant')]);
@@ -93,6 +135,16 @@ describe('outcome-sweep round 5: multi-target cast prompts', () => {
   it('does not add an opponent target for "protection from each of your opponents"', () => {
     const reqs = reqsOf('Up to one target creature you control gains protection from each of your opponents until end of turn. Draw a card.');
     expect(reqs.targetTypes).toEqual(['creature']);
+  });
+});
+
+describe('outcome-sweep round 5: graveyard card in that player\'s graveyard', () => {
+  it('targets creature cards in graveyards, not battlefield creatures', () => {
+    const reqs = reqsOf("For each player, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield under your control.");
+    expect(reqs.targetTypes).toContain('graveyard_creature_card');
+    expect(reqs.graveyardScope).toBe('any');
+    expect(reqs.minTargets).toBe(0);
+    expect(reqs.maxTargets).toBe(1);
   });
 });
 

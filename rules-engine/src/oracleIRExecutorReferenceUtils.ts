@@ -307,8 +307,10 @@ function objectMatchesCountedExpression(obj: any, countedExpression: string): bo
     .map((value) => String(value || ''))
     .join(' ')
     .toLowerCase();
-  if (/\bcreature\b/.test(normalized) && !typeLine.includes('creature')) return false;
-  if (/\bartifact\b/.test(normalized) && !typeLine.includes('artifact')) return false;
+  if (/\bnon-?artifacts?\b/.test(normalized) && /\bartifact\b/.test(typeLine)) return false;
+  const positive = normalized.replace(/\bnon-?artifacts?\b/g, ' ');
+  if (/\bcreatures?\b/.test(normalized) && !typeLine.includes('creature')) return false;
+  if (/\bartifacts?\b/.test(positive) && !typeLine.includes('artifact')) return false;
   if (/\bplaneswalker\b/.test(normalized) && !typeLine.includes('planeswalker')) return false;
   if (/\benchantment\b/.test(normalized) && !typeLine.includes('enchantment')) return false;
   if (/\bland\b/.test(normalized) && !typeLine.includes('land')) return false;

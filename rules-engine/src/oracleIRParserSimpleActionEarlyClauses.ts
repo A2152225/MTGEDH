@@ -8,6 +8,7 @@ import type { OracleEffectStep } from './oracleIR';
 import { normalizeClauseForParse, parseObjectSelector, parsePlayerSelector, parseQuantity } from './oracleIRParserUtils';
 import { normalizeCounterName, splitSacrificeObjectAndCondition } from './oracleIRParserSacrificeHelpers';
 import { tryParseExileTopClause, tryParseLookTopClause } from './oracleIRParserQuantityHelpers';
+import { tryParseLifeAndCombatClause } from './oracleIRParserLifeAndCombatClauses';
 import {
   PLAYER_SUBJECT_PREFIX,
   COUNTER_AMOUNT_PATTERN,
@@ -160,18 +161,28 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
 
   {
     const unlessThatPlayerPays = clause.match(
-      /^(.+?)\s+unless\s+(you|that\s+player|that\s+opponent|its\s+controller|they)\s+pays?\s+(.+)$/i,
+      /^(.+?)\s+unless\s+(you|that\s+player|that\s+opponent|its\s+controller|they|that\s+permanent['\u2019]s\s+controller(?:\s+or\s+that\s+player)?)\s+pays?\s+(.+)$/i,
     );
     if (unlessThatPlayerPays) {
       const parsedPay = parseUnlessPaysManaExpression(String(unlessThatPlayerPays[3] || ''));
       const innerClause = String(unlessThatPlayerPays[1] || '').trim();
-      const innerStep = parsedPay
+      const simpleInner = parsedPay
         ? tryParseSimpleActionClause({
             clause: innerClause,
             rawClause: innerClause,
             withMeta,
           })
         : null;
+      // Damage ("deals 4 damage to any target") is a life/combat clause, not a simple action.
+      const innerStep = simpleInner && simpleInner.kind !== 'unknown'
+        ? simpleInner
+        : (parsedPay
+          ? tryParseLifeAndCombatClause({
+              clause: innerClause,
+              rawClause: innerClause,
+              withMeta,
+            })
+          : null);
       if (parsedPay && innerStep && innerStep.kind !== 'unknown') {
         // "You may [effect] unless that player pays {C}" is ability-level optional
         // (controller may/tax), not a nested may wrapping the tax step. Marking
@@ -738,6 +749,22 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
         raw: rawClause,
       });
     }
+
+  {
+    const rollAndAdd = clause.match(/^roll\s+a\s+d(\d+)\s+and\s+add\s+the\s+total\s+mana\s+value\s+of\s+those\s+cards\.?$/i);
+    if (rollAndAdd) {
+      const sides = Number.parseInt(String(rollAndAdd[1] || '0'), 10);
+      if (sides > 0) {
+        return withMeta({
+          kind: 'roll_die',
+          who: { kind: 'you' },
+          sides,
+          addTotalManaValueOfChosenCards: true,
+          raw: rawClause,
+        });
+      }
+    }
+  }
 
   {
     const rollDie = clause.match(/^roll\s+a\s+d(\d+)$/i);

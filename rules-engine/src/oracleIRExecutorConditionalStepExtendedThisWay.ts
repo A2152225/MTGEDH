@@ -18,6 +18,28 @@ import {
   isRevealedThisWayLedgerFirst,
 } from './oracleIRLedgerCardAccess';
 
+function cardInExile(card: unknown, nextState: ExtendedConditionalParams['nextState']): unknown | null {
+  if (!card || typeof card !== 'object') return null;
+  const zone = String((card as { zone?: string }).zone || '').trim().toLowerCase();
+  if (zone && zone !== 'exile') return null;
+  const id = String((card as { id?: string }).id || '').trim();
+  let resolved: unknown = card;
+  if (id) {
+    for (const player of nextState?.players || []) {
+      const exile = (player as { exile?: unknown[] }).exile;
+      if (!Array.isArray(exile)) continue;
+      const found = exile.find((entry) => String((entry as { id?: string })?.id || '').trim() === id);
+      if (found) {
+        resolved = found;
+        break;
+      }
+    }
+  }
+  if (zone === 'exile') return resolved;
+  if (id && resolved !== card) return resolved;
+  return null;
+}
+
 export function evaluateThisWayClause(params: ExtendedConditionalParams): boolean | null {
   const { normalizedRaw, lastActionOutcome, ctx, controllerId, nextState } = params;
   if (!normalizedRaw.includes(' this way')) return null;
@@ -115,13 +137,26 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
     return antecedentApplied(lastActionOutcome, ['draw', 'move_zone', 'search_library']);
   }
   if (normalizedRaw === 'you discarded a card this way') {
-    return antecedentApplied(lastActionOutcome, ['discard']) ? discarded.length > 0 : false;
+    if (discarded.length > 0) return true;
+    // A discard prompt resumes the follow-up with the discarded cards as lastMovedCards
+    // and no lastActionOutcome from the choice step.
+    if (moved.length > 0 && (!lastActionOutcome || lastActionOutcome.stepKind === 'discard')) return true;
+    return false;
   }
-  if (/^a creature card (?:is|was) exiled this way$/.test(normalizedRaw)) {
-    if (moved.some((card) => objectHasType(card, 'creature'))) return true;
-    return antecedentApplied(lastActionOutcome, EXILE_THIS_WAY_STEP_KINDS)
-      ? moved.some((card) => objectHasType(card, 'creature'))
-      : false;
+  if (/^(?:a|at least one) creature card (?:is|was) exiled this way$/.test(normalizedRaw)) {
+    const recorded = [
+      ...moved,
+      ...(Array.isArray((ctx as { lastMovedCards?: readonly unknown[] }).lastMovedCards)
+        ? (ctx as { lastMovedCards: readonly unknown[] }).lastMovedCards
+        : []),
+      ...(Array.isArray((ctx as { lastExiledCards?: readonly unknown[] }).lastExiledCards)
+        ? (ctx as { lastExiledCards: readonly unknown[] }).lastExiledCards
+        : []),
+    ];
+    const exiled = recorded
+      .map((card) => cardInExile(card, nextState))
+      .filter((card): card is unknown => card != null);
+    return exiled.some((card) => objectHasType(card, 'creature'));
   }
   if (/^a noncreature card (?:is|was) exiled this way$/.test(normalizedRaw)) {
     return antecedentApplied(lastActionOutcome, EXILE_THIS_WAY_STEP_KINDS)
@@ -175,6 +210,16 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
   }
 
   const revealedMatch = normalizedRaw.match(/^(?:a|an|all cards|you reveal a?) ([a-z0-9' -]*?)(?:cards? )?(?:is|are) revealed this way$/);
+  if (revealedMatch) {
+    const descriptor = String(revealedMatch[1] || '').trim().replace(/\s+cards?$/i, '');
+    if (descriptor && !/^cards?$/.test(descriptor)) {
+      const revealed = [
+        ...collectRevealedThisWayCardsLedgerFirst(params.ctx, params.step),
+        ...(Array.isArray(params.ctx?.lastRevealedCards) ? params.ctx.lastRevealedCards : []),
+      ];
+      return revealed.length > 0 && cardsMatchDescriptor(revealed, descriptor);
+    }
+  }
   if (revealedMatch || /revealed this way/.test(normalizedRaw)) {
     if (/all cards revealed this way are creature cards/.test(normalizedRaw)) {
       const revealedCards = collectRevealedThisWayCardsLedgerFirst(params.ctx, params.step);

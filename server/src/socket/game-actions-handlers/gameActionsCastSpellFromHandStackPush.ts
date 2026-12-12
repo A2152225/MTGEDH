@@ -221,7 +221,7 @@ export function tryPushCastSpellFromHandToStack(
                     imageUrl: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
                     typeLine: permanent.card?.type_line,
                   }));
-              } else if (auraTargetType === 'artifact' || auraTargetType === 'land' || auraTargetType === 'enchantment') {
+              } else if (auraTargetType) {
                 validTargetList = (game.state.battlefield || [])
                   .filter((permanent: any) => String(permanent?.card?.type_line || '').toLowerCase().includes(auraTargetType)
                     && canPermanentBeTargetedByPlayer(permanent, game.state, playerId as PlayerID))

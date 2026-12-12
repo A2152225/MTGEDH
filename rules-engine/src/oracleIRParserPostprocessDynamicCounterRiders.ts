@@ -18,6 +18,7 @@ import {
   splitDrawAndLifeStep,
   splitExileAndCounterRiderStep,
   splitGainLifeAndDrawStep,
+  shareEqualAmountAcrossLifeAndDraw,
   splitLifeAndDrawStep,
   stripMalformedDynamicWithCounters,
 } from './oracleIRParserPostprocessBattlefieldEntryCounterAndDrawLife';
@@ -424,7 +425,7 @@ function expandDynamicCounterRiderSteps(steps: readonly OracleEffectStep[]): Ora
     }
   }
 
-  return expanded;
+  return shareEqualAmountAcrossLifeAndDraw(expanded);
 }
 
 export function expandDynamicCounterRiderAbilities(

@@ -18,6 +18,7 @@ import { abilityTextIsOnceEachTurn, stampEquipOnceEachTurnOnStackItem } from "..
 import { triggerAbilityActivatedTriggers } from "../../state/modules/triggers/ability-activated.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { cardManaValue, parsePT, parseWordNumber } from "../../state/utils";
+import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import {
   canPermanentBeTargetedByPlayer,
   parseAbilityTargeting,
@@ -318,9 +319,11 @@ export async function tryHandleActivateGenericNonMana(
 
     if (hasParsedGraveyardTargets) {
       const players = Array.isArray(game.state?.players) ? game.state.players : [];
-      const graveyardOwnerIds = (parsedGraveyardTargetReqs.graveyardScope === 'any'
-        ? players.filter((player: any) => player?.id).map((player: any) => String(player.id))
-        : [String(pid)]) as string[];
+      const graveyardOwnerIds = graveyardOwnerIdsForCardScope(
+        parsedGraveyardTargetReqs.graveyardScope,
+        players.filter((player: any) => player?.id).map((player: any) => String(player.id)),
+        String(pid),
+      );
       const maxManaValue = typeof parsedGraveyardTargetReqs.targetFilterMaxManaValue === 'number'
         ? Number(parsedGraveyardTargetReqs.targetFilterMaxManaValue)
         : undefined;
@@ -502,7 +505,7 @@ export async function tryHandleActivateGenericNonMana(
         const board = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
         uniqueTargets = uniqueTargets.filter((target) => {
           const perm = board.find((entry: any) => String(entry?.id || '') === String(target.id || ''));
-          return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveCreatureTarget);
+          return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveCreatureTarget, board);
         });
       }
       if (dependentPlayerTarget) uniqueTargets = buildDependentPlayerObjectTargets(game, String(pid), dependentPlayerTarget);
@@ -789,6 +792,7 @@ export async function tryHandleActivateGenericNonMana(
       activatedAbilityText: activatedAbilityTextForStack,
       xValue: selectedXValue,
       activatedAbilityIndex: selectedAbilityIndex,
+      ...(removedCountersForCost.length > 0 ? { removedCountersForCost } : null),
       ...(selfSourceLastKnown ? { sourceLastKnown: selfSourceLastKnown } : null),
       ...(selfSourceLastKnown && sacrificedPermanentsForCost.includes(String(permanentId)) ? { lastSacrificedPermanents: [selfSourceLastKnown] } : null),
       ...(attachedSacrificeSnapshot ? { lastSacrificedPermanents: [attachedSacrificeSnapshot] } : null),

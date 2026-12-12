@@ -65,6 +65,7 @@ export function buildSacrificedCostLastKnownSnapshot(state: any, permanentId: st
     colors: [...colors],
     counters: { ...(permanent.counters || {}) },
     isToken: permanent.isToken === true,
+    attachedTo: String(permanent.attachedTo || '').trim() || undefined,
     card: {
       name: card.name,
       type_line: card.type_line,

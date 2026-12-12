@@ -53,7 +53,8 @@ export function buildGraveyardCardTargetOptions(
         id,
         label: String(card?.name || id),
         description: String(card?.type_line || 'Card'),
-      });
+        controller: playerId,
+      } as ChoiceOption);
     }
   }
   return options;

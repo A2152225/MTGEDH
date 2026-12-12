@@ -30,7 +30,7 @@ import { isSpellCastCostPromptStep, isTargetsFirstSpellCostStep } from "../resol
 export { isTargetsFirstSpellCostStep };
 
 /** Additional costs paid through a cast restart (or inline) that can wait for the targets. */
-const TARGETS_FIRST_COST_TYPES = new Set(['pay_life', 'discard', 'reveal', 'sacrifice', 'remove_counters', 'teamwork', 'blight']);
+const TARGETS_FIRST_COST_TYPES = new Set(['pay_life', 'discard', 'reveal', 'sacrifice', 'remove_counters', 'teamwork', 'blight', 'exile_graveyard']);
 
 export function readLockedSpellTargets(card: any): string[] | null {
   const raw = card?.lockedSpellTargets;

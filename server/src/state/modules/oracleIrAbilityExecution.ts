@@ -507,6 +507,13 @@ export function tryApplyOracleIRToActivatedAbility(
             }
           : {}),
         ...(discardedCostCards.length > 0 ? { lastDiscardedCards: discardedCostCards } : {}),
+        ...(() => {
+          const removed = Array.isArray((params.sourceItem as any)?.removedCountersForCost)
+            ? (params.sourceItem as any).removedCountersForCost as Array<{ count?: number }>
+            : [];
+          const total = removed.reduce((sum, entry) => sum + Math.max(0, Number(entry?.count) || 0), 0);
+          return total > 0 ? { countersRemovedThisWay: total } : {};
+        })(),
         // CR 608.2h: a source sacrificed as the cost resolves from its last-known state.
         ...activationSourceLastKnownContext(params.sourceItem, sourcePermanentId || undefined, battlefield),
         ...oracleIrTargetBindingToBaseContext(targetBinding),

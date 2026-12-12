@@ -5,6 +5,7 @@ import { stackItemMeetsSingleTargetRequirement } from "./targeting-handlers/targ
 import { evaluateUntargetedCombatRoleMassEffectLegality } from "./targeting-handlers/targetingUntargetedCombatRoleMassEffect.js";
 import { isOracleIrSpellPrimaryEnabled } from "../state/modules/oracleIrFeatureFlags.js";
 import { cardManaValue } from "../state/utils.js";
+import { graveyardOwnerIdsForCardScope } from "./targeting-handlers/targetingGraveyardCardClauseMatch.js";
 
 function getTargetingContext(state: any): { hasBattlefield: boolean; hasPlayers: boolean; hasStack: boolean; hasZones: boolean } {
   return {
@@ -298,9 +299,11 @@ export function hasValidTargetsForSpell(
   }
 
   if (needsGraveyard) {
-    const graveyardOwnerIds = (targetReqs.graveyardScope === 'any'
-      ? (state.players || []).filter((player: any) => player?.id).map((player: any) => String(player.id))
-      : [String(playerId)]) as string[];
+    const graveyardOwnerIds = graveyardOwnerIdsForCardScope(
+      targetReqs.graveyardScope,
+      (state.players || []).filter((player: any) => player?.id).map((player: any) => String(player.id)),
+      String(playerId),
+    );
 
     for (const ownerId of graveyardOwnerIds) {
       const graveyard = Array.isArray(state?.zones?.[ownerId]?.graveyard)

@@ -154,13 +154,14 @@ export function tryEvaluateModifyPtWherePlayerAndReferenceState(args: {
   }
 
   {
-    const m = raw.match(/^x is the toughness of the card returned this way$/i);
+    const m = raw.match(/^x is the (power|toughness) of the card returned this way$/i);
     if (m) {
       const moved = Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : [];
       if (moved.length >= 1) {
         const latest = moved[moved.length - 1] as any;
-        const toughness = Number(latest?.toughness ?? latest?.card?.toughness);
-        return Number.isFinite(toughness) ? toughness : null;
+        const stat = String(m[1] || '').toLowerCase() === 'power' ? 'power' : 'toughness';
+        const value = Number(latest?.[stat] ?? latest?.card?.[stat]);
+        return Number.isFinite(value) ? value : null;
       }
       return null;
     }

@@ -20,6 +20,7 @@ import {
 } from './oracleIRExecutorPlayerLookChooseLimits';
 import { cardMatchesLookChooseSelector } from './oracleIRExecutorPlayerLookChooseSelector';
 import { parseChoosesFromAmongThemTypeListClause } from './oracleIRParserChoosesFromAmongThem';
+import { collectOpponentChoosesTwoMatches } from './oracleIRExecutorOpponentChoosesTwoOfSearched';
 import {
   getSearchLibraryMatches,
   isOptionalSearchLibraryStep,
@@ -59,8 +60,23 @@ export function buildSearchLibrarySelectionOptions(
   const player = state.players.find((entry) => entry.id === playerId) as any;
   if (!player) return null;
 
+  const gifts = (step as { opponentChoosesTwo?: { maxResults?: number; chosenTo?: string } }).opponentChoosesTwo;
+  if (gifts) {
+    const matches = collectOpponentChoosesTwoMatches(state, step, ctx);
+    if (matches.length === 0) return null;
+    const maxResults = Math.max(1, Number(gifts.maxResults) || 4);
+    return {
+      playerId,
+      matches,
+      maxResults,
+      minSelections: 0,
+      maxSelections: Math.min(maxResults, matches.length),
+      destination: String(gifts.chosenTo || 'hand'),
+    };
+  }
+
   const library = resolvePlayerLibraryCardsForSearch(state, playerId, player);
-  const matches = getSearchLibraryMatches(library, step, state, ctx);
+  const matches = getSearchLibraryMatches(library, step, state, ctx, playerId);
   if (!matches || matches.length === 0) return null;
 
   const isAnyNumber = step.maxResults === 'any_number';
@@ -291,6 +307,22 @@ function resolveMoveZoneSelectionLimits(
   };
 }
 
+function collectOpponentGraveyardCards(state: GameState, controllerId: string): any[] {
+  const controller = String(controllerId || '').trim();
+  const cards: any[] = [];
+  for (const player of state.players || []) {
+    const id = String((player as any)?.id || '').trim();
+    if (!id || id === controller) continue;
+    for (const card of readPlayerZoneCards(state, id as PlayerID, player, 'graveyard')) {
+      cards.push({
+        ...(card as any),
+        zoneOwnerId: String((card as any)?.zoneOwnerId || (card as any)?.ownerId || id),
+      });
+    }
+  }
+  return cards;
+}
+
 export function buildMoveZoneSelectionOptions(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
@@ -325,7 +357,13 @@ export function buildMoveZoneSelectionOptions(
     ).trim()
     : '';
   const playerId = (targetOwner || players[0] || ctx.controllerId) as PlayerID;
-  const pool = resolveMoveZoneSelectionPool(state, step, ctx, playerId);
+  // "from an opponent's graveyard" with no bound opponent is not the caster's graveyard.
+  // Offering those cards makes the answer illegal and the same prompt queues again.
+  const opponentGraveyardUnbound = !targetOwner
+    && /from (?:an|target|that) opponent's graveyard/.test(`${whatTextForOwner} ${rawForOwner}`);
+  const pool = opponentGraveyardUnbound
+    ? collectOpponentGraveyardCards(state, String(ctx.controllerId || playerId))
+    : resolveMoveZoneSelectionPool(state, step, ctx, playerId);
   if (pool.length === 0) return null;
 
   const candidates = filterMoveZoneSelectionCandidates(pool, step, ctx);

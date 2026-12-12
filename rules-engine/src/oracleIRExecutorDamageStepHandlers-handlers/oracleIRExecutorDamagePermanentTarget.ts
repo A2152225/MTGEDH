@@ -22,14 +22,27 @@ export function resolveSinglePermanentDamageTargetId(
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.!]$/, '');
-  if (targetText !== 'any target' && targetText !== 'target') return undefined;
+  if (
+    targetText !== 'any target'
+    && targetText !== 'target'
+    && targetText !== 'the permanent or player'
+    && targetText !== 'that permanent or player'
+    && targetText !== 'that permanent'
+  ) return undefined;
 
+  const asId = (value: unknown): string => {
+    if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+    return String((value as { id?: string; permanentId?: string } | null)?.id
+      || (value as { permanentId?: string } | null)?.permanentId
+      || '').trim();
+  };
   const candidateIds = [
     String(ctx.targetPermanentId || '').trim(),
     String(ctx.targetCreatureId || '').trim(),
-    ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) && ctx.selectorContext.chosenObjectIds.length === 1
-      ? [String(ctx.selectorContext.chosenObjectIds[0] || '').trim()]
-      : []),
+    String(ctx.selectorContext?.targetPermanentId || '').trim(),
+    ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []).map(asId),
+    ...(Array.isArray((ctx as { targetIds?: readonly unknown[] }).targetIds) ? (ctx as { targetIds?: readonly unknown[] }).targetIds! : []).map(asId),
+    ...(Array.isArray((ctx as { targets?: readonly unknown[] }).targets) ? (ctx as { targets?: readonly unknown[] }).targets! : []).map(asId),
   ].filter(Boolean);
 
   if (candidateIds.length === 0) return undefined;

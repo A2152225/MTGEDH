@@ -19,8 +19,9 @@ import {
   parseTargetRequirementStatKeywordFilters,
   stripTargetTypeRestrictionSuffix,
 } from './targetingParseTargetRequirementRestrictions.js';
-import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause } from './targetingGraveyardCardClauseMatch.js';
+import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause, normalizeGraveyardCardScope as normalizeGraveyardScope } from './targetingGraveyardCardClauseMatch.js';
 import { matchSpellOrPermanentUnionTarget } from './targetingSpellOrPermanentUnion.js';
+import { parseEachOfCountedTargets } from './targetingEachOfCountedTargets.js';
 
 export {
   parseTargetRequirementStatKeywordFilters,
@@ -153,17 +154,13 @@ function buildGraveyardCardTargetTypes(rawTargetType: string | undefined): strin
   return matchedTypes.map((typeName) => buildGraveyardCardTargetType(typeName));
 }
 
-function normalizeGraveyardScope(rawScope: string | undefined): 'your' | 'any' {
-  return String(rawScope || '').trim().toLowerCase() === 'your' ? 'your' : 'any';
-}
-
 function buildGraveyardCardTargetDescription(
   rawTargetType: string,
-  scope: 'your' | 'any',
+  scope: 'your' | 'opponent' | 'any',
   prefix: string,
 ): string {
   const typeLabel = rawTargetType ? `${rawTargetType} card` : 'card';
-  const graveyardLabel = scope === 'your' ? 'your graveyard' : 'a graveyard';
+  const graveyardLabel = scope === 'your' ? 'your graveyard' : scope === 'opponent' ? "an opponent's graveyard" : 'a graveyard';
   return `${prefix} ${typeLabel} in ${graveyardLabel}`;
 }
 
@@ -249,7 +246,7 @@ export function requiresTargeting(oracleText?: string): boolean {
     /target\s+spell/i,
     /target\s+(?:instant|sorcery)(?:\s+or\s+(?:instant|sorcery))?\s+spell/i,
     /counter\s+target\s+(?:instant|sorcery|spell|activated|triggered)/i,
-    /target\s+(?:activated|triggered)\s+ability/i,
+    /target\s+(?:(?:activated|triggered)\s+or\s+(?:activated|triggered)\s+ability|(?:activated|triggered)\s+ability)/i,
     /target\s+ability\b/i,
     /up\s+to\s+\w+\s+target/i,
     /target\s+(?:nonland|noncreature|nonartifact)/i,
@@ -283,7 +280,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   groupedTargets?: GroupedTargetRequirement;
   perOpponent?: boolean;  // For "for each opponent, up to one target X that player controls"
   targetControllerConstraint?: 'opponent' | 'that_player' | 'you' | 'any';
-  graveyardScope?: 'your' | 'any';
+  graveyardScope?: 'your' | 'opponent' | 'any';
   targetFilterExactManaValue?: number;
   targetFilterMinManaValue?: number;
   targetFilterMaxManaValue?: number;
@@ -619,6 +616,9 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope, ...manaValueConstraint };
   }
   
+  const eachOfCountedTargets = parseEachOfCountedTargets(t);
+  if (eachOfCountedTargets) return finish(eachOfCountedTargets);
+
   // Check for "up to X [other] target" patterns (Return to Dust bonus clause, etc.)
   const upToMatch = t.match(/up\s+to\s+(\w+)(?:\s+other)?\s+target\s+([^.]+?)(?:\s+that\s+player\s+controls|\.|,|$)/i);
   if (upToMatch) {
@@ -696,7 +696,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   const multiPermanentTypeMatch = t.match(
     /target\s+((?:(?:non(?:land|creature)\s+)?(?:artifact|battle|enchantment|creature|land|planeswalker|permanent)s?(?:\s*,?\s+or\s+|\s+and\/or\s+|\s*,\s*))+(?:(?:non(?:land|creature)\s+)?(?:artifact|battle|enchantment|creature|land|planeswalker|permanent)s?))(?:\s+(you\s+control|an\s+opponent\s+controls|you\s+don'?t\s+control))?(?:\s+with\b[^.]+)?/i,
   );
-  if (multiPermanentTypeMatch) {
+  if (multiPermanentTypeMatch && !/\b(?:artifact or creature|creature or artifact) spell\b/i.test(t)) {
     const parsedTypes = parseTargetTypePhrase(multiPermanentTypeMatch[1]);
     if (parsedTypes.length > 1) {
       minTargets = 1;
@@ -764,7 +764,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   // Check for standard "target X" patterns
   // Include counterspell subjects: "target noncreature spell", "target creature spell", "target spell"
   // Prefixes (tapped / attacking or blocking / …) are stripped into targetRestriction.
-  const targetMatch = t.match(/target\s+(?:(?:tapped|untapped|attacking or blocking|attacking|blocking)\s+)?(creature|permanent|artifact|enchantment|land|battle|player|opponent|planeswalker|spell|nonland\s+permanent|noncreature\s+permanent|noncreature\s+spell|creature\s+spell|instant\s+or\s+sorcery\s+spell|instant\s+spell|sorcery\s+spell)(?:\s+(you\s+control|an\s+opponent\s+controls))?/i);
+  const targetMatch = t.match(/target\s+(?:(?:tapped|untapped|attacking or blocking|attacking|blocking)\s+)?(artifact\s+or\s+creature\s+spell|creature\s+or\s+artifact\s+spell|creature|permanent|artifact|enchantment|land|battle|player|opponent|planeswalker|spell|nonland\s+permanent|noncreature\s+permanent|noncreature\s+spell|creature\s+spell|instant\s+or\s+sorcery\s+spell|instant\s+spell|sorcery\s+spell)(?:\s+(you\s+control|an\s+opponent\s+controls))?/i);
   if (targetMatch) {
     minTargets = 1;
     maxTargets = 1;
@@ -782,13 +782,23 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     });
   }
   
-  // Check for "target activated or triggered ability"
-  if (/target\s+(?:activated|triggered)\s+ability/i.test(t)) {
+  // "target triggered ability" and "target activated or triggered ability" (Strionic Resonator, Abstruse Archaic).
+  const abilityTargetMatch = t.match(/target\s+(?:(?:activated|triggered)\s+or\s+(?:activated|triggered)\s+ability|(?:activated|triggered)\s+ability)(?:\s+(you\s+control|an\s+opponent\s+controls))?/i);
+  if (abilityTargetMatch) {
     minTargets = 1;
     maxTargets = 1;
     targetTypes.push('ability');
-    targetDescription = 'target ability';
-    return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription };
+    const scope = String(abilityTargetMatch[1] || '').trim().toLowerCase();
+    targetDescription = `target ability${scope ? ` ${scope}` : ''}`;
+    return finish({
+      needsTargets: true,
+      targetTypes,
+      minTargets,
+      maxTargets,
+      targetDescription,
+      ...(scope === 'you control' ? { targetControllerConstraint: 'you' as const } : {}),
+      ...(scope === 'an opponent controls' ? { targetControllerConstraint: 'opponent' as const } : {}),
+    });
   }
 
   // Multi-subtype OR: "target Insect, Rat, Spider, or Squirrel" (Swarmyard).

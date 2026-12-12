@@ -59,6 +59,37 @@ export function resolveDestroyTargets(
     return matches.length > 0 ? matches : [];
   }
 
+  if (/^target enchanted creature or enchantment creature$/i.test(targetText)) {
+    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
+    const legal = battlefield.filter((perm) => {
+      const typeLine = getExecutorTypeLineLower(perm);
+      if (!/\bcreature\b/.test(typeLine)) return false;
+      if (/\benchantment\b/.test(typeLine)) return true;
+      const permId = String((perm as any)?.id || '').trim();
+      return battlefield.some((other) =>
+        String((other as any)?.attachedTo || '').trim() === permId
+        && /\baura\b/.test(getExecutorTypeLineLower(other)),
+      );
+    });
+    const bound = legal.filter((perm) => boundIds.has(String((perm as any)?.id || '').trim()));
+    if (bound.length > 0) return bound.slice(0, 1);
+    return legal.length === 1 ? legal : [];
+  }
+
+  if (/^target aura attached to a creature$/i.test(targetText)) {
+    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
+    const legal = battlefield.filter((perm) => {
+      if (!/\baura\b/.test(getExecutorTypeLineLower(perm))) return false;
+      const hostId = String((perm as any)?.attachedTo || '').trim();
+      if (!hostId) return false;
+      const host = battlefield.find((other) => String((other as any)?.id || '').trim() === hostId);
+      return Boolean(host && /\bcreature\b/.test(getExecutorTypeLineLower(host)));
+    });
+    const bound = legal.filter((perm) => boundIds.has(String((perm as any)?.id || '').trim()));
+    if (bound.length > 0) return bound.slice(0, 1);
+    return legal.length === 1 ? legal : [];
+  }
+
   if (/^(?:destroy )?target attacking creature without flying$/i.test(targetText)) {
     const boundIds = new Set(collectBoundBattlefieldIds(ctx));
     const withoutFlying = (perm: any) =>
@@ -239,6 +270,17 @@ export function resolveDestroyTargets(
       return boundIds.includes(permanentId) && permanentMatchesType(perm, 'land');
     });
     return maxCount > 0 ? lands.slice(0, maxCount) : [];
+  }
+
+  if (/^up to x target mountains$/i.test(targetText)) {
+    const xValue = Number(ctx.xValue);
+    const maxCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : 1;
+    const boundIds = collectBoundBattlefieldIds(ctx);
+    const mountains = battlefield.filter((perm: any) => {
+      const permanentId = String((perm as any)?.id || '').trim();
+      return boundIds.includes(permanentId) && typeLineHasSubtype(perm, 'mountain');
+    });
+    return maxCount > 0 ? mountains.slice(0, maxCount) : [];
   }
 
   if (/^each creature whose coin comes up tails$/i.test(targetText)) {

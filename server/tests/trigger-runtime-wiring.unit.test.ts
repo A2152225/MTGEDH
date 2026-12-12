@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { stripReminderParentheticals } from '../../rules-engine/src/oracleReminderText.js';
 import {
   collectOracleEffectSteps,
   getTriggerRuntimeWiringGaps,
@@ -119,6 +120,57 @@ describe('trigger runtime wiring assessment', () => {
   it('treats subtype bulk untap as wired', () => {
     const effect = 'untap all elves you control';
     expect(getTriggerRuntimeWiringGaps(effect, 'Source')).toEqual([]);
+  });
+
+  it('drops a token-type reminder parenthetical instead of keeping it as a step', () => {
+    const effect = 'if an opponent controls more lands than you, create a tapped Vibranium token. (It\'s an artifact with indestructible and "{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.")';
+    const steps = parseTriggerEffectSteps(effect, 'Dora Milaje Elite');
+    const flat: any[] = [];
+    const walk = (list: readonly any[]) => {
+      for (const step of list) {
+        flat.push(step);
+        if (step.kind === 'conditional') walk(step.steps || []);
+      }
+    };
+    walk(steps);
+    expect(flat.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(flat.some((step) => step.kind === 'create_token')).toBe(true);
+    expect(getTriggerRuntimeWiringGaps(effect, 'Dora Milaje Elite')).toEqual([]);
+
+    const stripped = stripReminderParentheticals(
+      'When this creature enters, if an opponent controls more lands than you, create a tapped Vibranium token. (It\'s an artifact with indestructible and "{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.")',
+    );
+    expect(stripped).not.toMatch(/\.\s+with\b/i);
+    const strippedSteps = parseTriggerEffectSteps(
+      stripped.replace(/^when this creature enters,\s*/i, ''),
+      'Dora Milaje Elite',
+    );
+    const strippedFlat: any[] = [];
+    const walkStripped = (list: readonly any[]) => {
+      for (const step of list) {
+        strippedFlat.push(step);
+        if (step.kind === 'conditional') walkStripped(step.steps || []);
+      }
+    };
+    walkStripped(strippedSteps);
+    expect(strippedFlat.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(strippedFlat.some((step) => step.kind === 'create_token')).toBe(true);
+  });
+
+  it('expands repeat-this-process and the search shuffle instead of leaving them unknown', () => {
+    const effect = 'if an opponent controls more lands than you, you may search your library for a Plains card and put it onto the battlefield tapped. Then if an opponent controls more lands than you, repeat this process once. If you search your library this way, shuffle.';
+    const steps = parseTriggerEffectSteps(effect, 'Claim Jumper');
+    const flat: any[] = [];
+    const walk = (list: readonly any[]) => {
+      for (const step of list) {
+        flat.push(step);
+        if (step.kind === 'conditional') walk(step.steps || []);
+      }
+    };
+    walk(steps);
+    expect(flat.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(flat.filter((step) => step.kind === 'search_library')).toHaveLength(2);
+    expect(flat.some((step) => step.kind === 'shuffle_library')).toBe(true);
   });
 
   it('uncategorized fallback uses the same wired-step check as primary except unknown', () => {

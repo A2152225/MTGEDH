@@ -342,6 +342,18 @@ export function canCardEnterAttachedToTarget(
   if (/\benchant artifact\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'artifact');
   if (/\benchant enchantment\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'enchantment');
   if (/\benchant permanent\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'permanent');
+  // "Enchant Swamp" / "Enchant Goblin": the word is a subtype on the host's type line.
+  const namedHost = oracleTextLower.match(/\benchant\s+([a-z][a-z'-]*)(?:\s+(you control|an opponent controls))?/i);
+  if (namedHost) {
+    const word = namedHost[1];
+    const hostLine = String((target as any)?.card?.type_line || (target as any)?.type_line || '').toLowerCase();
+    if (!hostLine.includes(word)) return false;
+    const hostController = String((target as any)?.controller || '').trim();
+    const scope = String(namedHost[2] || '').toLowerCase();
+    if (scope === 'you control') return hostController === String(controllerId || '').trim();
+    if (scope === 'an opponent controls') return hostController !== String(controllerId || '').trim();
+    return true;
+  }
   return false;
 }
 

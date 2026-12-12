@@ -1,4 +1,4 @@
-import { extractCreatureTypes as extractCreatureTypesFromTypeLine } from '../../../shared/src/creatureTypes.js';
+import { extractCreatureTypes as extractCreatureTypesFromTypeLine, normalizeCreatureTypeWord } from '../../../shared/src/creatureTypes.js';
 import { isStationPermanentCreatureNow } from '../../../rules-engine/src/stationPermanentUtils.js';
 import { permanentLosesCreatureTypeNow } from './modules/batch100CombatAndKeywords.js';
 import { parseIntrinsicAlsoCreatureTypes } from './modules/intrinsicAlsoCreatureTypes.js';
@@ -191,6 +191,23 @@ export function getCreatureTypesNow(permanent: any): Set<string> {
   }
 
   return out;
+}
+
+/**
+ * Subtype half of a sacrifice-cost check. Creature types use the live type set.
+ * Food, Clue, Treasure, and "token" are not creature types; those match the type line or the token flag.
+ */
+export function permanentMatchesSacrificeSubtype(permanent: any, sacrificeType: string, subtype: string | undefined | null): boolean {
+  if (!subtype) return true;
+  const sub = String(subtype).toLowerCase();
+  const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
+  if (String(sacrificeType || '') === 'creature') {
+    if (permanentHasCreatureTypeNow(permanent, sub)) return true;
+    if (sub === 'token') return permanent?.isToken === true || permanent?.card?.isToken === true || typeLine.includes('token');
+    if (!normalizeCreatureTypeWord(sub)) return typeLine.includes(sub);
+    return false;
+  }
+  return typeLine.includes(sub);
 }
 
 export function permanentHasCreatureTypeNow(permanent: any, creatureType: string): boolean {

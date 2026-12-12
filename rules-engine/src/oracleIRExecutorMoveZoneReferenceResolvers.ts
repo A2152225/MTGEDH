@@ -19,6 +19,7 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolveReferencedPlayerZone } from './oracleIRExecutorReferenceUtils';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import {
   cardMatchesMoveZoneSingleTargetCriteria,
@@ -105,6 +106,16 @@ export function getChosenObjectIds(ctx: OracleIRExecutionContext): readonly stri
 
 export function hasExplicitChosenObjectIds(ctx: OracleIRExecutionContext): boolean {
   return Array.isArray(ctx.selectorContext?.chosenObjectIds);
+}
+
+/** A cast or ability already named these cards, and none of them are still in a graveyard. */
+export function chosenGraveyardTargetsHaveLeft(state: GameState, ctx: OracleIRExecutionContext): boolean {
+  const chosen = getChosenObjectIds(ctx);
+  if (chosen.length === 0) return false;
+  return chosen.every((id) => {
+    const loc = findBoundCardZoneLocation(state, id);
+    return loc != null && loc.zone !== 'graveyard';
+  });
 }
 
 /**
@@ -446,14 +457,21 @@ export function resolveEnchantedCreaturePermanentId(state: GameState, ctx: Oracl
   const controllerId = getControllerId(ctx);
   const battlefield = (state.battlefield || []) as any[];
 
+  const hostIsCreature = (attachedToId: string): boolean => {
+    if (!attachedToId) return false;
+    const attachedPermanent = battlefield.find(perm => String((perm as any)?.id || '').trim() === attachedToId);
+    return Boolean(attachedPermanent && hasExecutorClass(attachedPermanent as any, 'creature'));
+  };
+
   if (sourceId) {
     const sourcePermanent = battlefield.find(perm => String((perm as any)?.id || '').trim() === sourceId) as any;
     const attachedToId = String(sourcePermanent?.attachedTo || '').trim();
-    if (attachedToId) {
-      const attachedPermanent = battlefield.find(perm => String((perm as any)?.id || '').trim() === attachedToId);
-      if (attachedPermanent && hasExecutorClass(attachedPermanent as any, 'creature')) return attachedToId;
-    }
+    if (hostIsCreature(attachedToId)) return attachedToId;
   }
+
+  // Sacrifice this Aura: the source is gone, but it was attached when the cost was paid.
+  const lastAttachedToId = String(getSourceLastKnownPermanent(state, ctx)?.attachedTo || '').trim();
+  if (hostIsCreature(lastAttachedToId)) return lastAttachedToId;
 
   for (const perm of battlefield) {
     if ((perm as any)?.controller !== controllerId) continue;

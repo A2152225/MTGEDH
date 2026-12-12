@@ -21,9 +21,19 @@ export function resolveThatPlayerReferenceAmount(
   ctx: OracleIRExecutionContext,
 ): number | null {
   const text = normalized.replace(/\u2019/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
-  if (!/\b(?:that player|they)\b/.test(text)) return null;
+  if (!/\b(?:that player|they|their)\b/.test(text)) return null;
   const playerId = boundPlayerId(ctx);
   if (!playerId) return null;
+
+  const fraction = text.match(/^a (half|third|quarter) of (?:their|that player's) life, rounded (up|down)$/);
+  if (fraction) {
+    const player = ((state.players || []) as any[]).find((entry) => String(entry?.id || '').trim() === playerId);
+    const life = Number(player?.life ?? (state as any)?.life?.[playerId]);
+    if (!Number.isFinite(life)) return null;
+    const denominator = fraction[1] === 'half' ? 2 : fraction[1] === 'third' ? 3 : 4;
+    const quotient = life / denominator;
+    return Math.max(0, fraction[2] === 'down' ? Math.floor(quotient) : Math.ceil(quotient));
+  }
 
   const half = text.match(/^half (?:that player's|their) life total, rounded (down|up)$/);
   if (half) {
@@ -32,6 +42,30 @@ export function resolveThatPlayerReferenceAmount(
     if (!Number.isFinite(life)) return null;
     const value = life / 2;
     return Math.max(0, half[1] === 'down' ? Math.floor(value) : Math.ceil(value));
+  }
+
+  if (/the number of cards (?:that player|they) owns? in exile/.test(text)) {
+    const player = ((state.players || []) as any[]).find((entry) => String(entry?.id || '').trim() === playerId);
+    const exile = Array.isArray(player?.exile) ? player.exile : [];
+    return exile.filter((card: any) => {
+      const owner = String(card?.ownerId ?? card?.owner ?? card?.card?.owner ?? playerId).trim();
+      return owner === playerId;
+    }).length;
+  }
+
+  const putIntoGraveyard = text.match(
+    /^the number of (artifacts?|creatures?|permanents?|enchantments?|lands?) they controlled that were put into a graveyard this way$/,
+  );
+  if (putIntoGraveyard) {
+    const head = putIntoGraveyard[1].replace(/s$/, '');
+    const moved = Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [];
+    return moved.filter((card: any) => {
+      const controller = String(card?.controller || card?.owner || '').trim();
+      if (controller && controller !== playerId) return false;
+      if (head === 'permanent') return true;
+      const typeLine = String(card?.type_line || card?.card?.type_line || card?.typeLine || '').toLowerCase();
+      return typeLine.includes(head);
+    }).length;
   }
 
   const count = text.match(/^(?:(twice|two times|three times|four times) )?the number of (.+?) (?:that player controls|they control)( with [a-z ]+)?$/);

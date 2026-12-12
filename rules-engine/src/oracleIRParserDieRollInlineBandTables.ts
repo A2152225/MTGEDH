@@ -13,7 +13,9 @@ import { parseTokenCreationMetadataStep } from './oracleIRParserPostprocessToken
 import { parseObjectSelector, parseQuantity } from './oracleIRParserUtils';
 import { parseOracleTextToIR } from './oracleIRParserParseOracleTextToIR';
 
-const BAND_LINE = /^\s*(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?\s*\|\s*(.+?)\s*$/;
+/** Open-ended "15+" bands stay matched after a d20 is increased by mana value. */
+const OPEN_ENDED_BAND_MAX = 999;
+const BAND_LINE = /^\s*(\d+)(\+)?(?:\s*[-\u2013\u2014]\s*(\d+))?\s*\|\s*(.+?)\s*$/;
 
 let sourceNameHint = '';
 
@@ -109,10 +111,11 @@ export function splitInlineDieRollBandTable(ability: OracleIRAbility): OracleIRA
     const m = line.match(BAND_LINE);
     if (!m) return ability;
     const min = Number(m[1]);
-    const max = m[2] ? Number(m[2]) : min;
+    const max = m[2] ? OPEN_ENDED_BAND_MAX : (m[3] ? Number(m[3]) : min);
+    const effectText = String(m[4] || '');
     // B52: generic "(You may) roll again" band tail (Delina, Wild Mage) becomes a band flag.
-    const again = m[3].match(ROLL_AGAIN_TAIL);
-    const effect = again ? m[3].slice(0, again.index).trim() : m[3];
+    const again = effectText.match(ROLL_AGAIN_TAIL);
+    const effect = again ? effectText.slice(0, again.index).trim() : effectText;
     const band: Band = { min, max, raw: line.trim(), steps: effect ? parseBandEffect(effect, bands[bands.length - 1]) : [] };
     if (again) band.rollAgain = again[1] ? 'optional' : 'mandatory';
     bands.push(band);

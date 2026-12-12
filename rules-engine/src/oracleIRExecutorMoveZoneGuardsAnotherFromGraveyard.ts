@@ -351,9 +351,24 @@ export function tryApplyMoveZoneGuardsFromAnotherFromGraveyard(args: MoveZoneGua
   }
 
   if (parsedUpToTargetCountFromTargetPlayerGraveyard && step.to === 'library') {
-    const targetPlayerId = getTargetPlayerId(ctx);
     const preferredIds = getChosenObjectIds(ctx);
+    let targetPlayerId = getTargetPlayerId(ctx);
+    if (!targetPlayerId && preferredIds.length > 0) {
+      for (const player of (nextState.players || []) as any[]) {
+        const graveyard = Array.isArray(player?.graveyard) ? player.graveyard : [];
+        const holdsChosen = preferredIds.some((id) =>
+          graveyard.some((card: any) => String(card?.id || '').trim() === id),
+        );
+        if (holdsChosen) {
+          targetPlayerId = String(player?.id || '').trim() as typeof targetPlayerId;
+          break;
+        }
+      }
+    }
     if (!targetPlayerId) {
+      if (preferredIds.length === 0) {
+        return buildAppliedResult({ state: nextState, log: [`No graveyard cards chosen: ${step.raw}`] });
+      }
       return {
         applied: false,
         message: `Skipped move zone (unsupported selector): ${step.raw}`,

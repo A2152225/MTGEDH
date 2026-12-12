@@ -13,6 +13,11 @@ import {
 } from "../state/resolution/index.js";
 import { appendEvent } from "../db/index.js";
 import { parseTargetRequirements } from "../rules-engine/targeting";
+import {
+  adjectiveCreatureTargetReqs,
+  parseAdjectiveCreatureTarget,
+  permanentMatchesAdjectiveCreatureTarget,
+} from "./interaction-handlers/activatedAdjectiveCreatureTargets.js";
 import { debug, debugError } from "../utils/debug.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "./util.js";
 import { continueCastFromGraveyardAbility } from "./interaction.js";
@@ -333,14 +338,24 @@ export async function tryResumeDiscardActivationCosts(
         tappedPermanentsForCost.push(String(permanentId));
       }
 
-      const targetReqs = parseTargetRequirements(abilityText, {
+      const parsedTargetReqs = parseTargetRequirements(abilityText, {
         gameState: game.state,
         controllerId: String(controllerId),
         sourceName: cardName,
         sourcePermanent: sourcePerm,
       });
+      const adjectiveTarget = parsedTargetReqs.needsTargets ? null : parseAdjectiveCreatureTarget(abilityText);
+      const targetReqs = adjectiveTarget
+        ? { ...parsedTargetReqs, ...adjectiveCreatureTargetReqs(adjectiveTarget) }
+        : parsedTargetReqs;
       if (targetReqs.needsTargets) {
-        const validTargets = buildActivatedAbilityValidTargets(game, controllerId, targetReqs, { sourcePermanentId: String(permanentId), abilityText });
+        const board = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+        const validTargets = buildActivatedAbilityValidTargets(game, controllerId, targetReqs, { sourcePermanentId: String(permanentId), abilityText })
+          .filter((target: any) => {
+            if (!adjectiveTarget) return true;
+            const perm = board.find((entry: any) => String(entry?.id || '') === String(target?.id || ''));
+            return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveTarget, board);
+          });
         const minTargets = Number(targetReqs.minTargets ?? 1);
         const maxTargets = Number(targetReqs.maxTargets ?? minTargets);
         if (validTargets.length < minTargets) {

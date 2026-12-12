@@ -38,6 +38,7 @@ describe('outcome sweep: shared target type filter (tap/untap)', () => {
     expect(parseTapUntapAbilityText('{U}: Tap target green creature.')?.types).toEqual(['green creature']);
     expect(parseTapUntapAbilityText('{1}{W}, {T}: Tap target nonenchantment creature.')?.types).toEqual(['nonenchantment creature']);
     expect(parseTapUntapAbilityText('{T}: Untap another target permanent you control.')?.types).toEqual(['permanent']);
+    expect(parseTapUntapAbilityText('{1}{W/U}, {Q}: Tap target creature. ({Q} is the untap symbol.)')?.action).toBe('tap');
   });
 });
 

@@ -267,7 +267,11 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
         destination: isLibraryTop ? 'top' : built.destination === 'graveyard' ? 'graveyard' : 'hand',
         reveal: false,
         shuffleAfter: false,
-        remainderDestination: built.restDestination === 'graveyard' ? 'graveyard' : 'bottom',
+        remainderDestination: built.restDestination === 'graveyard'
+          ? 'graveyard'
+          : built.restToTop
+            ? 'top'
+            : 'bottom',
         remainderRandomOrder: built.restRandomOrder,
         availableCards: built.availableCards.map(normalizeTopLibraryPromptCard),
         ...(built.lookedCount > 0 ? { contextValue: built.lookedCount } : {}),
@@ -313,6 +317,49 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
 
     const searchStep = step as Extract<OracleEffectStep, { kind: 'search_library' }>;
     const stepRaw = String((searchStep as any).raw || 'Search your library');
+    if ((searchStep as any).giftsAwaitingOpponent === true) {
+      const foundIds = new Set(
+        ((searchStep as any).giftsFoundIds || []).map((id: unknown) => String(id || '').trim()).filter(Boolean),
+      );
+      const casterId = params.controller;
+      const caster = (state.players || []).find((entry: any) => String(entry?.id || '') === String(casterId));
+      const pool: any[] = [];
+      for (const zone of ['library', 'graveyard', 'hand'] as const) {
+        const fromPlayer = Array.isArray(caster?.[zone]) ? caster[zone] : [];
+        const fromZones = state.zones?.[casterId]?.[zone];
+        pool.push(...(fromPlayer.length > 0 ? fromPlayer : (Array.isArray(fromZones) ? fromZones : [])));
+      }
+      const cards = pool.filter((card) => foundIds.has(String(card?.id || card?.cardId || '').trim()));
+      const opponentId = listActiveOpponentIds(state, casterId)[0] || casterId;
+      const count = Math.min(2, cards.length);
+      if (count > 0) {
+        const queueKey = `search_library:opponent-two:${stepRaw}:${opponentId}`;
+        if (!queuedKeys.has(queueKey)) {
+          queuedKeys.add(queueKey);
+          ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+            type: ResolutionStepType.LIBRARY_SEARCH,
+            playerId: opponentId,
+            description: `${sourceName}: Choose ${count} of the revealed cards`,
+            mandatory: true,
+            sourceId,
+            sourceName,
+            searchCriteria: stepRaw,
+            minSelections: count,
+            maxSelections: count,
+            destination: String((searchStep as any).opponentChoosesTwo?.chosenTo || 'graveyard'),
+            reveal: true,
+            availableCards: cards.map(normalizeTopLibraryPromptCard),
+            persistLibrarySearchResolve: true,
+            persistLibrarySearchResolveReason: 'stack_resolution',
+            oracleIrChoiceStepJson: JSON.stringify([searchStep]),
+            oracleIrControllerId: casterId,
+            oracleIrSourceId: sourceId,
+            oracleIrSourceName: sourceName,
+          } as any, result, params) as any);
+        }
+      }
+      continue;
+    }
     const searchers = resolvePlayers(state, searchStep.who, params.irCtx);
     const chooserIds = searchers.length > 0 ? searchers : [params.controller];
 
@@ -525,6 +572,7 @@ function buildChoosePileSplitMetadata(
       oracleIrSourceId: sourceId,
       oracleIrSourceName: sourceName,
     } : {}),
+    oracleIrAnsweredGapRaws: [String(step.raw || '').trim()].filter(Boolean),
   } as Record<string, unknown>, result, params);
 }
 

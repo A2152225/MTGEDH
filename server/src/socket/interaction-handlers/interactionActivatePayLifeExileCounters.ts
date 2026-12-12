@@ -118,6 +118,17 @@ export async function tryHandleActivatePayLifeExileCounters(
       );
 
       if (payLifeMatch) {
+        // "Pay 2 life or {2}": the mana alternative is a normal cost. Pay that.
+        const lifeOrMana = costStr.match(
+          /^\s*pay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\s+or\s+((?:\{[^}]+\})+)\s*$/i,
+        );
+        if (lifeOrMana) {
+          manaCost = String(lifeOrMana[1] || '').trim();
+          costState.manaCost = manaCost;
+          costState.pendingLifePaymentForCost = pendingLifePaymentForCost;
+          return false;
+        }
+
         // Reject choice-based or mixed costs for now.
         if (/\bor\b/i.test(costStr)) {
           socket.emit('error', {

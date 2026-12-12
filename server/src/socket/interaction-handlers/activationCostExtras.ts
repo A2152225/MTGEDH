@@ -8,7 +8,7 @@
  *   solved) as activation gates.
  * - "Discard a card at random": the cards are picked at random and offered as the only choice.
  *
- * Public entry symbols: stripActivationCostPrefix, isRandomDiscardCost, pickRandomCostDiscards.
+ * Public entry symbols: stripActivationCostPrefix, payRevealHandActivationCost, isRandomDiscardCost, pickRandomCostDiscards.
  */
 
 export type ActivationCostPrefixResult = { cost: string; prefix?: string; blockedReason?: string };
@@ -36,6 +36,62 @@ export function stripActivationCostPrefix(
     if (permanent?.solved !== true) return { cost: match[2], prefix, blockedReason: 'This Case is not solved yet.' };
   }
   return { cost: match[2], prefix };
+}
+
+const REVEAL_HAND_COST = /\breveal\s+(x|\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+((?:white|blue|black|red|green|colorless)\s+)?cards?\s+from\s+your\s+hand\b/i;
+const REVEAL_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const COLOR_LETTER: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+const BASIC_LAND: Record<string, string> = { W: 'plains', U: 'island', B: 'swamp', R: 'mountain', G: 'forest' };
+
+function revealHand(game: any, pid: string): any[] {
+  const zoned = game?.state?.zones?.[pid]?.hand;
+  if (Array.isArray(zoned)) return zoned;
+  const mapped = typeof game?.hands?.get === 'function' ? game.hands.get(pid) : undefined;
+  return Array.isArray(mapped) ? mapped : [];
+}
+
+function cardHasRevealColor(card: any, colorWord: string): boolean {
+  if (!colorWord || colorWord === 'colorless') {
+    const listed = Array.isArray(card?.colors) ? card.colors : [];
+    const cost = String(card?.mana_cost || '');
+    return colorWord === 'colorless'
+      ? listed.length === 0 && !/[WUBRG]/.test(cost)
+      : true;
+  }
+  const letter = COLOR_LETTER[colorWord];
+  if (!letter) return true;
+  const listed = Array.isArray(card?.colors) ? card.colors.map((color: unknown) => String(color).toUpperCase()) : [];
+  if (listed.includes(letter)) return true;
+  if (String(card?.mana_cost || '').includes(`{${letter}}`)) return true;
+  return String(card?.type_line || '').toLowerCase().includes(BASIC_LAND[letter]);
+}
+
+/**
+ * "Reveal X blue cards from your hand" is a cost, not leftover text. X is how many matching
+ * cards are revealed. Returns the cost with that clause removed, or null after emitting an error.
+ */
+export function payRevealHandActivationCost(
+  ctx: { game: any; pid: string; cardName: string; socket: { emit: (event: string, payload: unknown) => void }; selectedXValue?: number },
+  cost: string,
+): string | null {
+  const match = String(cost || '').match(REVEAL_HAND_COST);
+  if (!match) return String(cost || '');
+  const colorWord = String(match[2] || '').trim().toLowerCase();
+  const eligible = revealHand(ctx.game, String(ctx.pid)).filter((card) => cardHasRevealColor(card, colorWord));
+  const word = String(match[1] || '').toLowerCase();
+  const announced = word === 'x'
+    ? (typeof ctx.selectedXValue === 'number' ? ctx.selectedXValue : eligible.length)
+    : (Number(word) || REVEAL_COUNT[word] || 0);
+  if (announced > eligible.length) {
+    ctx.socket.emit('error', {
+      code: 'INSUFFICIENT_CARDS',
+      message: `${ctx.cardName}: reveal ${announced} ${colorWord ? `${colorWord} ` : ''}card(s) from your hand, but you only have ${eligible.length}.`,
+    });
+    return null;
+  }
+  if (word === 'x') ctx.selectedXValue = announced;
+  for (const card of eligible.slice(0, announced)) card.revealed = true;
+  return String(cost || '').replace(REVEAL_HAND_COST, ' ');
 }
 
 export function isRandomDiscardCost(costText: string): boolean {

@@ -24,7 +24,7 @@
  * splitMultiTargetClause.
  */
 import { permanentMatchesTargetTypeEntry } from "../permanentTargetTypeFilter.js";
-import { matchAnyGraveyardTargetClause } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
+import { matchAnyGraveyardTargetClause, normalizeGraveyardCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import { parseAlternativeTypeTarget, permanentMatchesAlternativeTypeEntries } from "./castSpellTargetAlternativeTypes.js";
 import { parseCompoundTypeAlternative } from "./castSpellTargetCompoundTypeAlternatives.js";
 
@@ -159,6 +159,19 @@ function parseAdjectiveSingleTarget(text: string): any | null {
   const m = firstRealSingleTargetMatch(text);
   if (!m || m === 'defer') return null;
   const noun = m[4];
+  const followsWithSpell = /^\s+spell\b/i.test(text.slice((m.index ?? 0) + m[0].length));
+  if (followsWithSpell && /^(?:instant|sorcery|creature|artifact|enchantment|planeswalker)$/.test(noun)) {
+    const adjectives = String(m[3] || '').trim();
+    const spellType = `${adjectives ? `${adjectives} ` : ''}${noun} spell`.replace(/\s+/g, ' ');
+    const max = countOf(m[2], 1);
+    return {
+      needsTargets: true,
+      targetTypes: [spellType],
+      minTargets: m[1] ? 0 : max,
+      maxTargets: max,
+      targetDescription: `target ${spellType}`,
+    };
+  }
   if (NON_PERMANENT_NOUNS.has(noun)) return null;
   // "target creature card" / "target land card" live in graveyards.
   if (new RegExp(String.raw`\btarget (?:${ADJECTIVE} )*${noun} cards?\b`).test(text)) return null;
@@ -206,6 +219,41 @@ function targetTypeList(text: string): { types: string[]; controller?: 'you' | '
   return { types, controller: controllerFromWording(m[2] || '') };
 }
 
+/** "target enchanted creature or enchantment creature" / "target Aura attached to a creature". */
+function parseEnchantedOrAuraTarget(text: string): any | null {
+  if (/\btarget enchanted creature or enchantment creature\b/.test(text)) {
+    return {
+      needsTargets: true,
+      targetTypes: ['creature'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: 'target enchanted creature or enchantment creature',
+      castTargetEnchantedOrEnchantmentCreature: true,
+    };
+  }
+  if (/\btarget enchanted permanent\b/.test(text)) {
+    return {
+      needsTargets: true,
+      targetTypes: ['permanent'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: 'target enchanted permanent',
+      castTargetEnchantedPermanent: true,
+    };
+  }
+  if (/\btarget aura attached to a creature\b/.test(text)) {
+    return {
+      needsTargets: true,
+      targetTypes: ['enchantment'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: 'target Aura attached to a creature',
+      castTargetAuraOnCreature: true,
+    };
+  }
+  return null;
+}
+
 function hasTargetsAlready(reqs: any): boolean {
   return Boolean(reqs?.needsTargets)
     && Number(reqs?.maxTargets || 0) > 0
@@ -227,7 +275,7 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
     reqs = { ...(reqs || {}), ...division };
   } else if (!hasTargetsAlready(reqs)) {
     // "target spacecraft or planet" / "target blue or black noncreature permanent": either alternative.
-    const single = parseAdjectiveSingleTarget(text) ?? parseAlternativeTypeTarget(text) ?? parseCompoundTypeAlternative(text);
+    const single = parseAdjectiveSingleTarget(text) ?? parseAlternativeTypeTarget(text) ?? parseCompoundTypeAlternative(text) ?? parseEnchantedOrAuraTarget(text);
     if (single) reqs = { ...(reqs || {}), ...single };
   } else if (Number(reqs.maxTargets) === 1 && !reqs.castTargetTypeEntryAny && parseCompoundTypeAlternative(text)) {
     // "target artifact creature or black creature": the parser kept only one side.
@@ -310,7 +358,7 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
       minTargets: 1,
       maxTargets: 1,
       targetDescription: `target ${rawType ? `${rawType} ` : ''}card in ${scopeWord || 'a'} graveyard`.replace(/\s+/g, ' ').trim(),
-      graveyardScope: !scopeWord || scopeWord === 'your' ? 'your' : 'any',
+      graveyardScope: normalizeGraveyardCardScope(scopeWord),
     };
   }
   return reqs as T;
@@ -324,8 +372,46 @@ function readStat(permanent: any, stat: string): number {
 }
 
 /** Extra per-permanent filters carried by augmented reqs. */
-export function permanentMatchesCastTargetPatternExtras(permanent: any, targetReqs: any): boolean {
+function typeLineOf(permanent: any): string {
+  return String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
+}
+
+function isEnchantedOrEnchantmentCreature(permanent: any, battlefield?: readonly any[]): boolean {
+  const typeLine = typeLineOf(permanent);
+  if (!/\bcreature\b/.test(typeLine)) return false;
+  if (/\benchantment\b/.test(typeLine)) return true;
+  const id = String(permanent?.id || '').trim();
+  if (Array.isArray(permanent?.attachments) && permanent.attachments.length > 0) return true;
+  if (Array.isArray(permanent?.auras) && permanent.auras.length > 0) return true;
+  return Array.isArray(battlefield) && battlefield.some((other) =>
+    String(other?.attachedTo || '').trim() === id && /\baura\b/.test(typeLineOf(other)),
+  );
+}
+
+function isEnchantedPermanent(permanent: any, battlefield?: readonly any[]): boolean {
+  const id = String(permanent?.id || '').trim();
+  if (!id) return false;
+  if (Array.isArray(permanent?.attachments) && permanent.attachments.length > 0) return true;
+  if (Array.isArray(permanent?.auras) && permanent.auras.length > 0) return true;
+  return Array.isArray(battlefield) && battlefield.some((other) =>
+    String(other?.attachedTo || '').trim() === id && /\baura\b/.test(typeLineOf(other)),
+  );
+}
+
+function isAuraAttachedToCreature(permanent: any, battlefield?: readonly any[]): boolean {
+  if (!/\baura\b/.test(typeLineOf(permanent))) return false;
+  const hostId = String(permanent?.attachedTo || '').trim();
+  if (!hostId) return false;
+  if (!Array.isArray(battlefield) || battlefield.length === 0) return true;
+  const host = battlefield.find((other) => String(other?.id || '').trim() === hostId);
+  return Boolean(host && /\bcreature\b/.test(typeLineOf(host)));
+}
+
+export function permanentMatchesCastTargetPatternExtras(permanent: any, targetReqs: any, battlefield?: readonly any[]): boolean {
   if (!targetReqs) return true;
+  if (targetReqs.castTargetEnchantedOrEnchantmentCreature && !isEnchantedOrEnchantmentCreature(permanent, battlefield)) return false;
+  if (targetReqs.castTargetEnchantedPermanent && !isEnchantedPermanent(permanent, battlefield)) return false;
+  if (targetReqs.castTargetAuraOnCreature && !isAuraAttachedToCreature(permanent, battlefield)) return false;
   if (targetReqs.castTargetTypeEntry && !permanentMatchesTargetTypeEntry(permanent, targetReqs.castTargetTypeEntry)) return false;
   if (!permanentMatchesAlternativeTypeEntries(permanent, targetReqs.castTargetTypeEntryAny)) return false;
   const stat = targetReqs.castTargetCreatureStat;

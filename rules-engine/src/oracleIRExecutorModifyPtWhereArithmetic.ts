@@ -1,4 +1,5 @@
 import type { GameState, PlayerID } from '../../shared/src';
+import { parseNumberWord } from '../../shared/src/textUtils';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 
 type EvaluateInner = (expr: string) => number | null;
@@ -25,21 +26,8 @@ function damageTakenByPlayerThisTurn(state: GameState, playerId: string): number
 }
 
 function parseSmallNumberWord(raw: string): number | null {
-  const normalized = String(raw || '').trim().toLowerCase();
-  if (/^\d+$/.test(normalized)) return Math.max(0, parseInt(normalized, 10) || 0);
-  const words: Record<string, number> = {
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-  };
-  return words[normalized] ?? null;
+  const value = parseNumberWord(raw);
+  return value === null ? null : Math.max(0, value);
 }
 
 export function tryEvaluateModifyPtWhereArithmetic(args: {
@@ -100,6 +88,16 @@ export function tryEvaluateModifyPtWhereArithmetic(args: {
       const inner = evaluateInner(String(m[2] || ''));
       if (inner === null) return null;
       return inner + addend;
+    }
+  }
+
+  {
+    // "the number of creatures you control plus the number of Foods you control"
+    const m = raw.match(/^x is (.+?) plus (the number of .+)$/i);
+    if (m) {
+      const left = evaluateInner(String(m[1] || ''));
+      const right = evaluateInner(String(m[2] || ''));
+      if (left !== null && right !== null) return left + right;
     }
   }
 

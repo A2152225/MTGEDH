@@ -40,6 +40,48 @@ export const SPELL_CAST_TRANSIENT_CARD_KEYS = [
 ] as const;
 
 /** Each paid additional cost replaces the record, so an older cast's record never lingers. */
+/** Cards exiled from a graveyard to cast this spell, including power for "the exiled card's power". */
+export function stampExiledCostCards(card: any, exiled: readonly any[]): void {
+  if (!card || typeof card !== 'object') return;
+  const snapshots = [];
+  for (const entry of exiled) {
+    const id = String(entry?.id || '').trim();
+    if (!id) continue;
+    const power = Number(entry?.power ?? entry?.card?.power);
+    const manaValue = Number(entry?.cmc ?? entry?.manaValue ?? entry?.mana_value ?? entry?.card?.cmc);
+    snapshots.push({
+      id,
+      name: String(entry?.name || entry?.card?.name || ''),
+      ...(Number.isFinite(power) ? { power } : {}),
+      ...(Number.isFinite(manaValue) ? { manaValue, cmc: manaValue } : {}),
+      ...(entry?.type_line || entry?.card?.type_line
+        ? { type_line: entry?.type_line || entry?.card?.type_line }
+        : {}),
+    });
+  }
+  if (snapshots.length > 0) card.exiledCostCards = snapshots;
+}
+
+/** Cards discarded to cast this spell, kept on the spell so its effect can read their mana value. */
+export function stampDiscardedCostCards(card: any, discarded: readonly any[]): void {
+  if (!card || typeof card !== 'object') return;
+  const snapshots = [];
+  for (const entry of discarded) {
+    const id = String(entry?.id || '').trim();
+    if (!id) continue;
+    const manaValue = Number(entry?.cmc ?? entry?.manaValue ?? entry?.mana_value ?? entry?.card?.cmc);
+    snapshots.push({
+      id,
+      name: String(entry?.name || entry?.card?.name || ''),
+      ...(Number.isFinite(manaValue) ? { manaValue, cmc: manaValue } : {}),
+      ...(entry?.type_line || entry?.card?.type_line
+        ? { type_line: entry?.type_line || entry?.card?.type_line }
+        : {}),
+    });
+  }
+  if (snapshots.length > 0) card.discardedCostCards = snapshots;
+}
+
 export function recordAdditionalCostRollback(card: any, record: AdditionalCostRollbackRecord): void {
   if (!card || typeof card !== 'object') return;
   card.additionalCostRollback = JSON.parse(JSON.stringify(record));

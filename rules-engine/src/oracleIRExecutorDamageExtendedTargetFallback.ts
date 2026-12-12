@@ -44,7 +44,9 @@ export type ApplyBoundDamageTarget = (
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 
 const UP_TO_TARGETS_RE =
-  /^(?:each of\s+)?up to\s+(x|\d+|one|two|three|four|five|six)\s+(?:other\s+)?(?:target\s+)?(?:targets?|creatures?|players?)\b(?:,?\s*where x is (.+))?$/i;
+  /^(?:each of\s+)?up to\s+(x|\d+|one|two|three|four|five|six)\s+(?:other\s+)?(?:target\s+)?(?:targets?|creatures?(?:\s+or\s+planeswalkers?)?|players?(?:\s+or\s+planeswalkers?)?)(?:\s+and\/or\s+planeswalkers?)?\b(?:,?\s*where x is (.+))?$/i;
+const EACH_OF_TARGETS_RE =
+  /^each of\s+(x|\d+|one|two|three|four|five|six)\s+targets?$/i;
 
 function readKickedTimes(state: GameState, ctx: OracleIRExecutionContext): number | null {
   const sourceId = String(ctx.sourceId || '').trim();
@@ -113,14 +115,18 @@ export function resolveDamageTargetFallback(args: {
     .replace(/\s+/g, ' ')
     .trim();
 
-  const upTo = targetText.match(UP_TO_TARGETS_RE);
+  const upTo = targetText.match(UP_TO_TARGETS_RE) || targetText.match(EACH_OF_TARGETS_RE);
   if (upTo) {
     const limit = resolveUpToTargetCount(state, ctx, String(upTo[1] || ''), upTo[2]);
     if (limit === null) return unsupportedOrChoice(step);
     if (limit === 0) {
       return { applied: true, state, log: [`No targets chosen (up to 0): ${step.raw}`], count: 0, excessDamageDealtThisWay: 0 };
     }
-    const chosen = chosenTargetIds(ctx).slice(0, limit);
+    const chosen = chosenTargetIds(ctx).filter((id) => {
+      const isPlayer = (state.players || []).some((player: any) => String(player?.id || '').trim() === id);
+      if (isPlayer) return true;
+      return (state.battlefield || []).some((perm: any) => String(perm?.id || '').trim() === id);
+    }).slice(0, limit);
     if (chosen.length === 0) {
       return {
         applied: false,
@@ -219,6 +225,54 @@ export function resolveDamageTargetFallback(args: {
       ...(result.lastDamagedBattlefieldPermanentIds && result.lastDamagedBattlefieldPermanentIds.length > 0
         ? { lastDamagedBattlefieldPermanentIds: result.lastDamagedBattlefieldPermanentIds }
         : {}),
+    };
+  }
+
+  if (/^each of them$/i.test(targetText)) {
+    const chosen = chosenTargetIds(ctx);
+    if (chosen.length === 0) return unsupportedOrChoice(step);
+    let workingState = state;
+    const log: string[] = [];
+    const damagedIds: string[] = [];
+    let total = 0;
+    let excess = 0;
+    for (const id of chosen) {
+      const isPlayer = (workingState.players || []).some((player: any) => String(player?.id || '').trim() === id);
+      const perTargetCtx = {
+        ...ctx,
+        selectorContext: {
+          ...(ctx.selectorContext || {}),
+          chosenObjectIds: undefined,
+          targetPlayerId: isPlayer ? id : undefined,
+          targetPermanentId: isPlayer ? undefined : id,
+        },
+        targetPlayerId: isPlayer ? id : undefined,
+        targetPermanentId: isPlayer ? undefined : id,
+      } as OracleIRExecutionContext;
+      const result = applyBoundTarget(
+        workingState,
+        {
+          ...step,
+          target: { kind: 'raw', text: 'any target' },
+          ...(args.amount !== null ? { amount: { kind: 'number', value: args.amount } } : {}),
+        } as DealDamageStep,
+        perTargetCtx,
+      );
+      if (!result.applied || !result.state) continue;
+      workingState = result.state;
+      log.push(...(result.log || []));
+      total += Number(result.count) || 0;
+      excess += Number(result.excessDamageDealtThisWay) || 0;
+      damagedIds.push(...(result.lastDamagedBattlefieldPermanentIds || []));
+    }
+    if (total === 0 && log.length === 0) return unsupportedOrChoice(step);
+    return {
+      applied: true,
+      state: workingState,
+      log,
+      count: total,
+      excessDamageDealtThisWay: excess,
+      ...(damagedIds.length > 0 ? { lastDamagedBattlefieldPermanentIds: damagedIds } : {}),
     };
   }
 

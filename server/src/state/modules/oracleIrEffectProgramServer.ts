@@ -298,8 +298,23 @@ export function requiresCoreEffectProgramOrchestration(
     return true;
   }
 
+  // "For each player, choose a card in that player's graveyard. Put those cards onto the battlefield."
+  if (hasGraveyardCardChoiceWithFollowUp(steps)) {
+    return true;
+  }
+
   // P2a: player_choice → command compounds that need EP bindings (not library bridges).
   return hasNonLibraryPlayerChoiceCompound(steps);
+}
+
+function hasGraveyardCardChoiceWithFollowUp(steps: readonly OracleEffectStep[]): boolean {
+  const choosesGraveyardCard = steps.some((step) => {
+    if (step.kind !== 'choose_target_creature') return false;
+    const text = `${String((step as { target?: { text?: string } }).target?.text || '')} ${String((step as { raw?: string }).raw || '')}`;
+    return /\bcards?\b/i.test(text) && /\bgraveyard\b/i.test(text);
+  });
+  if (!choosesGraveyardCard) return false;
+  return steps.some((step) => step.kind !== 'choose_target_creature' && step.kind !== 'unknown');
 }
 
 /** Spell stack/trigger routing — see {@link requiresCoreEffectProgramOrchestration}. */

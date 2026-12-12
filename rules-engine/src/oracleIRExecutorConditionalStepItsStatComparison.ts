@@ -17,6 +17,13 @@ import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { countBasicLandTypesAmongLandsYouControl } from './oracleIRExecutorModifyPtStepHandlers-handlers/oracleIRExecutorModifyPtScalerCountHelpers';
 
+function countYourHandCards(state: any, controllerId: string): number {
+  const player = (state?.players || []).find(
+    (entry: any) => String(entry?.id || '').trim() === String(controllerId || '').trim(),
+  );
+  return Array.isArray(player?.hand) ? player.hand.length : 0;
+}
+
 /** Rule 106.4: all mana in the controller's pool, restricted entries included. */
 function countUnspentMana(state: any, controllerId: string): number {
   const pool = state?.manaPool?.[controllerId];
@@ -62,6 +69,9 @@ function resolveAmount(
   if (/^\d+$/.test(text)) return Number(text);
   const word = parseSmallNumberWord(text);
   if (typeof word === 'number' && Number.isFinite(word)) return word;
+  if (/^the number of cards in your hand$/.test(text)) {
+    return countYourHandCards(params.nextState, String(params.controllerId || ''));
+  }
   if (/^the amount of unspent mana you have$/.test(text)) {
     return countUnspentMana(params.nextState, String(params.controllerId || ''));
   }

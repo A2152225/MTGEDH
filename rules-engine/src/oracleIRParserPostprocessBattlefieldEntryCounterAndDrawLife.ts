@@ -208,6 +208,24 @@ export function splitLifeAndDrawStep(step: OracleEffectStep): readonly OracleEff
   return [lifeStep, drawStep];
 }
 
+/** "you gain life and draw cards equal to its power": the amount applies to both. */
+export function shareEqualAmountAcrossLifeAndDraw(steps: readonly OracleEffectStep[]): OracleEffectStep[] {
+  const out = [...steps];
+  for (let i = 0; i < out.length - 1; i += 1) {
+    const life = out[i];
+    const draw = out[i + 1];
+    if ((life.kind !== 'gain_life' && life.kind !== 'lose_life') || draw.kind !== 'draw') continue;
+    const lifeAmount = (life as { amount?: { kind?: string; raw?: string } }).amount;
+    if (lifeAmount?.kind !== 'reference_amount' || String(lifeAmount.raw || '').trim().toLowerCase() !== 'life') continue;
+    const drawAmount = (draw as { amount?: { kind?: string; raw?: string } }).amount;
+    const sharedPower = drawAmount?.kind === 'source_power'
+      || (drawAmount?.kind === 'reference_amount' && /equal to its power/i.test(String(drawAmount.raw || '')));
+    if (!sharedPower || !drawAmount) continue;
+    out[i] = { ...life, amount: drawAmount } as OracleEffectStep;
+  }
+  return out;
+}
+
 export function splitGainLifeAndDrawStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
   if (step.kind !== 'gain_life') return null;
   const raw = normalizeOracleText(String(step.raw || '')).replace(/^•\s*/, '').replace(/^then\s+/i, '').trim();

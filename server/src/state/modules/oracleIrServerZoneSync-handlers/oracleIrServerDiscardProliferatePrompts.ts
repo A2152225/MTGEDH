@@ -157,11 +157,18 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
     }
     if (!step || step.kind !== 'discard') continue;
 
-    const builtPrompts = collectDiscardSelectionOptionsForStep(state, step, params.irCtx);
-    for (const built of builtPrompts) {
-      if (!built || built.options.length === 0) continue;
-      const isAnyNumberDiscard = built.anyNumberDiscard === true;
-      if (!isAnyNumberDiscard && built.discardCount <= 0) continue;
+    const drawnRef = Number((result as { lastReferenceAmount?: number }).lastReferenceAmount);
+    const stepRaw = String((step as { raw?: string }).raw || '');
+    const discardCtx = /drawn this way/i.test(stepRaw) && Number.isFinite(drawnRef)
+      ? { ...params.irCtx, referenceAmount: drawnRef }
+      : params.irCtx;
+    const builtPrompts = collectDiscardSelectionOptionsForStep(state, step, discardCtx);
+    const queueablePrompts = builtPrompts.filter((built) => {
+      if (!built || built.options.length === 0) return false;
+      return built.anyNumberDiscard === true || built.discardCount > 0;
+    });
+    for (let promptIndex = 0; promptIndex < queueablePrompts.length; promptIndex += 1) {
+      const built = queueablePrompts[promptIndex];
 
       const queueKey = `discard:${String((step as any).raw || '')}:${built.playerId}`;
       if (queuedKeys.has(queueKey)) continue;
@@ -187,6 +194,9 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
 
       const discardWho = String((step as { who?: { kind?: string } }).who?.kind || '');
       const thatPlayerId = String(built.handOwnerPlayerId || built.playerId || '').trim();
+      const resumeResult = promptIndex === queueablePrompts.length - 1
+        ? result
+        : { ...result, pendingContinuationSteps: undefined };
       const queuedStep = ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.DISCARD_SELECTION,
         playerId: built.playerId,
@@ -207,7 +217,7 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
           : {}),
         reason: 'effect',
         ...((step as any).destination === 'exile' ? { destination: 'exile' } : {}),
-      } as any, result, params) as any);
+      } as any, resumeResult, params) as any);
       appendQueuedResolutionPromptEvent(ctx, {
         playerId: built.playerId,
         sourceId,

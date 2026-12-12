@@ -616,6 +616,33 @@ describe('AI choice target selection', () => {
     }));
     expect(selections).toEqual([playerId]);
   });
+
+  it('sacrifices another creature when the ability regenerates the enchanted one', () => {
+    const playerId = 'ai1' as PlayerID;
+    const aura = createPermanent('aura', playerId, {
+      name: 'Dark Privilege',
+      type_line: 'Enchantment — Aura',
+      oracle_text: 'Enchant creature\nSacrifice a creature: Regenerate enchanted creature.',
+    });
+    aura.attachedTo = 'bear';
+    const game = damageChoiceGame(playerId, [
+      aura,
+      createPermanent('bear', playerId, { name: 'Grizzly Bears', type_line: 'Creature — Bear', power: '2', toughness: '2' }),
+      createPermanent('memnite', playerId, { name: 'Memnite', type_line: 'Artifact Creature — Construct', power: '1', toughness: '1' }),
+    ]);
+    const selections = chooseAITargetSelectionsForChoiceStep(game, playerId, {
+      sacrificeAbilityAsCost: true,
+      permanentId: 'aura',
+      abilityText: 'Regenerate enchanted creature.',
+      minTargets: 1,
+      maxTargets: 1,
+      validTargets: [
+        { id: 'bear', label: 'Grizzly Bears' },
+        { id: 'memnite', label: 'Memnite' },
+      ],
+    });
+    expect(selections).toEqual(['memnite']);
+  });
 });
 
 function damageChoiceGame(playerId: string, battlefield: any[]) {

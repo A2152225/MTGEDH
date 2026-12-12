@@ -365,6 +365,16 @@ describe('oracle IR step wiring guardrails', () => {
     expect(isActivatedAbilityEffectFullyWired(steps)).toBe(true);
   });
 
+  it('wires a self-named Harness effect for activated abilities', () => {
+    expect(ORACLE_IR_ACTIVATED_STEP_KINDS.has('harness')).toBe(true);
+    const steps = collectActivatedAbilitySteps(
+      '{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its ∞ ability is active.)',
+      'The Mind Stone',
+    );
+    expect(steps.map((step) => step.kind)).toEqual(['harness']);
+    expect(isActivatedAbilityEffectFullyWired(steps)).toBe(true);
+  });
+
   it('parses Whip activated effect into fully wired steps', () => {
     const steps = collectActivatedAbilitySteps(WHIP_EFFECT, 'Whip of Erebos');
     expect(steps.length).toBeGreaterThanOrEqual(4);

@@ -43,7 +43,7 @@ function parseForEachLifePairUnknownStep(step: OracleEffectStep): readonly Oracl
 }
 
 function parseLifePairUnknownStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
-  if (step.kind !== 'unknown') return null;
+  if (step.kind !== 'unknown' && step.kind !== 'lose_life') return null;
   const raw = normalizeOracleText(String(step.raw || ''))
     .replace(/^•\s*/, '')
     .replace(/^then\s+/i, '')

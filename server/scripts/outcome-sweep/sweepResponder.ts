@@ -75,7 +75,15 @@ function humanize(step: any, response: { selections: any; cancelled?: boolean } 
     return { selections: x, cancelled: false };
   }
   const options = Array.isArray(step?.options) ? step.options : [];
-  if (response.cancelled && options.length > 0) return { selections: [optionId(options[0])], cancelled: false };
+  if (response.cancelled && options.length > 0) {
+    // A decline already names an option ("Pay" was unaffordable). Forcing the first option
+    // turns that decline into a payment the player cannot make.
+    const selected = (Array.isArray(response.selections) ? response.selections : [response.selections])
+      .map((entry) => String(optionId(entry) ?? '')).filter(Boolean);
+    const ids = new Set(options.map((option) => String(optionId(option) ?? '')));
+    if (selected.some((id) => ids.has(id))) return { ...response, cancelled: false };
+    return { selections: [optionId(options[0])], cancelled: false };
+  }
   return response;
 }
 

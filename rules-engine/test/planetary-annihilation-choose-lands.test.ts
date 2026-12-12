@@ -9,6 +9,12 @@ const LIMITED_RESOURCES =
   "When this enchantment enters, each player chooses five lands they control and sacrifices the rest. Players can't play lands as long as ten or more lands are on the battlefield.";
 const MYTHOS_OF_SNAPDAX =
   'Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast this spell, you choose the permanents for each player instead.';
+const CATACLYSM =
+  'Each player chooses from among the permanents they control an artifact, a creature, an enchantment, and a land, then sacrifices the rest.';
+const GLOBAL_RUIN =
+  'Each player chooses from the lands they control a land of each basic land type, then sacrifices the rest.';
+const STICK_TOGETHER =
+  'Each player chooses a party from among creatures they control, then sacrifices the rest. (To choose a party, choose up to one each of Cleric, Rogue, Warrior, and Wizard.)';
 const BALANCE =
   'Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way.';
 
@@ -74,13 +80,68 @@ describe('Planetary Annihilation choose-lands then sacrifice the rest', () => {
     expect(steps.some((step) => step.kind === 'sacrifice')).toBe(false);
   });
 
-  it('does not treat from-among or variable-count sacrifice as a fixed keep-N choice', () => {
-    expect(spellSteps(MYTHOS_OF_SNAPDAX, 'Mythos of Snapdax').some(
+  it('parses one-of-each, basic land type, and party sacrifices as slot choices', () => {
+    expect(spellSteps(CATACLYSM, 'Cataclysm')[0]).toMatchObject({
+      kind: 'each_player_choose_then_sacrifice_rest',
+      keepSlots: ['artifact', 'creature', 'enchantment', 'land'],
+      keepSlotKind: 'type',
+      sacrificePool: 'all',
+    });
+    expect(spellSteps(MYTHOS_OF_SNAPDAX, 'Mythos of Snapdax').map((step) => step.kind)).toEqual([
+      'each_player_choose_then_sacrifice_rest',
+    ]);
+    expect(spellSteps(MYTHOS_OF_SNAPDAX, 'Mythos of Snapdax')[0]).toMatchObject({
+      keepSlots: ['artifact', 'creature', 'enchantment', 'planeswalker'],
+      sacrificePool: 'nonland',
+    });
+    expect(spellSteps(GLOBAL_RUIN, 'Global Ruin')[0]).toMatchObject({
+      keepSlots: ['plains', 'island', 'swamp', 'mountain', 'forest'],
+      keepSlotKind: 'basic_land_type',
+      sacrificePool: 'land',
+    });
+    expect(spellSteps(STICK_TOGETHER, 'Stick Together')[0]).toMatchObject({
+      keepSlots: ['cleric', 'rogue', 'warrior', 'wizard'],
+      keepSlotKind: 'subtype',
+      sacrificePool: 'creature',
+    });
+  });
+
+  it('parses Balance as keep-the-fewest lands, then the same comparison for creatures and cards', () => {
+    const steps = spellSteps(BALANCE, 'Balance');
+    expect(steps.map((step) => step.kind)).toEqual([
+      'each_player_choose_then_sacrifice_rest',
+      'discard',
+      'each_player_choose_then_sacrifice_rest',
+    ]);
+    expect(steps[0]).toMatchObject({ keepTypes: ['land'], keepEqualToFewest: true });
+    expect(steps[1]).toMatchObject({ kind: 'discard', downToFewest: true });
+    expect(steps[2]).toMatchObject({ keepTypes: ['creature'], keepEqualToFewest: true });
+  });
+
+  it('asks only the player who controls more than the fewest lands to choose', () => {
+    const steps = spellSteps(BALANCE, 'Balance').filter(
       (step) => step.kind === 'each_player_choose_then_sacrifice_rest',
-    )).toBe(false);
-    expect(spellSteps(BALANCE, 'Balance').some(
-      (step) => step.kind === 'each_player_choose_then_sacrifice_rest',
-    )).toBe(false);
+    );
+    const state = {
+      players: [
+        { id: 'p1', name: 'P1', hasLost: false },
+        { id: 'p2', name: 'P2', hasLost: false },
+      ],
+      battlefield: [
+        land('p1-land-0', 'p1'),
+        land('p2-land-0', 'p2'),
+        land('p2-land-1', 'p2'),
+      ],
+      stack: [],
+    } as any;
+    const result = applyOracleIRStepsToGameState(state, steps, {
+      controllerId: 'p1',
+      sourceId: 'balance',
+      sourceName: 'Balance',
+      sourceObjectType: 'spell',
+    }, { haltOnPlayerChoiceRequired: true });
+    expect(result.skippedSteps.map((step) => step.kind)).toContain('each_player_choose_then_sacrifice_rest');
+    expect(result.state.battlefield).toHaveLength(3);
   });
 
   it('asks for a choice and leaves the board alone when someone controls more than six lands', () => {

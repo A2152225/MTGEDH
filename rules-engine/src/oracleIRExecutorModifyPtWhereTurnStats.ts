@@ -10,7 +10,8 @@ import {
   resolveSnapshotCountAtAntecedent,
   resolveTotalPowerExiledThisWay,
 } from './oracleIRThisWayResolver';
-import { resolveLedgerAntecedentStepIndex } from './oracleIRLedgerCardAccess';
+import { collectSacrificedPermanentsLedgerFirst, resolveLedgerAntecedentStepIndex } from './oracleIRLedgerCardAccess';
+import { countNamedObjectsThatDiedThisTurn } from './oracleIRExecutorZoneObjectLookup';
 
 const EXILE_ANTECEDENT_KINDS = [
   'exile',
@@ -117,6 +118,41 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   const stateAny: any = state as any;
 
   {
+    const namedDamage = raw.match(
+      /^x is (\d+) plus the amount of damage dealt to this (?:creature|permanent) this turn by other sources named /i,
+    );
+    if (namedDamage) {
+      const base = Number(namedDamage[1]);
+      if (!Number.isFinite(base)) return null;
+      const extra = Number(stateAny.damageDealtToSourceThisTurnByOtherNamed);
+      return Math.max(0, Math.floor(base + (Number.isFinite(extra) ? extra : 0)));
+    }
+  }
+
+  {
+    const milled = raw.match(
+      /^x is the number of cards that were put into (?:target player|that player|their|your)(?:'s)? graveyard from (?:their|that player(?:'s)?|your) library this turn$/i,
+    );
+    if (milled) {
+      const playerId = String(
+        (ctx as { targetPlayerId?: string } | undefined)?.targetPlayerId
+          || (ctx?.selectorContext as { abilityTargetPlayerId?: string } | undefined)?.abilityTargetPlayerId
+          || ctx?.selectorContext?.targetPlayerId
+          || ctx?.selectorContext?.targetOpponentId
+          || '',
+      ).trim();
+      const graveyard = playerId ? stateAny?.zones?.[playerId]?.graveyard : undefined;
+      if (!Array.isArray(graveyard)) return null;
+      const turn = Number(stateAny.turnNumber ?? stateAny.turn);
+      return graveyard.filter((card: any) => {
+        if (String(card?.putIntoGraveyardFrom || '').toLowerCase() !== 'library') return false;
+        const milledTurn = Number(card?.enteredGraveyardTurn ?? card?.milledOnTurn);
+        return Number.isFinite(turn) && Number.isFinite(milledTurn) && milledTurn === turn;
+      }).length;
+    }
+  }
+
+  {
     const m = raw.match(/^x is the amount of life your opponents(?:['’])?(?: have)? gained(?: this turn)?$/i);
     if (m) {
       return firstNonNull([
@@ -194,6 +230,19 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
+    const targetOpponentDiscarded = raw.match(/^x is the number of cards? target opponent discarded this turn$/i);
+    if (targetOpponentDiscarded) {
+      const playerId = String(
+        ctx?.selectorContext?.targetOpponentId || ctx?.selectorContext?.targetPlayerId || ctx?.targetPlayerId || '',
+      ).trim();
+      if (!playerId) return 0;
+      const discarded = firstNonNull([
+        readControllerValue(stateAny.cardsDiscardedThisTurn, playerId, true),
+        readControllerValue(stateAny.cardsDiscarded, playerId, true),
+        readControllerValue(stateAny.turnStats?.cardsDiscarded, playerId, true),
+      ]);
+      return discarded === null ? 0 : discarded;
+    }
     const m = raw.match(/^x is the number of cards? (?:you(?:['’]ve| have)|you) discarded this turn$/i);
     if (m) {
       return firstNonNull([
@@ -245,6 +294,23 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
         readControllerValue(stateAny.spellsCast, controllerId, true),
         readControllerValue(stateAny.turnStats?.spellsCast, controllerId, true),
       ]);
+    }
+  }
+
+  {
+    // Paradox: spells cast this turn from a zone other than hand. A hand cast records
+    // castSourceZone "hand" (or omits it). Untracked lists are zero such spells.
+    const m = raw.match(
+      /^x is the number of spells? (?:you(?:['’]ve| have)|you) cast (?:this turn )?from anywhere other than your hand(?: this turn)?$/i,
+    );
+    if (m) {
+      const spells = stateAny.spellsCastThisTurn;
+      if (!Array.isArray(spells)) return 0;
+      return spells.filter((entry: any) => {
+        if (recordPlayerId(entry) !== String(controllerId)) return false;
+        const zone = String(entry?.castSourceZone || entry?.card?.castSourceZone || 'hand').trim().toLowerCase();
+        return zone !== '' && zone !== 'hand';
+      }).length;
     }
   }
 
@@ -396,10 +462,37 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
   }
 
   {
+    const landsOrTyped = raw.match(/^x is the number of (lands?|creatures?|artifacts?|permanents?) sacrificed this way$/i);
+    if (landsOrTyped) {
+      const head = String(landsOrTyped[1] || '').toLowerCase().replace(/s$/, '');
+      const sacrificed = ctx
+        ? collectSacrificedPermanentsLedgerFirst(ctx, runtime as { lastSacrificedPermanents?: readonly unknown[] } | undefined)
+        : [];
+      if (sacrificed.length === 0) return null;
+      if (head === 'permanent') return sacrificed.length;
+      return sacrificed.filter((card: any) => {
+        const typeLine = String(card?.type_line || card?.typeLine || card?.card?.type_line || '').toLowerCase();
+        return typeLine.includes(head);
+      }).length;
+    }
     const m = raw.match(/^x is the total power of (?:the )?creatures? sacrificed this way$/i);
     if (m) {
-      const totalPower = Number(runtime?.lastSacrificedCreaturesPowerTotal ?? 0);
-      return Number.isFinite(totalPower) ? Math.max(0, totalPower) : 0;
+      const stored = Number(runtime?.lastSacrificedCreaturesPowerTotal);
+      if (Number.isFinite(stored) && stored > 0) return stored;
+      const sacrificed = ctx
+        ? collectSacrificedPermanentsLedgerFirst(ctx, runtime as { lastSacrificedPermanents?: readonly unknown[] } | undefined)
+        : [];
+      if (sacrificed.length > 0) {
+        let total = 0;
+        for (const card of sacrificed) {
+          const typeLine = String((card as any)?.type_line || (card as any)?.typeLine || (card as any)?.card?.type_line || '').toLowerCase();
+          if (!typeLine.includes('creature')) continue;
+          const power = Number((card as any)?.power ?? (card as any)?.card?.power);
+          if (Number.isFinite(power)) total += power;
+        }
+        return total;
+      }
+      return Number.isFinite(stored) ? Math.max(0, stored) : 0;
     }
   }
 
@@ -460,6 +553,17 @@ export function tryEvaluateModifyPtWhereTurnStats(args: {
         const rad = Number((player as any)?.counters?.rad ?? (player as any)?.radCounters ?? 0);
         return sum + (Number.isFinite(rad) ? Math.max(0, rad) : 0);
       }, 0);
+    }
+  }
+
+  {
+    const namedDied = raw.match(/^x is the number of ([a-z][a-z' -]*?) that died this turn$/i);
+    if (namedDied && !/^creatures?$/.test(String(namedDied[1] || '').trim())) {
+      const namedCount = countNamedObjectsThatDiedThisTurn(state, String(namedDied[1] || ''), {
+        sourceId: ctx?.sourceId,
+        sourceName: ctx?.sourceName,
+      });
+      if (namedCount !== null) return namedCount;
     }
   }
 

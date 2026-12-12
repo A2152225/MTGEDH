@@ -63,4 +63,18 @@ describe('adjective creature targets', () => {
     expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Bear' }), anyNontoken!)).toBe(true);
     expect(permanentMatchesAdjectiveCreatureTarget({ ...perm({ type_line: 'Creature — Bear' }), isToken: true }, anyNontoken!)).toBe(false);
   });
+
+  it('treats colorless, face-down, blocked, and unblocked as creature properties', () => {
+    const colorless = parseAdjectiveCreatureTarget('{T}: Target colorless creature gains haste until end of turn.');
+    expect(colorless).toMatchObject({ colorlessOnly: true });
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Golem', colors: [] }), colorless!)).toBe(true);
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Bear', colors: ['G'] }), colorless!)).toBe(false);
+    const facedown = parseAdjectiveCreatureTarget('{2}: Turn target face-down creature face up.');
+    expect(facedown).toMatchObject({ faceDown: true });
+    expect(permanentMatchesAdjectiveCreatureTarget({ ...perm({ type_line: 'Creature — Soldier' }), faceDown: true }, facedown!)).toBe(true);
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Soldier' }), facedown!)).toBe(false);
+    const blocked = parseAdjectiveCreatureTarget('Target blocked creature gets +0/+1 until end of turn.');
+    expect(permanentMatchesAdjectiveCreatureTarget({ ...perm({ type_line: 'Creature — Soldier' }), blocked: true }, blocked!)).toBe(true);
+    expect(permanentMatchesAdjectiveCreatureTarget(perm({ type_line: 'Creature — Soldier' }), blocked!)).toBe(false);
+  });
 });

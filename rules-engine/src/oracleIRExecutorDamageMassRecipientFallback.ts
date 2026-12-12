@@ -90,6 +90,71 @@ function resolveRecipientPart(
   return null;
 }
 
+export function tryApplyForEachPlayerAndTheirCreaturesDamage(args: {
+  readonly state: GameState;
+  readonly step: DealDamageStep;
+  readonly ctx: OracleIRExecutionContext;
+  readonly applyBoundTarget: ApplyBoundDamageTarget;
+}): DamageTargetFallbackResult | null {
+  if ((args.step.target as { kind?: string })?.kind !== 'raw') return null;
+  const targetText = String((args.step.target as { text?: string }).text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (targetText !== 'that player and each creature that player controls') return null;
+  if (!/^for each player,/i.test(String(args.step.raw || ''))) return null;
+
+  const players = ((args.state.players || []) as any[])
+    .map((player) => String(player?.id || '').trim())
+    .filter(Boolean);
+  let workingState = args.state;
+  const log: string[] = [];
+  const damagedIds: string[] = [];
+  let total = 0;
+  let excess = 0;
+  const damageOne = (id: string, isPlayer: boolean, amount: number): boolean => {
+    const result = args.applyBoundTarget(
+      workingState,
+      { ...args.step, target: { kind: 'raw', text: 'any target' }, amount: { kind: 'number', value: amount } } as DealDamageStep,
+      {
+        ...args.ctx,
+        selectorContext: {
+          ...(args.ctx.selectorContext || {}),
+          targetPlayerId: isPlayer ? id : undefined,
+          targetPermanentId: isPlayer ? undefined : id,
+        },
+        targetPlayerId: isPlayer ? (id as PlayerID) : undefined,
+        targetPermanentId: isPlayer ? undefined : id,
+      },
+    );
+    if (!result.applied || !result.state) return false;
+    workingState = result.state;
+    log.push(...(result.log || []));
+    total += Number(result.count) || 0;
+    excess += Number(result.excessDamageDealtThisWay) || 0;
+    damagedIds.push(...(result.lastDamagedBattlefieldPermanentIds || []));
+    return true;
+  };
+
+  for (const playerId of players) {
+    const creatures = ((workingState.battlefield || []) as any[]).filter((perm) => {
+      if (String(perm?.controller || '') !== playerId) return false;
+      return String(perm?.card?.type_line || perm?.type_line || '').toLowerCase().includes('creature');
+    });
+    if (!damageOne(playerId, true, creatures.length)) return null;
+    for (const creature of creatures) {
+      const id = String(creature?.id || '').trim();
+      if (id && !damageOne(id, false, creatures.length)) return null;
+    }
+  }
+
+  return {
+    applied: true,
+    state: workingState,
+    log,
+    count: total,
+    excessDamageDealtThisWay: excess,
+    ...(damagedIds.length > 0 ? { lastDamagedBattlefieldPermanentIds: damagedIds } : {}),
+  };
+}
+
 export function tryApplyMassDamageRecipients(args: {
   readonly state: GameState;
   readonly step: DealDamageStep;

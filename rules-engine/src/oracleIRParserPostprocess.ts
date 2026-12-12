@@ -10,6 +10,9 @@ export {
   mergeLookSelectTopFollowupAbilities
 } from './oracleIRParserPostprocessSearchLibraryLookSelectImpulse';
 
+export { mergeForEachOpponentPermanentSameNameSearch } from './oracleIRParserPostprocessForEachPermanentSameNameSearch';
+export { mergeOpponentChoosesTwoOfSearchedAbilities } from './oracleIRParserPostprocessOpponentChoosesTwoOfSearched';
+
 export {
   pruneRedundantSurveilReminderSteps,
   mergeLookChooseFromTopAbilities,

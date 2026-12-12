@@ -60,7 +60,7 @@ export type CastSpellTargetsFromHandArgs = {
 export type CastSpellTargetsFromHandContinue = {
   kind: "continue";
   isAura: boolean;
-  auraTargetType: "creature" | "player" | "opponent" | "permanent" | "artifact" | "land" | null;
+  auraTargetType: string | null;
   auraControllerRestriction: "you_control" | "opponent_controls" | "any";
   spellSpec: any;
   targetReqs: any;
@@ -109,12 +109,12 @@ export function tryPromptCastSpellTargetsFromHand(
       // For Auras, determine valid targets based on "Enchant X" text
       // Common patterns: "Enchant creature", "Enchant player", "Enchant opponent", "Enchant permanent"
       // Also handles: "Enchant creature you control", "Enchant creature an opponent controls", etc.
-      let auraTargetType: 'creature' | 'player' | 'opponent' | 'permanent' | 'artifact' | 'land' | null = null;
+      let auraTargetType: string | null = null;
       let auraControllerRestriction: 'you_control' | 'opponent_controls' | 'any' = 'any';
       if (isAura) {
-        const enchantMatch = oracleText.match(/enchant\s+(creature|player|opponent|permanent|artifact|land|enchantment)(?:\s+(you control|an opponent controls))?/i);
+        const enchantMatch = oracleText.match(/enchant\s+([a-z][a-z'-]*)(?:\s+(you control|an opponent controls))?/i);
         if (enchantMatch) {
-          auraTargetType = enchantMatch[1].toLowerCase() as typeof auraTargetType;
+          auraTargetType = enchantMatch[1].toLowerCase();
           // Check for controller restriction
           if (enchantMatch[2]) {
             const restriction = enchantMatch[2].toLowerCase();
@@ -239,6 +239,21 @@ export function tryPromptCastSpellTargetsFromHand(
         } else if (auraTargetType === 'land') {
           validTargets = (game.state.battlefield || [])
             .filter((p: any) => (p.card?.type_line || '').toLowerCase().includes('land')
+              && canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
+            .map((p: any) => ({
+              id: p.id,
+              kind: 'permanent',
+              name: p.card?.name || 'Unknown',
+              controller: p.controller,
+              isOpponent: p.controller !== playerId,
+              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
+            }));
+        } else if (auraTargetType) {
+          // "Enchant Swamp" / "Enchant Goblin": the word is a type-line subtype, not a card type.
+          validTargets = (game.state.battlefield || [])
+            .filter((p: any) => (p.card?.type_line || '').toLowerCase().includes(auraTargetType as string)
+              && (auraControllerRestriction !== 'you_control' || p.controller === playerId)
+              && (auraControllerRestriction !== 'opponent_controls' || p.controller !== playerId)
               && canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
             .map((p: any) => ({
               id: p.id,

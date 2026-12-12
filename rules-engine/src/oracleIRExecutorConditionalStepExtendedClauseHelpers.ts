@@ -4,6 +4,7 @@
 //   getControlledTypeEnteredThisTurnCount, and the other clause helpers exported below.
 
 import type { GameState, PlayerID } from '../../shared/src';
+import { parseNumberWord } from '../../shared/src/textUtils';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type { ExtendedConditionalParams, LastActionOutcome } from './oracleIRExecutorConditionalStepExtendedTypes';
@@ -37,6 +38,9 @@ function evaluateAlternateCostPaidCondition(
 
   const paidMatch = normalizedRaw.match(/^the ((?:\{[^}]+\})+|\d+[wubrg]+) cost was paid$/i);
   if (paidMatch) {
+    const wanted = paidMatch[1].replace(/\s+/g, '').toUpperCase();
+    const paid = String(ctx.paidAlternateCostRaw || '').replace(/\s+/g, '').toUpperCase();
+    if (paid) return paid === wanted;
     if (ctx.alternateCostPaid === true) return true;
     if (ctx.alternateCostPaid === false) return false;
     return null;
@@ -46,15 +50,7 @@ function evaluateAlternateCostPaidCondition(
 }
 
 function parseSmallNumberWord(text: string): number | null {
-  const raw = String(text || '').trim().toLowerCase();
-  if (!raw) return null;
-  if (/^\d+$/.test(raw)) return parseInt(raw, 10);
-  const lookup: Record<string, number> = {
-    zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
-    eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
-    twenty: 20, thirty: 30,
-  };
-  return Number.isFinite(lookup[raw]) ? lookup[raw] : null;
+  return parseNumberWord(text);
 }
 
 function getSpellsCastLastTurnCount(state: GameState): number | null {

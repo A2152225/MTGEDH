@@ -478,8 +478,17 @@ export function resolveSingleCreatureTargetId(
 
   if (targetText === 'enchanted creature' && sourceId) {
     const sourcePermanent = battlefield.find(permanent => String((permanent as any)?.id || '').trim() === sourceId) as any;
+    const lastKnown = (ctx as { sourceLastKnownPermanent?: { attachedTo?: string; enchanting?: string } }).sourceLastKnownPermanent;
+    const sacrificed = Array.isArray((ctx as { lastSacrificedPermanents?: readonly { attachedTo?: string }[] }).lastSacrificedPermanents)
+      ? (ctx as { lastSacrificedPermanents: readonly { attachedTo?: string }[] }).lastSacrificedPermanents
+      : [];
     const attachedToId = String(
-      sourcePermanent?.attachedTo || sourcePermanent?.enchanting || '',
+      sourcePermanent?.attachedTo
+      || sourcePermanent?.enchanting
+      || lastKnown?.attachedTo
+      || lastKnown?.enchanting
+      || sacrificed.find((entry) => String(entry?.attachedTo || '').trim())?.attachedTo
+      || '',
     ).trim();
     if (
       attachedToId &&
@@ -507,6 +516,16 @@ export function resolveSingleCreatureTargetId(
     for (const preferredId of preferredIds) {
       if (creatures.some((permanent) => String((permanent as any)?.id || '').trim() === preferredId)) {
         return preferredId;
+      }
+    }
+    // A graveyard choice names the card. The permanent that just entered keeps that card id.
+    for (const preferredId of preferredIds) {
+      const byCard = creatures.filter((permanent) => {
+        const cardId = String((permanent as any)?.card?.id || '').trim();
+        return cardId !== '' && cardId === preferredId;
+      });
+      if (byCard.length === 1) {
+        return String((byCard[0] as any)?.id || '').trim();
       }
     }
   }

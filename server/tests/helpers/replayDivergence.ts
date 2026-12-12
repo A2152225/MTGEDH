@@ -101,6 +101,7 @@ type ReplayCompareProjection = {
     tempPowerBonus: number;
     tempToughnessBonus: number;
     isSuspected: boolean;
+    harnessed: boolean;
     phasedOut: boolean;
     temporaryEffects: string[];
   }>;
@@ -194,6 +195,7 @@ export function projectStateForReplayCompare(game: any): ReplayCompareProjection
       tempPowerBonus: Number(permanent?.tempPowerBonus || permanent?.temporaryPowerBoost || 0) || 0,
       tempToughnessBonus: Number(permanent?.tempToughnessBonus || permanent?.temporaryToughnessBoost || 0) || 0,
       isSuspected: Boolean(permanent?.isSuspected),
+      harnessed: Boolean(permanent?.harnessed),
       phasedOut: Boolean(permanent?.phasedOut),
       temporaryEffects: (Array.isArray(permanent?.temporaryEffects) ? permanent.temporaryEffects : [])
         .map((effect: any) => String(effect?.description || effect?.id || '').trim())

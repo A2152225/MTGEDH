@@ -611,9 +611,20 @@ export function chooseAITargetSelectionsForChoiceStep(
     const effectText = String(step?.abilityText || '');
     const keepsSource = /\bthis (?:creature|permanent|artifact|enchantment)\b/i.test(effectText);
     const costSacrificesSelf = /\bsacrifice (?:this|it)\b/i.test(String(step?.manaCost || step?.description || ''));
+    const keepsAttached = /\b(?:enchanted|equipped) (?:creature|permanent)\b/i.test(effectText);
+    const battlefield = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];
+    const source = battlefield.find((entry: any) => String(entry?.id || '') === sourceId);
+    const attachedId = String(source?.attachedTo || '').trim();
+    const minTargets = Math.max(1, Number(step?.minTargets ?? 1));
+    const without = (id: string) => validTargets.filter((option: any) => String(option?.id || '') !== id);
     if (sourceId && keepsSource && !costSacrificesSelf) {
-      const others = validTargets.filter((option: any) => String(option?.id || '') !== sourceId);
-      const minTargets = Math.max(1, Number(step?.minTargets ?? 1));
+      const others = without(sourceId);
+      if (others.length >= minTargets) validTargets = others;
+    }
+    // Dark Privilege: "Sacrifice a creature: Regenerate enchanted creature."
+    // Spending the creature the ability is about to shield leaves the effect with no host.
+    if (attachedId && keepsAttached) {
+      const others = without(attachedId);
       if (others.length >= minTargets) validTargets = others;
     }
   }
@@ -655,6 +666,23 @@ export function chooseAITargetSelectionsForChoiceStep(
         .slice(0, desiredForGroup)
         .map((entry: any) => entry.id);
     });
+  }
+  const samePlayerText = `${step?.description || ''} ${step?.abilityText || ''} ${step?.spellCastContext?.oracleText || ''}`;
+  if (/\bcontrolled by the same player\b/i.test(samePlayerText)) {
+    const needed = Math.max(2, Number(step?.minTargets ?? 2));
+    const byController = new Map<string, any[]>();
+    for (const option of validTargets as Array<{ id?: string; controller?: string }>) {
+      const controller = String(option?.controller || '').trim();
+      const id = String(option?.id || '').trim();
+      if (!controller || !id) continue;
+      const list = byController.get(controller) || [];
+      list.push(option);
+      byController.set(controller, list);
+    }
+    const best = [...byController.values()].sort((left, right) => right.length - left.length)[0] || [];
+    if (best.length >= needed) {
+      return best.slice(0, needed).map((option: any) => String(option.id));
+    }
   }
   const minTargets = Math.max(0, Number(step?.minTargets ?? 0));
   const rawMaxTargets = Number(step?.maxTargets ?? minTargets);

@@ -14,6 +14,7 @@ import {
   quantityToNumber,
 } from './oracleIRExecutorPlayerUtils';
 import { resolveControllerSpellCastCountThisTurn } from './oracleIRExecutorResolveQuantity';
+import { sumManaValueOfReferencedCards } from './oracleIRExecutorReferencedCardsManaValue';
 
 export function resolveVariableAmount(
   state: GameState,
@@ -44,6 +45,13 @@ export function resolveVariableAmount(
       ? readFinite(entry?.effectivePower ?? entry?.power ?? entry?.basePower ?? entry?.card?.power)
       : readFinite(entry?.effectiveToughness ?? entry?.toughness ?? entry?.baseToughness ?? entry?.card?.toughness);
   };
+
+  if (amount.kind === 'reference_amount') {
+    const theirManaValue = normalizeOracleText(String(amount.raw || ''));
+    if (theirManaValue === 'their total mana value' || theirManaValue === 'the total mana value of those cards') {
+      return sumManaValueOfReferencedCards(state, ctx, runtime);
+    }
+  }
 
   const numericAmount = quantityToNumber(amount, ctx);
   if (numericAmount !== null) return numericAmount;
@@ -155,7 +163,39 @@ export function resolveVariableAmount(
 
     const moved = Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : [];
     const exiled = Array.isArray(runtime?.lastExiledCards) ? runtime.lastExiledCards : [];
-    const contextualCards = [...moved, ...exiled, ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [])];
+    const destroyed = [
+      ...(Array.isArray(runtime?.lastDestroyedPermanents) ? runtime.lastDestroyedPermanents : []),
+      ...(Array.isArray((ctx as unknown as { lastDestroyedPermanents?: readonly unknown[] }).lastDestroyedPermanents)
+        ? (ctx as unknown as { lastDestroyedPermanents: readonly unknown[] }).lastDestroyedPermanents
+        : []),
+    ];
+    const contextualCards = [
+      ...moved,
+      ...exiled,
+      ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+      ...destroyed,
+    ];
+    if (
+      contextualCards.length >= 1
+      && (amount.subject === 'that_permanent' || amount.subject === 'that_artifact')
+    ) {
+      const wanted = new Set(
+        [
+          String(ctx.targetPermanentId || '').trim(),
+          String((ctx.selectorContext as { targetPermanentId?: string } | undefined)?.targetPermanentId || '').trim(),
+          ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+        ].map((id) => String(id || '').trim()).filter(Boolean),
+      );
+      const idOf = (card: any) => String(card?.id || card?.card?.id || card?.permanentId || '').trim();
+      const typeOf = (card: any) => String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+      const matched = wanted.size > 0
+        ? [...contextualCards].reverse().find((card: any) => wanted.has(idOf(card)))
+        : undefined;
+      const creature = [...contextualCards].reverse().find((card: any) => typeOf(card).includes('creature'));
+      const chosen = matched || creature || [...contextualCards].reverse()[0];
+      const matchedAmount = chosen ? readObjectStat(chosen, amount.stat) : null;
+      if (matchedAmount !== null) return matchedAmount;
+    }
     if (contextualCards.length >= 1 && (amount.subject === 'it' || amount.subject === 'that_card' || amount.subject === 'that_creature')) {
       for (let index = contextualCards.length - 1; index >= 0; index -= 1) {
         const contextualAmount = readObjectStat(contextualCards[index], amount.stat);

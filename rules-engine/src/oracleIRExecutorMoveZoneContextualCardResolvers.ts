@@ -436,12 +436,35 @@ export function getOnePileSplitKind(step: Extract<OracleEffectStep, { kind: 'mov
   return null;
 }
 
+function topGraveyardCardZone(
+  state: GameState,
+  playerId: string,
+): (BoundCardZoneLocation & { readonly cardId: string }) | null {
+  const ownerId = String(playerId || '').trim();
+  if (!ownerId) return null;
+  const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === ownerId);
+  const graveyard = readPlayerZoneCards(state, ownerId as PlayerID, player, 'graveyard');
+  const topId = String((graveyard[0] as any)?.id || '').trim();
+  if (!topId) return null;
+  const location = findBoundCardZoneLocation(state, topId);
+  return location ? { ...location, cardId: topId } : null;
+}
+
 export function resolveContextualBoundCardZone(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
   ctx: OracleIRExecutionContext,
   runtime?: MoveZoneRuntime
 ): (BoundCardZoneLocation & { readonly cardId: string }) | null {
+  const whatTextEarly = String((step.what as any)?.text || (step.what as any)?.raw || '')
+    .replace(/\u2019/g, "'")
+    .trim()
+    .toLowerCase();
+  if (whatTextEarly === 'the top card of your graveyard') {
+    const controllerId = String(ctx.controllerId || '').trim();
+    const top = topGraveyardCardZone(state, controllerId);
+    if (top) return top;
+  }
   if (!isContextualBoundCardReference(step.what as any)) return null;
 
   const whatText = String((step.what as any)?.text || (step.what as any)?.raw || '')
@@ -525,6 +548,33 @@ export function resolveContextualBoundCardZone(
     for (const cardId of getChosenObjectIds(ctx)) {
       const preferred = uniqueMatches.find(match => match.cardId === cardId);
       if (preferred) return preferred;
+    }
+  }
+
+  // "If the top card of target player's graveyard is a creature, put that card on top
+  // of that player's library" (Guiding Spirit). The condition already passed; "that card"
+  // is the top graveyard card, which is not one of the chosen object ids (those are players).
+  if (
+    uniqueMatches.length === 0
+    && whatText === 'that card'
+    && /\bon top of that player's library\b/i.test(String(step.raw || ''))
+  ) {
+    const targetId = String(
+      ctx.selectorContext?.targetPlayerId
+      || ctx.targetPlayerId
+      || ctx.selectorContext?.targetOpponentId
+      || '',
+    ).trim();
+    if (targetId) {
+      const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === targetId);
+      const graveyard = readPlayerZoneCards(state, targetId as PlayerID, player, 'graveyard');
+      const top = graveyard[0] as any;
+      const typeLine = String(top?.type_line || top?.card?.type_line || '').toLowerCase();
+      const topId = String(top?.id || '').trim();
+      if (topId && typeLine.includes('creature')) {
+        const location = findBoundCardZoneLocation(state, topId);
+        if (location) return { ...location, cardId: topId };
+      }
     }
   }
 

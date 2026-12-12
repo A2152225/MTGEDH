@@ -49,11 +49,15 @@ export function lowerKeywordActionLifeDesignation(raw: string): OracleEffectStep
     } as unknown as OracleEffectStep;
   }
 
-  const harness = normalized.match(/^harness (this permanent|this creature|target creature|target permanent)$/i);
-  if (harness) {
+  const harnessText = normalized.replace(/\s*\([^)]*\)/g, '').trim();
+  const harnessKnown = harnessText.match(/^harness (this permanent|this creature|target creature|target permanent)$/i);
+  // "Harness The Mind Stone" names the source. That is this permanent.
+  const harnessNamed = !harnessKnown && /^harness ([a-z0-9][a-z0-9' ,:-]*)$/i.test(harnessText)
+    && !/\b(?:target|each|another)\b/i.test(harnessText);
+  if (harnessKnown || harnessNamed) {
     return {
       kind: 'harness',
-      target: { kind: 'raw', text: String(harness[1] || '').toLowerCase() },
+      target: { kind: 'raw', text: harnessKnown ? String(harnessKnown[1] || '').toLowerCase() : 'this permanent' },
       raw: normalized,
     } as unknown as OracleEffectStep;
   }

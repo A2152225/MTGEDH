@@ -16,6 +16,8 @@ export function activationXValue(ability: { cost?: string; fullText?: string }):
     .trim()
     .replace(/[−–—]/g, '-');
   if (/\{x\}/i.test(cost)) return { xValue: 1 };
+  // "Remove X charge counters" announces X the same way {X} does. The board already holds those counters.
+  if (/\bremove\s+x\b/i.test(cost) && /\bcounters?\b/i.test(cost)) return { xValue: 1 };
   // Loyalty −X / +X: the chosen X is the X in the effect (CR 107.3m). The sweep uses 1.
   if (/^\[?[+-]?x\]?$/i.test(cost)) return { xValue: 1 };
   return {};

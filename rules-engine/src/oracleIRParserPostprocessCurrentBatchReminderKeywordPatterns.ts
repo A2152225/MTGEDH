@@ -107,7 +107,8 @@ export function isCurrentBatchReminderKeywordPattern(normalizedText: string, nor
     /^choose one of them at random$/i.test(normalizedText) ||
     /^then choose one of them$/i.test(normalizedText) ||
     /^you choose one of those cards$/i.test(normalizedText) ||
-    /^for each (?:opponent|player),?\s+choose\b.+$/i.test(normalizedText) ||
+    // Graveyard "for each player, choose a card" is a real effect (Ghouls' Night Out), not a modal header.
+    /^for each (?:opponent|player),?\s+choose\b(?![^.]*\bgraveyard\b).+$/i.test(normalizedText) ||
     // As-enters choose color/type/name/basic-land are executable IR steps — do not drop them.
     // Broad "choose N …" headers are platform/reminder fragments, but "choose one at random"
     // with a shared create/mode body is executable modal IR (e.g. Outlaws' Merriment).

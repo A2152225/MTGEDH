@@ -20,6 +20,29 @@ const FULL_SENTENCE = new RegExp(
   'i',
 );
 const SACRIFICE_REST = /^then\s+sacrifices?\s+the\s+rest\.?$/i;
+const TYPE_LIST = String.raw`(?:an?\s+[a-z]+)(?:\s*,\s*an?\s+[a-z]+)*(?:\s*,?\s+and\s+an?\s+[a-z]+)?`;
+const ONE_OF_EACH_PERMANENTS = new RegExp(
+  `^each player chooses from among the permanents they control (${TYPE_LIST})\\.?$`,
+  'i',
+);
+const ONE_OF_EACH_NONLAND = new RegExp(
+  `^each player chooses (${TYPE_LIST}) from among the nonland permanents they control\\.?$`,
+  'i',
+);
+const BASIC_LAND_EACH = /^each player chooses from the lands they control a land of each basic land type\.?$/i;
+const PARTY_CREATURES = /^each player chooses a party from among creatures they control\.?$/i;
+const YOU_CHOOSE_INSTEAD = /^if \{b\}\{r\} was spent to cast this spell, you choose the permanents for each player instead\.?$/i;
+const BASIC_LAND_SLOTS = ['plains', 'island', 'swamp', 'mountain', 'forest'] as const;
+const PARTY_SLOTS = ['cleric', 'rogue', 'warrior', 'wizard'] as const;
+const FEWEST_TYPES = 'permanents|lands|creatures|artifacts|enchantments|planeswalkers';
+// Type plural is capture 2 of FEWEST_HEAD / FEWEST_FULL (capture 1 is "each player").
+const FEWEST_BODY =
+  `chooses\\s+a\\s+number\\s+of\\s+(${FEWEST_TYPES})\\s+they\\s+control\\s+equal\\s+to\\s+the\\s+number\\s+of\\s+\\2\\s+controlled\\s+by\\s+the\\s+player\\s+who\\s+controls\\s+the\\s+fewest`;
+const FEWEST_HEAD = new RegExp(`^(each player)\\s+${FEWEST_BODY}\\.?$`, 'i');
+const FEWEST_FULL = new RegExp(
+  `^(each player)\\s+${FEWEST_BODY}(?:\\s*,)?\\s+(?:then|and)\\s+sacrifices?\\s+the\\s+rest\\.?$`,
+  'i',
+);
 
 const COUNT_WORDS: Readonly<Record<string, number>> = {
   a: 1,
@@ -91,6 +114,117 @@ function parseKeepTypes(phrase: string): readonly string[] | null {
   return types.length > 0 ? types : null;
 }
 
+function singularKeepType(plural: string): string | null {
+  const word = String(plural || '').trim().toLowerCase().replace(/s$/, '');
+  return KEEP_TYPE_WORDS.has(word) ? word : null;
+}
+
+function parseArticleTypeList(phrase: string): readonly string[] | null {
+  const parts = String(phrase || '')
+    .split(/\s*,\s*|\s+and\s+/i)
+    .map((part) => part.trim().replace(/^and\s+/i, ''))
+    .filter(Boolean);
+  const types: string[] = [];
+  for (const part of parts) {
+    const match = part.match(/^(?:an?|a)\s+([a-z]+)$/i);
+    if (!match) return null;
+    const word = String(match[1] || '').toLowerCase();
+    if (!KEEP_TYPE_WORDS.has(word)) return null;
+    types.push(word);
+  }
+  return types.length > 0 ? types : null;
+}
+
+function slotSacrificeStep(
+  slots: readonly string[],
+  keepSlotKind: 'type' | 'basic_land_type' | 'subtype',
+  sacrificePool: 'all' | 'nonland' | 'land' | 'creature',
+  raw: string,
+): Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }> {
+  return {
+    kind: 'each_player_choose_then_sacrifice_rest',
+    choosers: { kind: 'each_player' },
+    keepTypes: [...slots],
+    keepCount: slots.length,
+    keepSlots: [...slots],
+    keepSlotKind,
+    sacrificePool,
+    raw,
+  };
+}
+
+function parseSlotSacrifice(
+  clause: string,
+  raw: string,
+): Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }> | null {
+  const text = String(clause || '').trim();
+  const permanents = text.match(ONE_OF_EACH_PERMANENTS);
+  if (permanents) {
+    const slots = parseArticleTypeList(String(permanents[1] || ''));
+    return slots ? slotSacrificeStep(slots, 'type', 'all', raw) : null;
+  }
+  const nonland = text.match(ONE_OF_EACH_NONLAND);
+  if (nonland) {
+    const slots = parseArticleTypeList(String(nonland[1] || ''));
+    return slots ? slotSacrificeStep(slots, 'type', 'nonland', raw) : null;
+  }
+  if (BASIC_LAND_EACH.test(text)) return slotSacrificeStep(BASIC_LAND_SLOTS, 'basic_land_type', 'land', raw);
+  if (PARTY_CREATURES.test(text)) return slotSacrificeStep(PARTY_SLOTS, 'subtype', 'creature', raw);
+  return null;
+}
+
+function fewestStep(
+  typePlural: string,
+  raw: string,
+): Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }> | null {
+  const keepType = singularKeepType(typePlural);
+  if (!keepType) return null;
+  return {
+    kind: 'each_player_choose_then_sacrifice_rest',
+    choosers: { kind: 'each_player' },
+    keepTypes: [keepType],
+    keepCount: 0,
+    keepEqualToFewest: true,
+    raw,
+  };
+}
+
+const SAME_WAY_DISCARD = /^(?:each player|players) discards? cards the same way\.?$/i;
+const SAME_WAY_DISCARD_THEN_CREATURES = /^players discard cards and sacrifice creatures the same way\.?$/i;
+const SAME_WAY_CREATURES_THEN_DISCARD = /^players sacrifice creatures and discard cards the same way\.?$/i;
+
+function discardDownToFewest(raw: string): OracleEffectStep {
+  return {
+    kind: 'discard',
+    who: { kind: 'each_player' },
+    amount: { kind: 'number', value: 0 },
+    downToFewest: true,
+    raw,
+  };
+}
+
+function sacrificeCreaturesDownToFewest(raw: string): OracleEffectStep {
+  return {
+    kind: 'each_player_choose_then_sacrifice_rest',
+    choosers: { kind: 'each_player' },
+    keepTypes: ['creature'],
+    keepCount: 0,
+    keepEqualToFewest: true,
+    raw,
+  };
+}
+
+function sameWayFollowUps(raw: string): readonly OracleEffectStep[] | null {
+  if (SAME_WAY_DISCARD.test(raw)) return [discardDownToFewest(raw)];
+  if (SAME_WAY_DISCARD_THEN_CREATURES.test(raw)) {
+    return [discardDownToFewest(raw), sacrificeCreaturesDownToFewest(raw)];
+  }
+  if (SAME_WAY_CREATURES_THEN_DISCARD.test(raw)) {
+    return [sacrificeCreaturesDownToFewest(raw), discardDownToFewest(raw)];
+  }
+  return null;
+}
+
 function stepFromMatch(
   match: RegExpMatchArray,
   raw: string,
@@ -118,6 +252,47 @@ export function rewriteEachPlayerChooseThenSacrificeRestSteps(
   for (let index = 0; index < steps.length; index += 1) {
     const step = steps[index]!;
     const raw = normalizeClause(step.raw);
+    if (
+      YOU_CHOOSE_INSTEAD.test(raw)
+      && next.some((earlier) => earlier.kind === 'each_player_choose_then_sacrifice_rest' && earlier.keepSlots)
+    ) {
+      changed = true;
+      continue;
+    }
+    const slotClause = raw.replace(/(?:,)?\s+(?:then|and)\s+sacrifices?\s+the\s+rest\.?$/i, '').trim();
+    const slotParsed = parseSlotSacrifice(slotClause, String(step.raw || raw));
+    if (slotParsed && slotClause.length < raw.length) {
+      next.push(slotParsed);
+      changed = true;
+      continue;
+    }
+    const followingForSlot = steps[index + 1];
+    const followingSlotRaw = followingForSlot ? normalizeClause(followingForSlot.raw) : '';
+    if (
+      slotParsed
+      && followingForSlot
+      && followingForSlot.kind === 'sacrifice'
+      && SACRIFICE_REST.test(followingSlotRaw)
+    ) {
+      next.push({ ...slotParsed, raw: `${raw}, then sacrifices the rest` });
+      index += 1;
+      changed = true;
+      continue;
+    }
+
+    const fewestFull = raw.match(FEWEST_FULL);
+    if (
+      fewestFull
+      && (step.kind === 'grant_static_ability' || step.kind === 'unknown' || step.kind === 'sacrifice')
+    ) {
+      const parsed = fewestStep(String(fewestFull[2] || ''), String(step.raw || raw));
+      if (parsed) {
+        next.push(parsed);
+        changed = true;
+        continue;
+      }
+    }
+
     const full = raw.match(FULL_SENTENCE);
     if (
       full
@@ -131,9 +306,25 @@ export function rewriteEachPlayerChooseThenSacrificeRestSteps(
       }
     }
 
-    const head = raw.match(CHOOSE_HEAD);
     const following = steps[index + 1];
     const followingRaw = following ? normalizeClause(following.raw) : '';
+    const fewestHead = raw.match(FEWEST_HEAD);
+    if (
+      fewestHead
+      && following
+      && following.kind === 'sacrifice'
+      && SACRIFICE_REST.test(followingRaw)
+    ) {
+      const parsed = fewestStep(String(fewestHead[2] || ''), `${raw}, then sacrifices the rest`);
+      if (parsed) {
+        next.push(parsed);
+        index += 1;
+        changed = true;
+        continue;
+      }
+    }
+
+    const head = raw.match(CHOOSE_HEAD);
     if (
       head
       && following
@@ -148,6 +339,13 @@ export function rewriteEachPlayerChooseThenSacrificeRestSteps(
         changed = true;
         continue;
       }
+    }
+
+    const sameWay = sameWayFollowUps(raw);
+    if (sameWay) {
+      next.push(...sameWay);
+      changed = true;
+      continue;
     }
 
     next.push(step);

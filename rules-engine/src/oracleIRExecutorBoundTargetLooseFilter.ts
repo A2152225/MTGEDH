@@ -261,6 +261,13 @@ export function resolveLooseBoundTargetRecipients(
     return { recipients, maxTargets };
   }
 
+  // "that permanent or player" is the any-target already chosen earlier in the spell.
+  if (/^(?:that|the) (?:permanent or player|player or permanent|creature or player|player or planeswalker)$/.test(text)) {
+    const id = bound[0];
+    if (!id) return { recipients: [], maxTargets: 1 };
+    return { recipients: [{ id, isPlayer: players.includes(id) }], maxTargets: 1 };
+  }
+
   const rest = parseSingleTargetPhrase(text);
   if (!rest) return null;
   const { body, controller } = extractControllerFilter(rest);

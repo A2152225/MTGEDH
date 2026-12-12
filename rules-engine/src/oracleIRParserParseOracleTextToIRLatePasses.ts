@@ -57,6 +57,125 @@ export function applyParseOracleTextToIRLatePasses(params: {
   parseOracleTextToIR: (oracleText: string, cardName?: string) => OracleIRResult;
 }): OracleIRAbility[] {
   let { abilities, normalizedOracleText, parsingOracleText, cardName, parsed } = params;
+  const roundDownEachTime = /round down each time/i.test(normalizedOracleText);
+  const roundUpEachTime = /round up each time/i.test(normalizedOracleText);
+  if (roundDownEachTime !== roundUpEachTime) {
+    const direction = roundDownEachTime ? 'down' : 'up';
+    abilities = abilities.map((ability) => ({
+      ...ability,
+      steps: (ability.steps || []).map((step) => {
+        if (step.kind !== 'discard' || step.amount?.kind !== 'reference_amount') return step;
+        if (!/^half_hand_rounded_(?:up|down)$/i.test(step.amount.raw)) return step;
+        return { ...step, amount: { ...step.amount, raw: `half_hand_rounded_${direction}` } };
+      }),
+    }));
+    abilities = abilities.map((ability) => ({
+      ...ability,
+      steps: (ability.steps || []).map((step) => {
+        if (step.kind !== 'lose_life') return step;
+        const raw = String((step as { raw?: string }).raw || '').trim().replace(/\.+$/g, '');
+        if (!/^each player loses a third of their life$/i.test(raw)) return step;
+        return {
+          ...step,
+          amount: { kind: 'reference_amount' as const, raw: `a third of their life, rounded ${direction}` },
+        };
+      }),
+    }));
+    abilities = abilities.map((ability) => ({
+      ...ability,
+      steps: (ability.steps || []).map((step) => {
+        if (step.kind !== 'discard') return step;
+        const raw = String((step as { raw?: string }).raw || '');
+        if (!/discards a third of the cards in their hand/i.test(raw)) return step;
+        const next = {
+          ...step,
+          amount: { kind: 'reference_amount' as const, raw: `third_hand_rounded_${direction}` },
+        };
+        delete (next as { target?: unknown }).target;
+        return next;
+      }),
+    }));
+  }
+  abilities = abilities.map((ability) => {
+    const donors = (ability.steps || []).filter((step) => (step as { whereX?: { kind: 'where'; raw: string } }).whereX);
+    if (donors.length !== 1) return ability;
+    const whereX = (donors[0] as { whereX: { kind: 'where'; raw: string } }).whereX;
+    return {
+      ...ability,
+      steps: (ability.steps || []).map((step) => {
+        if ((step as { whereX?: unknown }).whereX) return step;
+        if (step.kind !== 'draw' && step.kind !== 'deal_damage' && step.kind !== 'gain_life' && step.kind !== 'lose_life') {
+          return step;
+        }
+        if ((step as { amount?: { kind?: string } }).amount?.kind !== 'x') return step;
+        return { ...step, whereX };
+      }),
+    };
+  });
+  abilities = abilities.map((ability) => {
+    const steps = ability.steps || [];
+    const hasIncubateToken = steps.some((step) =>
+      step.kind === 'create_token' && String((step as { raw?: string }).raw || '') === 'create an Incubator token');
+    if (!hasIncubateToken) return ability;
+    return {
+      ...ability,
+      steps: steps.filter((step) => {
+        if (step.kind !== 'create_token') return true;
+        const raw = String((step as { raw?: string }).raw || '');
+        return !/\bincubate\s+x\b/i.test(raw);
+      }),
+    };
+  });
+  abilities = abilities.map((ability) => {
+    const steps = ability.steps || [];
+    const roundedUp = steps.some((step) =>
+      /rounded up|round up|half_hand_rounded_up/i.test(
+        `${String((step as { raw?: string }).raw || '')} ${String((step as { amount?: { raw?: string } }).amount?.raw || '')}`,
+      ));
+    return {
+      ...ability,
+      steps: steps.map((step) => {
+        const raw = String((step as { raw?: string }).raw || '').trim().replace(/\.+$/g, '');
+        if (!/^each player loses half their life$/i.test(raw)) return step;
+        const sequence = (step as { sequence?: 'then' }).sequence === 'then' ? 'then' as const : undefined;
+        return {
+          kind: 'lose_life' as const,
+          who: { kind: 'each_player' as const },
+          amount: {
+            kind: 'reference_amount' as const,
+            raw: roundedUp ? 'half their life rounded up' : 'half their life rounded down',
+          },
+          raw: String((step as { raw?: string }).raw || ''),
+          ...(sequence ? { sequence } : {}),
+        };
+      }),
+    };
+  });
+  abilities = abilities.map((ability) => ({
+    ...ability,
+    steps: (ability.steps || []).flatMap((step) => {
+      const raw = String((step as { raw?: string }).raw || '').trim().replace(/\.+$/g, '');
+      const fused = raw.match(/^(target player|target opponent) draws cards equal to half the number of cards in their library and loses half their life$/i);
+      if (!fused || step.kind !== 'draw') return [step];
+      const whoKind = /opponent/i.test(String(fused[1] || '')) ? 'target_opponent' as const : 'target_player' as const;
+      const whoText = whoKind === 'target_opponent' ? 'Target opponent' : 'Target player';
+      return [
+        {
+          kind: 'draw' as const,
+          who: { kind: whoKind },
+          amount: { kind: 'reference_amount' as const, raw: 'half the number of cards in their library rounded up' },
+          raw: `${whoText} draws cards equal to half the number of cards in their library`,
+        },
+        {
+          kind: 'lose_life' as const,
+          who: { kind: whoKind },
+          amount: { kind: 'reference_amount' as const, raw: 'half their life rounded up' },
+          sequence: 'then' as const,
+          raw: `${whoText} loses half their life`,
+        },
+      ];
+    }),
+  }));
   const parseAbilityToIRAbility = (ability: ParsedAbility, name?: string): OracleIRAbility =>
     parseAbilityToIRAbilityFromModule(ability, name, params.parseOracleTextToIR);
 
@@ -166,6 +285,15 @@ export function applyParseOracleTextToIRLatePasses(params: {
       (steps || []).some((step: any) => {
         if (!step) return false;
         if (step.kind !== 'unknown' && normalizeAbilityCoverageText(String(step.raw || '')) === normalized) return true;
+        // "It gets +2/+0 and gains haste until end of turn" is already the split
+        // "It gets +2/+0 until end of turn" plus "It gains haste until end of turn".
+        if (step.kind === 'modify_pt' || step.kind === 'grant_temporary_ability') {
+          const stepCore = normalizeAbilityCoverageText(String(step.raw || ''))
+            .replace(/\s+until end of (?:turn|combat)$/, '');
+          if (stepCore.length >= 12 && (normalized === stepCore || normalized.startsWith(`${stepCore} `))) {
+            return true;
+          }
+        }
         return Array.isArray(step.steps) ? visit(step.steps) : false;
       });
     return abilities.some((ability) => visit(ability.steps));
@@ -399,5 +527,31 @@ export function applyParseOracleTextToIRLatePasses(params: {
   abilities = mergeRevealedHandChooseDiscardAbilities(abilities);
   abilities = rewriteHandExileChoiceAbilities(abilities);
   abilities = mergeBecomeAuraAttachAbilities(abilities);
+  abilities = abilities.map((ability) => {
+    const effectText = String((ability as { effectText?: string }).effectText || (ability as { text?: string }).text || '');
+    const topWord = effectText.match(/\btop\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+cards\b/i);
+    const topWords: Record<string, number> = {
+      one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    };
+    const topCount = topWord
+      ? (/^\d+$/.test(topWord[1]) ? Number(topWord[1]) : topWords[topWord[1].toLowerCase()])
+      : null;
+    let lookedCount: number | null = null;
+    const steps = (ability.steps || []).map((step) => {
+      if (step.kind === 'look_top' && step.amount?.kind === 'number') {
+        lookedCount = step.amount.value;
+        return step;
+      }
+      if (step.kind === 'look_choose_from_top') {
+        const amountRaw = step.amount?.kind === 'reference_amount' ? String(step.amount.raw || '') : '';
+        const count = lookedCount ?? topCount;
+        if (count !== null && /^among them$/i.test(amountRaw)) {
+          return { ...step, amount: { kind: 'number' as const, value: count } };
+        }
+      }
+      return step;
+    });
+    return { ...ability, steps };
+  });
   return abilities;
 }

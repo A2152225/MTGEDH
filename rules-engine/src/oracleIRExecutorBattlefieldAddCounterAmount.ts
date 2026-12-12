@@ -15,6 +15,7 @@ import {
   quantityToNumber,
   resolveVotesReceivedQuantity,
 } from './oracleIRExecutorPlayerUtils';
+import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
 import { resolveThisWayAntecedentStepIndex } from './oracleIRThisWayBinding';
@@ -115,6 +116,15 @@ export function resolveAddCounterAmount(
   ctx?: OracleIRExecutionContext,
   runtime?: RecentBattlefieldRuntime
 ): number | null {
+  if (/\bthat many\b/i.test(String(step.raw || '')) && /\bcounter/i.test(String(step.raw || ''))) {
+    const rollerId = String(ctx?.controllerId || '').trim();
+    const perPlayer = (state as any)?.lastDieRollByPlayer?.[rollerId];
+    const globalLast = (state as any)?.lastDieRoll;
+    const sameRoller = !globalLast?.playerId || String(globalLast.playerId) === rollerId;
+    const roll = Number(perPlayer?.result ?? (sameRoller ? globalLast?.result : NaN));
+    if (Number.isFinite(roll) && roll > 0) return Math.floor(roll);
+  }
+
   if (/amount of \{s\} spent to cast this spell/i.test(String(step.raw || ''))) {
     const snowSpent = Number((ctx as any)?.snowManaSpent ?? (ctx as any)?.referenceAmount ?? ctx?.xValue);
     if (Number.isFinite(snowSpent) && snowSpent > 0) return Math.floor(snowSpent);
@@ -296,6 +306,21 @@ export function resolveAddCounterAmount(
     if (/for each creature card exiled this way/.test(raw)) {
       const creatureCount = resolveExiledCreatureCountThisWay(ctx, step, runtime);
       if (creatureCount !== null) return creatureCount;
+    }
+  }
+
+  if (ctx) {
+    const forEachDestroyed = rawLower.match(
+      /for each (.+?) (?:that died|that (?:were|was) destroyed|destroyed|died) this way/,
+    );
+    if (forEachDestroyed) {
+      const destroyedCount = resolveDestroyedThisWayAmount(
+        `the number of ${String(forEachDestroyed[1] || '').trim()} destroyed this way`,
+        ctx,
+        runtime,
+        step,
+      );
+      if (destroyedCount !== null) return destroyedCount;
     }
   }
 

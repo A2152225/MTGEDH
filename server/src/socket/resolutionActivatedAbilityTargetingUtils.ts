@@ -17,6 +17,8 @@ import {
 import { cardManaValue, parsePT } from "../state/utils.js";
 import { debugWarn } from "../utils/debug.js";
 import { matchesRequiredTypeWords } from "./resolutionKeywordChoiceHandlers.js";
+import { buildSpellTargetListFromRequirements } from "./game-actions-handlers/gameActionsSpellTargetSelection.js";
+import { graveyardOwnerIdsForCardScope } from "../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 export function fireBattlefieldAbilityActivatedTriggers(
   game: any,
   controllerId: string,
@@ -148,14 +150,23 @@ export function activatedAbilityPermanentTargetMatches(
   return targetType.length > 0 && typeLine.includes(targetType);
 }
 
+function isActivatedStackTargetType(targetType: string): boolean {
+  const normalized = String(targetType || '').trim().toLowerCase();
+  if (!normalized || normalized.startsWith('graveyard_')) return false;
+  if (normalized === 'spell' || normalized === 'ability') return true;
+  if (normalized.includes('ability')) return true;
+  if (normalized.endsWith(' spell') || normalized.includes(' spell')) return true;
+  return /\b(?:instant|sorcery)\b/.test(normalized) && !normalized.includes('permanent');
+}
+
 export function buildActivatedAbilityValidTargets(
   game: any,
   controllerId: string,
   targetReqs: ReturnType<typeof parseTargetRequirements>,
   /** "Another target ..." in abilityText excludes the source permanent from the list. */
   options?: { sourcePermanentId?: string; abilityText?: string; sourceTapCost?: boolean }
-): Array<{ id: string; name: string; type: string; controller?: string; zoneOwnerId?: string; imageUrl?: string; life?: number; isOpponent?: boolean }> {
-  const validTargets: Array<{ id: string; name: string; type: string; controller?: string; zoneOwnerId?: string; imageUrl?: string; life?: number; isOpponent?: boolean }> = [];
+): Array<{ id: string; name: string; type: string; controller?: string; zoneOwnerId?: string; imageUrl?: string; life?: number; isOpponent?: boolean; typeLine?: string }> {
+  const validTargets: Array<{ id: string; name: string; type: string; controller?: string; zoneOwnerId?: string; imageUrl?: string; life?: number; isOpponent?: boolean; typeLine?: string }> = [];
   const stateBattlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
   const statePlayers = Array.isArray(game.state?.players) ? game.state.players : [];
   const stateZones = game.state?.zones || {};
@@ -169,6 +180,23 @@ export function buildActivatedAbilityValidTargets(
 
   for (const rawTargetType of targetReqs.targetTypes || []) {
     const targetType = String(rawTargetType || '').toLowerCase();
+    if (isActivatedStackTargetType(targetType)) {
+      const stackTargets = buildSpellTargetListFromRequirements(game, controllerId, {
+        ...targetReqs,
+        targetTypes: [rawTargetType],
+      }).filter((entry) => entry.kind === 'stack');
+      for (const entry of stackTargets) {
+        validTargets.push({
+          id: String(entry.id),
+          name: entry.name || 'Spell',
+          type: 'stack',
+          controller: entry.controller,
+          typeLine: entry.typeLine,
+          isOpponent: entry.isOpponent,
+        });
+      }
+      continue;
+    }
     switch (targetType) {
       case 'creature':
         validTargets.push(...stateBattlefield
@@ -267,9 +295,11 @@ export function buildActivatedAbilityValidTargets(
           }
           break;
         }
-        const graveyardOwnerIds = (targetReqs.graveyardScope === 'any'
-          ? statePlayers.filter((player: any) => player?.id).map((player: any) => String(player.id))
-          : [controllerId]) as string[];
+        const graveyardOwnerIds = graveyardOwnerIdsForCardScope(
+          targetReqs.graveyardScope,
+          statePlayers.filter((player: any) => player?.id).map((player: any) => String(player.id)),
+          String(controllerId),
+        );
         for (const ownerId of graveyardOwnerIds) {
           const playerZones = stateZones?.[ownerId] || {};
           const graveyard = graveyardCardsAreUntargetable(game.state, String(controllerId), String(ownerId)) ? [] : (Array.isArray(playerZones?.graveyard) ? playerZones.graveyard : []);

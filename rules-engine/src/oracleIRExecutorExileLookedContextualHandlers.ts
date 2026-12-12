@@ -103,8 +103,25 @@ export function tryApplyExileLookedContextualStep(
     };
   }
 
+  if (normalizedExileTarget === 'one of those creatures') {
+    const chosenIds = [
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ...(Array.isArray(ctx.chosenObjectIds) ? ctx.chosenObjectIds : []),
+      ...collectBoundIds(ctx),
+    ].map((id) => String(id || '').trim()).filter(Boolean);
+    const uniqueIds = [...new Set(chosenIds)];
+    const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
+    const chosen = uniqueIds
+      .map((id) => battlefield.find((perm) => String((perm as any)?.id || '').trim() === id))
+      .filter((perm): perm is BattlefieldPermanent => Boolean(perm) && permanentMatchesType(perm as BattlefieldPermanent, 'creature'));
+    if (chosen.length === 0) {
+      return { applied: true, state, log: ['No chosen creature to exile'] };
+    }
+    return exileBattlefieldPermanents(state, [chosen[0]], ctx, 'one of those creatures');
+  }
+
   if (
-    /^them$|^those cards$|^those creatures$|^those auras$|^one of those cards$|^one of those creatures$/.test(
+    /^them$|^those cards$|^those creatures$|^those auras$|^one of those cards$/.test(
       normalizedExileTarget
     )
   ) {

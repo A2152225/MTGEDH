@@ -17,6 +17,7 @@ import { canPlayerPayLife } from "../../state/modules/game-state-effects-handler
 import { getDeclarativeLeaveBattlefieldReplacementHint as getLeaveBattlefieldReplacementHint } from "../../state/modules/leaveBattlefieldReplacementHint.js";
 import { queueLifePaymentTriggers } from "../../state/modules/triggers/pay-life.js";
 import { tryPayInlineCastAdditionalLifeCost } from "./payCastSpellAdditionalLifeCost.js";
+import { queueExileGraveyardAdditionalCost } from "./exileGraveyardCastCost.js";
 import { getAvailableMana } from "../../state/modules/mana-check.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { debug, debugWarn } from "../../utils/debug.js";
@@ -219,14 +220,26 @@ export function tryQueueRequestCastSpellWithTargets(
             })) {
             return;
             }
-        } else if (!skipCostPrompts && additionalCost?.type === 'discard') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'exile_graveyard') {
+          const exileStep = queueExileGraveyardAdditionalCost({
+            additionalCost, additionalCostPaid: requestCastAdditionalCostPaid, game, gameId, playerId: String(playerId),
+            cardId, cardName, card: cardForCast, effectId, castSourceZone, selectedFaceIndex, chosenXValue, options,
+            isFreeCast, bypassExilePermissionCheck, ignoreTimingRestrictions,
+            emitError: (payload) => socket.emit('error', payload),
+          });
+          if (exileStep === 'error') return;
+          if (exileStep) preTargetQueuedSteps.push({ ...(exileStep as any) });
+        } else if (!skipCostPrompts && additionalCost?.type === 'discard' && (!additionalCost.discardIsX || Number(chosenXValue) > 0)) {
+          const discardAmount = additionalCost.discardIsX
+            ? Math.max(1, Math.floor(Number(chosenXValue)))
+            : additionalCost.amount;
           const discardableHandCards = hand.filter((c: any) => (castSourceZone === 'hand' ? c.id !== cardId : true)
             && typeLineMatchesAdditionalCostFilter(c.type_line, additionalCost.filter));
-          if (discardableHandCards.length < additionalCost.amount) {
+          if (discardableHandCards.length < discardAmount) {
             delete (game.state as any).pendingSpellCasts[effectId];
             socket.emit('error', {
               code: 'CANNOT_PAY_COST',
-              message: `Cannot cast ${cardName}: You need to discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card(s) but only have ${discardableHandCards.length} in hand.`,
+              message: `Cannot cast ${cardName}: You need to discard ${discardAmount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card(s) but only have ${discardableHandCards.length} in hand.`,
             });
             return;
           }
@@ -237,14 +250,14 @@ export function tryQueueRequestCastSpellWithTargets(
             sourceId: effectId,
             sourceName: cardName,
             sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-            description: `As an additional cost to cast ${cardName}, discard ${additionalCost.amount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${additionalCost.amount > 1 ? 's' : ''}.`,
+            description: `As an additional cost to cast ${cardName}, discard ${discardAmount} ${additionalCost.filter ? `${additionalCost.filter} ` : ''}card${discardAmount > 1 ? 's' : ''}.`,
             mandatory: true,
             cardId,
             cardName,
             costType: 'discard',
-            amount: additionalCost.amount,
+            amount: discardAmount,
             filter: additionalCost.filter || undefined,
-            title: `Discard ${additionalCost.amount} card${additionalCost.amount > 1 ? 's' : ''} to cast ${cardName}`,
+            title: `Discard ${discardAmount} card${discardAmount > 1 ? 's' : ''} to cast ${cardName}`,
             imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
             availableCards: discardableHandCards.map((c: any) => ({
               id: c.id,

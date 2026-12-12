@@ -766,6 +766,7 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
     }
     let workingState = nextState;
     const combinedLog: string[] = [];
+    const movedCards: any[] = [];
     for (const match of matches) {
       const result = moveTargetedCardFromGraveyard(
         workingState,
@@ -777,10 +778,12 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
       if (result.kind !== 'applied') continue;
       workingState = result.state;
       combinedLog.push(...(result.log || []));
+      if (Array.isArray(result.movedCards)) movedCards.push(...result.movedCards);
     }
     return buildAppliedResult({
       state: workingState,
       log: combinedLog.length > 0 ? combinedLog : [`Exiled cards from graveyards: ${step.raw}`],
+      movedCards,
     });
   }
 

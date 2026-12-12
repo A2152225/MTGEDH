@@ -7,6 +7,7 @@ import { debugWarn } from '../../utils/debug.js';
 export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'controller',
   'isSuspected',
+  'harnessed',
   'tapped',
   'exerted',
   'phasedOut',

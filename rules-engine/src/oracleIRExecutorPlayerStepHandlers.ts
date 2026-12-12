@@ -444,7 +444,7 @@ export function applyRevealHandStep(
       };
     }
 
-    const hand = Array.isArray(player.hand) ? player.hand : [];
+    const hand = readPlayerZoneCards(state, playerId, player, 'hand');
     const cardsToReveal =
       revealRandomSingle && hand.length > 0 ? [hand[0]] : hand;
     lastRevealedCardCount = Math.max(lastRevealedCardCount, cardsToReveal.length);
@@ -497,7 +497,7 @@ export function applyLookHandStep(
       };
     }
 
-    const hand = Array.isArray(player.hand) ? player.hand : [];
+    const hand = readPlayerZoneCards(state, playerId, player, 'hand');
     log.push(`${ctx.controllerId} looks at ${playerId}'s hand (${hand.length} card(s))`);
   }
 

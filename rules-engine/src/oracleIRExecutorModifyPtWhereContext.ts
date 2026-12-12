@@ -143,6 +143,7 @@ function snapshotFromSacrificedCardLike(card: unknown): LastKnownPermanentSnapsh
 
   const power = Number((card as any)?.power);
   const toughness = Number((card as any)?.toughness);
+  const manaValue = getCardManaValue((card as any)?.card || card);
 
   return {
     id,
@@ -152,7 +153,7 @@ function snapshotFromSacrificedCardLike(card: unknown): LastKnownPermanentSnapsh
     typeLine: String((card as any)?.type_line || (card as any)?.typeLine || '').toLowerCase(),
     power: Number.isFinite(power) ? power : null,
     toughness: Number.isFinite(toughness) ? toughness : null,
-    manaValue: null,
+    manaValue: manaValue === null ? null : Math.max(0, manaValue),
     colors: Array.isArray((card as any)?.colors) ? [...(card as any).colors] : [],
   };
 }

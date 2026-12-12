@@ -32,7 +32,8 @@ import {
   resumePlayerCastSpellFromHand,
 } from "../resolutionSyntheticCastSocketUtils.js";
 import { restartSpellCastAfterAdditionalCost } from "./spellCastRestartAfterAdditionalCost.js";
-import { recordAdditionalCostRollback } from "../../state/modules/spellCastAdditionalCostRollback.js";
+import { recordAdditionalCostRollback, stampDiscardedCostCards } from "../../state/modules/spellCastAdditionalCostRollback.js";
+import { applyExileGraveyardAdditionalCost } from "../game-actions-handlers/exileGraveyardCastCost.js";
 import { abandonSpellCastAdditionalCostsIfNotCast } from "./spellCastCancelRollback.js";
 import { broadcastGame, emitToPlayer, getEffectivePower, getPlayerName } from "../util.js";
 import { movePermanentToHand } from "../../state/modules/zones.js";
@@ -59,7 +60,7 @@ export async function handleAdditionalCostPaymentResponse(
   const castArgs = stepData.castSpellFromHandArgs as any;
   const cardId = String(stepData.cardId || stepData.sourceId || castArgs?.cardId || '');
   const cardName = String(stepData.cardName || stepData.sourceName || 'Spell');
-  const costType = String(stepData.costType || 'discard') as 'discard' | 'sacrifice' | 'return' | 'remove_counters' | 'reveal' | 'behold' | 'teamwork' | 'conspire';
+  const costType = String(stepData.costType || 'discard') as 'discard' | 'sacrifice' | 'return' | 'remove_counters' | 'reveal' | 'behold' | 'teamwork' | 'conspire' | 'exile_graveyard';
   const additionalCostKeyword = String(stepData.additionalCostKeyword || '').toLowerCase().trim();
   const isBargain = additionalCostKeyword === 'bargain';
   const isCasualty = additionalCostKeyword === 'casualty';
@@ -429,6 +430,17 @@ export async function handleAdditionalCostPaymentResponse(
       revealedNames.push(String(revealed?.name || 'Unknown'));
     }
 
+    (spellCard as any).revealedCostCards = (zones.hand as any[])
+      .filter((card: any) => selectedIds.some((id) => String(id) === String(card?.id || '')))
+      .map((card: any) => ({
+        id: card.id,
+        name: card.name,
+        power: card.power,
+        toughness: card.toughness,
+        mana_cost: card.mana_cost,
+        type_line: card.type_line,
+        colors: card.colors,
+      }));
     if (revealedNames.length === 0) {
       emitToPlayer(io, pid as any, 'error', { code: 'CARD_NOT_IN_HAND', message: 'Selected reveal card not found in hand' });
       return;
@@ -594,6 +606,14 @@ export async function handleAdditionalCostPaymentResponse(
       if (casualtyFlags.casualtyCopyIsntLegendary) requestCastPending.casualtyCopyIsntLegendary = true;
       if (casualtyFlags.casualtyStartingLoyalty != null) requestCastPending.casualtyStartingLoyalty = casualtyFlags.casualtyStartingLoyalty;
     }
+  } else if (costType === 'exile_graveyard') {
+    applyExileGraveyardAdditionalCost(zones, spellCard, selectedIds);
+    (spellCard as any).additionalCostPaid = true;
+    (spellCard as any).additionalCostMethod = costType;
+    if (requestCastPending) {
+      requestCastPending.additionalCostPaid = true;
+      requestCastPending.additionalCostMethod = costType;
+    }
   } else if (costType !== 'behold') {
     // Mark as paid on the card, and resume the cast with an explicit payment marker to avoid re-prompt loops.
     (spellCard as any).additionalCostPaid = true;
@@ -631,6 +651,10 @@ export async function handleAdditionalCostPaymentResponse(
     } catch {
       // ignore persistence failures
     }
+  }
+
+  if (costType === 'discard') {
+    stampDiscardedCostCards(spellCard, [...movedDiscardedCardsToGraveyard, ...movedDiscardedCardsToExile]);
   }
 
   const continuationPayload: Record<string, unknown> = {
@@ -693,6 +717,12 @@ export async function handleAdditionalCostPaymentResponse(
                   ...(costType === 'sacrifice'
                     ? { pendingAdditionalCostSacrificeIds: selectedIds.slice() }
                     : {}),
+                  ...(costType === 'discard' && Array.isArray((spellCard as any)?.discardedCostCards)
+                    ? { discardedCostCards: (spellCard as any).discardedCostCards }
+                    : {}),
+                  ...(costType === 'reveal' && Array.isArray((spellCard as any)?.revealedCostCards)
+                    ? { revealedCostCards: (spellCard as any).revealedCostCards }
+                    : {}),
                   ...(costType === 'return' && (
                     String(castArgs?.alternateCostId || requestCastPending?.forcedAlternateCostId || '').toLowerCase() === 'kicker'
                     || stepData.kickerReturnCreature === true
@@ -735,6 +765,7 @@ export async function handleAdditionalCostPaymentResponse(
     cardId,
     cardUpdates: {
       additionalCostRollback: (spellCard as any).additionalCostRollback,
+      ...(Array.isArray((spellCard as any).exiledCostCards) ? { exiledCostCards: (spellCard as any).exiledCostCards } : {}),
       ...(spellSourceZone !== 'hand' && (spellCard as any).additionalCostPaid === true ? { additionalCostPaid: true } : {}),
       ...(spellSourceZone !== 'hand' && costType === 'sacrifice' ? { pendingAdditionalCostSacrificeIds: selectedIds.slice() } : {}),
     },

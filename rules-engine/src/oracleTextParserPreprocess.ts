@@ -138,7 +138,10 @@ export function mergeContinuationSentences(sentences: string[]): string[] {
     const trimmed = sentence.trim();
     if (!trimmed) continue;
 
-    if (merged.length > 0 && isContinuationSentence(trimmed)) {
+    const previous = merged.length > 0 ? merged[merged.length - 1] : '';
+    const continuesTemptingOffer = /^tempting offer\b/i.test(previous)
+      && /^(?:each opponent may|you copy|for each opponent who|you may choose new targets for the cop)/i.test(trimmed);
+    if (merged.length > 0 && (isContinuationSentence(trimmed) || continuesTemptingOffer)) {
       merged[merged.length - 1] = merged[merged.length - 1] + ' ' + trimmed;
     } else {
       merged.push(trimmed);
@@ -250,6 +253,9 @@ export function normalizeOracleTextSelfReferences(oracleText: string, cardName?:
       // "a card named Life Burst" is a name to search for, not this object.
       if (/\bnamed\s+$/i.test(before)) return whole;
       if (singleWord && /^\s+(?:target|up to|all|each|another|any|two|three|x)\b/i.test(after)) return whole;
+      // "the number of Gates you control" / "number of time counters" uses the short name as a type or counter word.
+      if (singleWord && /\b(?:number|kind|type)s?\s+of\s+$/i.test(before)) return whole;
+      if (singleWord && /^\s+you\b/i.test(after)) return whole;
       // "target nontoken Rebel" names the creature type, even when that word is also this card's short name.
       if (singleWord && isCreatureTypeWord(_name)) {
         if (/(?:\btarget|\bnontoken|\btoken|\beach|\ball|\banother|\bother|\bevery|\bany|\bchoose)\s+(?:[a-z'-]+\s+){0,4}$/i.test(before)) {
@@ -290,6 +296,12 @@ export function splitOracleTextIntoParseLines(oracleText: string): string[] {
       abilityLines[abilityLines.length - 1] = `${abilityLines[abilityLines.length - 1]}\n${raw}`;
     } else if (/^[\u2022]\s+/.test(raw) && abilityLines.length > 0) {
       abilityLines[abilityLines.length - 1] = `${abilityLines[abilityLines.length - 1]}\n${raw}`;
+    } else if (
+      abilityLines.length > 0
+      && /^tempting offer\b/i.test(abilityLines[abilityLines.length - 1])
+      && /^(?:each opponent may|you copy|for each opponent who|you may choose new targets for the cop)/i.test(raw)
+    ) {
+      abilityLines[abilityLines.length - 1] = `${abilityLines[abilityLines.length - 1]} ${raw}`;
     } else {
       abilityLines.push(raw);
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GameState, PlayerID } from '../../shared/src';
 import { applyOracleIRStepsToGameState, buildOracleIRExecutionContext } from '../src/oracleIRExecutor.js';
+import { parseOracleTextToIR } from '../src/oracleIRParser.js';
 import { buildMoveZoneSelectionOptions } from '../src/oracleIRExecutorPlayerSelectionOptions.js';
 import { collectOracleEffectSteps } from '../../server/src/state/modules/trigger-runtime-wiring.js';
 
@@ -124,5 +125,105 @@ describe('target player exiles a card from their graveyard', () => {
     expect(opp.graveyard).toHaveLength(1);
     expect(opp.exile).toHaveLength(1);
     expect((opponentResult.automationGaps || []).some((gap) => gap.reasonCode === 'unsupported_selector')).toBe(false);
+  });
+
+  it('offers an opponent graveyard creature, not the caster\'s, for target creature card from an opponent\'s graveyard', () => {
+    const effect = "Put target creature card from an opponent's graveyard onto the battlefield under your control.";
+    const steps = collectOracleEffectSteps(effect, 'Ashen Powder');
+    const move = steps.find((step) => step.kind === 'move_zone');
+    const casterCtx = buildOracleIRExecutionContext({
+      controllerId: p1,
+      sourceName: 'Ashen Powder',
+      sourceObjectType: 'spell',
+    });
+    const zoneState = {
+      ...state(),
+      players: [
+        { id: p1, graveyard: [], exile: [] },
+        { id: p2, graveyard: [], exile: [] },
+      ],
+      zones: {
+        [p1]: { graveyard: [{ id: 'p1-bears', name: 'Grizzly Bears', type_line: 'Creature — Bear' }] },
+        [p2]: {
+          graveyard: [
+            { id: 'p2-giant', name: 'Hill Giant', type_line: 'Creature — Giant' },
+            { id: 'p2-forest', name: 'Forest', type_line: 'Basic Land — Forest' },
+          ],
+        },
+      },
+    } as GameState;
+    const built = buildMoveZoneSelectionOptions(zoneState, move as any, casterCtx);
+    expect(built?.playerId).toBe(p1);
+    expect(built?.selectableCardIds).toEqual(['p2-giant']);
+
+    const brought = applyOracleIRStepsToGameState(zoneState, steps, buildOracleIRExecutionContext({
+      controllerId: p1,
+      sourceName: 'Ashen Powder',
+      sourceObjectType: 'spell',
+      selectorContext: { chosenObjectIds: ['p2-giant'] },
+    }), { allowOptional: true });
+    expect((brought.automationGaps || []).some((gap) => gap.reasonCode === 'player_choice_required')).toBe(false);
+    const battlefield = ((brought.state as any).battlefield || []) as any[];
+    expect(battlefield.some((perm) => String(perm?.card?.id || perm?.id) === 'p2-giant' && String(perm?.controller || '') === p1)).toBe(true);
+  });
+
+  it('pumps the creature that just entered when the follow-up names it', () => {
+    const oracle = "Put target creature card from an opponent's graveyard onto the battlefield under your control. It gets +2/+0 and gains haste until end of turn. Sacrifice it at the beginning of the next end step.";
+    const steps = parseOracleTextToIR(oracle, 'Macabre Mockery').abilities?.[0]?.steps ?? [];
+    const board = state();
+    const giantCard = ((board.players?.find((player) => player.id === p2) as any).graveyard as any[])
+      .find((card) => card.id === 'p2-giant');
+    giantCard.power = '3';
+    giantCard.toughness = '3';
+    const chosen = buildOracleIRExecutionContext({
+      controllerId: p1,
+      sourceId: 'spell',
+      sourceName: 'Macabre Mockery',
+      sourceObjectType: 'spell',
+      selectorContext: { chosenObjectIds: ['p2-giant'] },
+    });
+    const brought = applyOracleIRStepsToGameState(board, steps.filter((step) => step.kind === 'move_zone'), chosen, { allowOptional: true });
+    const permanentId = String(brought.lastMovedBattlefieldPermanentIds?.[0] || '').trim();
+    expect(permanentId).toBeTruthy();
+    const followUp = applyOracleIRStepsToGameState(
+      brought.state,
+      steps.filter((step) => step.kind !== 'move_zone'),
+      buildOracleIRExecutionContext({
+        controllerId: p1,
+        sourceId: 'spell',
+        sourceName: 'Macabre Mockery',
+        sourceObjectType: 'spell',
+        lastMovedBattlefieldPermanentIds: [permanentId],
+        selectorContext: { chosenObjectIds: ['p2-giant'] },
+      }),
+      { allowOptional: true },
+    );
+    expect((followUp.automationGaps || []).map((gap) => `${gap.stepKind}:${gap.reasonCode}`)).toEqual([]);
+    const permanent = ((followUp.state as any).battlefield || []).find((perm: any) => String(perm?.id || '') === permanentId);
+    expect(permanent?.power).toBe(5);
+    expect(JSON.stringify(permanent).toLowerCase()).toContain('haste');
+  });
+
+  it("exiles the rest of that player's graveyard after the creature enters", () => {
+    const oracle = "Put target creature card from an opponent's graveyard onto the battlefield tapped under your control, then exile that player's graveyard.";
+    const steps = collectOracleEffectSteps(oracle, "Nurgle's Conscription");
+    const result = applyOracleIRStepsToGameState(state(), steps, buildOracleIRExecutionContext({
+      controllerId: p1,
+      sourceId: 'spell',
+      sourceName: "Nurgle's Conscription",
+      sourceObjectType: 'spell',
+      selectorContext: { chosenObjectIds: ['p2-giant'] },
+    }), { allowOptional: true });
+    expect((result.automationGaps || []).map((gap) => `${gap.stepKind}:${gap.reasonCode}`)).toEqual([]);
+    const battlefield = ((result.state as any).battlefield || []) as any[];
+    const giant = battlefield.find((perm) => String(perm?.card?.id || '') === 'p2-giant');
+    expect(giant?.tapped).toBe(true);
+    expect(String(giant?.controller || '')).toBe(p1);
+    const owner = (result.state as GameState).players?.find((player) => player.id === p2) as any;
+    const yours = (result.state as GameState).players?.find((player) => player.id === p1) as any;
+    expect(owner.graveyard).toEqual([]);
+    expect(owner.exile.map((card: any) => card.id).sort()).toEqual(['p2-forest']);
+    expect(yours.graveyard.map((card: any) => card.id)).toEqual(['p1-bears', 'p1-bolt']);
+    expect(yours.exile).toEqual([]);
   });
 });

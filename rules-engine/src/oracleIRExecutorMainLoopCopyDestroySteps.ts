@@ -26,6 +26,7 @@ import {
   applyScheduleDelayedTriggerStep,
 } from './oracleIRExecutorBattlefieldStepHandlers';
 import { LEFT_BATTLEFIELD_PERMANENTS_CTX_KEY, permanentsThatLeftBattlefield } from './oracleIRExecutorActedThisWayCounts';
+import { chosenGraveyardTargetsHaveLeft } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -485,6 +486,8 @@ export function tryApplyMainLoopCopyDestroySteps(
             'invalid_copy_spell_source',
             {
               classification: 'invalid_input',
+              // "Copy that card" after its graveyard target already left has nothing to offer.
+              ...(chosenGraveyardTargetsHaveLeft(nextState, currentCtx) ? { persist: false } : {}),
             }
           );
           break;

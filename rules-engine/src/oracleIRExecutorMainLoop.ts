@@ -37,6 +37,7 @@ import { isThatManyFollowupOfDeferredChoice } from './oracleIRExecutorThatManyAf
 import { attachPreventionFollowUpStep } from './damagePreventionFollowUps';
 import { clearPerformedPlayerChoiceGaps } from './oracleIRPerformedChoiceGapClear';
 import { isAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
+import { withWhereClauseFromRaw } from './oracleIRExecutorWhereClauseFromRaw';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -372,6 +373,11 @@ export function applyOracleIRStepsToGameStateImpl(
     const revealedForFollowUp = Array.isArray((result as any).lastRevealedCards)
       ? ((result as any).lastRevealedCards as any[])
       : [];
+    const tappedForFollowUp = Array.isArray((result as any).lastTappedMatchingPermanentIds)
+      ? ((result as any).lastTappedMatchingPermanentIds as unknown[])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean)
+      : [];
     const appliedPayload = {
       ...sanitizedCarryOver,
       ...(milledForFollowUp.length > 0 ? { lastMilledCards: milledForFollowUp } : {}),
@@ -404,6 +410,7 @@ export function applyOracleIRStepsToGameStateImpl(
       ...(lastMovedCountByPlayer ? { lastMovedCountByPlayer } : {}),
       ...(movedForFollowUp.length > 0 ? { lastMovedCards: movedForFollowUp } : {}),
       ...(revealedForFollowUp.length > 0 ? { lastRevealedCards: revealedForFollowUp } : {}),
+      ...(tappedForFollowUp.length > 0 ? { lastTappedMatchingPermanentIds: tappedForFollowUp } : {}),
     };
     log.push(...result.log);
     appliedSteps.push(step);
@@ -540,7 +547,7 @@ export function applyOracleIRStepsToGameStateImpl(
     : 0;
 
   for (let relativeIndex = 0; relativeIndex < steps.length; relativeIndex += 1) {
-    const step = steps[relativeIndex];
+    const step = withWhereClauseFromRaw(steps[relativeIndex]);
     const stepIndex = baseStepIndex + relativeIndex;
     familyStepIndex = stepIndex;
     currentCtx = {

@@ -9,7 +9,7 @@ import type { GameContext } from "../../context";
 import type { GameEvent } from "../../types";
 import { buildDiscardProvenanceFields } from "../graveyardEntryUtils.js";
 import { drawCards, movePermanentToHand } from "../zones";
-import { updateCounters, movePermanentToGraveyard } from "../counters_tokens";
+import { updateCounters, movePermanentToExile, movePermanentToGraveyard } from "../counters_tokens";
 import { reportHookFailure } from "../../../../../shared/src/hookFailureReporter.js";
 import { cardFromHideawayToHand, clearStoredHideawayCard } from "../hideawayExile.js";
 import { syncPreparedPermanentAfterControlChange } from "../prepared.js";
@@ -143,6 +143,22 @@ export function applyActivateBattlefieldAbilityCostReplay(ctx: GameContext, e: G
                     playerZones.graveyardCount = (playerZones.graveyard as any[]).length;
                   }
                 }
+              }
+            }
+          } catch {
+            // best-effort only
+          }
+
+          // "Exile a creature you control" (and the same shape for other types) as an activation cost.
+          try {
+            const exiled = (e as any).exiledPermanentsForCost;
+            if (Array.isArray(exiled) && exiled.length > 0) {
+              for (const eid of exiled) {
+                const id = String(eid || '').trim();
+                if (!id) continue;
+                const bf = Array.isArray(ctx.state?.battlefield) ? ctx.state.battlefield : [];
+                if (!bf.some((p: any) => p && String(p.id) === id)) continue;
+                movePermanentToExile(ctx as any, id);
               }
             }
           } catch {

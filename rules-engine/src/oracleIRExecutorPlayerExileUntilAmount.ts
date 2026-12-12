@@ -117,13 +117,19 @@ export function resolveReferencedSpellManaValue(
 
   const targetSpellId = String(ctx?.targetSpellId || ctx?.selectorContext?.targetSpellId || '').trim();
   if (!targetSpellId) return null;
-  const stack = Array.isArray((state as any)?.stack) ? ((state as any).stack as any[]) : [];
-  const stackSpell = stack.find((entry) => {
+  const sameSpell = (entry: any): boolean => {
     const id = String(entry?.id || '').trim();
     const cardId = String(entry?.card?.id || '').trim();
     return id === targetSpellId || cardId === targetSpellId;
-  });
-  const manaValue = getCardManaValue(stackSpell?.card || stackSpell);
+  };
+  const stack = Array.isArray((state as any)?.stack) ? ((state as any).stack as any[]) : [];
+  const moved = Array.isArray((ctx as any)?.lastMovedCards) ? (ctx as any).lastMovedCards : [];
+  const zones = ((state as any)?.players || []).flatMap((player: any) => [
+    ...(Array.isArray(player?.graveyard) ? player.graveyard : []),
+    ...(Array.isArray(player?.exile) ? player.exile : []),
+  ]);
+  const spell = stack.find(sameSpell) || moved.find(sameSpell) || zones.find(sameSpell) || moved[moved.length - 1];
+  const manaValue = getCardManaValue(spell?.card || spell);
   return manaValue == null ? null : Math.max(0, Math.floor(manaValue));
 }
 

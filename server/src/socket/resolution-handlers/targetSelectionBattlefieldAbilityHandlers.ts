@@ -254,6 +254,9 @@ export async function handleBattlefieldAbilityTargetSelection(
     sacrificedPermanents: Array.isArray(stepAny?.sacrificedPermanentsForCost)
       ? stepAny.sacrificedPermanentsForCost.map((id: any) => String(id)).filter(Boolean)
       : undefined,
+    exiledPermanentsForCost: Array.isArray(stepAny?.exiledPermanentsForCost)
+      ? stepAny.exiledPermanentsForCost.map((id: any) => String(id)).filter(Boolean)
+      : undefined,
     lastSacrificedPermanents: Array.isArray(stepAny?.lastSacrificedPermanents)
       ? stepAny.lastSacrificedPermanents.map((entry: any) => ({ ...entry }))
       : undefined,
@@ -343,6 +346,9 @@ export async function handleBattlefieldAbilityTargetSelection(
           : undefined,
         sacrificedPermanents: Array.isArray(stepAny?.sacrificedPermanentsForCost) && stepAny.sacrificedPermanentsForCost.length > 0
           ? stepAny.sacrificedPermanentsForCost.map((id: any) => String(id))
+          : undefined,
+        exiledPermanentsForCost: Array.isArray(stepAny?.exiledPermanentsForCost) && stepAny.exiledPermanentsForCost.length > 0
+          ? stepAny.exiledPermanentsForCost.map((id: any) => String(id))
           : undefined,
         lastSacrificedPermanents: Array.isArray(stepAny?.lastSacrificedPermanents) && stepAny.lastSacrificedPermanents.length > 0
           ? stepAny.lastSacrificedPermanents.map((entry: any) => ({ ...entry }))

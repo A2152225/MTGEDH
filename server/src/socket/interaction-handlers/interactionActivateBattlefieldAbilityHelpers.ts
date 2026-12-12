@@ -193,9 +193,10 @@ export function parseTapUntapAbilityText(text: string): {
   // turn "Tap target creature" into an untap of a creature you control.
   const fullLowerText = text.toLowerCase();
   const costColon = fullLowerText.indexOf(':');
-  const lowerText = costColon >= 0 && !/\btarget\b/.test(fullLowerText.slice(0, costColon))
+  // Reminder text such as "({Q} is the untap symbol.)" must not flip "Tap target creature" to untap.
+  const lowerText = (costColon >= 0 && !/\btarget\b/.test(fullLowerText.slice(0, costColon))
     ? fullLowerText.slice(costColon + 1)
-    : fullLowerText;
+    : fullLowerText).replace(/\([^)]*\)/g, ' ');
 
   const hasTapUntapTargetPattern =
     /(?:tap or untap|untap or tap)\b[^.:]*\btarget\b/i.test(lowerText) ||

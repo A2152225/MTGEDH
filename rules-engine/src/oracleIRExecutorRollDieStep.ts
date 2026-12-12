@@ -3,6 +3,7 @@
 // Public entry: applyRollDieOracleStep.
 
 import { applyDieRollAdvantage, countDieRollAdvantage } from './dieRollAdvantage';
+import { sumManaValueOfReferencedCards } from './oracleIRExecutorReferencedCardsManaValue';
 import { performDieRoll, performMultipleDieRolls } from './dieRoll';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
@@ -158,14 +159,20 @@ export function applyRollDieOracleStep(
     };
   }
 
-  const displayedResult = count === 1 ? (results[0] ?? 0) : total;
+  const addedManaValue = (step as { addTotalManaValueOfChosenCards?: boolean }).addTotalManaValueOfChosenCards
+    ? (sumManaValueOfReferencedCards(state, ctx) ?? 0)
+    : 0;
+  const naturalResult = count === 1 ? (results[0] ?? 0) : total;
+  const displayedResult = naturalResult + addedManaValue;
   const record = { sides, count, result: displayedResult, results, timestamp };
   return {
     state: stampDieRollRecord({ ...(state as any) } as GameState, playerId, record),
     log: [
-      count === 1
-        ? `[oracle-ir] ${playerId} rolled d${sides}: ${displayedResult}`
-        : `[oracle-ir] ${playerId} rolled ${count}d${sides}: ${results.join(', ')} (total ${total})`,
+      addedManaValue > 0
+        ? `[oracle-ir] ${playerId} rolled d${sides}: ${naturalResult} + ${addedManaValue} = ${displayedResult}`
+        : count === 1
+          ? `[oracle-ir] ${playerId} rolled d${sides}: ${displayedResult}`
+          : `[oracle-ir] ${playerId} rolled ${count}d${sides}: ${results.join(', ')} (total ${total})`,
     ],
     applied: true,
   };

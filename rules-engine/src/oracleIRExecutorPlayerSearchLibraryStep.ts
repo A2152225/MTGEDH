@@ -26,6 +26,7 @@ import {
   writePlayerZoneCards,
 } from './oracleIRExecutorPlayerUtils';
 import { resolvePlayerLibraryCardsForSearch } from './oracleIRExecutorLibrarySearchCardUtils';
+import { tryApplyOpponentChoosesTwoOfSearched } from './oracleIRExecutorOpponentChoosesTwoOfSearched';
 import { inferSplitLibrarySearchPlan } from './oracleIRSplitLibrarySearch';
 import { usedOracleIrServerBridge } from './oracleIRStepLedgerRuntime';
 import {
@@ -36,6 +37,23 @@ import {
   stampCardUsingZoneIndex,
   stampCardsUsingZoneIndex,
 } from './oracleIRExecutorZoneOps';
+
+function battlefieldControllerForLibrarySearch(
+  step: Extract<OracleEffectStep, { kind: 'search_library' }>,
+  ctx: OracleIRExecutionContext,
+  libraryOwnerId: PlayerID,
+): PlayerID {
+  const criteriaText = step.criteria.kind === 'raw' ? step.criteria.text : '';
+  const you = String(ctx.controllerId || '').trim();
+  if (
+    you
+    && /^one card with the same name as each (?!of \d)/i.test(criteriaText)
+    && /\bunder your control\b/i.test(String(step.raw || ''))
+  ) {
+    return you as PlayerID;
+  }
+  return libraryOwnerId;
+}
 
 function filterChosenLibraryMatchIds(
   matches: readonly any[],
@@ -57,6 +75,8 @@ export function applySearchLibraryStep(
   step: Extract<OracleEffectStep, { kind: 'search_library' }>,
   ctx: OracleIRExecutionContext
 ): PlayerStepHandlerResult {
+  const gifts = tryApplyOpponentChoosesTwoOfSearched(state, step, ctx);
+  if (gifts) return gifts;
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
     return {
@@ -93,7 +113,8 @@ export function applySearchLibraryStep(
     }
 
     const library = [...resolvePlayerLibraryCardsForSearch(nextState, playerId, player)];
-    const matches = getSearchLibraryMatches(library, step, nextState, ctx);
+    const battlefieldController = battlefieldControllerForLibrarySearch(step, ctx, playerId);
+    const matches = getSearchLibraryMatches(library, step, nextState, ctx, playerId);
     if (matches === null) {
       return {
         applied: false,
@@ -216,7 +237,7 @@ export function applySearchLibraryStep(
         const resolved = resolveBattlefieldEntryFromOracleIrContext(
           nextState,
           card,
-          playerId,
+          battlefieldController,
           { entersTapped, entersTransformed: Boolean(splitPlan.entersTransformed || step.entersTransformed) },
           { ctx, stepKind: step.kind, cause: 'oracle_ir:search_library_split' },
         );
@@ -234,7 +255,7 @@ export function applySearchLibraryStep(
           createBattlefieldPermanentsFromCards(
             [stampCardUsingZoneIndex({ ...card, ownerId: playerId, owner: playerId }, library, 'library')],
             playerId,
-            playerId,
+            battlefieldController,
             resolved.entersTapped, resolved.entersFaceDown, resolved.withCounters, resolved.entersTransformed,
             'library',
           ),
@@ -277,7 +298,7 @@ export function applySearchLibraryStep(
         const resolved = resolveBattlefieldEntryFromOracleIrContext(
           nextState,
           card,
-          playerId,
+          battlefieldController,
           { entersTapped: Boolean(step.entersTapped), entersTransformed: Boolean(step.entersTransformed) },
           { ctx, stepKind: step.kind, cause: 'oracle_ir:search_library' },
         );
@@ -295,7 +316,7 @@ export function applySearchLibraryStep(
           createBattlefieldPermanentsFromCards(
             [stampCardUsingZoneIndex({ ...card, ownerId: playerId, owner: playerId }, library, 'library')],
             playerId,
-            playerId,
+            battlefieldController,
             resolved.entersTapped, resolved.entersFaceDown, resolved.withCounters, resolved.entersTransformed,
             'library',
           ),
@@ -414,7 +435,7 @@ export function applySearchLibraryStep(
         ? createBattlefieldPermanentsFromCards(
             movedCards,
             playerId,
-            playerId,
+            battlefieldController,
             Boolean(step.entersTapped), false, undefined, Boolean(step.entersTransformed), 'library'
           )
         : [];

@@ -886,6 +886,30 @@ function expandChosenColorProtectionGrantStep(
   ];
 }
 
+function expandBecomesChosenColorStep(step: OracleEffectStep): readonly OracleEffectStep[] | null {
+  if (step.kind !== 'grant_static_ability' && step.kind !== 'grant_temporary_ability' && step.kind !== 'unknown') return null;
+  const raw = normalizeOracleText(String(step.raw || '')).trim();
+  const match = raw.match(/^(.+?)\s+becomes the colou?r of your choice(?:\s+until end of turn)?$/i);
+  if (!match) return null;
+  const untilEnd = /until end of turn/i.test(raw);
+  return [
+    {
+      kind: 'choose_color',
+      manaOptions: ['{W}', '{U}', '{B}', '{R}', '{G}'],
+      ...(step.sequence ? { sequence: step.sequence } : {}),
+      raw: 'Choose a color',
+    },
+    {
+      ...step,
+      kind: untilEnd ? 'grant_temporary_ability' : (step.kind === 'unknown' ? 'grant_static_ability' : step.kind),
+      target: parseObjectSelector(String(match[1] || '').trim()),
+      effectText: ['becomes the chosen color'],
+      ...(untilEnd ? { duration: 'end_of_turn' } : {}),
+      raw: `${String(match[1] || '').trim()} becomes the chosen color`,
+    } as OracleEffectStep,
+  ];
+}
+
 export function expandChosenColorProtectionAbilities(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
@@ -894,6 +918,12 @@ export function expandChosenColorProtectionAbilities(
     const expandedSteps: OracleEffectStep[] = [];
 
     for (const step of ability.steps) {
+      const becomesChosenColor = expandBecomesChosenColorStep(step);
+      if (becomesChosenColor) {
+        changed = true;
+        expandedSteps.push(...becomesChosenColor);
+        continue;
+      }
       if (step.kind === 'grant_temporary_ability') {
         const expandedGrant = expandChosenColorProtectionGrantStep(step);
         if (expandedGrant) {

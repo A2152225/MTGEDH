@@ -103,8 +103,12 @@ export function untestedTriggerKinds(text: string, cardName: string): string[] {
 
 /** Abilities whose only legal targets live on the stack. The driver seeds a spell or ability there. */
 export function needsStackTarget(text: string): boolean {
-  return /\btarget (?:[a-z-]+ )*(?:spell|activated ability|triggered ability|ability)\b/i.test(String(text || ''))
-    && !/\btarget (?:[a-z-]+ )*(?:creature|player|permanent|opponent|artifact|enchantment|land)\b/i.test(String(text || ''));
+  const raw = String(text || '');
+  // "target artifact or creature spell" contains the words artifact and creature, and the
+  // object is still a spell. Drop those spell phrases before the permanent-target exclusion.
+  const withoutSpellTargets = raw.replace(/\btarget\s+(?:[a-z'-]+\s+){0,6}spell\b/gi, ' ');
+  return /\btarget (?:[a-z-]+ )*(?:spell|activated ability|triggered ability|ability)\b/i.test(raw)
+    && !/\btarget (?:[a-z-]+ )*(?:creature|player|permanent|opponent|artifact|enchantment|land)\b/i.test(withoutSpellTargets);
 }
 
 const UNSUPPORTED_TYPES = /\b(?:Plane|Phenomenon|Scheme|Vanguard|Conspiracy|Dungeon|Attraction|Contraption|Stickers?)\b/;

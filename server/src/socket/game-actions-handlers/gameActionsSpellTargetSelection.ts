@@ -25,6 +25,7 @@ import { cardManaValue } from "../../state/utils";
 import { resolveCastSpellParsedTargeting } from "./gameActionsCastSpellParsedTargeting.js";
 import { stripCastTargetReminderText } from "./castTargetReminderText.js";
 import { permanentMatchesCastTargetPatternExtras, splitMultiTargetClauseWithChoosers } from "./castSpellTargetPatternFallbacks.js";
+import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 
 export { shouldPreferParsedTargetReqs } from "./gameActionsCastSpellParsedTargeting.js";
 
@@ -275,14 +276,61 @@ function stackItemMatchesSpellTargetType(stackItem: any, targetTypeLower: string
 
   const typeLine = String(stackItem?.card?.type_line || '').toLowerCase();
   const normalized = String(targetTypeLower || '').trim().toLowerCase();
-  if (normalized === 'spell') return true;
-  if (normalized.includes('noncreature')) return !typeLine.includes('creature');
-  if (normalized.includes('creature spell') || normalized === 'creature spell') return typeLine.includes('creature');
-  if (normalized.includes('instant or sorcery')) {
-    return typeLine.includes('instant') || typeLine.includes('sorcery');
+  const colorOk = spellColorWordsMatch(stackItem, normalized);
+  if (normalized === 'spell') return colorOk;
+  if (normalized.includes('noncreature')) return !typeLine.includes('creature') && colorOk;
+  if (normalized.includes('artifact or creature') || normalized.includes('creature or artifact')) {
+    return (typeLine.includes('artifact') || typeLine.includes('creature')) && colorOk;
   }
-  if (normalized.includes('instant')) return typeLine.includes('instant');
-  if (normalized.includes('sorcery')) return typeLine.includes('sorcery');
+  if (normalized.includes('creature spell') || normalized === 'creature spell') return typeLine.includes('creature') && colorOk;
+  if (normalized.includes('instant or sorcery')) {
+    return (typeLine.includes('instant') || typeLine.includes('sorcery')) && colorOk;
+  }
+  if (normalized.includes('sorcery') && !normalized.includes('instant')) return typeLine.includes('sorcery') && colorOk;
+  if (normalized.includes('instant')) return typeLine.includes('instant') && colorOk;
+  if (normalized.includes('sorcery')) return typeLine.includes('sorcery') && colorOk;
+  return colorOk;
+}
+
+const SPELL_COLOR_SYMBOL: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+
+function stackSpellColors(stackItem: any): string[] {
+  const card = stackItem?.card;
+  const listed = Array.isArray(card?.colors)
+    ? card.colors.map((color: any) => String(color || '').toUpperCase()).filter(Boolean)
+    : [];
+  if (listed.length > 0) return listed;
+  const mana = String(card?.mana_cost || card?.manaCost || '');
+  return ['W', 'U', 'B', 'R', 'G'].filter((symbol) => new RegExp(`\\{[^}]*${symbol}`).test(mana));
+}
+
+/** Color words in "target blue instant spell" have to match the spell, not only its card type. */
+function spellColorWordsMatch(stackItem: any, normalized: string): boolean {
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const cares = words.some((word) =>
+    SPELL_COLOR_SYMBOL[word]
+    || word === 'colorless'
+    || word === 'multicolored'
+    || /^non-?(?:white|blue|black|red|green)$/.test(word)
+  );
+  if (!cares) return true;
+  const colors = stackSpellColors(stackItem);
+  for (const word of words) {
+    if (word === 'colorless') {
+      if (colors.length > 0) return false;
+      continue;
+    }
+    if (word === 'multicolored') {
+      if (colors.length < 2) return false;
+      continue;
+    }
+    const negated = word.match(/^non-?(white|blue|black|red|green)$/);
+    if (negated) {
+      if (colors.includes(SPELL_COLOR_SYMBOL[negated[1]])) return false;
+      continue;
+    }
+    if (SPELL_COLOR_SYMBOL[word] && !colors.includes(SPELL_COLOR_SYMBOL[word])) return false;
+  }
   return true;
 }
 
@@ -320,12 +368,15 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
       continue;
     }
 
-    if (targetTypeLower === 'creature' || targetTypeLower === 'permanent' || targetTypeLower === 'artifact' ||
+    // graveyard_nonland_permanent_card contains "nonland" but is a graveyard card,
+    // not a battlefield permanent. The graveyard branch below owns those types.
+    if (!targetTypeLower.startsWith('graveyard_') && (
+        targetTypeLower === 'creature' || targetTypeLower === 'permanent' || targetTypeLower === 'artifact' ||
         targetTypeLower === 'enchantment' || targetTypeLower === 'land' || targetTypeLower === 'planeswalker' ||
         targetTypeLower === 'battle' ||
         targetTypeLower === 'nonland permanent' || targetTypeLower === 'noncreature permanent' ||
         isCreatureTypeWord(targetTypeLower) ||
-        ((targetTypeLower.includes('nonland') || targetTypeLower.includes('noncreature')) && !targetTypeLower.includes('spell'))) {
+        ((targetTypeLower.includes('nonland') || targetTypeLower.includes('noncreature')) && !targetTypeLower.includes('spell')))) {
       const permanents = (game.state.battlefield || []).filter((permanent: any) => {
         const typeLine = String(permanent?.card?.type_line || '').toLowerCase();
         if (targetControllerConstraint === 'you' && String(permanent?.controller || '') !== playerId) return false;
@@ -341,7 +392,7 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         else typeMatches = typeLine.includes(targetTypeLower);
         if (!typeMatches) return false;
         return permanentMatchesTargetRequirementStatKeywordFilters(permanent, game.state, targetReqs, playerId)
-          && permanentMatchesCastTargetPatternExtras(permanent, targetReqs);
+          && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield);
       });
 
       for (const permanent of permanents) {
@@ -382,7 +433,7 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         const permanents = (game.state.battlefield || []).filter((permanent: any) => {
           const typeLine = String(permanent?.card?.type_line || '').toLowerCase();
           return (typeLine.includes('creature') || typeLine.includes('planeswalker') || typeLine.includes('battle'))
-            && permanentMatchesCastTargetPatternExtras(permanent, targetReqs);
+            && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield);
         });
 
         for (const permanent of permanents) {
@@ -404,9 +455,11 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
     }
 
     if (targetTypeLower.startsWith('graveyard_')) {
-      const graveyardOwnerIds = (targetReqs?.graveyardScope === 'any'
-        ? (game.state.players || []).filter((player: any) => player?.id).map((player: any) => String(player.id))
-        : [String(playerId)]) as string[];
+      const graveyardOwnerIds = graveyardOwnerIdsForCardScope(
+        targetReqs?.graveyardScope,
+        (game.state.players || []).filter((player: any) => player?.id).map((player: any) => String(player.id)),
+        String(playerId),
+      );
 
       for (const ownerId of graveyardOwnerIds) {
         const graveyard = Array.isArray((game.state?.zones || {})?.[ownerId]?.graveyard)
@@ -448,10 +501,12 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
     }
 
     if (targetTypeLower === 'ability') {
-      const stackItems = (game.state.stack || []).filter((entry: any) =>
-        (entry?.type === 'ability' || entry?.type === 'triggered_ability' || entry?.type === 'activated_ability')
-        && stackItemMeetsSingleTargetRequirement(entry, targetReqs, game.state)
-      );
+      const stackItems = (game.state.stack || []).filter((entry: any) => {
+        if (targetControllerConstraint === 'you' && String(entry?.controller || '') !== String(playerId)) return false;
+        if (targetControllerConstraint === 'opponent' && String(entry?.controller || '') === String(playerId)) return false;
+        return (entry?.type === 'ability' || entry?.type === 'triggered_ability' || entry?.type === 'activated_ability')
+          && stackItemMeetsSingleTargetRequirement(entry, targetReqs, game.state);
+      });
       for (const item of stackItems) {
         validTargetList.push({
           id: item.id,

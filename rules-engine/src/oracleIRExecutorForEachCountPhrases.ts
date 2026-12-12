@@ -11,6 +11,8 @@
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { countLedgerExiledFromZone, evaluateActedThisWayCount } from './oracleIRExecutorActedThisWayCounts';
+import { getCardManaValue } from './oracleIRExecutorPlayerExileUntilAmount';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 
 export type CountPhraseEvaluator = (playerId: PlayerID, expr: string) => number | null;
 
@@ -141,6 +143,94 @@ function evaluateContextFilter(
   }
   const actedThisWay = evaluateActedThisWayCount(controllerId, expr, ctx, state as any);
   if (actedThisWay !== null) return actedThisWay;
+  if (/^times? (?:this permanent|this spell|it) was kicked$/.test(expr)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const source = ((state.battlefield || []) as any[]).find((perm) =>
+      String(perm?.id || '') === sourceId || String(perm?.card?.id || '') === sourceId)
+      || getSourceLastKnownPermanent(state, ctx);
+    const times = Number(
+      (source as any)?.timesKicked
+      ?? (source as any)?.card?.timesKicked
+      ?? (source as any)?.kickerPaidCount
+      ?? (ctx as { timesKicked?: number }).timesKicked
+      ?? 0,
+    );
+    return Number.isFinite(times) ? Math.max(0, Math.floor(times)) : 0;
+  }
+  if (/^colors among other artifacts you control$/.test(expr)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const seen = new Set<string>();
+    for (const perm of battlefieldOf(state)) {
+      if (String((perm as any)?.controller || '') !== controllerId) continue;
+      if (sourceId && String((perm as any)?.id || '') === sourceId) continue;
+      if (!typeLineOf(perm).includes('artifact')) continue;
+      const colors = (perm as any)?.colors || (perm as any)?.card?.colors;
+      if (!Array.isArray(colors)) continue;
+      for (const color of colors) {
+        const name = String(color || '').trim().toLowerCase();
+        if (name && name !== 'c' && name !== 'colorless') seen.add(name);
+      }
+    }
+    return seen.size;
+  }
+  const graveyardArtifacts = expr.match(
+    /^(mountains|artifacts|creatures|lands|permanents|enchantments) (?:that were )?put into (?:a graveyard|graveyards)(?: from the battlefield(?: this turn)?)?(?: this way)?$/,
+  );
+  if (graveyardArtifacts || /^artifacts that were put into graveyards from the battlefield this turn$/.test(expr)) {
+    const head = (graveyardArtifacts?.[1] || 'artifact').replace(/s$/, '');
+    const moved = [
+      ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+      ...(Array.isArray((ctx as unknown as { lastDestroyedPermanents?: unknown[] }).lastDestroyedPermanents)
+        ? (ctx as unknown as { lastDestroyedPermanents: unknown[] }).lastDestroyedPermanents
+        : []),
+    ];
+    if (moved.length === 0) return null;
+    const seen = new Set<string>();
+    return moved.filter((card: any) => {
+      const id = String(card?.id || card?.card?.id || '').trim();
+      if (id) {
+        if (seen.has(id)) return false;
+        seen.add(id);
+      }
+      const typeLine = typeLineOf(card);
+      if (head === 'permanent') return true;
+      return typeLine.includes(head);
+    }).length;
+  }
+  if (/^counters on it$/.test(expr)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const live = battlefieldOf(state).find((perm: any) =>
+      String(perm?.id || '') === sourceId || String(perm?.card?.id || '') === sourceId);
+    const permanent = live || getSourceLastKnownPermanent(state, ctx);
+    if (!permanent) return null;
+    const counters = (permanent as any).counters || (permanent as any).card?.counters;
+    if (!counters || typeof counters !== 'object') return 0;
+    let sum = 0;
+    for (const value of Object.values(counters as Record<string, unknown>)) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed) && parsed > 0) sum += parsed;
+    }
+    return sum;
+  }
+  if (/^creatures you control named this permanent$/.test(expr)) {
+    const sourceName = String(ctx.sourceName || '').trim().toLowerCase();
+    if (!sourceName) return null;
+    return battlefieldOf(state).filter((perm: any) =>
+      String(perm?.controller || '') === controllerId
+      && typeLineOf(perm).includes('creature')
+      && String(perm?.card?.name || perm?.name || '').trim().toLowerCase() === sourceName).length;
+  }
+  const otherMv = expr.match(/^other permanents you control with mana value (\d+) or greater$/);
+  if (otherMv) {
+    const minimum = Number(otherMv[1]);
+    const sourceId = String(ctx.sourceId || '').trim();
+    return battlefieldOf(state).filter((perm: any) => {
+      if (String(perm?.controller || '') !== controllerId) return false;
+      if (sourceId && String(perm?.id || '') === sourceId) return false;
+      const manaValue = getCardManaValue(perm);
+      return manaValue !== null && manaValue >= minimum;
+    }).length;
+  }
   if (/^other creatures you control that shares? a creature type with (?:it|this creature)$/.test(expr)) {
     const sourceId = String(ctx.sourceId || '').trim();
     const source = battlefieldOf(state).find((p: any) => String(p?.id || '') === sourceId);
@@ -163,6 +253,19 @@ function evaluateContextFilter(
     if (!chosen) return null;
     return battlefieldOf(state).filter((p: any) =>
       String(p?.controller || '') === controllerId && creatureSubtypes(p).has(chosen)).length;
+  }
+  if (/^different mana values? among nonland cards in your graveyard$/.test(expr)) {
+    const player = (state.players || []).find((entry: any) => String(entry?.id || '') === controllerId) as any;
+    const fromPlayer = Array.isArray(player?.graveyard) ? player.graveyard : [];
+    const fromZones = (state as any)?.zones?.[controllerId]?.graveyard;
+    const graveyard = fromPlayer.length > 0 ? fromPlayer : (Array.isArray(fromZones) ? fromZones : []);
+    const values = new Set<number>();
+    for (const card of graveyard) {
+      if (typeLineOf(card).includes('land')) continue;
+      const manaValue = getCardManaValue(card);
+      if (manaValue !== null) values.add(manaValue);
+    }
+    return values.size;
   }
   if (/^opponents? who control(?:s)? (?:one or more of )?(?:those|the chosen) permanents?$/.test(expr)) {
     const those = thosePermanentsOnBattlefield(state, ctx);
@@ -194,6 +297,53 @@ function evaluateBoardFilter(state: GameState, controllerId: string, expr: strin
       return Boolean(host) && typeLineOf(host).includes('creature');
     }).length;
   }
+  if (/^creatures you control with toughness greater than (?:its|their) power$/.test(expr)) {
+    return battlefieldOf(state).filter((perm: any) => {
+      if (String(perm?.controller || '') !== controllerId) return false;
+      if (!typeLineOf(perm).includes('creature')) return false;
+      const card = perm?.card || {};
+      const power = Number(perm?.power ?? card.power);
+      const toughness = Number(perm?.toughness ?? card.toughness);
+      return Number.isFinite(power) && Number.isFinite(toughness) && toughness > power;
+    }).length;
+  }
+  const basePt = expr.match(/^creatures you control with base power and toughness (\d+)\/(\d+)$/);
+  if (basePt) {
+    const power = Number(basePt[1]);
+    const toughness = Number(basePt[2]);
+    return battlefieldOf(state).filter((perm: any) => {
+      if (String(perm?.controller || '') !== controllerId) return false;
+      if (!typeLineOf(perm).includes('creature')) return false;
+      const card = perm?.card || {};
+      const printedPower = Number(perm?.basePower ?? card.power ?? perm?.power);
+      const printedToughness = Number(perm?.baseToughness ?? card.toughness ?? perm?.toughness);
+      return printedPower === power && printedToughness === toughness;
+    }).length;
+  }
+  const namedCreatures = expr.match(/^creatures you control named (.+)$/);
+  if (namedCreatures && namedCreatures[1] !== 'this permanent') {
+    const name = namedCreatures[1].trim().toLowerCase();
+    return battlefieldOf(state).filter((perm: any) =>
+      String(perm?.controller || '') === controllerId
+      && typeLineOf(perm).includes('creature')
+      && String(perm?.card?.name || perm?.name || '').trim().toLowerCase() === name).length;
+  }
+  if (/^different powers? among creatures you control$/.test(expr)) {
+    const powers = new Set<number>();
+    for (const perm of battlefieldOf(state)) {
+      if (String((perm as any)?.controller || '') !== controllerId) continue;
+      if (!typeLineOf(perm).includes('creature')) continue;
+      const power = Number((perm as any)?.power ?? (perm as any)?.card?.power);
+      if (Number.isFinite(power)) powers.add(power);
+    }
+    return powers.size;
+  }
+  if (/^tapped creatures (?:your opponents|an opponent) controls?$/.test(expr)) {
+    return battlefieldOf(state).filter((perm: any) =>
+      String(perm?.controller || '') !== controllerId
+      && perm?.tapped === true
+      && typeLineOf(perm).includes('creature')).length;
+  }
   if (/^differently named creature tokens you control$/.test(expr)) {
     const names = new Set(battlefieldOf(state)
       .filter((p: any) => String(p?.controller || '') === controllerId && isToken(p) && typeLineOf(p).includes('creature'))
@@ -206,6 +356,34 @@ function evaluateBoardFilter(state: GameState, controllerId: string, expr: strin
     return (state.players || []).filter((p: any) => {
       const id = String(p?.id || '');
       return id && id !== controllerId && !p?.hasLost && handCount(state, id) > mine;
+    }).length;
+  }
+  if (/^different mana values? among nonland permanents you control$/.test(expr)) {
+    const values = new Set<number>();
+    for (const perm of battlefieldOf(state)) {
+      if (String((perm as any)?.controller || '') !== controllerId) continue;
+      if (typeLineOf(perm).includes('land')) continue;
+      const manaValue = getCardManaValue(perm);
+      if (manaValue !== null) values.add(manaValue);
+    }
+    return values.size;
+  }
+  if (/^tapped artifacts?, creatures?, and lands? you control$/.test(expr)) {
+    return battlefieldOf(state).filter((perm: any) => {
+      if (String(perm?.controller || '') !== controllerId || perm?.tapped !== true) return false;
+      const typeLine = typeLineOf(perm);
+      return typeLine.includes('artifact') || typeLine.includes('creature') || typeLine.includes('land');
+    }).length;
+  }
+  if (/^opponents? who controls? fewer creatures than you$/.test(expr)) {
+    const mine = battlefieldOf(state).filter((perm: any) =>
+      String(perm?.controller || '') === controllerId && typeLineOf(perm).includes('creature')).length;
+    return (state.players || []).filter((player: any) => {
+      const id = String(player?.id || '');
+      if (!id || id === controllerId || player?.hasLost) return false;
+      const theirs = battlefieldOf(state).filter((perm: any) =>
+        String(perm?.controller || '') === id && typeLineOf(perm).includes('creature')).length;
+      return theirs < mine;
     }).length;
   }
   return null;

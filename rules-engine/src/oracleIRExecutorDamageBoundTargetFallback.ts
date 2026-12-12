@@ -70,6 +70,15 @@ export function tryApplyLooseBoundDamageTargets(args: {
   const targetText = String((step.target as any)?.kind === 'raw' ? (step.target as any).text || '' : '');
   const bound = resolveLooseBoundTargetRecipients(state as any, targetText, ctx);
   if (!bound || bound.recipients.length === 0) return null;
+  if (amount === 0) {
+    return {
+      applied: true,
+      state,
+      log: [`No damage (amount 0): ${step.raw}`],
+      count: 0,
+      excessDamageDealtThisWay: 0,
+    };
+  }
   const divided = String((step as any).division || '') === 'as_you_choose' || /\bdivided as you choose\b/i.test(String(step.raw || ''));
   const ids = bound.recipients.map((r) => r.id);
   const shares = divided ? divideDamage(amount, ids, ctx) : new Map(ids.map((id) => [id, amount] as const));
@@ -154,7 +163,7 @@ function tryApplyDividedDamageAmongBoundTargets(
     : amountSpec?.kind === 'x' && Number.isFinite(announcedX) ? announcedX : NaN;
   if (!Number.isFinite(amount)) return null;
   const bound = resolveLooseBoundTargetRecipients(state as any, String((step.target as any)?.text || ''), ctx);
-  if (!bound || bound.recipients.length < 2) return null;
+  if (!bound || bound.recipients.length < 1) return null;
   return tryApplyLooseBoundDamageTargets({ state, step, ctx, amount, applyBoundTarget: apply });
 }
 

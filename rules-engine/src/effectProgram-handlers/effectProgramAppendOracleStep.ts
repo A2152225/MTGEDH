@@ -35,6 +35,10 @@ import {
   appendLifeGainedBoundedManaXPaymentSteps,
   isLifeGainedBoundedManaPayment,
 } from './effectProgramLifeBoundedManaPayment.js';
+import {
+  appendOptionalPayXManaSteps,
+  isOptionalPayXManaStep,
+} from './effectProgramOptionalPayX.js';
 
 export function buildEffectProgramFromOracleIR(input: BuildEffectProgramFromOracleIRInput): EffectProgram {
   const steps: EffectProgramStep[] = [];
@@ -156,6 +160,16 @@ function appendOracleStepToEffectProgram(args: {
     };
 
     if (appendLifeGainedBoundedManaXPaymentSteps({
+      input,
+      steps,
+      oracleStep,
+      clause,
+      baseId,
+    })) {
+      return;
+    }
+
+    if (appendOptionalPayXManaSteps({
       input,
       steps,
       oracleStep,
@@ -339,7 +353,7 @@ function appendOracleStepToEffectProgram(args: {
       return `${baseId}:condition`;
     }
 
-    if (isLifeGainedBoundedManaPayment(oracleStep)) {
+    if (isLifeGainedBoundedManaPayment(oracleStep) || isOptionalPayXManaStep(oracleStep)) {
       return `${baseId}:x-choice`;
     }
 
@@ -399,6 +413,8 @@ function oracleStepOptionalRequiresChoice(step: OracleEffectStep): boolean {
     kind === 'modify_graveyard_permissions' ||
     kind === 'look_choose_from_top' ||
     kind === 'look_select_top' ||
+    // Optional tutors queue LIBRARY_SEARCH (min 0 covers "up to N", including taking none).
+    kind === 'search_library' ||
     kind === 'tap_matching_permanents' ||
     // "You may tap any number of untapped Gates": the selection prompt already lets the player choose none.
     isAnyNumberTapOrUntapStep(step)

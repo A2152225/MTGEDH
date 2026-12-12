@@ -9,7 +9,7 @@
 
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { parseSacrificeCost } from "../../../../shared/src/textUtils";
-import { permanentHasCreatureTypeNow } from "../../state/creatureTypeNow.js";
+import { permanentMatchesSacrificeSubtype } from "../../state/creatureTypeNow.js";
 import { syncDerivedContinuousEffects } from "../../state/modules/staticEffectSpec.js";
 import { isActivatedManaAbilityText } from "../../state/modules/ability-cost-adjustments.js";
 import { parseWordNumber } from "../../state/utils";
@@ -26,6 +26,7 @@ import {
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
 import { findNontokenActivatedAdditionalLandSacrifice } from "./nontokenActivatedAdditionalSacrificeCost.js";
 import { landSacrificeCandidatesForPlayer } from "./additionalLandSacrificeFollowUp.js";
+import { tryQueueExileYouControlActivationCost } from "./activationExileYouControlCost.js";
 
 export async function tryHandleActivateSacrificeCostPrompt(
   ctx: ActivateBattlefieldAbilityContext,
@@ -53,6 +54,17 @@ export async function tryHandleActivateSacrificeCostPrompt(
     cardName,
     oracleText,
   } = ctx;
+
+  if (await tryQueueExileYouControlActivationCost({
+    ctx,
+    manaCost,
+    abilityText,
+    requiresTap,
+    abilityConditionText,
+    selectedAbilityFullText,
+    selectedAbilityOracleLine,
+    buildActivatedAbilityOracleTextForStack,
+  })) return true;
 
   const additionalLandSacrifice = Boolean(
     sacrificeType
@@ -259,14 +271,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
               matchesType = false;
           }
           if (!matchesType) return false;
-          if (sacrificeSubtype) {
-            if (sacrificeType === 'creature') {
-              return permanentHasCreatureTypeNow(p, sacrificeSubtype);
-            }
-            const subtypeLower = sacrificeSubtype.toLowerCase();
-            return permTypeLine.includes(subtypeLower);
-          }
-          return true;
+          return permanentMatchesSacrificeSubtype(p, sacrificeType, sacrificeSubtype);
         });
 
         let sacrificeLabel = sacrificeSubtype ? sacrificeSubtype : sacrificeType;
@@ -378,17 +383,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
       }
       
       if (!matchesType) return false;
-      
-      // If there's a creature subtype requirement, also check that
-      if (sacrificeSubtype) {
-        if (sacrificeType === 'creature') {
-          return permanentHasCreatureTypeNow(p, sacrificeSubtype);
-        }
-        const subtypeLower = sacrificeSubtype.toLowerCase();
-        return permTypeLine.includes(subtypeLower);
-      }
-      
-      return true;
+      return permanentMatchesSacrificeSubtype(p, sacrificeType, sacrificeSubtype);
     });
     
     // Determine what type label to show in error message

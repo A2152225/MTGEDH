@@ -24,6 +24,7 @@ import {
   parseLookTopExileOneFaceDownRestBottom,
   parseLookTopReorderAllOnLibrary,
   parseRevealTopAnyNumberPermanentsToBattlefieldTriple,
+  rewriteLookSelectOneOfThoseSteps,
 } from './oracleIRParserPostprocessLookChooseFromTopCensus';
 import { parseTargetOpponentRevealUntilControlSequence } from './oracleIRParserPostprocessTargetOpponentRevealUntilControl';
 import { parseChosenNameRevealUntilLibrarySplit } from './oracleIRParserPostprocessChosenNameRevealUntil';
@@ -444,7 +445,11 @@ function parseChosenTypeTopLookChooseFromTopSequence(
 export function mergeLookChooseFromTopAbilities(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
-  return abilities.map((ability) => {
+  const withOneOfThose = abilities.map((ability) => {
+    const steps = rewriteLookSelectOneOfThoseSteps(ability.steps || []);
+    return steps === ability.steps ? ability : { ...ability, steps };
+  });
+  return withOneOfThose.map((ability) => {
     const merged: OracleEffectStep[] = [];
 
     for (let i = 0; i < ability.steps.length; i += 1) {

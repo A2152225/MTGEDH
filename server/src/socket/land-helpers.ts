@@ -36,7 +36,7 @@ import { matchOpponentsControlLandsETB, isPayLifeOrEnterTapped } from '../../../
  * @property costPerTarget - For strive: indicates this cost is per additional target beyond the first
  */
 export interface AdditionalCostResult {
-  type: 'discard' | 'sacrifice' | 'pay_life' | 'remove_counters' | 'reveal' | 'squad' | 'strive' | 'blight' | 'collect_evidence' | 'behold_chosen_type' | 'teamwork' | 'return';
+  type: 'discard' | 'sacrifice' | 'pay_life' | 'remove_counters' | 'reveal' | 'squad' | 'strive' | 'blight' | 'collect_evidence' | 'behold_chosen_type' | 'teamwork' | 'return' | 'exile_graveyard';
   amount: number;
   filter?: string;
   /** Alternative to a sacrifice type filter: "or pay N life". */
@@ -45,6 +45,8 @@ export interface AdditionalCostResult {
   orPayMana?: string;
   /** True when the additional cost is "pay X life". */
   payLifeIsX?: boolean;
+  /** True when the additional cost is "discard X cards". */
+  discardIsX?: boolean;
   counterType?: string;
   distributed?: boolean;
   cost?: string;
@@ -163,28 +165,57 @@ export function detectAdditionalCost(oracleText: string): AdditionalCostResult |
   
   // "As an additional cost to cast this spell, discard a card"
   // "... discard a creature card or pay {5}" (Lightning Axe): card-type filter and an or-pay alternative.
-  const discardMatch = lowerText.match(/as an additional cost.*discard\s+(?:a|an|(\d+))\s+(?:((?:non)?(?:artifact|creature|enchantment|instant|sorcery|land|planeswalker|battle))\s+)?cards?/i);
+  const discardMatch = lowerText.match(/as an additional cost.*discard\s+(?:a|an|(\d+|x))\s+(?:((?:non)?(?:artifact|creature|enchantment|instant|sorcery|land|planeswalker|battle))\s+)?cards?/i);
   if (discardMatch) {
     const orPay = parseSacrificeAdditionalCostFilter(lowerText.slice((discardMatch.index || 0) + discardMatch[0].length).split(/[.;\n]/)[0]);
+    const rawCount = String(discardMatch[1] || '').trim();
+    const discardIsX = /^x$/i.test(rawCount);
     return {
       type: 'discard',
-      amount: discardMatch[1] ? parseInt(discardMatch[1], 10) : 1,
+      amount: discardIsX ? 0 : (rawCount ? parseInt(rawCount, 10) : 1),
+      ...(discardIsX ? { discardIsX: true } : {}),
       ...(discardMatch[2] ? { filter: discardMatch[2] } : {}),
       ...(orPay.orPayLife ? { orPayLife: orPay.orPayLife } : {}),
       ...(orPay.orPayMana ? { orPayMana: orPay.orPayMana } : {}),
     };
   }
 
-  // "As an additional cost to cast this spell, reveal a Dragon card from your hand"
-  const revealMatch = lowerText.match(/as an additional cost.*reveal\s+(?:a|an|one|1)\s+([a-z\s-]+?)\s+card\s+from\s+your\s+hand/i);
-  if (revealMatch) {
+  // Reminder text ("(To behold a Jace, ... or reveal a Jace card from your hand.)") is not the cost.
+  const costText = lowerText.replace(/\([^)]*\)/g, ' ');
+
+  // "behold a Jace or pay {1}" (Countersculpt): reveal a card of that name, or pay the mana instead.
+  const beholdOrPay = costText.match(/\bas an additional cost(?: to cast this spell)?,\s*behold\s+(?:a|an)\s+([a-z][a-z'-]*)\s+or\s+pay\s+(\{[^}]+\})/i);
+  if (beholdOrPay) {
     return {
       type: 'reveal',
       amount: 1,
-      filter: revealMatch[1].trim(),
+      filter: beholdOrPay[1].trim(),
+      orPayMana: beholdOrPay[2].toUpperCase(),
+    };
+  }
+
+  // "As an additional cost to cast this spell, reveal a Dragon card from your hand"
+  // "you may reveal" (Silumgar's Scorn) is optional, so failing to reveal must not stop the cast.
+  const revealMatch = costText.match(/\bas an additional cost(?: to cast this spell)?,\s*(you may\s+)?reveal\s+(?:a|an|one|1)\s+([a-z\s-]+?)\s+card\s+from\s+your\s+hand/i);
+  if (revealMatch && !revealMatch[1]) {
+    return {
+      type: 'reveal',
+      amount: 1,
+      filter: revealMatch[2].trim(),
     };
   }
   
+  // "As an additional cost to cast this spell, exile a creature card from your graveyard"
+  const exileGraveyardMatch = lowerText.match(/as an additional cost.*exile\s+(?:a|an|(\d+))\s+(?:((?:non)?(?:artifact|creature|enchantment|instant|sorcery|land|planeswalker|battle))\s+)?cards?\s+from\s+your\s+graveyard/i);
+  if (exileGraveyardMatch) {
+    const rawCount = String(exileGraveyardMatch[1] || '').trim();
+    return {
+      type: 'exile_graveyard',
+      amount: rawCount ? parseInt(rawCount, 10) : 1,
+      ...(exileGraveyardMatch[2] ? { filter: exileGraveyardMatch[2] } : {}),
+    };
+  }
+
   // "As an additional cost to cast this spell, sacrifice a creature"
   // Also "an artifact or creature", "a nonland permanent", "a creature or pay {1}".
   const sacrificeMatch = lowerText.match(/as an additional cost.*sacrifice\s+(?:a|an)\s+([^.,;]+)/i);

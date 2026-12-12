@@ -27,7 +27,10 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
     locations.add('player');
   }
 
-  if (/\btarget\s+(?:opponent|player)\b/.test(normalized)) {
+  // Plural "target players" / "target opponents" (Singularity Rupture, Call the Coppercoats).
+  // A trailing \b after "player" misses the s, and the leftover "target" was then treated as a
+  // battlefield permanent, so every chosen player looked illegal and the spell fizzled.
+  if (/\btarget\s+(?:opponents?|players?)\b/.test(normalized)) {
     locations.add('player');
   }
 

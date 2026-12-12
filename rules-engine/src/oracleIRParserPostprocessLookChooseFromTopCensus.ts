@@ -7,7 +7,8 @@
  *   reveal/look X then any-number permanents to battlefield (rest graveyard),
  *   and look at target opponent's top cards then exile one face down (rest bottom).
  * Public entry symbols: parseRevealTopAnyNumberPermanentsToBattlefieldTriple,
- *   parseLookTopExileOneFaceDownRestBottom, parseLookTopReorderAllOnLibrary.
+ *   parseLookTopExileOneFaceDownRestBottom, parseLookTopReorderAllOnLibrary,
+ *   rewriteLookSelectOneOfThoseSteps.
  * Called from mergeLookChooseFromTopAbilities; do not import the parent.
  */
 
@@ -298,4 +299,120 @@ export function parseLookTopReorderAllOnLibrary(
       raw: rawParts.filter(Boolean).join('. '),
     },
   };
+}
+
+function isOneOfThoseCardsMove(step: OracleEffectStep | undefined): boolean {
+  if (!step || step.kind !== 'move_zone') return false;
+  const text = String((step.what as { text?: string })?.text || '').trim().toLowerCase();
+  return /^one of those cards(?: back)?$/.test(text);
+}
+
+function restClauseAfterTheRest(raw: string): {
+  restDestination: 'graveyard' | 'library';
+  restToTop: boolean;
+  restRandomOrder: boolean;
+} | null {
+  const match = raw.toLowerCase().match(/\bthe rest\b([\s\S]{0,80})/);
+  if (!match) return null;
+  const tail = match[1];
+  if (/\bgraveyard\b/.test(tail)) {
+    return { restDestination: 'graveyard', restToTop: false, restRandomOrder: /random/.test(tail) };
+  }
+  if (/\bon top\b/.test(tail)) {
+    return { restDestination: 'library', restToTop: true, restRandomOrder: false };
+  }
+  if (/\bbottom\b/.test(tail) || /\blibrary\b/.test(tail)) {
+    return { restDestination: 'library', restToTop: false, restRandomOrder: /random/.test(tail) };
+  }
+  return null;
+}
+
+function parseLookTopOneOfThoseCardsRest(
+  current: OracleEffectStep | undefined,
+  next: OracleEffectStep | undefined,
+  after: OracleEffectStep | undefined,
+): { readonly step: OracleEffectStep; readonly consumed: number } | null {
+  if (current?.kind !== 'look_top' || !isOneOfThoseCardsMove(next)) return null;
+  const amount = (current as { amount?: { kind?: string } }).amount;
+  if (!amount || amount.kind === 'unknown') return null;
+
+  const nextTo = String((next as { to?: string }).to || '');
+  const destination = nextTo === 'graveyard'
+    ? 'graveyard' as const
+    : nextTo === 'hand'
+      ? 'hand' as const
+      : nextTo === 'library'
+        ? 'library_top' as const
+        : null;
+  if (!destination) return null;
+
+  const nextBlob = String(next.raw || '');
+  let rest = restClauseAfterTheRest(nextBlob);
+  let consumed = 2;
+  if (!rest && after?.kind === 'move_zone'
+    && String((after.what as { text?: string })?.text || '').trim().toLowerCase() === 'the rest') {
+    const afterTo = String((after as { to?: string }).to || '');
+    const afterBlob = `${String(after.raw || '')} ${String((after as { toRaw?: string }).toRaw || '')}`;
+    if (afterTo === 'graveyard') {
+      rest = { restDestination: 'graveyard', restToTop: false, restRandomOrder: /random/i.test(afterBlob) };
+    } else if (afterTo === 'library') {
+      rest = restClauseAfterTheRest(afterBlob) || {
+        restDestination: 'library',
+        restToTop: /\btop\b/i.test(afterBlob) && !/\bbottom\b/i.test(afterBlob),
+        restRandomOrder: /random/i.test(afterBlob),
+      };
+    }
+    if (rest) consumed = 3;
+  }
+  if (!rest) return null;
+
+  const optional = (next as { optional?: boolean }).optional === true || /^you may\b/i.test(String(next.raw || ''));
+  const whereX = (current as { whereX?: OracleClauseCondition }).whereX;
+  const who = (current as { who?: Extract<OracleEffectStep, { kind: 'look_select_top' }>['who'] }).who
+    ?? { kind: 'you' as const };
+  const raws = [String(current.raw || '').trim(), String(next.raw || '').trim()];
+  if (consumed === 3) raws.push(String(after?.raw || '').trim());
+
+  return {
+    consumed,
+    step: {
+      kind: 'look_select_top',
+      who,
+      amount: amount as Extract<OracleEffectStep, { kind: 'look_select_top' }>['amount'],
+      ...(whereX ? { whereX } : {}),
+      choose: parseQuantity('one'),
+      chooseMin: optional ? 0 : 1,
+      destination,
+      restDestination: rest.restDestination,
+      ...(rest.restToTop ? { restToTop: true } : {}),
+      ...(rest.restRandomOrder ? { restRandomOrder: true } : {}),
+      ...(current.sequence ? { sequence: current.sequence } : {}),
+      raw: raws.filter(Boolean).join('. '),
+    },
+  };
+}
+
+/** Look, then put one of the looked cards somewhere and the rest somewhere else. */
+export function rewriteLookSelectOneOfThoseSteps(steps: readonly OracleEffectStep[]): OracleEffectStep[] {
+  let changed = false;
+  const out: OracleEffectStep[] = [];
+  for (let i = 0; i < steps.length; i += 1) {
+    const current = steps[i];
+    if (current.kind === 'conditional' && Array.isArray(current.steps)) {
+      const nestedSteps = current.steps;
+      const nested = rewriteLookSelectOneOfThoseSteps(nestedSteps);
+      if (nested !== nestedSteps) changed = true;
+      out.push(nested === nestedSteps ? current : { ...current, steps: nested });
+      continue;
+    }
+    const merged = parseLookTopOneOfThoseCardsRest(current, steps[i + 1], steps[i + 2]);
+    if (merged) {
+      changed = true;
+      out.push(merged.step);
+      i += merged.consumed - 1;
+      continue;
+    }
+    out.push(current);
+  }
+  return changed ? out : steps as OracleEffectStep[];
 }

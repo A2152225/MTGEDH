@@ -421,6 +421,23 @@ function splitConservativeAndCreateTokenClause(args: {
   return [...commaSplit, second];
 }
 
+function mergeTemptingOfferClauses(clauses: readonly string[]): string[] {
+  const merged: string[] = [];
+  for (const clause of clauses) {
+    const trimmed = String(clause || '').trim();
+    if (!trimmed) continue;
+    const previous = merged.length > 0 ? merged[merged.length - 1] : '';
+    const continuesOffer = /^tempting offer\b/i.test(previous)
+      && /^(?:each opponent may|you copy|for each opponent who|you may choose new targets for the cop)/i.test(trimmed);
+    if (continuesOffer) {
+      merged[merged.length - 1] = `${previous}. ${trimmed}`;
+      continue;
+    }
+    merged.push(trimmed);
+  }
+  return merged;
+}
+
 function mergeWhereXContinuationClauses(clauses: readonly string[]): string[] {
   const merged: string[] = [];
   for (let index = 0; index < clauses.length; index += 1) {
@@ -449,9 +466,9 @@ export function buildAbilityClauses(args: {
   const { effectText, cardName, parseEffectClauseToStep } = args;
   const keepThenSentenceUnconditional = args.keepThenSentenceUnconditional === true;
   const combinedClauses: string[] = [];
-  const rawClauses = mergeWhereXContinuationClauses(
+  const rawClauses = mergeTemptingOfferClauses(mergeWhereXContinuationClauses(
     splitIntoClauses(effectText).flatMap(splitTrailingGrantedDiesTriggerFollowup)
-  );
+  ));
 
   for (let clauseIndex = 0; clauseIndex < rawClauses.length; clauseIndex += 1) {
     const clause = rawClauses[clauseIndex];

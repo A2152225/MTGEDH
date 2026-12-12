@@ -145,4 +145,80 @@ describe('oracle IR unless-pay socket integration (Layer 3)', () => {
     expect(p2Graveyard.some((card: any) => String(card?.name || '') === 'Cultivate')).toBe(true);
     expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
   }, 15000);
+
+  it('exiles the spell when Syncopate is declined instead of putting it in the graveyard', async () => {
+    createGameIfNotExists(gameId, 'commander', 40, undefined, p1);
+    const game = ensureGame(gameId);
+    if (!game) throw new Error('ensureGame returned undefined');
+    games.set(gameId as any, game as any);
+
+    Object.assign(game.state as any, {
+      players: [
+        { id: p1, name: 'P1', spectator: false, life: 40, graveyard: [], exile: [] },
+        { id: p2, name: 'P2', spectator: false, life: 40, graveyard: [], exile: [] },
+      ],
+      life: { [p1]: 40, [p2]: 40 },
+      turnPlayer: p1,
+      priority: p1,
+      stack: [
+        {
+          id: 'cultivate_stack',
+          type: 'spell',
+          controller: p2,
+          owner: p2,
+          card: { id: 'cultivate_card', name: 'Cultivate', type_line: 'Sorcery' },
+          targets: [],
+        },
+        {
+          id: 'syncopate_stack',
+          type: 'spell',
+          controller: p1,
+          owner: p1,
+          card: {
+            id: 'syncopate_card',
+            name: 'Syncopate',
+            type_line: 'Instant',
+            oracle_text: "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+          },
+          targets: [{ id: 'cultivate_stack', kind: 'stack' }],
+          xValue: 2,
+        },
+      ],
+      manaPool: {
+        [p2]: { white: 0, blue: 0, black: 0, red: 0, green: 0, colorless: 0 },
+      },
+      zones: {
+        [p1]: { hand: [], handCount: 0, graveyard: [], graveyardCount: 0, exile: [], exileCount: 0 },
+        [p2]: { hand: [], handCount: 0, graveyard: [], graveyardCount: 0, exile: [], exileCount: 0 },
+      },
+    });
+
+    const emitted: Array<{ room?: string; event: string; payload: any }> = [];
+    const { socket: p1Socket, handlers: p1Handlers } = createMockSocket(p1, gameId, emitted);
+    const { socket: p2Socket, handlers: p2Handlers } = createMockSocket(p2, gameId, emitted);
+    const io = createMockIo(emitted, [p1Socket, p2Socket]);
+    registerResolutionHandlers(io as any, p1Socket as any);
+    registerResolutionHandlers(io as any, p2Socket as any);
+
+    resolveTopOfStack(game as any);
+
+    const unlessStep = ResolutionQueueManager
+      .getStepsForPlayer(gameId, p2 as any)
+      .find((step) => step.type === ResolutionStepType.OPTION_CHOICE && (step as any).oracleIrUnlessPayChoice === true);
+    expect(unlessStep).toBeTruthy();
+    const resumedKinds = JSON.parse(String((unlessStep as any).oracleIrUnlessPayStepsJson || '[]')).map((step: any) => step.kind);
+    expect(resumedKinds).toContain('conditional');
+
+    await p2Handlers.submitResolutionResponse({
+      gameId,
+      stepId: String(unlessStep!.id),
+      selections: ['decline'],
+      cancelled: false,
+    });
+
+    const p2Graveyard = (game.state as any).zones?.[p2]?.graveyard || [];
+    const p2Exile = (game.state as any).zones?.[p2]?.exile || [];
+    expect(p2Graveyard.some((card: any) => String(card?.name || '') === 'Cultivate')).toBe(false);
+    expect(p2Exile.some((card: any) => String(card?.name || '') === 'Cultivate')).toBe(true);
+  }, 15000);
 });

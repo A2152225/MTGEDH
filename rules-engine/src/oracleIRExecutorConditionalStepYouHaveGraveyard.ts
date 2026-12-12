@@ -195,7 +195,7 @@ export function tryEvaluateConditionalYouHaveGraveyard(
     if (castFromZone === 'exile') return true;
     if (castFromZone) return false;
     if ((ctx as any).castFromExile === true || (ctx.selectorContext as any)?.castFromExile === true) return true;
-    return null;
+    return false;
   }
 
   if (normalizedRaw === 'it was cast' || normalizedRaw === 'he was cast' || normalizedRaw === 'she was cast') {

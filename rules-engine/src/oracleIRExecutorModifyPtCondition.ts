@@ -1,4 +1,5 @@
 import type { GameState, PlayerID } from '../../shared/src';
+import { parseNumberWord } from '../../shared/src/textUtils';
 import {
   countControlledByClass,
   getProcessedBattlefield,
@@ -17,26 +18,7 @@ function countCreaturesControlledByOpponent(battlefield: readonly any[], opponen
 }
 
 function parseSmallNumberWord(raw: string): number | null {
-  const text = String(raw || '').trim().toLowerCase();
-  if (!text) return null;
-  if (/^\d+$/.test(text)) return parseInt(text, 10);
-
-  const lookup: Record<string, number> = {
-    zero: 0,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-  };
-  return Number.isFinite(lookup[text]) ? lookup[text] : null;
+  return parseNumberWord(raw);
 }
 
 function matchesGraveyardCardClass(card: any, classText: string): boolean {

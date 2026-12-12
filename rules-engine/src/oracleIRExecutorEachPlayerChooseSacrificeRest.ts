@@ -16,13 +16,63 @@ import type { BattlefieldStepHandlerResult } from './oracleIRExecutorBattlefield
 
 type SacrificeRestStep = Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }>;
 
+function typeLineOf(permanent: { readonly card?: { readonly type_line?: string }; readonly type_line?: string }): string {
+  return String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
+}
+
 export function permanentMatchesChooseThenSacrificeKeepTypes(
   permanent: { readonly card?: { readonly type_line?: string }; readonly type_line?: string },
   keepTypes: readonly string[],
 ): boolean {
   if (keepTypes.includes('permanent')) return true;
-  const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
+  const typeLine = typeLineOf(permanent);
   return keepTypes.some((typeWord) => new RegExp(`\\b${typeWord}s?\\b`, 'i').test(typeLine));
+}
+
+export function permanentMatchesSacrificePool(
+  permanent: { readonly card?: { readonly type_line?: string }; readonly type_line?: string },
+  pool: 'all' | 'nonland' | 'land' | 'creature',
+): boolean {
+  if (pool === 'all') return true;
+  const typeLine = typeLineOf(permanent);
+  const land = /\blands?\b/i.test(typeLine);
+  if (pool === 'land') return land;
+  if (pool === 'nonland') return !land;
+  return /\bcreatures?\b/i.test(typeLine);
+}
+
+export function permanentMatchesKeepSlot(
+  permanent: { readonly card?: { readonly type_line?: string }; readonly type_line?: string },
+  slot: string,
+  kind: 'type' | 'basic_land_type' | 'subtype',
+): boolean {
+  if (kind === 'type') return permanentMatchesChooseThenSacrificeKeepTypes(permanent, [slot]);
+  return new RegExp(`\\b${slot}s?\\b`, 'i').test(typeLineOf(permanent));
+}
+
+/** One distinct permanent per slot, rarest slot first. Ids the player can be required to keep. */
+export function assignOnePermanentPerKeepSlot(
+  permanents: readonly { readonly id?: string; readonly card?: { readonly type_line?: string }; readonly type_line?: string }[],
+  slots: readonly string[],
+  kind: 'type' | 'basic_land_type' | 'subtype',
+): string[] {
+  const used = new Set<string>();
+  const order = [...slots].sort((left, right) => {
+    const count = (slot: string) => permanents.filter((permanent) => permanentMatchesKeepSlot(permanent, slot, kind)).length;
+    return count(left) - count(right);
+  });
+  const kept: string[] = [];
+  for (const slot of order) {
+    const pick = permanents.find((permanent) => {
+      const id = String(permanent?.id || '').trim();
+      return Boolean(id) && !used.has(id) && permanentMatchesKeepSlot(permanent, slot, kind);
+    });
+    const id = String(pick?.id || '').trim();
+    if (!id) continue;
+    used.add(id);
+    kept.push(id);
+  }
+  return kept;
 }
 
 function readTargetPlayerId(ctx: OracleIRExecutionContext): string {
@@ -71,15 +121,54 @@ function matchingCountForPlayer(state: GameState, playerId: string, keepTypes: r
   }).length;
 }
 
+/** Printed keep count, or the fewest matching permanents any chooser controls. */
+export function effectiveKeepCountForSacrificeRest(
+  state: GameState,
+  step: SacrificeRestStep,
+  ctx: OracleIRExecutionContext,
+): number {
+  if (!step.keepEqualToFewest) return step.keepCount;
+  const counts = chooserPlayerIdsForSacrificeRest(state, step, ctx).map((playerId) => (
+    matchingCountForPlayer(state, playerId, step.keepTypes)
+  ));
+  if (counts.length === 0) return 0;
+  return Math.min(...counts);
+}
+
+function poolPermanentsForPlayer(
+  state: GameState,
+  playerId: string,
+  step: SacrificeRestStep,
+): any[] {
+  const battlefield = Array.isArray(state.battlefield) ? state.battlefield : [];
+  return battlefield.filter((permanent: any) => {
+    if (String(permanent?.controller || '').trim() !== playerId) return false;
+    if (!step.sacrificePool) return permanentMatchesChooseThenSacrificeKeepTypes(permanent, step.keepTypes);
+    return permanentMatchesSacrificePool(permanent, step.sacrificePool);
+  });
+}
+
 export function playersWhoMustChooseForSacrificeRest(
   state: GameState,
   step: SacrificeRestStep,
   ctx: OracleIRExecutionContext,
 ): string[] {
+  if (step.keepSlots?.length && step.keepSlotKind && step.sacrificePool) {
+    const slots = step.keepSlots;
+    const kind = step.keepSlotKind;
+    return chooserPlayerIdsForSacrificeRest(state, step, ctx).filter((playerId) => {
+      const owned = poolPermanentsForPlayer(state, playerId, step);
+      if (owned.length === 0) return false;
+      const keep = assignOnePermanentPerKeepSlot(owned, slots, kind).length;
+      if (owned.length > keep) return true;
+      return slots.some((slot) => owned.filter((permanent) => permanentMatchesKeepSlot(permanent, slot, kind)).length > 1);
+    });
+  }
+  const keepCount = effectiveKeepCountForSacrificeRest(state, step, ctx);
   return chooserPlayerIdsForSacrificeRest(state, step, ctx).filter((playerId) => {
     const count = matchingCountForPlayer(state, playerId, step.keepTypes);
     if (step.upTo) return count > 0;
-    return count > step.keepCount;
+    return count > keepCount;
   });
 }
 
@@ -100,7 +189,8 @@ export function applyEachPlayerChooseThenSacrificeRestStep(
 ): BattlefieldStepHandlerResult {
   if (chooseThenSacrificeRestRequiresChoice(state, step, ctx)) {
     const typeLabel = step.keepTypes.join(' or ');
-    const amount = step.upTo ? `up to ${step.keepCount}` : String(step.keepCount);
+    const keepCount = effectiveKeepCountForSacrificeRest(state, step, ctx);
+    const amount = step.upTo ? `up to ${keepCount}` : String(keepCount);
     return {
       applied: false,
       message: `Each chooser must choose ${amount} ${typeLabel} they control before the rest are sacrificed: ${step.raw}`,
@@ -111,6 +201,6 @@ export function applyEachPlayerChooseThenSacrificeRestStep(
   return {
     applied: true,
     state,
-    log: [`No permanents sacrificed; each chooser controls at most ${step.keepCount} matching permanents: ${step.raw}`],
+    log: [`No permanents sacrificed; each chooser controls at most ${effectiveKeepCountForSacrificeRest(state, step, ctx)} matching permanents: ${step.raw}`],
   };
 }

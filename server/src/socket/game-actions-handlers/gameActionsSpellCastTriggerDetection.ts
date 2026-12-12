@@ -293,12 +293,22 @@ export function recordSpellCastThisTurn(
 ): void {
   try {
     game.state.spellsCastThisTurn = game.state.spellsCastThisTurn || [];
+    const stack = Array.isArray(game.state?.stack) ? game.state.stack : [];
+    const stackItem = [...stack].reverse().find((entry: any) =>
+      String(entry?.card?.id || '') === String(spellCard?.id || '')
+      && String(entry?.controller || '') === String(casterId),
+    );
+    const stackManaValue = Number(stackItem?.manaValue);
+    const cardManaValue = Number(spellCard?.manaValue ?? spellCard?.cmc ?? spellCard?.mana_value);
+    const manaValue = Number.isFinite(stackManaValue) ? stackManaValue : cardManaValue;
     game.state.spellsCastThisTurn.push({
       id: spellCard?.id,
       name: spellCard?.name,
       casterId,
       ts: Date.now(),
       ...(castSourceZone ? { castSourceZone } : {}),
+      ...(String(stackItem?.id || '').trim() ? { stackId: String(stackItem.id) } : {}),
+      ...(Number.isFinite(manaValue) ? { manaValue } : {}),
       card: {
         id: spellCard?.id,
         name: spellCard?.name,
@@ -306,6 +316,7 @@ export function recordSpellCastThisTurn(
         colors: spellCard?.colors,
         color_identity: spellCard?.color_identity,
         ...(castSourceZone ? { castSourceZone } : {}),
+        ...(Number.isFinite(manaValue) ? { manaValue, cmc: manaValue } : {}),
       },
     });
     persistNamedSpellCastThisGame(game.state, casterId, spellCard);

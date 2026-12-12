@@ -470,6 +470,11 @@ export function tryParseZoneAndRemovalClause(args: {
     });
   }
 
+  // "exile it instead of putting it into its owner's graveyard" is that card, not a battlefield target.
+  if (/^exile\s+it\s+instead\s+of\s+putting\s+it\s+into\b/i.test(clause)) {
+    return withMeta({ kind: 'exile', target: parseObjectSelector('it'), raw: rawClause });
+  }
+
   const exileMatch = clause.match(/^(?:otherwise,\s*)?exile\s+(.+)$/i);
   if (exileMatch) {
     return withMeta({ kind: 'exile', target: parseObjectSelector(exileMatch[1]), raw: rawClause });

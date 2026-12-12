@@ -23,6 +23,7 @@ import {
 } from './oracleIRExecutorZoneOps';
 import {
   buildNoOpOptionalSingleTargetResult,
+  chosenGraveyardTargetsHaveLeft,
   findBoundCardZoneLocation,
   getChosenObjectIds,
   getTargetObjectId,
@@ -40,6 +41,32 @@ import {
   resolveOneOfThemCandidateCardIds,
 } from './oracleIRExecutorMoveZoneContextualCardResolvers';
 import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders';
+
+/** "that player's graveyard" is the owner of the card just put onto the battlefield. */
+function graveyardOwnerForThatPlayer(
+  state: GameState,
+  ctx: MoveZoneGuardArgs['ctx'],
+  whatText: string,
+): string {
+  const explicit = String(getTargetPlayerId(ctx) || '').trim();
+  if (explicit) return explicit;
+  if (!/\bthat (?:player|opponent)'s graveyard\b/i.test(whatText)) return '';
+  const preferred = [
+    ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
+    ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+  ].map((id) => String(id || '').trim()).filter(Boolean);
+  const battlefield = (state.battlefield || []) as any[];
+  for (const id of preferred) {
+    const perm = battlefield.find((entry) => {
+      const permId = String(entry?.id || '').trim();
+      const cardId = String(entry?.card?.id || '').trim();
+      return permId === id || cardId === id;
+    });
+    const owner = String(perm?.owner || perm?.ownerId || '').trim();
+    if (owner) return owner;
+  }
+  return '';
+}
 
 export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const { state, step, ctx, runtime, nextState, log, controllerId, effectiveWithCounters, battlefieldEntryOverrides, finalizeAppliedResult, attachmentResolution, sourcePermanentPower, boundTargetObjectId, parsedOneOfThemSplit, parsedOnePileSplit, contextualBoundCardZone, sourceCardZone } = args;
@@ -334,7 +361,11 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
   }
 
   if (parsedTargetPlayerGy) {
-    const targetPlayerId = getTargetPlayerId(ctx);
+    const targetPlayerId = graveyardOwnerForThatPlayer(
+      nextState,
+      ctx,
+      `${String((step.what as { text?: string })?.text || '')} ${args.whatText || ''}`,
+    );
     if (!targetPlayerId) {
       return {
         applied: false,
@@ -793,6 +824,16 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
     const libraryPlacement = getLibraryPlacement(step);
     if (!targetObjectId) {
       if (isUpToOneTargetReference(step.what)) return buildNoOpOptionalSingleTargetResult(nextState, step);
+      // The target was chosen at cast. It left the graveyard (a copy resolved first). The spell
+      // doesn't resolve; asking for a new graveyard card is not the choice.
+      if (chosenGraveyardTargetsHaveLeft(nextState, ctx)) {
+        return {
+          applied: false,
+          message: `Skipped move zone (chosen graveyard card is no longer there): ${step.raw}`,
+          reason: 'impossible_action',
+          options: { persist: false },
+        };
+      }
       return {
         applied: false,
         message: `Skipped move zone (choose a graveyard card): ${step.raw}`,

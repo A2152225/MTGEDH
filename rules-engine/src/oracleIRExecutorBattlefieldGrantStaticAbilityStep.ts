@@ -9,7 +9,7 @@ import type { BattlefieldStepHandlerResult } from './oracleIRExecutorBattlefield
 import { resolveAttachedStaticAbilityGrantTargets } from './oracleIRExecutorBattlefieldAttachedGrantTargets';
 import { resolveDirectBattlefieldPermanents } from './oracleIRExecutorBattlefieldPermanentSelectors';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
-import { tryApplyGrantKeywordsToStackSpell } from './oracleIRExecutorBattlefieldGrantStackSpell';
+import { tryApplyGrantKeywordsToStackSpell, tryApplyStackSpellProperty } from './oracleIRExecutorBattlefieldGrantStackSpell';
 import { tryApplyAttackProhibitedThisTurnGrant } from './oracleIRExecutorAttackProhibitedThisTurn';
 import { tryApplyAttackTaxThisTurnGrant } from './oracleIRExecutorAttackTaxThisTurn';
 import { tryApplyAttackYouProhibitedExceptKeywordsGrant } from './oracleIRExecutorAttackYouProhibitedExceptKeywords';
@@ -78,6 +78,8 @@ export function applyGrantStaticAbilityStep(
   if (untilEotOverride) return untilEotOverride;
   const stackSpellGrant = tryApplyGrantKeywordsToStackSpell(state, step, ctx);
   if (stackSpellGrant) return stackSpellGrant;
+  const stackSpellProperty = tryApplyStackSpellProperty(state, step, ctx);
+  if (stackSpellProperty) return stackSpellProperty;
 
   const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
   const attachedTargets = resolveAttachedStaticAbilityGrantTargets(battlefield, step.target as any, ctx);

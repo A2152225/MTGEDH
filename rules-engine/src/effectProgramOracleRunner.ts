@@ -1,5 +1,5 @@
 import type { GameState } from '../../shared/src';
-import { ChoiceEventType } from './choiceEventsTypes';
+import { ChoiceEventType, type ChoiceOption, type TargetSelectionEvent } from './choiceEventsTypes';
 import { applyOracleIRStepsToGameState } from './oracleIRExecutor';
 import {
   applyGrantGraveyardPermissionStep,
@@ -434,6 +434,41 @@ function createOracleIRChoiceEvent(
       oracleStep,
       args.runtime.program.sourceId
     );
+    const oracleRaw = String((oracleStep as any)?.raw || '');
+    const perGraveyard =
+      /^for each player,?\s+choose\b/i.test(oracleRaw)
+      || /^each opponent chooses\b.+\bgraveyard\b/i.test(oracleRaw);
+    let minTargets = Number((payload as any).minTargets ?? 1);
+    let maxTargets = Number((payload as any).maxTargets ?? 1);
+    let targetGrouping: TargetSelectionEvent['targetGrouping'];
+    if (perGraveyard && validTargets.length > 0) {
+      const upTo = /\bup to\b/i.test(oracleRaw);
+      const byOwner = new Map<string, ChoiceOption[]>();
+      for (const option of validTargets) {
+        const owner = String((option as { controller?: string }).controller || '').trim();
+        if (!owner) continue;
+        const list = byOwner.get(owner) || [];
+        list.push(option);
+        byOwner.set(owner, list);
+      }
+      if (byOwner.size > 0) {
+        const perGroupMin = upTo ? 0 : 1;
+        minTargets = perGroupMin * byOwner.size;
+        maxTargets = byOwner.size;
+        targetGrouping = {
+          groupBy: 'controller',
+          minTargetsPerGroup: perGroupMin,
+          maxTargetsPerGroup: 1,
+          groups: [...byOwner.entries()].map(([playerId, targets]) => ({
+            playerId,
+            label: playerId,
+            targets,
+            minTargets: Math.min(perGroupMin, targets.length),
+            maxTargets: 1,
+          })),
+        };
+      }
+    }
     return createChoiceEventFromEffectProgramChoiceRequest({
       request: {
         ...request,
@@ -441,8 +476,9 @@ function createOracleIRChoiceEvent(
           ...payload,
           validTargets,
           targetTypes: inferOracleIRTargetTypes(oracleStep),
-          minTargets: Number((payload as any).minTargets ?? 1),
-          maxTargets: Number((payload as any).maxTargets ?? 1),
+          minTargets,
+          maxTargets,
+          ...(targetGrouping ? { targetGrouping } : {}),
           targetDescription: String((oracleStep as any)?.raw || request.description),
         },
       },

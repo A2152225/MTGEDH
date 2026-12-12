@@ -135,6 +135,67 @@ describe('battlefield IR mutations socket replay', () => {
     assertNoReplayDivergence(game, replayGame);
   });
 
+  it('persists and replays harness via battlefieldPermanentPatch', () => {
+    createGameIfNotExists(gameId, 'commander', 40);
+    const game = ensureGame(gameId);
+    if (!game) throw new Error('ensureGame returned undefined');
+
+    seedTargetBoard(game, playerId, opponentId);
+    (game.state as any).battlefield = [{
+      id: 'mind_stone',
+      controller: playerId,
+      owner: playerId,
+      tapped: false,
+      counters: {},
+      card: {
+        name: 'The Mind Stone',
+        type_line: 'Legendary Artifact',
+        oracle_text: '{T}: Add {C}.\n{5}{W}, {T}: Harness The Mind Stone.',
+      },
+    }];
+    (game as any).gameId = gameId;
+
+    const eventStart = getEvents(gameId).length;
+    runOracleIrMutation(
+      game,
+      gameId,
+      playerId,
+      '{5}{W}, {T}: Harness The Mind Stone.',
+      'The Mind Stone',
+      'mind_stone',
+      'mind_stone',
+    );
+
+    const livePermanent = (game.state as any).battlefield.find((entry: any) => entry?.id === 'mind_stone');
+    expect(livePermanent?.harnessed).toBe(true);
+
+    const replayEvents = toReplayEvents(gameId, eventStart);
+    expect(replayEvents.some((event: any) =>
+      event.type === 'battlefieldPermanentPatch'
+      && event.permanentId === 'mind_stone'
+      && event.patch?.harnessed === true,
+    )).toBe(true);
+
+    const replayGame = createInitialGameState(replayGameId);
+    seedTargetBoard(replayGame, playerId, opponentId);
+    (replayGame.state as any).battlefield = [{
+      id: 'mind_stone',
+      controller: playerId,
+      owner: playerId,
+      tapped: false,
+      counters: {},
+      card: {
+        name: 'The Mind Stone',
+        type_line: 'Legendary Artifact',
+      },
+    }];
+    replayGame.replay!(replayEvents as any);
+
+    const replayPermanent = (replayGame.state as any).battlefield.find((entry: any) => entry?.id === 'mind_stone');
+    expect(replayPermanent?.harnessed).toBe(true);
+    assertNoReplayDivergence(game, replayGame);
+  });
+
   it('persists and replays detain via battlefieldPermanentPatch', () => {
     createGameIfNotExists(gameId, 'commander', 40);
     const game = ensureGame(gameId);

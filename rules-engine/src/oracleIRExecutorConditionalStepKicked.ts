@@ -99,8 +99,7 @@ export function tryEvaluateConditionalKicked(
   }
 
   if (normalizedRaw === 'it was kicked' || normalizedRaw === 'this spell was kicked') {
-    const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
-    return kicked === null ? null : kicked;
+    return resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks) === true;
   }
 
   if (normalizedRaw === 'that spell was kicked') {
@@ -280,6 +279,16 @@ export function tryEvaluateConditionalKicked(
     if (lastActionOutcome?.kind === 'applied' && lastActionOutcome.stepKind === 'discard' && lastActionOutcome.count === 0) return true;
     if (lastActionOutcome?.kind === 'applied') return false;
     if (lastActionOutcome) return true;
+    // Bare "If you don't" after a resolved discard resumes with those cards and no
+    // fresh outcome. Longer clauses ("you don't put it onto the battlefield") stay below.
+    const bareDecline = /^(?:you|they|the player|that player|a player) (?:don't|do not|doesn't|does not)$/.test(normalizedRaw)
+      || normalizedRaw === "it doesn't"
+      || normalizedRaw === 'it does not';
+    const antecedentCards = [
+      ...(Array.isArray(lastDiscardedCards) ? lastDiscardedCards : []),
+      ...(Array.isArray(lastMovedCards) ? lastMovedCards : []),
+    ];
+    if (bareDecline && antecedentCards.length > 0) return false;
     // With no antecedent in the sequence there is nothing to have declined, so "you don't" is
     // unevaluable. Defaulting it to true fires the punisher branch unprompted - "If you don't,
     // sacrifice this artifact" would sacrifice on its own.

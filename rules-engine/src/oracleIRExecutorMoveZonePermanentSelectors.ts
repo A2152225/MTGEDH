@@ -227,6 +227,26 @@ export function resolveBattlefieldAttachment(
     return { kind: 'resolved', permanentId: String((matches[0] as any)?.id || '').trim() };
   }
 
+  if (normalized === 'target enchanted permanent' || normalized === 'enchanted permanent') {
+    const isEnchanted = (perm: any): boolean => {
+      const id = String(perm?.id || '').trim();
+      if (!id) return false;
+      if (Array.isArray(perm?.attachments) && perm.attachments.length > 0) return true;
+      return battlefield.some((other: any) =>
+        String(other?.attachedTo || '').trim() === id
+        && String(other?.card?.type_line || other?.type_line || '').toLowerCase().includes('aura'),
+      );
+    };
+    const chosen = contextualPermanentIds
+      .map((id) => battlefield.find((perm) => String(perm?.id || '').trim() === id))
+      .filter((perm) => perm && isEnchanted(perm));
+    if (chosen.length === 1) return { kind: 'resolved', permanentId: String((chosen[0] as any)?.id || '').trim() };
+    const enchanted = battlefield.filter(isEnchanted);
+    if (enchanted.length === 1) return { kind: 'resolved', permanentId: String((enchanted[0] as any)?.id || '').trim() };
+    if (enchanted.length === 0) return { kind: 'impossible', selector: selectorText || normalized };
+    return { kind: 'player_choice_required', selector: selectorText || normalized };
+  }
+
   if (normalized === 'enchanted creature') {
     const enchantedPermanentId = resolveEnchantedCreaturePermanentId(state, ctx);
     if (!enchantedPermanentId) return { kind: 'impossible', selector: selectorText || normalized };

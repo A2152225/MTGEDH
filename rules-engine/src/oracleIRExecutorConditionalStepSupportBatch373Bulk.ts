@@ -2,6 +2,7 @@ import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 import { getProcessedBattlefield, isBlockingPermanent } from './oracleIRExecutorCreatureStepUtils';
 import { getColorsFromObject } from './oracleIRExecutorManaUtils';
 import { findObjectByIdInState } from './oracleIRExecutorModifyPtWhereUtils';
@@ -192,6 +193,23 @@ export function evaluateBatch373BulkConditionalClause(params: Batch373BulkParams
     return !params.objectHasType(ref, 'spirit');
   }
 
+  const wasNotType = normalizedRaw.match(/^it was(?:n't| not) an? ([a-z]+)$/);
+  if (wasNotType) {
+    const ref = params.movedCardsFrom(params)[0]
+      ?? params.getReferencedObject(nextState, ctx)
+      ?? params.getConditionalSubjectCard(params)
+      ?? getSourceLastKnownPermanent(nextState, ctx);
+    if (!ref) return null;
+    return !params.objectHasType(ref, wasNotType[1]);
+  }
+
+  const xAtLeast = normalizedRaw.match(/^x is (\d+) or greater$/);
+  if (xAtLeast) {
+    const xValue = Number(ctx.xValue);
+    if (!Number.isFinite(xValue)) return null;
+    return xValue >= Number(xAtLeast[1]);
+  }
+
   if (normalizedRaw === 'damage from a red source is prevented this way') {
     const flag =
       (ctx as any)?.redDamagePreventedThisWay ??
@@ -211,15 +229,51 @@ export function evaluateBatch373BulkConditionalClause(params: Batch373BulkParams
     });
   }
 
+  if (normalizedRaw === "that card's mana value is less than or equal to the sacrificed artifact's mana value") {
+    const sacrificedList = Array.isArray((ctx as any)?.lastSacrificedPermanents)
+      ? ((ctx as any).lastSacrificedPermanents as any[])
+      : [];
+    const sacrificedIds = new Set(
+      sacrificedList.map((entry) => String(entry?.id || '').trim()).filter(Boolean),
+    );
+    const moved = params.movedCardsFrom(params).filter(
+      (card) => !sacrificedIds.has(String((card as any)?.id || '').trim()),
+    );
+    if (moved.length === 0) return false;
+    const sacrificed = sacrificedList[0];
+    if (!sacrificed) return false;
+    const readMv = (obj: any): number | null => {
+      const value = Number(
+        obj?.manaValue ?? obj?.cmc ?? obj?.card?.cmc ?? obj?.card?.manaValue ?? obj?.card?.mana_value,
+      );
+      return Number.isFinite(value) ? value : null;
+    };
+    const foundMv = readMv(moved[0]);
+    const sacMv = readMv(sacrificed);
+    if (foundMv === null || sacMv === null) return false;
+    return foundMv <= sacMv;
+  }
+
   if (normalizedRaw === "it has mana value less than the sacrificed permanent's mana value") {
-    const found = params.movedCardsFrom(params)[0] ?? params.getReferencedObject(nextState, ctx);
+    // "It" is the card the previous instruction just found. A search that finds
+    // nothing has no "it", so the follow-up does not happen.
+    const moved = params.movedCardsFrom(params);
+    if (moved.length === 0) return false;
+    const found = moved[0];
     const sacrificed = Array.isArray((ctx as any)?.lastSacrificedPermanents)
       ? ((ctx as any).lastSacrificedPermanents as any[])[0]
       : null;
-    if (!found || !sacrificed) return null;
-    const foundMv = Number((found as any)?.manaValue ?? (found as any)?.cmc ?? NaN);
-    const sacMv = Number((sacrificed as any)?.manaValue ?? (sacrificed as any)?.cmc ?? NaN);
-    return Number.isFinite(foundMv) && Number.isFinite(sacMv) ? foundMv < sacMv : null;
+    if (!sacrificed) return null;
+    const readMv = (obj: any): number | null => {
+      const value = Number(
+        obj?.manaValue ?? obj?.cmc ?? obj?.card?.cmc ?? obj?.card?.manaValue ?? obj?.card?.mana_value,
+      );
+      return Number.isFinite(value) ? value : null;
+    };
+    const foundMv = readMv(found);
+    const sacMv = readMv(sacrificed);
+    if (foundMv === null || sacMv === null) return null;
+    return foundMv < sacMv;
   }
 
   if (normalizedRaw === 'this creature attacked or blocked this turn') {

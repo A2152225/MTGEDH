@@ -127,6 +127,15 @@ export function tryApplyMainLoopLateSteps(
     lastActionOutcome = ctx.lastActionOutcome;
     currentCtx = ctx.currentCtx;
     lastMovedBattlefieldPermanentIds = ctx.lastMovedBattlefieldPermanentIds;
+    // A follow-up sentence ("exile it instead") sits outside the unless/conditional.
+    // The cards that nested step moved have to stay visible to that sentence.
+    const nestedMoved = Array.isArray((nestedResult as { lastMovedCards?: readonly unknown[] }).lastMovedCards)
+      ? (nestedResult as { lastMovedCards: readonly unknown[] }).lastMovedCards
+      : [];
+    if (nestedMoved.length > 0) {
+      lastMovedCards = [...nestedMoved];
+      currentCtx = { ...currentCtx, lastMovedCards };
+    }
   };
 
   const flushLets = (): void => {

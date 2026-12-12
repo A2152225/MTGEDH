@@ -201,6 +201,51 @@ function attachFollowingWhereXSentence(abilities: readonly OracleIRAbility[]): O
   return next;
 }
 
+/**
+ * "Target player draws X cards, ~ deals X damage to any target, and you gain X life, where X is ..."
+ * was collapsing the draw into the damage step ("X cards, this permanent deals X damage").
+ */
+function repairDrawDamageAndGainWhereX(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
+  return abilities.map((ability) => {
+    const text = String((ability as { effectText?: string; text?: string }).effectText || (ability as { text?: string }).text || '');
+    const match = text.match(
+      /((?:target player|target opponent|each player|each opponent|you)\s+draws?\s+x\s+cards?),\s+.+?\s+deals?\s+x\s+damage\s+to\s+([^,]+),\s+and\s+you\s+gain\s+x\s+life,\s*where\s+x\s+is\s+(.+?)(?:[.!?]|$)/i,
+    );
+    if (!match) return ability;
+    const whoRaw = String(match[1] || '').replace(/\s+draws?\s+x\s+cards?$/i, '').trim();
+    const targetText = String(match[2] || '').trim().replace(/[.;:,]+$/g, '').trim();
+    const whereRaw = String(match[3] || '').trim().replace(/[.;:,!?]+$/g, '').trim();
+    if (!whoRaw || !targetText || !whereRaw) return ability;
+    const who = parsePlayerSelector(whoRaw);
+    const whereX = { kind: 'where' as const, raw: whereRaw };
+    const drawVerb = /^you$/i.test(whoRaw) ? 'draw' : 'draws';
+    const drawStep = {
+      kind: 'draw' as const,
+      who,
+      amount: { kind: 'x' as const },
+      whereX,
+      raw: `${whoRaw} ${drawVerb} X cards`,
+    };
+    const damageStep = {
+      kind: 'deal_damage' as const,
+      amount: { kind: 'x' as const },
+      whereX,
+      target: { kind: 'raw' as const, text: targetText },
+      raw: `this permanent deals X damage to ${targetText}`,
+    };
+    const lifeStep = {
+      kind: 'gain_life' as const,
+      who: parsePlayerSelector('you'),
+      amount: { kind: 'x' as const },
+      whereX,
+      raw: 'you gain X life',
+    };
+    const steps = Array.isArray(ability.steps) ? ability.steps : [];
+    const rest = steps.filter((step) => step.kind !== 'draw' && step.kind !== 'deal_damage' && step.kind !== 'gain_life');
+    return { ...ability, steps: [drawStep, damageStep, lifeStep, ...rest] } as OracleIRAbility;
+  });
+}
+
 export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
   const shared = attachFollowingWhereXSentence(abilities).map((ability) => {
     const steps = Array.isArray(ability.steps) ? ability.steps : [];
@@ -220,5 +265,7 @@ export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbili
     });
     return changed ? ({ ...ability, steps: next } as OracleIRAbility) : ability;
   });
-  return repairDrawAndLoseLifeWhereXFromAbilityText(attachTrailingWhereXLeftoverAbilities(shared));
+  return repairDrawDamageAndGainWhereX(
+    repairDrawAndLoseLifeWhereXFromAbilityText(attachTrailingWhereXLeftoverAbilities(shared)),
+  );
 }

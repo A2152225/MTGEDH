@@ -66,4 +66,28 @@ describe('exile target card from an opponent graveyard', () => {
     expect(result.appliedSteps.some((step) => step.kind === 'move_zone')).toBe(false);
     expect(result.automationGaps.some((gap) => gap.reasonCode === 'player_choice_required')).toBe(true);
   });
+
+  it('does not record a choice gap when the chosen instant was already exiled', () => {
+    const oracle = "Exile target instant or sorcery card from an opponent's graveyard. Copy that card. You may cast the copy without paying its mana cost.";
+    const ir = parseOracleTextToIR(oracle, 'Flawless Forgery');
+    const steps = (ir.abilities || []).flatMap((ability) => ability.steps || []);
+    const ctx = buildOracleIRExecutionContext({
+      controllerId: 'p1',
+      sourceName: 'Flawless Forgery',
+      selectorContext: { chosenObjectIds: ['gy-bolt'] },
+    });
+    const first = applyOracleIRStepsToGameState(
+      gyState([{ id: 'gy-bolt', name: 'Lightning Bolt' }]),
+      steps,
+      ctx,
+      { allowOptional: true },
+    );
+    expect(first.automationGaps).toEqual([]);
+    const p2 = (first.state.players || []).find((player: any) => player.id === 'p2') as any;
+    expect((p2?.exile || []).map((card: any) => card.id)).toContain('gy-bolt');
+
+    const second = applyOracleIRStepsToGameState(first.state, steps, ctx, { allowOptional: true });
+    expect(second.automationGaps).toEqual([]);
+    expect(second.appliedSteps.some((step) => step.kind === 'move_zone')).toBe(false);
+  });
 });

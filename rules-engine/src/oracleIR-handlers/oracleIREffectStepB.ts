@@ -483,6 +483,8 @@ export type OracleEffectStepB =
       readonly revealedHandChoice?: boolean;
       /** "Each opponent exiles a card from their hand": chosen like a discard, moved to exile instead. */
       readonly destination?: 'exile';
+      /** "discards cards the same way": discard down to the smallest hand among the chosen players. */
+      readonly downToFewest?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

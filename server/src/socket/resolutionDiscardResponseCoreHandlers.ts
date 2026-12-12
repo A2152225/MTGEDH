@@ -722,6 +722,9 @@ export async function handleDiscardResponse(
     if (!Number.isFinite(Number((step as any).oracleIrReferenceAmount))) {
       (step as any).oracleIrReferenceAmount = movedCards.length;
     }
+    if (!String((step as any).oracleIrLastMovedCardsJson || '').trim() && movedCards.length > 0) {
+      (step as any).oracleIrLastMovedCardsJson = JSON.stringify(movedCards);
+    }
     maybeResumeOracleIRStepsAfterResolution(ctx, step);
   }
 

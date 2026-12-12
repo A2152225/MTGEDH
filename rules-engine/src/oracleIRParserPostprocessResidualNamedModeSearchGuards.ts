@@ -46,6 +46,21 @@ export function parseResidualNamedModeSearchGuardsOne(
     } as unknown as OracleEffectStep];
   }
 
+  const bareTypeSearch = raw.match(/^search your library for an? ([a-z][a-z'-]*) card$/i);
+  if (bareTypeSearch) {
+    return [{
+      kind: 'search_library',
+      who: { kind: 'you' },
+      criteria: { kind: 'raw', text: String(bareTypeSearch[1] || '').trim() },
+      destination: 'hand',
+      revealFound: true,
+      maxResults: 1,
+      shuffle: false,
+      raw,
+      ...sequence,
+    } as unknown as OracleEffectStep];
+  }
+
   const pass41SearchResidual = /^search\b/i;
   if (pass41SearchResidual.test(raw)) {
     return staticMetadata('search residual', raw);
