@@ -3,11 +3,18 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { nextTurnNumberForPlayer } from './goadNextTurn';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
+import { arrivalPermanentState } from './oracleIRReplayArrivalState';
 
 export type EffectProgramCardZone = 'hand' | 'library' | 'graveyard' | 'exile' | 'battlefield' | 'stack';
 
 export type OracleIRReplayMutation =
-  | { readonly kind: 'mill'; readonly playerId: PlayerID; readonly count: number }
+  | {
+      readonly kind: 'setStackEntryCounters';
+      readonly stackItemId: string;
+      readonly counters: Readonly<Record<string, number>>;
+    }
+  | { readonly kind: 'mill'; readonly playerId: PlayerID; readonly count: number; readonly cardIds?: readonly string[] }
   | {
       readonly kind: 'drawCards';
       readonly playerId: PlayerID;
@@ -32,6 +39,8 @@ export type OracleIRReplayMutation =
         readonly colors: readonly string[];
         readonly abilities: readonly string[];
         readonly hasHaste: boolean;
+        /** The token entered tapped (Powerstone, Treasure from "tapped" clauses). */
+        readonly tapped?: boolean;
         /** Except-copy grants (Helm haste) shown as ability badges. Not printed keywords. */
         readonly grantedAbilities?: readonly string[];
         /** CR 707.2 as-enters choices (Morophon type, etc.) */
@@ -57,6 +66,8 @@ export type OracleIRReplayMutation =
       readonly permanentId: string;
       readonly card: unknown;
       readonly tappedAndAttacking?: boolean;
+      /** The permanent entered tapped (put onto the battlefield tapped). */
+      readonly tapped?: boolean;
     }
   | {
       readonly kind: 'effectProgramZoneMove';
@@ -73,6 +84,10 @@ export type OracleIRReplayMutation =
       readonly stackItemId?: string;
       /** Replay of an already-resolved destroy. Do not re-fire graveyard-from-anywhere triggers per permanent. */
       readonly skipGraveyardEntryTriggers?: boolean;
+      /** Save the final destination of a simultaneous removal, not its proposal. */
+      readonly committedRemoval?: 'sacrifice' | 'destroy' | 'move';
+      /** State the new permanent entered with (tapped, face-down, printed-stat overrides); see oracleIRReplayZoneDepartures.ts. */
+      readonly arrivalPermanent?: Readonly<Record<string, unknown>>;
     }
   | {
       readonly kind: 'exilePermanent';
@@ -152,6 +167,16 @@ function resolveMoveZoneDestination(step: Extract<OracleEffectStep, { kind: 'mov
   return null;
 }
 
+function findPlayerHoldingCard(state: GameState, cardId: string, zone: EffectProgramCardZone): string {
+  if (zone !== 'hand' && zone !== 'graveyard' && zone !== 'exile' && zone !== 'library') return '';
+  for (const player of (state.players || []) as any[]) {
+    const playerId = String(player?.id || '').trim();
+    if (!playerId) continue;
+    if (readPlayerZoneCards(state, playerId as PlayerID, player, zone).some((entry: any) => String(entry?.id || '').trim() === cardId)) return playerId;
+  }
+  return '';
+}
+
 function resolveCardOwnerId(card: any, fallbackPlayerId: PlayerID): PlayerID {
   return String(card?.owner || card?.ownerId || card?.controller || card?.controllerId || fallbackPlayerId || '').trim() as PlayerID;
 }
@@ -165,12 +190,20 @@ export function buildMoveZoneReplayMutations(args: {
   readonly state: GameState;
   readonly ctx: OracleIRExecutionContext;
 }): OracleIRReplayMutation[] {
-  const fromZone = args.fromZone ?? (args.step ? inferMoveZoneSourceFromWhat(args.step) : null);
+  const stepFromZone = args.fromZone ?? (args.step ? inferMoveZoneSourceFromWhat(args.step) : null);
   const toZone = args.toZone ?? (args.step ? resolveMoveZoneDestination(args.step) : null);
-  if (!fromZone || !toZone) return [];
+  if (!toZone) return [];
 
   const movedCards = Array.isArray(args.movedCards) ? args.movedCards : [];
   if (movedCards.length === 0) return [];
+  // "Return it to the battlefield" names no source zone. Each moved card still carries the zone it
+  // left, so use that when it differs from the destination (a stamp equal to the destination is
+  // ambiguous and is not trusted).
+  const cardOwnFromZone = (card: any): EffectProgramCardZone | null => {
+    const own = normalizeReplayZone(card?.zone);
+    return own && own !== toZone ? own : null;
+  };
+  if (!stepFromZone && !movedCards.every((card) => cardOwnFromZone(card))) return [];
 
   const step = args.step;
   const permanentIds = Array.isArray(args.movedPermanentIds)
@@ -184,8 +217,14 @@ export function buildMoveZoneReplayMutations(args: {
   movedCards.forEach((card, index) => {
     const cardId = String(card?.id || '').trim();
     if (!cardId) return;
+    const fromZone = (stepFromZone ?? cardOwnFromZone(card)) as EffectProgramCardZone;
 
-    const fromPlayerId = resolveCardOwnerId(card, args.ctx.controllerId);
+    // A card with no owner stamp (graveyard and exile cards often carry none) belongs to the player whose zone it landed in;
+    // falling back to the controller moved another player's card out of the wrong zone on replay.
+    const explicitOwnerId = String(card?.owner || card?.ownerId || '').trim();
+    const fromPlayerId = (explicitOwnerId
+      || findPlayerHoldingCard(args.state, cardId, toZone)
+      || resolveCardOwnerId(card, args.ctx.controllerId)) as PlayerID;
     const playerId = toZone === 'battlefield'
       ? (permanentIds[index]
         ? String((args.state.battlefield || []).find((perm: any) => String(perm?.id || '') === permanentIds[index])?.controller || controllerId).trim() as PlayerID
@@ -202,6 +241,7 @@ export function buildMoveZoneReplayMutations(args: {
         permanentId,
         card,
         tappedAndAttacking: permanent?.isAttacking === true,
+        ...(permanent?.tapped === true ? { tapped: true } : {}),
       });
       return;
     }
@@ -225,6 +265,9 @@ export function buildMoveZoneReplayMutations(args: {
       toZone,
       card,
       ...(toZone === 'battlefield' && permanentIds[index] ? { permanentId: permanentIds[index] } : {}),
+      ...(toZone === 'battlefield' && permanentIds[index]
+        ? arrivalPermanentState((args.state.battlefield || []).find((perm: any) => String(perm?.id || '') === permanentIds[index]))
+        : {}),
       ...(fromZone === 'battlefield' && permanentIds[index] ? { fromPermanentId: permanentIds[index] } : {}),
       ...(fromZone === 'stack'
         ? (() => {
@@ -239,7 +282,11 @@ export function buildMoveZoneReplayMutations(args: {
             if (step.libraryPlacement === 'top' || step.libraryPlacement === 'bottom') {
               return { libraryPlacement: step.libraryPlacement };
             }
-            if (/\bbottom\b/i.test(toRaw) || /\bon the bottom\b/i.test(raw)) {
+            // "top or bottom" collapses to top, same as getLibraryPlacement, so the live placement and the saved one agree.
+            const hasTop = /\btop\b/i.test(toRaw) || /\bon top\b/i.test(raw);
+            const hasBottom = /\bbottom\b/i.test(toRaw) || /\bon the bottom\b/i.test(raw);
+            if (hasTop && hasBottom) return { libraryPlacement: 'top' as const };
+            if (hasBottom) {
               return { libraryPlacement: 'bottom' as const };
             }
             if (/\btop\b/i.test(toRaw) || /\bon top\b/i.test(raw)) {
@@ -294,6 +341,7 @@ export function buildCreateTokenReplayMutations(
         colors: Array.isArray(card?.colors) ? [...card.colors] : [],
         abilities: keywordTexts,
         hasHaste: listsExactHaste(keywordTexts) || listsExactHaste(grantedAbilities),
+        ...((permanent as any).tapped === true ? { tapped: true } : {}),
         ...(grantedAbilities.length > 0 ? { grantedAbilities } : {}),
         ...(chosenCreatureType ? { chosenCreatureType } : {}),
         ...(chosenColor ? { chosenColor } : {}),
@@ -445,11 +493,13 @@ function collectExileReplayMutations(
 }
 
 /**
- * Cards and tokens that left the battlefield to a destroy effect.
+ * Cards and tokens that left the battlefield to a destroy or sacrifice effect.
+ * With a committed state, follow destination replacements, not just intent.
  * Undo replays these zone moves; a controller-null patch is not a removal.
  */
-export function buildBattlefieldDestroyReplayMutations(
+export function buildBattlefieldRemovalReplayMutations(
   permanents: readonly any[],
+  commit?: { before: GameState; after: GameState; action: 'sacrifice' | 'destroy' | 'move' },
 ): OracleIRReplayMutation[] {
   const mutations: OracleIRReplayMutation[] = [];
   for (const perm of permanents) {
@@ -463,24 +513,49 @@ export function buildBattlefieldDestroyReplayMutations(
     ).trim();
     if (!owner) continue;
     const isToken = perm?.isToken === true || rawCard?.isToken === true;
+    const cardId = String(rawCard?.id || fromPermanentId);
+    let toZone: EffectProgramCardZone = 'graveyard';
+    let movedCard;
+    if (commit && !isToken) {
+      const before = commit.before.players.find(entry => entry.id === owner);
+      const after = commit.after.players.find(entry => entry.id === owner);
+      // Only inspect the objects added by this commit, not a pre-existing
+      // copy in another zone. The removal bridge appends to the owner zone.
+      for (const zone of ['graveyard', 'exile', 'hand', 'library'] as const) {
+        const additions = after?.[zone]?.slice(before?.[zone]?.length ?? 0);
+        movedCard = additions?.find(entry => entry.id === cardId);
+        if (movedCard) {
+          toZone = zone;
+          break;
+        }
+      }
+    }
     const card = {
-      ...(rawCard ? { ...rawCard } : { id: fromPermanentId, name: String(perm?.name || 'Permanent') }),
-      zone: 'graveyard',
+      ...(movedCard ?? rawCard ?? { id: fromPermanentId, name: String(perm?.name || 'Permanent') }),
+      zone: toZone,
       ...(isToken ? { isToken: true } : {}),
     };
     mutations.push({
       kind: 'effectProgramZoneMove',
       playerId: owner as PlayerID,
       fromPlayerId: owner as PlayerID,
-      cardId: String((card as any).id || fromPermanentId),
+      cardId,
       fromZone: 'battlefield',
-      toZone: 'graveyard',
+      toZone,
       card,
       fromPermanentId,
       skipGraveyardEntryTriggers: true,
+      ...(commit ? { committedRemoval: commit.action } : {}),
+      ...(toZone === 'library' ? { libraryPlacement: 'bottom' as const } : {}),
     });
   }
   return mutations;
+}
+
+export function buildBattlefieldDestroyReplayMutations(
+  permanents: readonly unknown[], commit?: { before: GameState; after: GameState },
+) {
+  return buildBattlefieldRemovalReplayMutations(permanents, commit && { ...commit, action: 'destroy' });
 }
 
 export function collectReplayMutationsFromAppliedStep(

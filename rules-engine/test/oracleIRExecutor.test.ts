@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { getMarkedDamage } from '../../shared/src/markedDamage';
 import type { GameState, PlayerID } from '../../shared/src';
 import { parseOracleTextToIR } from '../src/oracleIRParser';
@@ -43439,7 +43439,8 @@ This creature has protection from each of the exiled card's card types. (Artifac
     const p1 = result.state.players.find(p => p.id === 'p1') as any;
     const returned = (result.state.battlefield || []).find((perm: any) => String(perm?.card?.id || perm?.id || '') === 'cleric');
 
-    expect(result.appliedSteps.map(s => s.kind)).toEqual(['move_zone', 'move_zone']);
+    // One return: the 7+ branch replaces the return to hand instead of running after it.
+    expect(result.appliedSteps.map(s => s.kind)).toEqual(['move_zone']);
     expect((p1.hand || []).map((c: any) => c.id)).toEqual([]);
     expect((p1.graveyard || []).map((c: any) => c.id)).toEqual([]);
     expect(returned).toBeTruthy();

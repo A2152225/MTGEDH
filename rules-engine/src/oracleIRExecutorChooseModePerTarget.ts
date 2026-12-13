@@ -6,6 +6,7 @@ import type {
   OracleIRExecutionResult,
 } from './oracleIRExecutionTypes.js';
 import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds.js';
+import type { OracleIRReplayMutation } from './oracleIRReplayMutations.js';
 
 export type ChooseModeNestedApply = (
   state: GameState,
@@ -52,6 +53,8 @@ export type ChooseModePerTargetApplyResult = {
   readonly skippedSteps: OracleEffectStep[];
   readonly automationGaps: OracleIRExecutionResult['automationGaps'];
   readonly pendingOptionalSteps: OracleEffectStep[];
+  /** Replay mutations the nested mode steps produced; the caller must absorb them or a reload loses the effect. */
+  readonly replayMutations: OracleIRReplayMutation[];
 };
 
 function controllerOfPermanent(state: GameState, permanentId: string): string {
@@ -123,6 +126,7 @@ export function applyChooseModePerTargetBranches(args: {
   const skippedSteps: OracleEffectStep[] = [];
   const automationGaps: OracleIRExecutionResult['automationGaps'][number][] = [];
   const pendingOptionalSteps: OracleEffectStep[] = [];
+  const replayMutations: OracleIRReplayMutation[] = [];
 
   for (const targetId of targetIds) {
     const modeId = String(choices[targetId] || '').trim();
@@ -144,6 +148,7 @@ export function applyChooseModePerTargetBranches(args: {
     skippedSteps.push(...modeResult.skippedSteps);
     automationGaps.push(...modeResult.automationGaps);
     pendingOptionalSteps.push(...modeResult.pendingOptionalSteps);
+    replayMutations.push(...(modeResult.replayMutations || []));
   }
 
   return {
@@ -153,5 +158,6 @@ export function applyChooseModePerTargetBranches(args: {
     skippedSteps,
     automationGaps,
     pendingOptionalSteps,
+    replayMutations,
   };
 }

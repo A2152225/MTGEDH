@@ -122,6 +122,8 @@ function handCardMatchesDiscardTarget(
     .replace(/\s+cards?$/i, '')
     .trim();
   if (!normalized) return true;
+  // A bound reference ("that card", "it") names the chosen card itself; it has no card-type filter.
+  if (/^(?:that|it|them|those|that card|those cards)$/i.test(normalized)) return true;
   const chosenType = String(
     ctx?.selectorContext?.chosenCreatureType || (ctx as { chosenCreatureType?: string }).chosenCreatureType || '',
   ).trim();

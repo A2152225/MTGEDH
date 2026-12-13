@@ -175,6 +175,12 @@ function spliceCreateTokenAbilityInjection(beforeParen: string, injection: strin
   return `${trimmed.slice(0, periodAt)}${injection}${trimmed.slice(periodAt)}`;
 }
 
+function createTokenStemIsInsideQuote(beforeParen: string): boolean {
+  const createIdx = beforeParen.search(/\bcreates?\b(?![\s\S]*\bcreates?\b)/i);
+  if (createIdx < 0) return false;
+  return (beforeParen.slice(0, createIdx).match(/"/g) || []).length % 2 === 1;
+}
+
 /**
  * Remove parenthetical regions that match known keyword reminder patterns.
  */
@@ -193,6 +199,9 @@ export function stripReminderParentheticals(text: string): string {
         if (
           /^(?:it['\u2019]?s|they['\u2019]?re)\s+(?:an\s+)?(?:artifacts?|enchantments?|creatures?)(?:\s+with)\b/i.test(inner)
           && /\bcreates?\b[\s\S]*\btokens?\b/i.test(result)
+          // A create inside a granted quoted ability (gains "...create a Treasure token.") must not
+          // have the token's quoted mana ability spliced inside that quote (nested quotes).
+          && !createTokenStemIsInsideQuote(result)
         ) {
           const lifted = extractCreateTokenGrantedAbilities(`Create a token. (${inner})`);
           const injection = formatCreateTokenAbilityInjection(lifted);

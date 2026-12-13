@@ -240,7 +240,9 @@ describe('Mutate merge restore (integration)', () => {
     const queue = ResolutionQueueManager.getQueue(persistentGameId);
     expect(queue.steps).toHaveLength(1);
     expect(String(queue.steps[0]?.type || '')).toBe('target_selection');
-    expect(String((queue.steps[0] as any)?.action || '')).toBe('destroy_artifact_enchantment');
+    // Targeted triggers now go through the generic prompt; the target kind lives on the step, not an action tag.
+    expect((queue.steps[0] as any)?.targetedTriggeredAbility).toBe(true);
+    expect(String((queue.steps[0] as any)?.targetDescription || '')).toBe('target artifact or enchantment');
 
     const allEvents = [...getEvents(persistentGameId)].reverse();
     const persistedMutate = allEvents.find((event: any) => event.type === 'mutatePermanent') as any;

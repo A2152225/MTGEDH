@@ -23,6 +23,7 @@ export type StepApplyResult = {
   readonly lastMovedCountByPlayer?: Readonly<Record<string, number>>;
   readonly lastDiscardedCards?: readonly any[];
   readonly lastMilledCards?: readonly any[];
+  readonly committedSubjects?: readonly import('./oracleIRTransitionTypes').RuntimeObjectSnapshot[];
   readonly lastMovedCards?: readonly any[];
   readonly lastRevealedCardCount?: number;
   readonly lastGrantedGraveyardCards?: readonly any[];

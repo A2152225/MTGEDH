@@ -59,6 +59,16 @@ export function resolveDestroyTargets(
     return matches.length > 0 ? matches : [];
   }
 
+  // "Destroy any number of target planeswalkers" (The Elderspell): exactly the chosen (bound) objects of that type.
+  const anyNumberTargets = targetText.match(/^any number of target (creature|artifact|enchantment|land|planeswalker|permanent)s$/i);
+  if (anyNumberTargets) {
+    const type = String(anyNumberTargets[1]).toLowerCase();
+    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
+    return battlefield.filter(
+      (perm: any) => boundIds.has(String(perm?.id || '').trim()) && permanentMatchesType(perm, type as any),
+    );
+  }
+
   if (/^target enchanted creature or enchantment creature$/i.test(targetText)) {
     const boundIds = new Set(collectBoundBattlefieldIds(ctx));
     const legal = battlefield.filter((perm) => {

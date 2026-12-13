@@ -10,6 +10,7 @@ import { generateDeterministicId } from "../applyEventReplayZoneCommanderManaHel
 import { consumeRecordedManaCostFromPool } from "../applyEventReplayCardMoveLibraryHelpers.js";
 import { debugWarn } from "../../../utils/debug.js";
 import { attachActivationCostDiscardedCards } from "../activationCostDiscardedCardEvidence.js";
+import { restoreCastAnnouncement } from "../oracleIrStackAnnouncement.js";
 
 export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: GameEvent): void {
   const stateAny = ctx.state as any;
@@ -89,6 +90,7 @@ export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: 
                     (
                       (persistedStackItemId && String(item.id || '') === persistedStackItemId) ||
                       (
+                        (!persistedStackItemId || !item.oracleIrAnnouncement) &&
                         String(item.controller || '') === String(playerId) &&
                         String(item.source || '') === String(permId) &&
                         (!replayAbilityDescription || String(item.description || '') === replayAbilityDescription)
@@ -101,7 +103,8 @@ export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: 
                 (existingStackItem as any).id = persistedStackItemId;
               }
 
-              if (!existingStackItem && permanent) {
+              let pending: any = existingStackItem;
+              if (!existingStackItem && (permanent || (persistedUsesStack && persistedStackItemId))) {
                 const manaCost = (String(activatedAbilityText || '').match(/\{[^}]+\}/g) || [])
                   .filter((symbol: string) => !/^\{[tq]\}$/i.test(symbol))
                   .join('');
@@ -133,12 +136,6 @@ export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: 
                   rebuiltStackItem.searchParams = { ...((((e as any).searchParams) as any) || {}) };
                 }
 
-                // Cost replay already moved the discarded cards, so they can be snapshotted here.
-                attachActivationCostDiscardedCards(ctx.state, rebuiltStackItem, String(playerId), (e as any).discardedCardIds);
-
-                if (persistedTargets) {
-                  rebuiltStackItem.targets = persistedTargets.map((id: any) => String(id));
-                }
                 if (persistedTapUntapAction === 'tap' || persistedTapUntapAction === 'untap') {
                   rebuiltStackItem.tapUntapAction = persistedTapUntapAction;
                 }
@@ -239,6 +236,17 @@ export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: 
                 }
 
                 stack.push(rebuiltStackItem);
+                pending = rebuiltStackItem;
+              }
+              // The cost pass has already moved the cards and removed counters.
+              // Restore evidence on the pending ability, never pay the costs again.
+              if (pending) {
+                if (persistedTargets) pending.targets = persistedTargets.map(String);
+                if (Array.isArray((e as any).lastSacrificedPermanents)) {
+                  pending.lastSacrificedPermanents = structuredClone((e as any).lastSacrificedPermanents);
+                }
+                attachActivationCostDiscardedCards(ctx.state, pending, String(playerId), (e as any).discardedCardIds);
+                restoreCastAnnouncement(ctx.state, pending, e);
               }
             }
 

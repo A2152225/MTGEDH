@@ -1,10 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createGameIfNotExists, deleteGame, initDb, truncateEventsForUndo } from '../src/db/index.js';
+import { createGameIfNotExists, deleteGame, getEvents, initDb, truncateEventsForUndo } from '../src/db/index.js';
+import { createInitialGameState } from '../src/state/index.js';
 import { registerGameActions } from '../src/socket/game-actions.js';
 import { registerInteractionHandlers } from '../src/socket/interaction.js';
 import { initializePriorityResolutionHandler, registerResolutionHandlers } from '../src/socket/resolution.js';
 import { games } from '../src/socket/socket.js';
-import { ensureGame } from '../src/socket/util.js';
+import { ensureGame, transformDbEventsForReplay } from '../src/socket/util.js';
 import '../src/state/modules/priority.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import GameManager from '../src/GameManager.js';
@@ -49,6 +50,31 @@ function setup(gameId: string, battlefield: any[]) {
 }
 const byId = (g: any, id: string) => (g.state.battlefield || []).find((p: any) => p.id === id);
 
+function checkPendingActivation(game: any) {
+  const { players, zones, life, battlefield, manaPool } = game.state;
+  const seed = structuredClone({ players, zones, life, battlefield, manaPool, stack: [] });
+  const view = (g: any) => ({
+    stack: g.state.stack.map((s: any) => ({
+      id: s.id, targets: s.targets, announcement: s.oracleIrAnnouncement, x: s.xValue,
+      removed: s.removedCountersForCost, sacrifices: s.lastSacrificedPermanents,
+    })),
+    board: g.state.battlefield.map((p: any) => [p.id, p.counters]),
+    prompts: ResolutionQueueManager.getQueue(g.gameId).steps.map(s => s.id),
+  });
+  return () => {
+    const id = `${game.gameId}_reload`;
+    const fresh = createInitialGameState(id) as any;
+    fresh.gameId = id;
+    Object.assign(fresh.state, seed);
+    fresh.replay(transformDbEventsForReplay(getEvents(game.gameId)));
+    try {
+      expect(view(fresh)).toEqual(view(game));
+    } finally {
+      ResolutionQueueManager.removeQueue(id);
+    }
+  };
+}
+
 // Oracle text quoted from oracle-cards (Scryfall), 2026-12-06.
 const CRUEL_SADIST = '{B}, {T}, Pay 1 life: Put a +1/+1 counter on Cruel Sadist.\n{2}{B}, {T}, Remove X +1/+1 counters from Cruel Sadist: It deals X damage to target creature.';
 const AUNTIE_BLYTE = 'Whenever you are dealt damage, put that many +1/+1 counters on Auntie Blyte.\n{1}{R}, {T}, Remove X +1/+1 counters from Auntie Blyte: It deals X damage to any target.';
@@ -56,7 +82,7 @@ const BOSH = "Trample\n{3}{R}, Sacrifice an artifact: Bosh deals damage equal to
 const BLOODFIRE = "Enchant creature you control\n{R}, Sacrifice enchanted creature: This Aura deals damage equal to the sacrificed creature's power to each creature.";
 const FIERY = "Chroma — {2}, Sacrifice a creature: This enchantment deals damage to any target equal to the number of red mana symbols in the sacrificed creature's mana cost.";
 
-// Answer each queued step with the next scripted choice (sacrifice choice, then target, ...).
+// CR 602.2b: announce the target first, then choose the object paying the cost.
 async function answerSteps(handlers: any, gameId: string, picks: string[]) {
   for (const pick of picks) {
     const step: any = (ResolutionQueueManager.getQueue(gameId)?.steps || [])[0];
@@ -79,11 +105,13 @@ describe.each([['legacy', '0'], ['IR primary', '1']] as const)('activation costs
     const gameId = `test_cost_remove_x_sadist_${primary}`;
     await resetGame(gameId);
     const { g, handlers } = setup(gameId, [perm('src', 'Cruel Sadist', 'Creature — Human Assassin', CRUEL_SADIST, { counters: { '+1/+1': 3 }, power: 1, toughness: 1 }), victim()]);
+    const checkReplay = checkPendingActivation(g);
     await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src', abilityId: 'src_card-ability-1', xValue: 2 });
     await answerSteps(handlers, gameId, ['vic']);
     const debug = JSON.stringify({ stack: g.state.stack, src: byId(g, 'src') });
     expect(byId(g, 'src')?.counters?.['+1/+1'], debug).toBe(1);
     expect((g.state.stack || []).length, debug).toBe(1);
+    checkReplay();
     g.resolveTopOfStack();
     expect(byId(g, 'vic')?.damage, JSON.stringify({ vic: byId(g, 'vic'), gaps: g.state.oracleAutomationGaps })).toBe(2);
     await resetGame(gameId);
@@ -109,9 +137,11 @@ describe.each([['legacy', '0'], ['IR primary', '1']] as const)('activation costs
     await resetGame(gameId);
     const stone = { ...perm('art', 'Mind Stone', 'Artifact', ''), card: { id: 'art_card', name: 'Mind Stone', type_line: 'Artifact', oracle_text: '', mana_cost: '{2}', cmc: 2 } };
     const { g, handlers } = setup(gameId, [perm('src', 'Bosh, Iron Golem', 'Legendary Artifact Creature — Golem', BOSH, { power: 6, toughness: 7 }), stone, victim()]);
+    const checkReplay = checkPendingActivation(g);
     await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src', abilityId: 'src_card-ability-0' });
-    await answerSteps(handlers, gameId, ['art', 'vic']);
+    await answerSteps(handlers, gameId, ['vic', 'art']);
     expect(byId(g, 'art')).toBeUndefined();
+    checkReplay();
     g.resolveTopOfStack();
     expect(byId(g, 'vic')?.damage, JSON.stringify({ vic: byId(g, 'vic'), gaps: g.state.oracleAutomationGaps })).toBe(2);
     expect(g.state.oracleAutomationGaps || []).toEqual([]);
@@ -124,7 +154,7 @@ describe.each([['legacy', '0'], ['IR primary', '1']] as const)('activation costs
     const fodder = { ...perm('fod', 'Fodder', 'Creature — Goblin', ''), card: { id: 'fod_card', name: 'Fodder', type_line: 'Creature — Goblin', oracle_text: '', mana_cost: '{1}{R}{R}', cmc: 3, power: '1', toughness: '1' } };
     const { g, handlers } = setup(gameId, [perm('src', 'Fiery Bombardment', 'Enchantment', FIERY), fodder, victim()]);
     await handlers.activateBattlefieldAbility({ gameId, permanentId: 'src', abilityId: 'src_card-ability-0' });
-    await answerSteps(handlers, gameId, ['fod', 'vic']);
+    await answerSteps(handlers, gameId, ['vic', 'fod']);
     expect(byId(g, 'fod')).toBeUndefined();
     g.resolveTopOfStack();
     expect(byId(g, 'vic')?.damage, JSON.stringify({ vic: byId(g, 'vic'), gaps: g.state.oracleAutomationGaps })).toBe(2);

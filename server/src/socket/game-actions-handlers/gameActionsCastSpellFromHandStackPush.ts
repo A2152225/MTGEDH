@@ -321,10 +321,12 @@ export function tryPushCastSpellFromHandToStack(
             }
 
             // The additional cost is committed with the cast; its cancel-rollback record and or-pay tax are spent.
+            const removedCountersForCost = (cardInHand as any).additionalCostRollback?.countersRemoved;
             delete (cardInHand as any).additionalCostRollback;
             delete (cardInHand as any).additionalCostTax;
             const castEv: any = {
               type: "castSpell",
+              ...(removedCountersForCost?.length ? { removedCountersForCost } : {}),
               playerId,
               cardId,
               card: {

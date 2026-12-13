@@ -36,7 +36,8 @@ export function sanitizeStepForClient(gameId: string, step: ResolutionStep): any
   const oracleContext = oracleText ? buildOraclePromptContext(oracleText) : undefined;
 
   const typeSpecificFields = getTypeSpecificFields(step);
-  if (step.type === ResolutionStepType.TARGET_SELECTION) {
+  // A sacrifice is a choice, so targeting restrictions cannot filter its options.
+  if (step.type === ResolutionStepType.TARGET_SELECTION && !('oracleIrSacrificeFrame' in step)) {
     const targetStep = step as TargetSelectionStep;
     const filtered = getFilteredValidTargetsForStep(gameId, targetStep);
     if (filtered !== targetStep.validTargets) {

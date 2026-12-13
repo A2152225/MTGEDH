@@ -8,6 +8,7 @@
 import type { GameContext } from "../../context";
 import type { GameEvent } from "../../types";
 import { normalizeDamageDivisionMap, stampDamageDivisionOnHost } from "../dividedDamageDivision.js";
+import { forkStackCopy, retargetStackItem } from "../oracleIrStackAnnouncement.js";
 import { applyMyriadTokenCopies } from "../triggerMyriadTokenUtils.js";
 import {
   generateDeterministicId,
@@ -77,6 +78,7 @@ export function applyCopyRetargetEvents(ctx: GameContext, e: GameEvent): boolean
               isCopy: true,
             };
 
+            forkStackCopy(copiedItem);
             stack.push(copiedItem);
           }
 
@@ -161,6 +163,7 @@ export function applyCopyRetargetEvents(ctx: GameContext, e: GameEvent): boolean
               isCopy: true,
             };
 
+            forkStackCopy(copiedItem);
             stack.push(copiedItem);
             if (String(copiedItem.type || (original as any).type || '').toLowerCase() === 'spell') {
               persistNamedSpellCastThisGame(ctx.state, String(copiedItem.controller || controllerId).trim(), {
@@ -414,7 +417,7 @@ export function applyCopyRetargetEvents(ctx: GameContext, e: GameEvent): boolean
           const copiedItem = stack.find((item: any) => item && String(item.id || '') === stackItemId);
           if (!copiedItem) break;
 
-          copiedItem.targets = [...targets];
+          retargetStackItem(ctx.state, copiedItem, targets, (e as any).oracleIrAnnouncement);
 
           const battlefield = Array.isArray(ctx.state?.battlefield) ? ctx.state.battlefield : [];
           if (String((copiedItem as any).abilityType || '') === 'equip' && (copiedItem as any).equipParams) {
@@ -468,7 +471,7 @@ export function applyCopyRetargetEvents(ctx: GameContext, e: GameEvent): boolean
           const copiedItem = stack.find((item: any) => item && String(item.id || '') === stackItemId);
           if (!copiedItem) break;
 
-          copiedItem.targets = [...targets];
+          retargetStackItem(ctx.state, copiedItem, targets, (e as any).oracleIrAnnouncement);
 
           ctx.bumpSeq();
         } catch (err) {

@@ -409,11 +409,11 @@ export async function handleAdditionalCostPaymentResponse(
     });
   } else if (costType === 'remove_counters') {
     const battlefield = Array.isArray((game.state as any).battlefield) ? (game.state as any).battlefield : [];
-    for (const selection of removedCountersForCost) {
-      const permanent = battlefield.find((entry: any) => entry && String(entry.id || '') === String(selection.permanentId));
-      const permanentName = String(permanent?.card?.name || 'permanent');
-      updateCounters(game as any, selection.permanentId, { [selection.counterType]: -selection.count });
-      removedCounterDescriptions.push(`${selection.count} ${selection.counterType} from ${permanentName}`);
+    for (const { permanentId, counterType, count } of removedCountersForCost) {
+      const perm = battlefield.find((p: any) => String(p?.id || '') === String(permanentId));
+      // castSpellContinuation saves this debit.
+      updateCounters(game as any, permanentId, { [counterType]: -count }, { skipEventPersistence: true });
+      removedCounterDescriptions.push(`${count} ${counterType} from ${perm?.card?.name || 'permanent'}`);
     }
 
     io.to(gameId).emit('chat', {

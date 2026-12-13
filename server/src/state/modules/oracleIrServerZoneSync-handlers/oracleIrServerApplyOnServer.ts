@@ -21,10 +21,12 @@ import { ResolutionQueueManager } from '../../resolution/index.js';
 import { debug } from '../../../utils/debug.js';
 import {
   persistCounterDiffsFromOracleIR,
+  persistDamageShieldDiff,
   persistLifeDiffsFromOracleIR,
   persistOracleIrReplayMutationsFromExecution,
   persistPlayerCounterDiffsFromOracleIR,
   persistTemporaryEtbWindowsFromOracleIR,
+  snapshotDamageShields,
   snapshotPlayerCounterTotals,
   snapshotPlayerLifeTotals,
 } from '../../effects/effectProgramReplayMutationPersistence.js';
@@ -59,6 +61,7 @@ import { mirrorGraveyardCastingPermissionsToDurable } from '../graveyard-permiss
 import { syncCastingModifierGrantsFromOracleIRResult } from '../casting-modifiers.js';
 import {
   createOracleIRServerExecutionBridge,
+  drainPendingOpponentDamageMills,
   queueOracleIrDeferredReplacementPrompts,
   readAppliedStepKindsFromState,
   readStepLedgerFromState,
@@ -193,6 +196,7 @@ export function applyOracleIRStepsOnServer(
   const controllersBefore = snapshotBattlefieldControllers(state);
   const countersBefore = snapshotBattlefieldCounters(state);
   const lifeBefore = snapshotPlayerLifeTotals(state);
+  const shieldsBefore = snapshotDamageShields(state);
   const playerCountersBefore = snapshotPlayerCounterTotals(state);
   const permanentPatchesBefore = snapshotBattlefieldPermanentReplayPatches(state);
   const triggerEmissionBefore = snapshotBattlefieldForTriggerEmission(state);
@@ -282,6 +286,8 @@ export function applyOracleIRStepsOnServer(
     haltOnPlayerChoiceRequired: options.haltOnPlayerChoiceRequired ?? true,
   });
   Object.assign(state, result.state);
+  // Mills from prevented-and-replaced damage (Mindskinner) run against the live state, after the swap.
+  drainPendingOpponentDamageMills(ctx);
   normalizeOracleIrControlChangeEffectsForServer(state);
   // Controller is derived from the registry (latest timestamp wins); prepared copies resync from controllersBefore below.
   syncControlFromRegistry(state);
@@ -822,16 +828,10 @@ export function applyOracleIRStepsOnServer(
       ...(params?.compoundResume ? { compoundResume: true } : {}),
     };
     persistCounterDiffsFromOracleIR(ctx, countersBefore, state, counterBridge, { result, mode: 'exclude' });
-    persistBattlefieldPermanentPatchesFromOracleIR(ctx, permanentPatchesBefore, state, {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || undefined,
-      ...(params?.compoundResume ? { compoundResume: true } : {}),
-    });
-    persistOracleIrReplayMutationsFromExecution(ctx, result, {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || undefined,
-      ...(params?.compoundResume ? { compoundResume: true } : {}),
-    });
+    const mutationBridge = { ...counterBridge, sourceName: String(irCtx.sourceName || '').trim() || undefined };
+    persistBattlefieldPermanentPatchesFromOracleIR(ctx, permanentPatchesBefore, state, mutationBridge);
+    persistOracleIrReplayMutationsFromExecution(ctx, result, mutationBridge);
+    persistDamageShieldDiff(ctx, shieldsBefore, state, mutationBridge);
     // Counters on tokens this pass created go after their createToken events.
     persistCounterDiffsFromOracleIR(ctx, countersBefore, state, counterBridge, { result, mode: 'only' });
     persistLifeDiffsFromOracleIR(ctx, lifeBefore, state, result, {

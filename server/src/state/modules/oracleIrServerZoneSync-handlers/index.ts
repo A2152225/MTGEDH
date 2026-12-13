@@ -77,6 +77,7 @@ export { queueCoinIgnoreOnePromptsFromOracleIRResult } from "./oracleIrServerCoi
 // Copy-permanent and move-zone TARGET_SELECTION / LIBRARY_SEARCH queues.
 export {
   queueCopyPermanentChoicePromptsFromOracleIRResult,
+  queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult,
   queueMoveZoneChoicePromptsFromOracleIRResult,
   queueMoveZoneDestinationChoicePromptsFromOracleIRResult,
 } from "./oracleIrServerCopyPermanentMoveZonePrompts.js";

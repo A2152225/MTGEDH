@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { initDb, createGameIfNotExists, deleteGame } from '../src/db/index.js';
-import { ensureGame } from '../src/socket/util.js';
+import { initDb, createGameIfNotExists, deleteGame, getEvents } from '../src/db/index.js';
+import { ensureGame, transformDbEventsForReplay } from '../src/socket/util.js';
+import { createInitialGameState } from '../src/state/index.js';
 import '../src/state/modules/priority.js';
 import { registerResolutionHandlers, initializePriorityResolutionHandler } from '../src/socket/resolution.js';
 import { registerInteractionHandlers } from '../src/socket/interaction.js';
@@ -114,6 +115,9 @@ describe('Remove-counters-as-activation-cost (source only) (integration)', () =>
     registerInteractionHandlers(io as any, socket as any);
 
     expect(typeof handlers['activateBattlefieldAbility']).toBe('function');
+    const fresh = createInitialGameState(`${gameId}_replay`);
+    const { players, battlefield, zones, life } = game.state;
+    Object.assign(fresh.state, structuredClone({ players, battlefield, zones, life, stack: [] }));
     await handlers['activateBattlefieldAbility']({ gameId, permanentId: 'src_1', abilityId: 'src_1-ability-0' });
 
     const src = (game.state as any).battlefield.find((p: any) => p.id === 'src_1');
@@ -125,5 +129,11 @@ describe('Remove-counters-as-activation-cost (source only) (integration)', () =>
     expect(String(stack[0].type)).toBe('ability');
     expect(String(stack[0].source)).toBe('src_1');
     expect(String(stack[0].description || '').toLowerCase()).toContain('draw a card');
+    expect(stack[0].removedCountersForCost).toEqual([{ permanentId: 'src_1', counterType: '+1/+1', count: 1 }]);
+    fresh.replay!(transformDbEventsForReplay(getEvents(gameId)));
+    expect(fresh.state.battlefield[0].counters).toEqual(src.counters);
+    expect((fresh.state.stack as any[])[0].removedCountersForCost).toEqual(stack[0].removedCountersForCost);
+    expect(ResolutionQueueManager.getQueue(`${gameId}_replay`).steps).toEqual(ResolutionQueueManager.getQueue(gameId).steps);
+    ResolutionQueueManager.removeQueue(`${gameId}_replay`);
   });
 });

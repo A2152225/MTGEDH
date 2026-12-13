@@ -131,6 +131,8 @@ export function parseQuantity(raw: string | undefined): OracleQuantity {
   if (!raw) return { kind: 'unknown' };
   const trimmed = raw.trim();
   if (!trimmed) return { kind: 'unknown' };
+  // Thousands separators ("deals 1,000,000 damage").
+  if (/^\d{1,3}(?:,\d{3})+$/.test(trimmed)) return { kind: 'number', value: Number(trimmed.replace(/,/g, '')) };
   {
     const early = tryParseQuantityEarlyReferences(trimmed, parseQuantity);
     if (early) return early;
@@ -428,6 +430,12 @@ export function normalizeClauseForParse(clause: string): {
   let working = clause.trim();
   let sequence: 'then' | undefined;
   let optional: boolean | undefined;
+
+  // A clause split out of a quoted ability ("...untap it and you gain 2 life.\"") keeps only the
+  // closing quote; an unbalanced trailing quote would otherwise defeat amount parsing ("2 life.\"").
+  if (/["\u201d]\s*$/.test(working) && (working.match(/["\u201c\u201d]/g) || []).length % 2 === 1) {
+    working = working.replace(/[.\s]*["\u201d]+\s*$/, '').trim();
+  }
 
   working = working.replace(/^[\u2022]\s+/, '');
   working = working.replace(/^\(\s*(\{T\}\s*:\s*.+?)\s*\)?$/i, '$1');

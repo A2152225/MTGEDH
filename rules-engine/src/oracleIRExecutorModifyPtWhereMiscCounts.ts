@@ -136,7 +136,12 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
       return (battlefield as any[]).filter((perm) => {
         if (String(perm?.controller || '').trim() === String(controllerId || '').trim()) return false;
         if (!hasExecutorClass(perm, 'creature') || !isAttackingObject(perm)) return false;
-        const attackingPlayerId = String(perm?.attackingPlayerId || perm?.defendingPlayerId || '').trim();
+        // `attacking` may hold the defending player's id (or a planeswalker/battle id, or `true`).
+        const attackingField = typeof perm?.attacking === 'string' ? perm.attacking.trim() : '';
+        const attackingFieldIsPlayer = (state.players || []).some((player: any) => String(player?.id || '').trim() === attackingField);
+        const attackingPlayerId = String(
+          perm?.attackingPlayerId || perm?.defendingPlayerId || (attackingFieldIsPlayer ? attackingField : '') || '',
+        ).trim();
         return !attackingPlayerId || attackingPlayerId === String(controllerId || '').trim();
       }).length;
     }

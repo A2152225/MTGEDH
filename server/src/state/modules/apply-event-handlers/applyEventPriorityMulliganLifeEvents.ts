@@ -200,6 +200,14 @@ export function applyPriorityMulliganLifeEvents(ctx: GameContext, e: GameEvent):
         break;
       }
 
+      case "setDamagePreventionEffects": {
+        if (Array.isArray(e.effects)) {
+          ctx.state.damagePreventionEffects = structuredClone(e.effects);
+          ctx.bumpSeq();
+        }
+        break;
+      }
+
       case "setLife":
       case "adjustLife": {
         // Set or adjust a player's life total

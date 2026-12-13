@@ -36,7 +36,8 @@ function isEngineContinuationEvent(event: any): boolean {
 // (copyRetargetChoiceResolve / retarget*CopyResolve) clears its own step on
 // replay, so the next prompt must not count as having answered this one.
 function isExplicitlyAnsweredPromptStep(step: any): boolean {
-  return step?.retargetAbilityCopy === true
+  return !!step?.oracleIrSacrificeFrame
+    || step?.retargetAbilityCopy === true
     || step?.retargetSpellCopy === true
     || step?.retargetAbilityCopyTargetSelection === true
     || step?.retargetSpellCopyTargetSelection === true;

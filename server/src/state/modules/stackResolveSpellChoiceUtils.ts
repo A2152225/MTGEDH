@@ -4,12 +4,10 @@ import { debug } from '../../utils/debug.js';
 import { ResolutionStepType } from '../resolution/index.js';
 import { isCreatureNow, permanentHasCreatureTypeNow } from '../creatureTypeNow.js';
 import {
-  countControlledPermanentsOfChosenType,
   isCastCreatureTypeChoiceOracle,
   parseChosenTypeLookRevealTopLibrary,
   parseChosenTypeUntilEndOfTurnBuff,
 } from './chosen-creature-type.js';
-import { drawCards as drawCardsFromZone } from './zones.js';
 import { destroyPermanent } from './counters_tokens.js';
 import { queueResolveTopOfStackPrompt } from './resolutionPromptEvents.js';
 import {
@@ -69,16 +67,8 @@ function applyInstantSorceryChosenCreatureTypeEffects(
   }
 
   const spellNameLower = String(effectiveCard.name || '').toLowerCase();
-  if (
-    spellNameLower.includes('distant melody') ||
-    /draw a card for each permanent you control of that type/i.test(oracleTextLower)
-  ) {
-    const drawCount = countControlledPermanentsOfChosenType(state, controller, existingChosenCreatureType);
-    if (drawCount > 0) {
-      const drawn = drawCardsFromZone(ctx, controller, drawCount);
-      debug(2, `[applyInstantSorceryChosenCreatureTypeEffects] ${effectiveCard.name}: ${controller} drew ${drawn.length} card(s) for ${existingChosenCreatureType} permanents`);
-    }
-  }
+  // "Draw a card for each permanent you control of that type" (Distant Melody, Harmonized Crescendo) is an IR
+  // draw with the chosen type bound in the selector context; drawing here as well doubled the cards.
 
   if (
     (spellNameLower.includes('kindred summons') ||

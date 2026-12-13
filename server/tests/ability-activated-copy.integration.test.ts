@@ -255,7 +255,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_1',
           name: 'Silvercoat Lion',
-          type_line: 'Creature — Cat',
+          type_line: 'Creature — Cat', power: '2', toughness: '2',
         },
       },
       {
@@ -268,7 +268,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_2',
           name: 'Runeclaw Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
     ];
@@ -751,7 +751,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_1',
           name: 'Silvercoat Lion',
-          type_line: 'Creature — Cat',
+          type_line: 'Creature — Cat', power: '2', toughness: '2',
         },
       },
       {
@@ -762,7 +762,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_2',
           name: 'Runeclaw Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
     ];
@@ -898,7 +898,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_1',
           name: 'Silvercoat Lion',
-          type_line: 'Creature — Cat',
+          type_line: 'Creature — Cat', power: '2', toughness: '2',
         },
       },
       {
@@ -909,7 +909,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'creature_card_2',
           name: 'Runeclaw Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
     ];
@@ -1087,7 +1087,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'player_bear_card_1',
           name: 'Player Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
       {
@@ -1100,7 +1100,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'opponent_bear_card_1',
           name: 'Opponent Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
     ];
@@ -1284,7 +1284,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'player_bear_card_1',
           name: 'Player Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
       {
@@ -1297,7 +1297,7 @@ describe('ability-activated copy triggers (integration)', () => {
         card: {
           id: 'opponent_bear_card_1',
           name: 'Opponent Bear',
-          type_line: 'Creature — Bear',
+          type_line: 'Creature — Bear', power: '2', toughness: '2',
         },
       },
     ];

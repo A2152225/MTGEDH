@@ -11,6 +11,7 @@ import type {
   OracleIRExecutionResult,
 } from '../../../../../rules-engine/src/oracleIRExecutor.js';
 import type { GameContext } from '../../context.js';
+import { queueCountedSacrifice } from './oracleIrSacrificeChoiceFrame.js';
 
 export type QueueSacrificeChoicePromptsFromOracleIRResult = (
   ctx: GameContext,
@@ -47,5 +48,6 @@ export function queueSacrificeChoicePromptsFromOracleIRResult(
     triggerItem?: any;
   },
 ): void {
+  if (queueCountedSacrifice(ctx, state, result, params)) return;
   boundQueueSacrificeChoicePromptsFromOracleIRResult?.(ctx, state, result, params);
 }

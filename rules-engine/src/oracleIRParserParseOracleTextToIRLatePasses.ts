@@ -1,4 +1,5 @@
 import { applyRound33AbilityPasses } from './oracleIRParserRound33Passes';
+import { sentenceIndexOf, sentencesOf, stripWhereXDuration } from './oracleIRParserPostprocessSentenceWhereX';
 import { mergeRevealedHandChooseDiscardAbilities } from './oracleIRParserPostprocessRevealedHandChooseDiscard';
 import { rewriteHandExileChoiceAbilities } from './oracleIRParserPostprocessHandExileChoice';
 import { mergeBecomeAuraAttachAbilities } from './oracleIRParserPostprocessBecomeAuraAttach';
@@ -99,11 +100,17 @@ export function applyParseOracleTextToIRLatePasses(params: {
   abilities = abilities.map((ability) => {
     const donors = (ability.steps || []).filter((step) => (step as { whereX?: { kind: 'where'; raw: string } }).whereX);
     if (donors.length !== 1) return ability;
-    const whereX = (donors[0] as { whereX: { kind: 'where'; raw: string } }).whereX;
+    const donor = donors[0] as { whereX: { kind: 'where'; raw: string }; raw?: string };
+    const whereX = stripWhereXDuration(donor.whereX);
+    // "where X is ..." defines X for its own sentence only ("Target player loses X life. You gain X life, where X is ...").
+    const sentences = sentencesOf(String((ability as { effectText?: string; text?: string }).effectText || (ability as { text?: string }).text || ''));
+    const donorSentence = sentenceIndexOf(sentences, donor.raw);
     return {
       ...ability,
       steps: (ability.steps || []).map((step) => {
         if ((step as { whereX?: unknown }).whereX) return step;
+        const stepSentence = sentenceIndexOf(sentences, (step as { raw?: string }).raw);
+        if (donorSentence >= 0 && stepSentence >= 0 && stepSentence !== donorSentence) return step;
         if (step.kind !== 'draw' && step.kind !== 'deal_damage' && step.kind !== 'gain_life' && step.kind !== 'lose_life') {
           return step;
         }

@@ -138,17 +138,19 @@ describe('player life and counters survive reload', () => {
     expect(playerTotals(replayState)).toEqual(playerTotals(game.state));
   });
 
-  it('saves damage, poison and energy from an Effect Program that resumes after a choice, without doubling', async () => {
+  it.each([0, 5])('saves damage, poison and energy from an Effect Program after a choice, with %i prevention', async shield => {
     delete process.env.ORACLE_IR_TRIGGER_PRIMARY;
-    const gameId = 'replay_player_counters_effect_program';
-    usedGameIds.add(gameId);
+    const gameId = `replay_player_counters_effect_program_${shield}`;
     ResolutionQueueManager.removeQueue(gameId);
     await deleteGame(gameId);
-    const game = createInitialGameState(gameId);
-    game.applyEvent!({ type: 'join', playerId: 'p1', name: 'P1' } as any);
-    game.applyEvent!({ type: 'join', playerId: 'p2', name: 'P2' } as any);
-    (game.state as any).zones = emptyZones();
-    (game as any).gameId = gameId;
+    // Queue notifications look up the live game by ID. Register the instance
+    // before completing the step so they cannot hydrate a second copy.
+    const game = setupLiveGame(gameId);
+    const shields = () => shield ? [{
+      id: 'shield', description: 'Prevent the next 5 damage', targetSourceId: '*',
+      targetPlayerId: 'p2', remainingAmount: shield,
+    }] : [];
+    (game.state as any).damagePreventionEffects = shields();
     const start = getEvents(gameId).length;
 
     const outcome = tryResolveTriggerViaOracleIR(game as any, {
@@ -165,18 +167,39 @@ describe('player life and counters survive reload', () => {
     } as any);
     const resumed = resumeEffectProgramResolution({ game, gameId, step: completed!, response: completed!.response!, persistPrompt: true });
     expect(resumed.status).toBe('completed');
+    expect(ResolutionQueueManager.getStepsForPlayer(gameId, 'p1')).toEqual([]);
 
     const live = playerTotals(game.state);
-    expect(live.life.p2).toBe(37);
+    expect(live.life.p2).toBe(shield ? 40 : 37);
+    if (shield) expect(game.state.damagePreventionEffects?.[0]?.remainingAmount).toBe(2);
     expect(live.poison.p2).toBe(2);
     expect(live.energy.p1).toBe(2);
 
     const saved = getEvents(gameId).slice(start).map((event: any) => ({ type: event.type, ...(event.payload || {}) }));
-    const replayGame = createInitialGameState(`${gameId}_replay`);
-    replayGame.applyEvent!({ type: 'join', playerId: 'p1', name: 'P1' } as any);
-    replayGame.applyEvent!({ type: 'join', playerId: 'p2', name: 'P2' } as any);
-    replayGame.replay!(saved as any);
+    const reload = (rows: typeof saved) => {
+      ResolutionQueueManager.removeQueue(`${gameId}_replay`);
+      const fresh = createInitialGameState(`${gameId}_replay`);
+      fresh.applyEvent!({ type: 'join', playerId: 'p1', name: 'P1' } as any);
+      fresh.applyEvent!({ type: 'join', playerId: 'p2', name: 'P2' } as any);
+      (fresh.state as any).damagePreventionEffects = shields();
+      fresh.replay!(rows as any);
+      return fresh;
+    };
+    const answerIndex = saved.findIndex(row => row.type === 'oracleIrObjectChoiceResolve');
+    expect(answerIndex).toBeGreaterThan(0);
+    expect(saved[answerIndex]).toMatchObject({ resolvedStepId: step.id, selectedIds: ['p2'] });
+    const pending = reload(saved.slice(0, answerIndex));
+    expect(pending.state.damagePreventionEffects).toEqual(shields());
+    expect(ResolutionQueueManager.getStepsForPlayer(`${gameId}_replay`, 'p1').map(s => s.id)).toEqual([step.id]);
+    if (shield) {
+      const missing = reload(saved.filter(row => row.type !== 'setDamagePreventionEffects'));
+      expect(missing.state.damagePreventionEffects?.[0]?.remainingAmount).toBe(shield);
+    }
+    const replayGame = reload(saved);
     expect(playerTotals(replayGame.state)).toEqual(live);
+    expect(replayGame.state.damagePreventionEffects).toEqual(game.state.damagePreventionEffects);
+    expect(ResolutionQueueManager.getStepsForPlayer(`${gameId}_replay`, 'p1')).toEqual([]);
+    ResolutionQueueManager.removeQueue(`${gameId}_replay`);
   });
 
   it('rebuilds commander combat damage by replaying combat', () => {

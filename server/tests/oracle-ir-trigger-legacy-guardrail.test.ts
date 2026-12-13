@@ -895,7 +895,7 @@ describe('oracle IR trigger legacy guardrail', () => {
     expect(stackSource.includes('function applyExplicitDayNightChangeFromText')).toBe(false);
     expect(stackResolveTopOfStackPrefaceUtilsSource.includes('applyExplicitDayNightChangeFromText')).toBe(true);
     expect(stackResolveTopOfStackPrefaceUtilsSource.includes('resolveStackItemEffectiveCard(item, card)')).toBe(true);
-    expect(stackResolveTopOfStackPrefaceUtilsSource.includes('shouldFizzleStackSpellForMissingTargets')).toBe(true);
+    expect(stackResolveTopOfStackPrefaceUtilsSource.includes('legalStackSpellTargets')).toBe(true);
     expect(stackResolveTopOfStackPrefaceUtilsSource.includes('hasWouldEnterDiscardLandReplacement')).toBe(true);
     expect(stackResolveTopOfStackPrefaceUtilsSource.includes('queueWouldEnterDiscardLandChoiceForStackItem')).toBe(true);
     expect(stackResolveTopOfStackUtilsSource.includes('applyExplicitDayNightChangeFromText')).toBe(false);

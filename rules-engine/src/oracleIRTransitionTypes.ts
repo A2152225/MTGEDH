@@ -47,7 +47,19 @@ export interface RuntimeObjectSnapshot {
   readonly affectedByStepIndex: number;
   readonly transitionId: string;
   readonly transitionKind: OracleIRTransitionKind;
+  /** Only assigned by the producer after replacement and commitment. */
+  readonly outputRole?: 'sacrificed' | 'destroyed' | 'milled';
+  /** Actual destination, distinct from the zone where the object was observed. */
+  readonly committedDestination?: RuntimeObjectZone;
 }
+
+/** Numeric results are scoped to a program, never synthetic object snapshots. */
+export type OracleIRScalarOutcome = {
+  readonly kind: 'deal_damage' | 'gain_life' | 'lose_life';
+  readonly total: number;
+  readonly byPlayer?: Readonly<Record<string, number>>;
+};
+export type OracleIRScalarOutcomes = Readonly<Record<number, OracleIRScalarOutcome>>;
 
 /** Minimal event payload — server maps to ReplacementEvent at intercept time. */
 export interface OracleIRTransitionEventPayload {
@@ -90,6 +102,7 @@ export interface OracleIRCommitResult {
 }
 
 export type ThisWayTrait =
+  | 'object'
   | 'power'
   | 'toughness'
   | 'manaValue'
@@ -100,6 +113,10 @@ export type ThisWayTrait =
 
 export interface ThisWaySubjectFilter {
   readonly zone?: RuntimeObjectZone;
+  readonly committedDestination?: RuntimeObjectZone;
+  /** At snapshot time, before a zone change or change of control. */
+  readonly ownerId?: PlayerID;
+  readonly controllerId?: PlayerID;
   readonly typeLineMatch?: {
     readonly includes?: readonly string[];
     readonly excludes?: readonly string[];
@@ -110,6 +127,8 @@ export interface ThisWaySubjectFilter {
 export interface ThisWayReference {
   readonly binding: 'this_way' | 'that_way';
   readonly antecedentStepIndex: number;
+  readonly outputRole?: NonNullable<RuntimeObjectSnapshot['outputRole']>;
+  readonly multiplier?: number;
   readonly trait: ThisWayTrait;
   readonly aggregation: 'value' | 'count' | 'greatest' | 'total' | 'least';
   readonly subjectFilter?: ThisWaySubjectFilter;

@@ -97,27 +97,9 @@ describe('cycling parser contract (integration)', () => {
         exileCount: 0,
       },
     };
+    // Same single-card library as zones.library: cycling draws through drawCards, which reads the library map.
     (game as any).libraries = new Map([
-      [playerId, [
-      {
-        id: 'forest_lib_1',
-        name: 'Forest',
-        type_line: 'Basic Land - Forest',
-        oracle_text: '',
-      },
-      {
-        id: 'island_lib_1',
-        name: 'Island',
-        type_line: 'Basic Land - Island',
-        oracle_text: '',
-      },
-      {
-        id: 'spell_lib_1',
-        name: 'Cult Insight',
-        type_line: 'Sorcery',
-        oracle_text: 'Draw a card.',
-      },
-      ]],
+      [playerId, [{ id: 'drawn_card_1', name: 'Drawn Card', type_line: 'Sorcery', oracle_text: 'Draw a card.' }]],
     ]);
 
     const emitted: Array<{ room?: string; event: string; payload: any }> = [];

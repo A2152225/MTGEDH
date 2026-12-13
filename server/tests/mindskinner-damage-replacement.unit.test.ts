@@ -124,7 +124,7 @@ describe('Mindskinner non-combat damage replacement', () => {
     });
 
     const milled = millAllOpponentsForController(ctx, 'p1', 2);
-    expect(milled).toEqual([{ opponentId: 'p2', milled: 2 }]);
+    expect(milled).toEqual([{ opponentId: 'p2', milled: 2, cardIds: ['c3', 'c2'] }]);
     expect(ctx.libraries.get('p2')?.length).toBe(1);
   });
 

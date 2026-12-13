@@ -33,6 +33,7 @@ import { markEchoPaid, sacrificePermanent } from "../upkeep-triggers";
 import { replayCumulativeUpkeepChoice } from "../cumulativeUpkeepPayment.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../resolution/index.js";
 import { applyEffectProgramChoiceBindingOnReplay } from "../../effects/effectProgramReplayRestore.js";
+import { attachOutcomeContinuation } from "../../effects/effectProgramOutcomeContinuation.js";
 import { ensureDeferredOracleIrStackItem } from "../oracleIrDeferredStackFinalize.js";
 import { replayEnsureAsEntersPermanentFromPromptSteps } from "../replay-prompt-cleanup.js";
 import { resolvePromptZoneHandRestore } from "../promptZoneHandSnapshot.js";
@@ -215,7 +216,7 @@ export function applyStackPromptEvents(ctx: GameContext, e: GameEvent): boolean 
               );
 
               if (!alreadyPresent) {
-                ResolutionQueueManager.addStep(replayGameId, {
+                const restored = ResolutionQueueManager.addStep(replayGameId, {
                   ...(queuedStep as any),
                   ...(queuedStepId ? { id: queuedStepId } : {}),
                   type: queuedStepType as any,
@@ -223,6 +224,7 @@ export function applyStackPromptEvents(ctx: GameContext, e: GameEvent): boolean 
                   description: String((queuedStep as any).description || ''),
                   mandatory: (queuedStep as any).mandatory !== false,
                 } as any, { allowDuringReplay: true, skipEmit: true });
+                if (effectProgramMetadata) attachOutcomeContinuation(restored, (e as any).oracleIrContinuation);
                 stateMutated = true;
               }
             }

@@ -21,7 +21,7 @@ import { normalizeOracleIrSelectedModeIds } from './oracleIrModeSelection.js';
 import { recordDilemmaFacedOnce } from './triggers/trekPlayerEventTriggers.js';
 import { resolvePermanentChosenColorSymbol } from './mana-abilities.js';
 import { debug, debugWarn } from '../../utils/debug.js';
-import { readActivationCostDiscardedCards } from './activationCostDiscardedCardEvidence.js';
+import { stackInputContext } from './oracleIrStackAnnouncement.js';
 import { activationSourceLastKnownContext } from './sacrificedCostLastKnown.js';
 import {
   resolveCompiledOverlayForCard,
@@ -486,34 +486,15 @@ export function tryApplyOracleIRToActivatedAbility(
       || '',
     ).trim().toLowerCase();
     const chosenManaSymbol = resolvePermanentChosenColorSymbol(sourcePermanent || params.card) || undefined;
-    // "If the discarded card was a creature card, ..." asks about the card discarded as a cost.
-    const discardedCostCards = readActivationCostDiscardedCards(params.sourceItem);
     const irCtx = buildOracleIRExecutionContext(
       {
         controllerId: params.controller,
         sourceId: sourcePermanentId || undefined,
         sourceName: params.sourceName,
         sourceObjectType: 'ability',
-        // X chosen on activation (a loyalty cost of −X, an {X} cost): CR 107.3m.
-        ...(Number.isFinite(Number((params.sourceItem as any)?.xValue)) && (params.sourceItem as any)?.xValue !== null && (params.sourceItem as any)?.xValue !== ''
-          ? { xValue: Math.max(0, Math.floor(Number((params.sourceItem as any).xValue))) }
-          : {}),
+        ...stackInputContext(state, params.sourceItem, { ability: true, targets: mergedTargetIds }),
         ...(typeof params.teamworkWasPaid === 'boolean' ? { teamworkWasPaid: params.teamworkWasPaid } : {}),
         ...(typeof params.giftPromised === 'boolean' ? { giftPromised: params.giftPromised } : {}),
-        ...(Array.isArray((params.sourceItem as any)?.lastSacrificedPermanents)
-          && (params.sourceItem as any).lastSacrificedPermanents.length > 0
-          ? {
-              lastSacrificedPermanents: (params.sourceItem as any).lastSacrificedPermanents.map((entry: any) => ({ ...entry })),
-            }
-          : {}),
-        ...(discardedCostCards.length > 0 ? { lastDiscardedCards: discardedCostCards } : {}),
-        ...(() => {
-          const removed = Array.isArray((params.sourceItem as any)?.removedCountersForCost)
-            ? (params.sourceItem as any).removedCountersForCost as Array<{ count?: number }>
-            : [];
-          const total = removed.reduce((sum, entry) => sum + Math.max(0, Number(entry?.count) || 0), 0);
-          return total > 0 ? { countersRemovedThisWay: total } : {};
-        })(),
         // CR 608.2h: a source sacrificed as the cost resolves from its last-known state.
         ...activationSourceLastKnownContext(params.sourceItem, sourcePermanentId || undefined, battlefield),
         ...oracleIrTargetBindingToBaseContext(targetBinding),

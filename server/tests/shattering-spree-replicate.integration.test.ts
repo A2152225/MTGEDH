@@ -1,11 +1,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
+import { createGameIfNotExists, deleteGame, getEvents, initDb } from '../src/db/index.js';
 import { registerGameActions } from '../src/socket/game-actions.js';
 import { ensureGame } from '../src/socket/util.js';
 import { registerResolutionHandlers } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
+import { createInitialGameState } from '../src/state/index.js';
 import '../src/state/modules/priority.js';
 
 const SHATTERING_SPREE_ORACLE = 'Replicate {R} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nDestroy target artifact.';
@@ -102,11 +103,7 @@ describe('Shattering Spree replicate', () => {
     await resetGame(gameId);
   });
 
-  function setup(mountainCount: number) {
-    createGameIfNotExists(gameId, 'commander', 40, undefined, playerId);
-    const game = ensureGame(gameId);
-    if (!game) throw new Error('ensureGame returned undefined');
-
+  function seedBoard(game: any, mountainCount: number) {
     (game.state as any).players = [
       { id: playerId, name: 'P1', spectator: false, life: 40 },
       { id: opponentId, name: 'P2', spectator: false, life: 40 },
@@ -152,6 +149,14 @@ describe('Shattering Spree replicate', () => {
         exileCount: 0,
       },
     };
+  }
+
+  function setup(mountainCount: number) {
+    createGameIfNotExists(gameId, 'commander', 40, undefined, playerId);
+    const game = ensureGame(gameId);
+    if (!game) throw new Error('ensureGame returned undefined');
+
+    seedBoard(game, mountainCount);
 
     const emitted: Array<{ room?: string; event: string; payload: any }> = [];
     const { socket, handlers } = createMockSocket(playerId, emitted, gameId);
@@ -263,5 +268,26 @@ describe('Shattering Spree replicate', () => {
     expect(copies.length).toBe(2);
     expect((game.state as any).battlefield.find((permanent: any) => permanent.id === 'lantern')).toBeDefined();
     expect((game.state as any).battlefield.find((permanent: any) => permanent.id === 'sol_ring')).toBeDefined();
+
+    // Reload: the saved log rebuilds both copies and keeps both retarget prompts open.
+    const replayGameId = `${gameId}_replay`;
+    ResolutionQueueManager.removeQueue(replayGameId);
+    const replayGame = createInitialGameState(replayGameId);
+    seedBoard(replayGame, 3);
+    const replayEvents = getEvents(gameId).map((event: any) =>
+      event?.payload && typeof event.payload === 'object'
+        ? { type: event.type, ...(event.payload as Record<string, unknown>) }
+        : { type: event.type },
+    );
+    replayGame.replay(replayEvents as any);
+
+    const replayCopies = ((replayGame.state as any).stack || []).filter((entry: any) =>
+      entry?.isCopy === true && String(entry?.card?.name || entry?.name || '') === 'Shattering Spree',
+    );
+    expect(replayCopies.length).toBe(2);
+    const replayRetargets = ResolutionQueueManager.getQueue(replayGameId).steps
+      .filter((entry: any) => entry.retargetSpellCopy === true);
+    expect(replayRetargets.length).toBe(2);
+    ResolutionQueueManager.removeQueue(replayGameId);
   });
 });

@@ -65,10 +65,16 @@ function persistReplayMutation(
   const mutationPayload = buildReplayMutationPayload(bridge);
 
   switch (mutation.kind) {
+    case 'setStackEntryCounters':
+      appendMutationEvent(ctx, 'setStackEntryCounters', {
+        stackItemId: mutation.stackItemId, counters: mutation.counters, ...mutationPayload,
+      });
+      return;
     case 'mill':
       appendMutationEvent(ctx, 'mill', {
         playerId: mutation.playerId,
         count: mutation.count,
+        ...(mutation.cardIds ? { cardIds: mutation.cardIds } : {}),
         ...mutationPayload,
       });
       return;
@@ -120,6 +126,7 @@ function persistReplayMutation(
         permanentId: mutation.permanentId,
         card: mutation.card,
         tappedAndAttacking: mutation.tappedAndAttacking === true,
+        ...(mutation.tapped === true ? { tapped: true } : {}),
         ...mutationPayload,
       });
       return;
@@ -136,6 +143,8 @@ function persistReplayMutation(
         ...(mutation.libraryPlacement ? { libraryPlacement: mutation.libraryPlacement } : {}),
         ...(mutation.stackItemId ? { stackItemId: mutation.stackItemId } : {}),
         ...(mutation.skipGraveyardEntryTriggers ? { skipGraveyardEntryTriggers: true } : {}),
+        ...(mutation.committedRemoval ? { committedRemoval: mutation.committedRemoval } : {}),
+        ...(mutation.arrivalPermanent ? { arrivalPermanent: mutation.arrivalPermanent } : {}),
         ...mutationPayload,
       });
       return;
@@ -241,6 +250,21 @@ export function persistCounterDiffsFromOracleIR(
     updates,
     skipCounterModifications: true,
     ...mutationPayload,
+  });
+}
+
+/** Shields include source restrictions, expiry and optional follow-ups. Save
+ * their final ordered list, including [] when the last shield is consumed. */
+export function snapshotDamageShields(state: GameContext['state']): string {
+  return JSON.stringify(state.damagePreventionEffects ?? []);
+}
+
+export function persistDamageShieldDiff(
+  ctx: GameContext, before: string, state: GameContext['state'], bridge: OracleIrReplayMutationBridge,
+): void {
+  if (ctx.isReplaying || before === snapshotDamageShields(state)) return;
+  appendMutationEvent(ctx, 'setDamagePreventionEffects', {
+    effects: state.damagePreventionEffects ?? [], ...buildReplayMutationPayload(bridge),
   });
 }
 

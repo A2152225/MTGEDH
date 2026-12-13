@@ -12,6 +12,7 @@ import type { GameContext } from '../context.js';
 import { ResolutionQueueManager } from '../resolution/index.js';
 import { ResolutionStepType } from '../resolution/types.js';
 import { removeFadeCounter, removeTimeCounter, sacrificePermanent } from './upkeep-triggers.js';
+import { stampPermanentEntryTimestamp } from '../../../../rules-engine/src/permanentTimestamps.js';
 
 function oracleOf(obj: any): string {
   return String(obj?.oracle_text || obj?.card?.oracle_text || '');
@@ -196,7 +197,7 @@ export function returnOrphanedChampions(state: any): number {
     for (const card of exile) {
       const host = String(card?.championedBy || '');
       if (host && !live.has(host)) {
-        state.battlefield.push({
+        const returnedPermanent = {
           id: `${host}-returned`,
           controller: player.id,
           owner: player.id,
@@ -204,7 +205,9 @@ export function returnOrphanedChampions(state: any): number {
           summoningSickness: true,
           counters: {},
           card: { ...card, zone: 'battlefield', championedBy: undefined },
-        });
+        };
+        state.battlefield.push(returnedPermanent);
+        stampPermanentEntryTimestamp(state, returnedPermanent as any);
         returned += 1;
       } else {
         staying.push(card);

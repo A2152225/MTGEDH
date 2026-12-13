@@ -207,8 +207,15 @@ export function resolveTriggerTargetBinding(
   const attackingCreatureId = String(triggerItem?.effectData?.attackingCreatureId || '').trim();
   // "it deals damage … to any target" and "target creature gains …" do not bind the entering
   // creature as an implicit target (see oracleIrTriggerEnteringObjectBinding).
-  const bindEnteringCreatureAsTarget = shouldBindEnteringCreatureAsChosenObject(
-    String(triggerItem?.effect || triggerItem?.description || ''),
+  const triggerEffectText = String(triggerItem?.effect || triggerItem?.description || '');
+  // The source's own intervening-if subject is not a target: "return target creature card ... with a
+  // finality counter on it" (Mirko) uses "it" for the returned card, and the target is still unchosen.
+  const sourceIsOwnSubject = Boolean(interveningSubjectPermanentId)
+    && interveningSubjectPermanentId === sourcePermanentId
+    && normalizedTargetIds.length === 0
+    && /\btarget\b/i.test(triggerEffectText.replace(/\([^()]*\)/g, ' '));
+  const bindEnteringCreatureAsTarget = !sourceIsOwnSubject && shouldBindEnteringCreatureAsChosenObject(
+    triggerEffectText,
     normalizedTargetIds,
     interveningSubjectPermanentId,
   );

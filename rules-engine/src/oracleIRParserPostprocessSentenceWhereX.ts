@@ -16,7 +16,7 @@ function comparable(text: unknown): string {
   return String(text || '').toLowerCase().replace(/[^a-z0-9+/]+/g, ' ').trim();
 }
 
-function sentencesOf(text: string): string[] {
+export function sentencesOf(text: string): string[] {
   return String(text || '')
     .replace(/\([^)]*\)/g, ' ')
     .split(/(?<=[.!?])\s+/)
@@ -24,10 +24,16 @@ function sentencesOf(text: string): string[] {
     .filter(Boolean);
 }
 
-function sentenceIndexOf(sentences: readonly string[], raw: unknown): number {
+export function sentenceIndexOf(sentences: readonly string[], raw: unknown): number {
   const probe = comparable(raw);
   if (!probe) return -1;
   return sentences.findIndex((sentence) => sentence.includes(probe));
+}
+
+/** A where-X definition never ends in a duration; until end of turn belongs to the effect before the comma. */
+export function stripWhereXDuration(whereX: { kind: 'where'; raw: string }): { kind: 'where'; raw: string } {
+  const raw = String(whereX.raw || '').replace(/\s+until end of turn\s*$/i, '').trim();
+  return raw === whereX.raw ? whereX : { ...whereX, raw };
 }
 
 function usesXWithoutDefinition(step: any): boolean {

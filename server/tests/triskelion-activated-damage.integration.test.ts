@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { tryApplyOracleIRToActivatedAbility } from '../src/state/modules/oracleIrAbilityExecution.js';
 import { parseTargetRequirements } from '../src/rules-engine/targeting.js';
+import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 
 const TRISKELION_ABILITY =
   'Remove a +1/+1 counter from this creature: It deals 1 damage to any target.';
@@ -95,7 +96,7 @@ describe('Triskelion activated deal_damage via Oracle IR', () => {
     expect(Number(ctx.state.life?.p2 ?? 40)).toBe(39);
   });
 
-  it('fails all-or-nothing when any-target is unbound (activation must supply targets)', () => {
+  it('asks for the any-target at resolution when none was bound, and deals no damage meanwhile', () => {
     const gameId = `trisk_unbound_${Date.now()}`;
     const ctx = makeCtx(gameId);
     const result = tryApplyOracleIRToActivatedAbility(ctx, {
@@ -106,7 +107,12 @@ describe('Triskelion activated deal_damage via Oracle IR', () => {
       sourceItem: { id: 'stk_t3', source: 'trisk' },
       allowOptional: true,
     });
-    expect(result.handled).toBe(false);
+    // The executor reports a choice (no silent partial effect): a target prompt is queued and nothing is dealt yet.
     expect(result.applied).toBe(0);
+    expect(result.handled).toBe(true);
+    expect(ResolutionQueueManager.getQueue(gameId).steps.length).toBeGreaterThan(0);
+    expect(Number(ctx.state.life?.p2 ?? 40)).toBe(40);
+    expect(Number(ctx.state.life?.p1 ?? 40)).toBe(40);
+    ResolutionQueueManager.removeQueue(gameId);
   });
 });

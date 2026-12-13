@@ -75,6 +75,21 @@ describe('divided damage among "X target ..." (Meteor Swarm)', () => {
     expect(damageOf(result.state, 'wurm')).toBe(4);
     expect(loyaltyOf(result.state, 'walker')).toBe(5);
   });
+
+  it.each([true, false])('does not redistribute an illegal position (explicit split: %s)', explicit => {
+    const result = applyOracleIRStepsToGameState(board(), stepsFor(METEOR), {
+      ...ctx(2, ['wurm']),
+      resolutionInputs: {
+        frameId: 'cast', slots: [{ kind: 'target', status: 'bound', stepIndex: 0, group: 'targets', ids: ['gone', 'wurm'] }],
+        targets: [
+          { id: 'gone', group: 'targets', share: explicit ? 7 : undefined },
+          { id: 'wurm', group: 'targets', share: explicit ? 1 : undefined },
+        ],
+      },
+    });
+    expect(result.skippedSteps).toEqual([]);
+    expect(damageOf(result.state, 'wurm')).toBe(explicit ? 1 : 4);
+  });
 });
 
 describe('loose bound target colour pairs', () => {

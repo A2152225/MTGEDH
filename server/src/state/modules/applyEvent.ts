@@ -34,6 +34,7 @@ import {
 } from "./zones";
 import { nextTurn, nextStep, passPriority } from "./turn";
 import { debug, debugWarn, debugError } from "../../utils/debug.js";
+import { runStateBasedActionsAfterReplay } from "./replayPostStateBasedActions.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../resolution/index.js";
 import { dropPromptsCompletedBeforeReplayEnd } from "../resolution/replayCompletedPromptSteps.js";
 import {
@@ -358,6 +359,7 @@ export function replay(
     } catch {
       /* swallow */
     }
+    runStateBasedActionsAfterReplay(ctx);
   } finally {
     endReplayPass(ctx, events);
   }
@@ -398,6 +400,7 @@ export async function replayAsync(
     } catch {
       /* swallow */
     }
+    runStateBasedActionsAfterReplay(ctx);
   } finally {
     endReplayPass(ctx, events);
   }

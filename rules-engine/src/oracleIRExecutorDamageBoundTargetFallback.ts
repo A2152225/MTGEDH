@@ -41,6 +41,11 @@ export type LooseBoundDamageResult = {
 };
 
 function divideDamage(total: number, ids: readonly string[], ctx: OracleIRExecutionContext): Map<string, number> {
+  const announced = ctx.resolutionInputs?.targets;
+  // CR 608.2b: the surviving recipients do not inherit an illegal target's share.
+  if (announced?.length && announced.every(t => t.share !== undefined)) {
+    return new Map(announced.map(t => [t.id, t.share!]));
+  }
   const chosen = (ctx as any).damageDivisionByTargetId as Record<string, number> | undefined;
   const out = new Map<string, number>();
   if (chosen && typeof chosen === 'object') {
@@ -48,9 +53,11 @@ function divideDamage(total: number, ids: readonly string[], ctx: OracleIRExecut
     return out;
   }
   // CR 601.2d: each target must be assigned at least 1; without a recorded division split evenly.
-  const base = Math.floor(total / Math.max(1, ids.length));
-  let remainder = total - base * ids.length;
-  for (const id of ids) {
+  const positions = announced?.length && ids.every(id => announced.some(t => t.id === id))
+    ? announced.map(t => t.id) : ids;
+  const base = Math.floor(total / Math.max(1, positions.length));
+  let remainder = total - base * positions.length;
+  for (const id of positions) {
     out.set(id, base + (remainder > 0 ? 1 : 0));
     if (remainder > 0) remainder -= 1;
   }

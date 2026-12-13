@@ -36,6 +36,7 @@ import { keywordActionBoard } from './runKeywordActionSituations.js';
 import { ABILITY_SITUATION_SPECS } from './keywordAbilitySituationSpecs.js';
 import { runKeywordAbilityLiveOutcome } from './keywordAbilityLiveOutcomes.js';
 import type { KeywordSituationResult } from './runKeywordActionSituations.js';
+import { stampPermanentEntryTimestamp } from '../../../rules-engine/src/permanentTimestamps.js';
 
 export type { KeywordSituationResult };
 
@@ -104,10 +105,12 @@ function triggerBoard(oracle: string, setup: string) {
   if (setup === 'blocked') triggerItem.value = { blockingCreatureIds: ['foe'] };
   if (setup === 'twoBlockers') triggerItem.value = { blockingCreatureIds: ['foe', 'blocker2'] };
   if (setup === 'twoBlockers') {
-    state.battlefield.push({
+    const secondBlocker = {
       id: 'blocker2', controller: 'p2', owner: 'p2', tapped: false,
       card: { name: 'Second', type_line: 'Creature — Soldier', oracle_text: '' },
-    });
+    };
+    state.battlefield.push(secondBlocker);
+    stampPermanentEntryTimestamp(state, secondBlocker as any);
   }
   return { state, triggerItem, src };
 }

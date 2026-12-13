@@ -1,7 +1,7 @@
 /**
  * Origin: server/src/state/modules/onCastSpellTriggerUtils.ts
  * Cluster: ripple (CR 702.60), printed or granted (Thrumming Stone: "Spells you cast have ripple 4").
- * Public: parseRippleOnCastEffect, grantedRippleOnCastDescriptions, applyStackRippleTrigger
+ * Public: parseRippleOnCastEffect, grantedRippleOnCastDescriptions, printedRippleOnCastDescriptions, applyStackRippleTrigger
  *
  * Ripple N is an on-cast trigger: reveal the top N cards, cast any with the same name as the spell
  * without paying their mana costs, put the rest on the bottom. Resolution reuses the revealed-library
@@ -24,6 +24,12 @@ export function parseRippleOnCastEffect(effect: string): number | null {
   return n > 0 ? n : null;
 }
 
+function rippleOnCastDescription(n: number): { description: string; effect: string } {
+  const word = NUMBER_WORDS[n] || String(n);
+  const effect = `you may reveal the top ${word} cards of your library. You may cast spells with the same name as this spell from among the revealed cards without paying their mana costs. Put the rest on the bottom of your library in any order.`;
+  return { description: `When you cast this spell, ${effect}`, effect };
+}
+
 /** On-cast trigger descriptions for ripple granted to the spell by a battlefield source. */
 export function grantedRippleOnCastDescriptions(
   state: any,
@@ -34,9 +40,18 @@ export function grantedRippleOnCastDescriptions(
   const grant = getGrantedSpellOrHandKeyword(state, playerId as any, card, 'ripple' as any, { zone: 'cast' } as any);
   const n = Math.floor(Number(grant?.numericValue) || 0);
   if (n <= 0) return [];
-  const word = NUMBER_WORDS[n] || String(n);
-  const effect = `you may reveal the top ${word} cards of your library. You may cast spells with the same name as this spell from among the revealed cards without paying their mana costs. Put the rest on the bottom of your library in any order.`;
-  return [{ description: `When you cast this spell, ${effect}`, effect }];
+  return [rippleOnCastDescription(n)];
+}
+
+/** Ripple N printed on the spell itself ("Ripple 4 (...)"); a granted "have ripple" line is not a printed instance. */
+export function printedRippleOnCastDescriptions(card: any): Array<{ description: string; effect: string }> {
+  const out: Array<{ description: string; effect: string }> = [];
+  for (const line of String(card?.oracle_text || '').split(/\r?\n/)) {
+    const match = /^\s*ripple\s+(\d+)\b/i.exec(line);
+    const n = match ? Number(match[1]) : 0;
+    if (n > 0) out.push(rippleOnCastDescription(n));
+  }
+  return out;
 }
 
 function libraryOf(ctx: GameContext, playerId: string): any[] {

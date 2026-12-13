@@ -132,12 +132,17 @@ export function bridgeGameStateOracleEffectsAfterOracleIR(
     }
   }
 
+  // The IR choice-family queue also sees the skipped venture step as a gap; mark it handled so it ventures once.
+  const markVentured = (): void => { (result as unknown as { venturedByTriggerBridge?: boolean }).venturedByTriggerBridge = true; };
+
   if (!tookInitiative && /\bventure into undercity\b/.test(desc)) {
+    markVentured();
     resolveVentureProgress(ctx, params.controller, params.sourceName, triggerSourceId, 'undercity');
     return;
   }
 
   if (!kinds.has('venture_into_dungeon') && /\bventure into the dungeon\b/.test(desc)) {
+    markVentured();
     resolveVentureProgress(ctx, params.controller, params.sourceName, triggerSourceId, 'dungeon');
     return;
   }

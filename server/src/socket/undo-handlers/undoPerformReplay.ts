@@ -11,7 +11,8 @@ import {
   suppressAutomationOnNextBroadcast,
   pauseHumanAutoPassUntilAction,
 } from "../util.js";
-import { getEvents, truncateEventsForUndo, getEventCount } from "../../db/index.js";
+import { getEvents, truncateEventsForUndo } from "../../db/index.js";
+import { alignObjectChoiceUndo } from "./undoBoundaryPlanning.js";
 import { markGameRestoring, clearGameRestoring } from "../../gameRestoreState.js";
 import GameManager from "../../GameManager.js";
 import { reconcileCommandZoneZoneConsistency } from "../../state/modules/commander.js";
@@ -67,40 +68,29 @@ export async function performUndo(
     clearScheduledHumanAutoPassForGame(gameId);
     clearScheduledAIActionsForGame(gameId);
 
-    let eventCount: number;
-    if (typeof eventCountOverride === "number" && Number.isFinite(eventCountOverride) && eventCountOverride >= 0) {
-      eventCount = Math.floor(eventCountOverride);
-    } else {
-      try {
-        eventCount = getEventCount(gameId);
-      } catch (e) {
-        debugWarn(1, `[undo] Failed to get event count for game ${gameId}:`, e);
-        return { success: false, error: "Database not available" };
-      }
-    }
+    const events = getEvents(gameId);
+    const eventCount = typeof eventCountOverride === "number" && Number.isFinite(eventCountOverride) && eventCountOverride >= 0
+      ? Math.floor(eventCountOverride) : events.length;
 
     if (eventCount === 0) {
       return { success: false, error: "No actions to undo" };
     }
 
-    const eventsToKeep = Math.max(0, eventCount - actionsToUndo);
+    const eventsToKeep = alignObjectChoiceUndo(events, Math.max(0, eventCount - actionsToUndo));
 
     debug(2, `[undo] Performing undo for game ${gameId}: keeping ${eventsToKeep} of ${eventCount} events`);
 
     try {
-      truncateEventsForUndo(gameId, eventsToKeep);
+      const deleted = truncateEventsForUndo(gameId, eventsToKeep);
+      if (deleted !== Math.max(0, events.length - eventsToKeep)) {
+        return { success: false, error: "Failed to truncate event log" };
+      }
     } catch (e) {
       debugError(1, `[undo] Failed to truncate events for game ${gameId}:`, e);
       return { success: false, error: "Failed to truncate event log" };
     }
 
-    let remainingEvents: any[];
-    try {
-      remainingEvents = getEvents(gameId);
-    } catch (e) {
-      debugWarn(1, `[undo] Failed to get events after truncation:`, e);
-      remainingEvents = [];
-    }
+    const remainingEvents = events.slice(0, eventsToKeep);
 
     const existingGame = GameManager.getGame(gameId);
 

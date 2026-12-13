@@ -5,13 +5,14 @@ import { canPermanentBeTargetedByPlayer, requiresTargeting } from '../../rules-e
 import { debug } from '../../utils/debug.js';
 import { shouldExileStackCardInsteadOfGraveyard } from './stack-zone-replacements.js';
 import { pushCardToPlayerGraveyardWithReplacements } from './graveyardEntryUtils.js';
+import { readPermanentTimestamp } from '../../../../rules-engine/src/permanentTimestamps.js';
+import type { AnnouncedTarget } from '../../../../rules-engine/src/oracleIRResolutionSlots.js';
+import { getStackTargetId } from './oracleIrStackAnnouncement.js';
+import { persistMoveResolvedInstantOrSorceryEvent } from './stackResolveSpellZoneUtils.js';
 
 export type StackTargetLocation = 'battlefield' | 'player' | 'stack' | 'graveyard' | 'exile' | 'hand';
 
-export function getStackTargetId(target: any): string {
-  if (typeof target === 'string') return target.trim();
-  return String(target?.id || target?.targetId || target?.permanentId || target?.cardId || '').trim();
-}
+export { getStackTargetId };
 
 export function getStackTargetKind(target: any): string {
   if (!target || typeof target === 'string') return '';
@@ -22,7 +23,7 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
   const normalized = String(oracleText || '').toLowerCase();
   const locations = new Set<StackTargetLocation>();
 
-  if (/\bany target\b/.test(normalized)) {
+  if (/\bany target\b|\bdivided as you choose among [^.\n]*\btargets\b/.test(normalized)) {
     locations.add('battlefield');
     locations.add('player');
   }
@@ -207,14 +208,16 @@ export function stackTargetStillLegal(
   return false;
 }
 
-export function shouldFizzleStackSpellForMissingTargets(
+/** CR 608.2b. Undefined means this is not a targeted spell check; an empty
+ * result means it had targets and none are legal. Never revalidate on resume. */
+export function legalStackSpellTargets(
   state: any,
   item: any,
   effectiveCard: any,
   controller: PlayerID,
-): boolean {
-  if (!item?.card || item?.type === 'ability' || item?.type === 'triggered_ability' || item?.type === 'activated_ability') {
-    return false;
+): any[] | undefined {
+  if (!item?.card || item.oracleIrDeferredFinalize || item.type === 'ability' || item.type === 'triggered_ability' || item.type === 'activated_ability') {
+    return undefined;
   }
 
   const isMutatingSpell =
@@ -222,20 +225,46 @@ export function shouldFizzleStackSpellForMissingTargets(
     String(item?.alternateCostId || effectiveCard?.alternateCostId || '')
       .toLowerCase()
       .trim() === 'mutate';
-  if (isMutatingSpell) {
-    return false;
-  }
+  if (isMutatingSpell) return undefined;
 
   const targets = Array.isArray(item?.targets) ? item.targets : [];
-  if (targets.length === 0) return false;
+  if (targets.length === 0) return undefined;
 
   const oracleText = String(effectiveCard?.oracle_text || item?.card?.oracle_text || item?.description || '');
-  if (!requiresTargeting(oracleText)) return false;
+  if (!requiresTargeting(oracleText) && !/\bdivided as you choose among [^.\n]*\btargets\b/i.test(oracleText)) return undefined;
 
   const allowedLocations = inferStackTargetLocations(oracleText);
-  if (allowedLocations.size === 0) return false;
+  if (allowedLocations.size === 0) return undefined;
 
-  return !targets.some((target: any) => stackTargetStillLegal(state, controller, target, allowedLocations));
+  // Only infer a shared restriction for a single, unambiguous noun phrase.
+  const single = (oracleText.match(/\btargets?\b/gi) ?? []).length === 1;
+  const creatureOnly = single && /\btarget creatures?(?!\s+(?:or|and\/or|cards?|spells?)\b|, (?:artifacts?|planeswalkers?))\b/i.test(oracleText);
+  return targets.filter((target: any, i: number) => {
+    const id = getStackTargetId(target);
+    const bound: AnnouncedTarget | undefined = item.oracleIrAnnouncement?.targets?.[i];
+    const announced = bound?.id === id ? bound : undefined;
+    const zone = announced?.zone;
+    if (zone && !allowedLocations.has(zone)) return false;
+    if (zone === 'battlefield' || (!zone && allowedLocations.has('battlefield'))) {
+      const perm = state.battlefield?.find((p: any) => p.id === id);
+      if (zone && !perm) return false;
+      if (perm) {
+        if (perm.phasedOut || (announced?.timestamp != null && readPermanentTimestamp(perm) !== announced.timestamp)) return false;
+        if (announced?.controllerId && perm.controller !== announced.controllerId) return false;
+        if (single && /\btarget \w+ you control\b/i.test(oracleText) && perm.controller !== controller) return false;
+        if (single && /\btarget \w+ an opponent controls\b/i.test(oracleText) && perm.controller === controller) return false;
+        const type = perm.type_line ?? perm.card?.type_line;
+        if (creatureOnly && type && !/\bcreature\b/i.test(type) && !perm.isCreature && !perm.isAnimated) return false;
+      }
+    }
+    return stackTargetStillLegal(state, controller, zone ? { id, kind: zone } : target, allowedLocations);
+  });
+}
+
+export function shouldFizzleStackSpellForMissingTargets(
+  state: any, item: any, effectiveCard: any, controller: PlayerID,
+): boolean {
+  return legalStackSpellTargets(state, item, effectiveCard, controller)?.length === 0;
 }
 
 export function moveFizzledStackSpellCard(ctx: GameContext, item: any, controller: PlayerID): void {
@@ -243,6 +272,7 @@ export function moveFizzledStackSpellCard(ctx: GameContext, item: any, controlle
   if (!card || !controller) return;
 
   if (card?.ceaseOnResolution === true || card?.ceaseOnCounter === true || item?.ceaseOnResolution === true) {
+    persistMoveResolvedInstantOrSorceryEvent(ctx, { controller, card, destination: 'ceased', stackItemId: item.id });
     debug(2, `[moveFizzledStackSpellCard] Fizzled copied spell ${card.name || 'unnamed'} ceased to exist`);
     return;
   }
@@ -261,11 +291,13 @@ export function moveFizzledStackSpellCard(ctx: GameContext, item: any, controlle
     playerZones.exile = playerZones.exile || [];
     playerZones.exile.push({ ...card, zone: 'exile' });
     playerZones.exileCount = playerZones.exile.length;
+    persistMoveResolvedInstantOrSorceryEvent(ctx, { controller, card, destination: 'exile' });
     debug(2, `[moveFizzledStackSpellCard] Fizzled graveyard-cast spell ${card.name || 'unnamed'} exiled for ${controller}`);
   } else {
     playerZones.graveyard = playerZones.graveyard || [];
     pushCardToPlayerGraveyardWithReplacements(ctx, String(controller), card, playerZones.graveyard);
     playerZones.graveyardCount = playerZones.graveyard.length;
+    persistMoveResolvedInstantOrSorceryEvent(ctx, { controller, card, destination: 'graveyard' });
     debug(2, `[moveFizzledStackSpellCard] Fizzled spell ${card.name || 'unnamed'} moved to graveyard for ${controller}`);
   }
 }

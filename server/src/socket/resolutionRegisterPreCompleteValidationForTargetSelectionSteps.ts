@@ -23,6 +23,7 @@ import {
 } from "../state/resolution/index.js";
 import { permanentsShareCardType, selectionRequiresSharedCardType } from "../rules-engine/targeting";
 import { debugWarn } from "../utils/debug.js";
+import { isSacrificeFramePrompt, validateSacrificeAnswer } from "../state/modules/oracleIrServerZoneSync-handlers/oracleIrSacrificeChoiceFrame.js";
 import {
   getPreviouslyChosenTargetsForSource,
   stepIndicatesDifferentTarget,
@@ -51,6 +52,12 @@ export function validateTargetSelectionStepsBeforeComplete(
   args: TargetSelectionPreCompleteValidationArgs,
 ): boolean {
   const { socket, step, response, cancelled, game, pid, gameId, stepId } = args;
+
+  if (isSacrificeFramePrompt(step)) {
+    if (!cancelled && pid && validateSacrificeAnswer(game.state, step, pid, response.selections)) return true;
+    socket.emit("error", { code: "INVALID_SELECTION", message: "Invalid or stale sacrifice selection" });
+    return false;
+  }
 
   // Validate before completing the step (prevents permanently completing on invalid input)
   if (step.type === ResolutionStepType.TARGET_SELECTION && !cancelled) {

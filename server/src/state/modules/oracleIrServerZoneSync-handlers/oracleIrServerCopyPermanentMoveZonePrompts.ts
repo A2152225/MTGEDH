@@ -27,6 +27,7 @@ import {
 import {
   applyCopyPermanentTriggerStep,
   copyPermanentTriggerStepNeedsTargetSelectionQueue,
+  queueOptionalSelfCopyFromControlledCreature,
 } from '../trigger-copy-permanent.js';
 import {
   isBothPlayersMayPutPermanentFromHandStep,
@@ -81,6 +82,35 @@ export function queueCopyPermanentChoicePromptsFromOracleIRResult(
         sourceId: sourcePermanentId,
       },
     );
+  }
+  queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult(ctx, _state, result, params);
+}
+
+/**
+ * "you may have it become a copy of another creature you control" (Deepfathom Echo): the executor
+ * only records the temporary effect text, so the copy target is chosen here once the may was accepted.
+ * Also called from the Effect Program bridge, which does not run applyOracleIRStepsOnServer.
+ */
+export function queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult(
+  ctx: GameContext,
+  _state: any,
+  result: OracleIRExecutionResult,
+  params: { controller: PlayerID; sourceName?: string; sourceId?: string },
+): void {
+  const gameId = String((ctx as any).gameId || '').trim();
+  if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return;
+  const sourcePermanentId = String(params.sourceId || '').trim();
+  if (!sourcePermanentId) return;
+  const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
+  const queued = new Set<string>();
+  for (const step of [...(result.appliedSteps || []), ...(result.skippedSteps || [])]) {
+    if (step.kind !== 'grant_temporary_ability') continue;
+    const stepText = [String((step as any).raw || ''), ...((step as any).effectText || [])].join(' ');
+    if (!/become(?:s)? a copy of another creature you control/i.test(stepText)) continue;
+    const queueKey = String((step as any).raw || '');
+    if (queued.has(queueKey)) continue;
+    queued.add(queueKey);
+    queueOptionalSelfCopyFromControlledCreature(ctx, params.controller, sourceName, sourcePermanentId);
   }
 }
 

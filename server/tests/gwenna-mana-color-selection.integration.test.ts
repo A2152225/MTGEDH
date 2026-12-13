@@ -164,8 +164,14 @@ describe('Gwenna mana color selection (G1 regression)', () => {
 
     const game = ensureGame(gameId)!;
     expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
-    expect((game.state as any).manaPool?.[playerId]?.green).toBe(1);
-    expect((game.state as any).manaPool?.[playerId]?.blue).toBe(1);
+    // "Spend this mana only to cast creature spells...": the mana sits in the restricted pool, not the free one.
+    const pool = (game.state as any).manaPool?.[playerId];
+    expect(pool?.green).toBe(0);
+    expect(pool?.blue).toBe(0);
+    expect(pool?.restricted).toEqual([
+      expect.objectContaining({ type: 'green', amount: 1, restriction: 'creatures', sourceName: 'Gwenna, Eyes of Gaea' }),
+      expect.objectContaining({ type: 'blue', amount: 1, restriction: 'creatures', sourceName: 'Gwenna, Eyes of Gaea' }),
+    ]);
     expect((game.state as any).priority).toBe(playerId);
   });
 });

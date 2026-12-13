@@ -150,6 +150,13 @@ export async function handleResolvedSpellCopyChoice(
   broadcastGame(io, game, gameId);
 }
 
+/** CR 707.10: choosing new targets does not reopen the number of targets or
+ * the original division. An unbound copy still uses the supplied bounds. */
+function copyTargetCount(game: any, id: string): number | undefined {
+  const copy = game.state.stack?.find((s: any) => s.id === id);
+  return copy?.oracleIrAnnouncement?.targets?.length || copy?.targets?.length || undefined;
+}
+
 /** Retarget a copied spell. */
 export async function handleRetargetSpellCopyChoice(
   _io: Server,
@@ -181,8 +188,9 @@ export async function handleRetargetSpellCopyChoice(
   }
 
   const validTargets = Array.isArray(stepData.retargetSpellCopyValidTargets) ? stepData.retargetSpellCopyValidTargets : [];
-  const minTargets = Number(stepData.retargetSpellCopyMinTargets || 1);
-  const maxTargets = Number(stepData.retargetSpellCopyMaxTargets || 1);
+  const count = copyTargetCount(game, copyStackItemId);
+  const minTargets = count ?? Number(stepData.retargetSpellCopyMinTargets || 1);
+  const maxTargets = count ?? Number(stepData.retargetSpellCopyMaxTargets || 1);
   const targetDescription = String(stepData.retargetSpellCopyTargetDescription || 'target');
 
   if (validTargets.length === 0) {
@@ -245,8 +253,9 @@ export async function handleRetargetAbilityCopyChoice(
   }
 
   const validTargets = Array.isArray(stepData.retargetAbilityCopyValidTargets) ? stepData.retargetAbilityCopyValidTargets : [];
-  const minTargets = Number(stepData.retargetAbilityCopyMinTargets || 1);
-  const maxTargets = Number(stepData.retargetAbilityCopyMaxTargets || 1);
+  const count = copyTargetCount(game, copyStackItemId);
+  const minTargets = count ?? Number(stepData.retargetAbilityCopyMinTargets || 1);
+  const maxTargets = count ?? Number(stepData.retargetAbilityCopyMaxTargets || 1);
   const targetDescription = String(stepData.retargetAbilityCopyTargetDescription || 'target');
   const targetTypes = Array.isArray(stepData.retargetAbilityCopyTargetTypes) ? stepData.retargetAbilityCopyTargetTypes : ['ability_target'];
 

@@ -91,10 +91,12 @@ describe('trigger tap and untap oracle IR fallback', () => {
     });
 
     const steps = ResolutionQueueManager.getStepsForPlayer(gameId, p1);
-    const tapStep = steps.find(step => step.type === ResolutionStepType.TAP_UNTAP_TARGET);
+    // Targeted tap/untap goes through the generic IR target prompt, which resumes the tap_or_untap step.
+    const tapStep = steps.find(step => step.type === ResolutionStepType.TARGET_SELECTION);
     expect(tapStep).toBeTruthy();
-    expect((tapStep as any)?.action).toBe('tap');
-    expect((tapStep as any)?.targetCount).toBe(1);
+    expect(JSON.parse(String((tapStep as any)?.oracleIrChoiceStepJson || '[]'))[0]).toMatchObject({ kind: 'tap_or_untap', mode: 'tap' });
+    expect((tapStep as any)?.minTargets).toBe(1);
+    expect((tapStep as any)?.maxTargets).toBe(1);
     expect(Boolean((game.state as any).battlefield[0]?.tapped)).toBe(false);
   });
 });

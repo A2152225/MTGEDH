@@ -18,6 +18,7 @@ export async function applyDeferredCounterRemovals(
   permanentId: string,
   permanent: any,
   entries: ReadonlyArray<CounterRemovalEntry>,
+  saver: 'updateCounters' | 'activateBattlefieldAbility' = 'updateCounters',
 ): Promise<RemovedCounterEvidence[]> {
   const removed: RemovedCounterEvidence[] = [];
   for (const entry of entries) {
@@ -34,7 +35,9 @@ export async function applyDeferredCounterRemovals(
         gameId,
       } as any;
       const { updateCounters } = await import('../../state/modules/counters_tokens.js');
-      updateCounters(ctx, String(permanentId), { [counterType]: -count });
+      updateCounters(ctx, String(permanentId), { [counterType]: -count }, {
+        skipEventPersistence: saver === 'activateBattlefieldAbility',
+      });
     } catch {
       // best-effort direct mutation fallback
       permanent.counters = permanent.counters || {};

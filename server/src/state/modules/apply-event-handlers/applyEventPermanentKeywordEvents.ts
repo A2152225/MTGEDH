@@ -4,7 +4,7 @@
 // Cluster: Goad, ward prompts/payment, crew, station, enlist, exert and room door choices.
 // Public entry: applyPermanentKeywordEvents(ctx, e) -> true when it handled the event.
 //
-// Handles: goadPermanent, battlefieldPermanentPatch, targetSelectionWardPrompt, wardPaymentResolve, targetSelectionTapUntapPrompt, crewVehicle, station_activated, enlist, exertChoice, roomDoorChoice
+// Handles: goadPermanent, manaSourcePaymentTap, battlefieldPermanentPatch, targetSelectionWardPrompt, wardPaymentResolve, targetSelectionTapUntapPrompt, crewVehicle, station_activated, enlist, exertChoice, roomDoorChoice
 import type { GameContext } from "../../context";
 import type { PlayerID, GameEvent } from "../../types";
 import { nextTurnNumberForPlayer } from "../../../../../rules-engine/src/goadNextTurn.js";
@@ -61,6 +61,27 @@ export function applyPermanentKeywordEvents(ctx: GameContext, e: GameEvent): boo
           ctx.bumpSeq();
         } catch (err) {
           debugWarn(1, 'applyEvent(goadPermanent): failed', err);
+        }
+        break;
+      }
+
+      case "manaSourcePaymentTap": {
+        // Lands tapped (or mana sources sacrificed) to pay a cost from available sources; a refund untaps them.
+        // Saved by payManaCostWithAvailableSources / refundGenericManaPayment (manaSourcePaymentPersistence.ts).
+        try {
+          const ids = (value: unknown): string[] => (Array.isArray(value) ? value : []).map((id) => String(id || '').trim()).filter(Boolean);
+          const setTapped = (permanentId: string, tapped: boolean) => {
+            const permanent = (ctx.state.battlefield as any[]).find((p: any) => String(p?.id || '') === permanentId);
+            if (permanent) permanent.tapped = tapped;
+          };
+          for (const permanentId of ids((e as any).tappedPermanentIds)) setTapped(permanentId, true);
+          for (const permanentId of ids((e as any).untappedPermanentIds)) setTapped(permanentId, false);
+          for (const permanentId of ids((e as any).sacrificedPermanentIds)) {
+            movePermanentToGraveyard(ctx as any, permanentId, true);
+          }
+          ctx.bumpSeq();
+        } catch (err) {
+          debugWarn(1, 'applyEvent(manaSourcePaymentTap): failed', err);
         }
         break;
       }

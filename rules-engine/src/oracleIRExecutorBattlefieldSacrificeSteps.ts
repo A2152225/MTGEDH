@@ -10,11 +10,10 @@ import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundId
 import { buildContextualBattlefieldTargetIds } from './oracleIRExecutorBattlefieldContextualTargets';
 import { evaluateBattlefieldObjectCondition } from './oracleIRExecutorBattlefieldDelayedActionHelpers';
 import { parseSimplePermanentTypeFromText } from './oracleIRExecutorBattlefieldParser';
-import {
-  oracleIrBattlefieldRemovalOptions,
-} from './oracleIRExecutorBattlefieldRemovalHelpers';
 import { collectSacrificeChoiceBoundIds } from './oracleIRExecutorBattlefieldSacrificeChoiceBoundIds';
 import { sacrificeStepResult } from './oracleIRExecutorBattlefieldSacrificeStepResult';
+import { planSacrificeChoices } from './oracleIRSacrificeChoiceSlots';
+import { createResolutionInputs } from './oracleIRResolutionSlots';
 import { isNamedSelfSacrificeReference } from './oracleIRExecutorBattlefieldStackExileHelpers';
 import {
   basePowerOrToughnessAtMostLimit,
@@ -25,11 +24,7 @@ import {
   resolveAttachmentReferencePermanents,
   sacrificeRequiresAttackingCreature,
 } from './oracleIRExecutorBattlefieldSacrificeWhat';
-import {
-  finalizeBattlefieldRemoval,
-  permanentMatchesType,
-} from './oracleIRExecutorBattlefieldOps';
-import { createLastKnownPermanentSnapshot } from './oracleIRExecutorLastKnownInfo';
+import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { trySpecialSacrificeStep } from './oracleIRExecutorSpecialTargetHandlers';
@@ -198,15 +193,7 @@ function applySacrificeStepUnprotected(
         reason: 'no_deterministic_target',
       };
     }
-    const removedIds = new Set<string>([String((enchantedPermanent as any)?.id || '').trim()].filter(Boolean));
-    const kept = battlefield.filter(perm => !removedIds.has(String((perm as any)?.id || '').trim()));
-    const result = finalizeBattlefieldRemoval(state, [enchantedPermanent], removedIds, kept, 'graveyard', 'sacrificed', oracleIrBattlefieldRemovalOptions(ctx, 'sacrifice'));
-    return sacrificeStepResult(ctx, {
-      applied: true,
-      state: result.state,
-      log: result.log,
-      lastSacrificedPermanents: [createLastKnownPermanentSnapshot(enchantedPermanent)],
-    });
+    return sacrificeStepResult(ctx, state, [enchantedPermanent]);
   }
 
   const controllerSacrificesMatch = String(step.raw || '').match(
@@ -226,15 +213,7 @@ function applySacrificeStepUnprotected(
       };
     }
 
-    const removedIds = new Set<string>([String((creature as any)?.id || '').trim()].filter(Boolean));
-    const kept = battlefield.filter(perm => !removedIds.has(String((perm as any)?.id || '').trim()));
-    const result = finalizeBattlefieldRemoval(state, [creature], removedIds, kept, 'graveyard', 'sacrificed', oracleIrBattlefieldRemovalOptions(ctx, 'sacrifice'));
-    return sacrificeStepResult(ctx, {
-      applied: true,
-      state: result.state,
-      log: result.log,
-      lastSacrificedPermanents: [createLastKnownPermanentSnapshot(creature)],
-    });
+    return sacrificeStepResult(ctx, state, [creature]);
   }
 
   const sacrificeWhatTextEarly = extractSacrificeWhatText(step);
@@ -269,17 +248,7 @@ function applySacrificeStepUnprotected(
       };
     }
 
-    const removedIds = new Set(
-      selected.map((perm: any) => String((perm as any)?.id || '').trim()).filter(Boolean),
-    );
-    const kept = battlefield.filter(perm => !removedIds.has(String((perm as any)?.id || '').trim()));
-    const result = finalizeBattlefieldRemoval(state, selected, removedIds, kept, 'graveyard', 'sacrificed', oracleIrBattlefieldRemovalOptions(ctx, 'sacrifice'));
-    return sacrificeStepResult(ctx, {
-      applied: true,
-      state: result.state,
-      log: result.log,
-      lastSacrificedPermanents: selected.map(createLastKnownPermanentSnapshot),
-    });
+    return sacrificeStepResult(ctx, state, selected);
   }
 
   const players = resolvePlayers(state, step.who, ctx);
@@ -326,22 +295,34 @@ function applySacrificeStepUnprotected(
         options: { classification: 'player_choice' },
       };
     }
-    const removedIds = new Set(
-      toSacrifice.map((perm: any) => String((perm as any)?.id || '').trim()).filter(Boolean)
-    );
-    const kept = battlefield.filter(perm => !removedIds.has(String((perm as any)?.id || '').trim()));
-    const result = finalizeBattlefieldRemoval(state, toSacrifice, removedIds, kept, 'graveyard', 'sacrificed', oracleIrBattlefieldRemovalOptions(ctx, 'sacrifice'));
-    return sacrificeStepResult(ctx, {
-      applied: true,
-      state: result.state,
-      log: result.log,
-      lastSacrificedPermanents: toSacrifice.map(createLastKnownPermanentSnapshot),
-    });
+    return sacrificeStepResult(ctx, state, toSacrifice);
   }
 
-  const parsed = parseSacrificeWhat(sacrificeWhat);
+  const stepIndex = ctx.currentStepIndex ?? 0;
+  // Only the queue assigns a durable identity to a new prompt chain. A probe
+  // with no submitted slots can complete only if every choice is forced.
+  const plan = ctx.interactivePlayerChoices
+    ? planSacrificeChoices(state, step, ctx, ctx.resolutionInputs ?? createResolutionInputs('probe'), stepIndex)
+    : null;
+  if (plan?.status === 'pending') {
+    return {
+      applied: false,
+      message: `Choose permanents to sacrifice: ${step.raw}`,
+      reason: 'player_choice_required',
+      options: { classification: 'player_choice', metadata: { sacrificeChoiceIndex: stepIndex } },
+    };
+  }
+  if (plan?.status === 'stale') {
+    return {
+      applied: false,
+      message: `Sacrifice choices changed for ${plan.playerId}`,
+      reason: 'impossible_action',
+      options: { classification: 'invalid_input' },
+    };
+  }
+  const parsed = plan ? null : parseSacrificeWhat(sacrificeWhat);
   const namedSelfReference = isNamedSelfSacrificeReference(sacrificeWhat, ctx);
-  if (!parsed && !namedSelfReference) {
+  if (!plan && !parsed && !namedSelfReference) {
     return {
       applied: false,
       message: `Skipped sacrifice (unsupported object selector): ${step.raw}`,
@@ -350,6 +331,10 @@ function applySacrificeStepUnprotected(
   }
 
   const toRemove: BattlefieldPermanent[] = [];
+  if (plan) {
+    const byId = new Map(battlefield.map(permanent => [permanent.id, permanent]));
+    for (const id of plan.selectedIds) toRemove.push(byId.get(id)!);
+  }
   let needsChoice = false;
   const sourceId = String(ctx.sourceId || '').trim();
 
@@ -380,7 +365,7 @@ function applySacrificeStepUnprotected(
     });
   };
 
-  if (namedSelfReference || parsed?.mode === 'self') {
+  if (!plan && (namedSelfReference || parsed?.mode === 'self')) {
     const selfPermanent = sourceId
       ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === sourceId)
       : undefined;
@@ -695,22 +680,7 @@ function applySacrificeStepUnprotected(
     }
   }
 
-  const lastSacrificedPermanents = toRemove.map(permanent => createLastKnownPermanentSnapshot(permanent));
-  const sacrificedCreaturesPowerTotal = lastSacrificedPermanents.reduce((sum, permanent) => {
-    if (!permanent.typeLine.includes('creature')) return sum;
-    return sum + (permanent.power ?? 0);
-  }, 0);
-
-  const removedIds = new Set<string>(toRemove.map(p => p.id));
-  const kept = battlefield.filter(p => !removedIds.has(p.id));
-  const result = finalizeBattlefieldRemoval(state, toRemove, removedIds, kept, 'graveyard', 'sacrificed', oracleIrBattlefieldRemovalOptions(ctx, 'sacrifice'));
-
-  return sacrificeStepResult(ctx, {
-    applied: true,
-    state: result.state,
-    log: result.log,
-    lastSacrificedCreaturesPowerTotal: Math.max(0, sacrificedCreaturesPowerTotal),
-    lastSacrificedPermanents,
-    ...(/^any number of\b/i.test(sacrificeWhatText) ? { count: toRemove.length } : {}),
-  });
+  // "Sacrifice any number of ..." resolved from bound ids (no prompt plan) still counts what was chosen.
+  const anyNumberChoice = parsed?.mode === 'choice_required' && /^any number of\b/i.test(sacrificeWhatText);
+  return sacrificeStepResult(ctx, state, toRemove, !!plan || anyNumberChoice);
 }

@@ -66,9 +66,11 @@ export function buildResolvedSpellCopySnapshot(
     copiedCard.castWithAbility = undefined;
   }
 
+  const id = uid('copied_spell');
   return {
     ...item,
-    id: uid('copied_spell'),
+    id,
+    ...(item?.oracleIrAnnouncement ? { oracleIrAnnouncement: { ...item.oracleIrAnnouncement, frameId: id } } : {}),
     type: String(item?.type || 'spell'),
     controller: String(controller || item?.controller || ''),
     targets: Array.isArray(item?.targets)
@@ -111,9 +113,11 @@ export function buildResolvedAbilityCopySnapshot(
   controller: PlayerID,
 ): any {
   const copiedFromStackItemId = String(item?.id || '').trim();
+  const id = uid('copied_ability');
   return {
     ...item,
-    id: uid('copied_ability'),
+    id,
+    ...(item?.oracleIrAnnouncement ? { oracleIrAnnouncement: { ...item.oracleIrAnnouncement, frameId: id } } : {}),
     type: String(item?.type || 'ability'),
     controller: String(controller || item?.controller || ''),
     targets: Array.isArray(item?.targets)

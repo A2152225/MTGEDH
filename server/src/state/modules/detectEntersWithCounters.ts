@@ -20,6 +20,8 @@ export function detectEntersWithCounters(card: any, wasKicked?: boolean): Record
   let match;
   counterPattern.lastIndex = 0;
   while ((match = counterPattern.exec(oracleText)) !== null) {
+    // A cast-trigger outcome supplies the entire amount, including zero.
+    if (/^\s*for each\b[^.\n]*\bthis way\b/.test(oracleText.slice(counterPattern.lastIndex))) continue;
     const matchKey = `${match.index}-${match[0].length}`;
     if (matchedRanges.has(matchKey)) continue;
     matchedRanges.add(matchKey);

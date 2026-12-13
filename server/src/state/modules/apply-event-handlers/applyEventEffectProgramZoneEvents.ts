@@ -4,7 +4,7 @@
 // Cluster: Effect-program driven zone moves and resolved instant/sorcery placement.
 // Public entry: applyEffectProgramZoneEvents(ctx, e) -> true when it handled the event.
 //
-// Handles: moveResolvedInstantOrSorcery, effectProgramZoneMove, putCardFromHandOntoBattlefield
+// Handles: setStackEntryCounters, moveResolvedInstantOrSorcery, effectProgramZoneMove, putCardFromHandOntoBattlefield
 import type { GameContext } from "../../context";
 import type { GameEvent } from "../../types";
 import { pushCardToPlayerGraveyardWithReplacements } from "../graveyardEntryUtils.js";
@@ -24,6 +24,12 @@ import { queueParsedSubjectEvent } from '../triggerEmissionFamilyUtils.js';
 
 export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): boolean {
   switch (e.type) {
+      case "setStackEntryCounters": {
+        const { stackItemId, counters } = e as GameEvent & { stackItemId: string; counters: Record<string, number> };
+        const spell = ctx.state.stack?.find(item => item.id === stackItemId && item.type === 'spell');
+        if (spell) Object.assign(spell, { entersBattlefieldWithCounters: { ...counters } });
+        break;
+      }
 
       case "moveResolvedInstantOrSorcery": {
         try {
@@ -37,8 +43,10 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
           if (!controller || !cardId) break;
 
           const stack = Array.isArray(ctx.state.stack) ? ctx.state.stack : [];
+          // A spell copy and its parent can have the same physical card ID.
+          const stackItemId = String((e as any).stackItemId || '');
           const stackIndex = stack.findIndex(
-            (entry: any) => entry && String(entry?.card?.id || '') === cardId,
+            (entry: any) => stackItemId ? entry?.id === stackItemId : String(entry?.card?.id || '') === cardId,
           );
           if (stackIndex !== -1) {
             stack.splice(stackIndex, 1);
@@ -150,13 +158,21 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
 
           let card: any = cardSnapshot ? { ...cardSnapshot } : (removedStackCard ? { ...removedStackCard } : null);
 
-          if (fromZone === 'battlefield' && fromPermanentId) {
+          if (fromZone === 'battlefield' && (fromPermanentId || cardId)) {
             const battlefield = Array.isArray(ctx.state.battlefield) ? ctx.state.battlefield : [];
-            const permIndex = battlefield.findIndex((perm: any) => perm && String(perm.id || '') === fromPermanentId);
+            // Some builders (move_zone with a library-placement choice) name no permanent id; fall back to the card id,
+            // which is the permanent id or the id of the card on it.
+            const permIndex = battlefield.findIndex((perm: any) => perm && (fromPermanentId
+              ? String(perm.id || '') === fromPermanentId
+              : String(perm.id || '') === cardId || String(perm.card?.id || '') === cardId));
             if (permIndex !== -1) {
               const [permanent] = battlefield.splice(permIndex, 1);
               if (!card && permanent?.card) {
                 card = { ...permanent.card };
+              } else if (card && permanent?.card?.id && String(card.id || '') === String(permanent.id || '')
+                && String(permanent.card.id) !== String(card.id)) {
+                // The saved snapshot carried the permanent id; the card that lands in the next zone keeps its own id.
+                card = { ...card, id: permanent.card.id };
               }
             }
           } else if (fromZone === 'library') {
@@ -238,7 +254,13 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
                 : ((ctx.state as any).battlefield = []);
               const typeLine = String(card.type_line || '').toLowerCase();
               const isCreature = typeLine.includes('creature');
-              const faceDown = isFaceDownBattlefieldPermanentFlags(e, card);
+              const arrival = (e as any).arrivalPermanent && typeof (e as any).arrivalPermanent === 'object'
+                && !Array.isArray((e as any).arrivalPermanent)
+                ? { ...((e as any).arrivalPermanent as Record<string, unknown>) }
+                : null;
+              const arrivalCard = arrival && arrival.card && typeof arrival.card === 'object' ? arrival.card as any : null;
+              if (arrival) delete arrival.card;
+              const faceDown = isFaceDownBattlefieldPermanentFlags(e, card, arrival);
               const enteredBySourceId = String((e as any).effectProgramSourceId || (e as any).oracleIrSourceId || '').trim();
               battlefield.push({
                 id: permanentId,
@@ -247,11 +269,13 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
                 owner: String((e as any).ownerId || (e as any).fromPlayerId || playerId).trim() || playerId,
                 tapped: (e as any).tapped === true || (e as any).entersTapped === true,
                 counters: {},
-                faceDown: faceDown || undefined,
+                faceDown: (arrival ? arrival.faceDown === true : faceDown) || undefined,
                 basePower: isCreature ? parsePT(card.power) : undefined,
                 baseToughness: isCreature ? parsePT(card.toughness) : undefined,
-                summoningSickness: isCreature,
-                card: { ...card, zone: 'battlefield' },
+                summoningSickness: isCreature || Boolean(arrivalCard),
+                // Entered-tapped / face-down / printed-stat state saved with the arrival (oracleIRReplayZoneDepartures.ts).
+                ...(arrival || {}),
+                card: { ...(arrivalCard || card), zone: 'battlefield' },
               } as any);
               stampPermanentEntryTimestamp(ctx.state, battlefield[battlefield.length - 1]);
             }
@@ -292,6 +316,10 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
             if (!destList.some((entry: any) => entry && String(entry.id || '') === String(card.id || ''))) {
               if (toZone === 'graveyard' && fromZone === 'battlefield' && card?.isToken === true) {
                 // Tokens cease to exist off the battlefield. The splice above is the replay.
+              } else if (e.committedRemoval === 'sacrifice' || e.committedRemoval === 'destroy' || e.committedRemoval === 'move') {
+                // These are committed destinations, not fresh replacement or
+                // trigger proposals against a partially removed battlefield.
+                destList.push({ ...card, zone: toZone });
               } else if (toZone === 'graveyard') {
                 pushCardToPlayerGraveyardWithReplacements(ctx as any, playerId, card, destList, {
                   deferGraveyardTriggers: (e as any).skipGraveyardEntryTriggers === true,
@@ -389,7 +417,7 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
                 id: permanentId,
                 controller: playerId,
                 owner: playerId,
-                tapped: tappedAndAttacking,
+                tapped: tappedAndAttacking || (e as any).tapped === true,
                 counters: {},
                 faceDown: faceDown || undefined,
                 basePower: isCreature ? parsePT(card.power) : undefined,

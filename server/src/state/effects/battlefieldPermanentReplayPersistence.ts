@@ -6,6 +6,12 @@ import { debugWarn } from '../../utils/debug.js';
 /** Fields captured for undo/replay when Oracle IR mutates existing permanents. */
 export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'controller',
+  // Oracle IR writes all three damage aliases together, plus source attribution.
+  'damageMarked',
+  'markedDamage',
+  'damage',
+  'damageSourceIds',
+  'markedDamageBySource',
   'isSuspected',
   'harnessed',
   'tapped',
@@ -31,6 +37,21 @@ export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'goaded',
   'amplifyRevealed',
   'optionalDrawStepSkipTurn',
+  // 'becomes' / 'is a ... in addition' / monstrosity: the permanent's own type, colors and printed-stat overrides.
+  'grantedTypes',
+  'subtypes',
+  'type_line',
+  'colors',
+  'basePower',
+  'baseToughness',
+  'power',
+  'toughness',
+  'isMonstrous',
+  'monstrous',
+  // 'becomes an Aura with enchant ...' and attach effects.
+  'attachedTo',
+  'isAura',
+  'enchantTarget',
 ] as const;
 
 /** Default fields for Critical undo/replay gap #2 (temp P/T / until-EOT abilities). */
@@ -202,6 +223,11 @@ export function applyBattlefieldPermanentReplayPatch(permanent: any, patch: Batt
       continue;
     }
     permanent[field] = clonePatchValue(value);
+  }
+
+  // Type-line readers use the card object; a 'becomes' override writes both, so replay does too.
+  if (typeof (patch as any).type_line === 'string' && permanent.card && typeof permanent.card === 'object') {
+    permanent.card = { ...permanent.card, type_line: (patch as any).type_line };
   }
 
   delete permanent.effectivePower;

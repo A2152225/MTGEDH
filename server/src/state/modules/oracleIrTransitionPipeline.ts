@@ -25,7 +25,48 @@ import { movePermanentToExile, movePermanentToGraveyard } from './counters_token
 import { movePermanentToHand } from './zones-handlers/zonesMovePermanentToHand.js';
 import { movePermanentToLibrary } from './zones-handlers/zonesMovePermanentToLibrary.js';
 import { inferCommanderExileFollowup } from './commanderExileFollowup.js';
-import { calculateModifiedDamage, resolveOpponentDirectedDamage } from './game-state-effects.js';
+import { calculateModifiedDamage, millSpecifiedPlayers, resolveOpponentDirectedDamage } from './game-state-effects.js';
+
+/**
+ * Mills owed by a prevented-and-replaced damage event (Mindskinner). The executor swaps its own state
+ * copy in after the pass, so milling during interception is overwritten; the server drains these after the swap.
+ */
+export function drainPendingOpponentDamageMills(ctx: GameContext): void {
+  const pending = (ctx as unknown as { pendingOpponentDamageMills?: { targets: string[]; amount: number }[] }).pendingOpponentDamageMills;
+  if (!pending || pending.length === 0) return;
+  (ctx as unknown as { pendingOpponentDamageMills?: unknown }).pendingOpponentDamageMills = undefined;
+  for (const entry of pending) {
+    const milledByPlayer = millSpecifiedPlayers(ctx, entry.targets, entry.amount);
+    // Reload replays saved events only, so each mill is saved; the tag keeps it from closing an open prompt.
+    const gameId = String((ctx as unknown as { gameId?: string }).gameId || '').trim();
+    if (gameId && gameId !== 'unknown' && !(ctx as unknown as { isReplaying?: boolean }).isReplaying) {
+      for (const milled of milledByPlayer) {
+        try {
+          const seq = (ctx as any).seq;
+          appendEvent(gameId, Number(seq?.value ?? seq ?? (ctx as any).state?.seq ?? 0), 'mill', {
+            playerId: milled.opponentId,
+            count: milled.milled,
+            ...(milled.cardIds ? { cardIds: milled.cardIds } : {}),
+            oracleIrReplayMutation: true,
+          });
+          if (typeof (ctx as any).bumpSeq === 'function') (ctx as any).bumpSeq();
+        } catch {
+          // Persistence failure must not abort resolution; the live state is already updated.
+        }
+      }
+    }
+    // The post-IR zone sync copies the executor's player rows back over zones and libraries, so mirror the mill there.
+    const state = (ctx as unknown as { state?: { players?: any[]; zones?: Record<string, any> } }).state;
+    for (const targetId of entry.targets) {
+      const row = (state?.players || []).find((p) => String(p?.id || '') === targetId);
+      if (!row) continue;
+      const library = (ctx as unknown as { libraries?: Map<string, unknown[]> }).libraries?.get?.(targetId);
+      if (Array.isArray(library)) row.library = [...library];
+      const graveyard = state?.zones?.[targetId]?.graveyard;
+      if (Array.isArray(graveyard)) row.graveyard = [...graveyard];
+    }
+  }
+}
 
 export interface OracleIRTransitionInterceptorOptions {
   readonly interactivePlayerChoices: boolean;
@@ -253,7 +294,12 @@ function applyOraclePatternDamageAmountReplacements(
       damageAmount: amount,
       sourceCard: (sourcePermanent as { card?: unknown } | undefined)?.card,
       sourcePermanentId: sourceId || undefined,
+      executeMills: !ctx,
     });
+    if (ctx && preventMill.millAmount && preventMill.millTargets) {
+      const holder = ctx as unknown as { pendingOpponentDamageMills?: { targets: string[]; amount: number }[] };
+      (holder.pendingOpponentDamageMills ||= []).push({ targets: preventMill.millTargets, amount: preventMill.millAmount });
+    }
     if (preventMill.prevented) {
       return {
         applied: true,

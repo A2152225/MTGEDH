@@ -573,6 +573,7 @@ export function startOracleEffectProgramOnServer(
       },
       oracleIrBridge: {
         irCtx: serverIrCtx,
+        selectedModeIds: params.executionOptions?.selectedModeIds,
         controller: resolvedController as any,
         sourceName: params.sourceName,
         sourceId: params.sourceId,

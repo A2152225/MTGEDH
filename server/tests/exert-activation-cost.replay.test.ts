@@ -336,8 +336,8 @@ describe('activated exert costs replay coverage', () => {
         opponentId,
         'Target Creature',
         '',
-        1,
-        1,
+        2,
+        2,
       ),
     ];
 

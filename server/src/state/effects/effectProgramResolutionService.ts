@@ -11,7 +11,8 @@ import {
 } from '../../../../rules-engine/src/effectProgram.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { ResolutionStep, ResolutionStepResponse } from '../resolution/index.js';
-import { ResolutionQueueManager } from '../resolution/index.js';
+import { ResolutionQueueManager, ResolutionStepType } from '../resolution/index.js';
+import { appendEvent } from '../../db/index.js';
 import {
   appendEffectProgramPromptEvent,
   createEffectProgramChoiceResponse,
@@ -21,6 +22,7 @@ import {
   readEffectProgramQueueMetadata,
 } from './effectProgramQueueAdapter.js';
 import { restoreEffectProgramRuntimeForPendingStep } from './effectProgramReplayRestore.js';
+import { outcomePromptPayload } from './effectProgramOutcomeContinuation.js';
 import {
   isOptionalEffectProgramChoiceStep,
   resolveOptionalAutoChoice,
@@ -230,6 +232,17 @@ export function resumeEffectProgramResolution(args: ResumeEffectProgramResolutio
   recordDilemmaFacedForModeChoice(args.game, args.step, choiceResponse);
   const runtime = bindEffectProgramChoiceResponse(stored.runtime, choiceResponse, metadata.effectProgramBindingKey);
 
+  // A player selection has no optional yes/no event. Record the answer before
+  // its mutations so undo can return to the prompt, even for zero damage.
+  if (stored.oracleIrBridge && args.step.type === ResolutionStepType.PLAYER_CHOICE
+    && args.gameId && args.gameId !== 'unknown' && !args.game?.isReplaying && args.persistPrompt !== false) {
+    appendEvent(args.gameId, Number(args.game?.seq?.value ?? args.game?.state?.seq ?? 0), 'oracleIrObjectChoiceResolve', {
+      resolvedStepId: args.step.id, playerId: args.response.playerId, frameId: metadata.effectProgramId,
+      bindingKey: metadata.effectProgramBindingKey, selectedIds: choiceResponse.selections,
+      cancelled: args.response.cancelled,
+    });
+  }
+
   return continueEffectProgramResolution({
     game: args.game,
     gameId: args.gameId,
@@ -420,7 +433,9 @@ function continueEffectProgramResolution(args: {
     }
 
     if (args.persistPrompt) {
-      appendEffectProgramPromptEvent(args.game, args.gameId, queuedStep);
+      appendEffectProgramPromptEvent(args.game, args.gameId, queuedStep, {
+        additionalPayload: outcomePromptPayload(queuedStep, runResult.pendingChoice.runtime, args.oracleIrBridge),
+      });
     }
 
     return {

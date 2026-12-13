@@ -16,6 +16,7 @@ import {
   applySourceSituationCounters, primaryFace, refillManaPool, seedSituationStack, sourcePermanent, SWEEP_P1, SWEEP_P2,
   SWEEP_SOURCE_CARD_ID, type SweepCard,
 } from './sweepBoard.js';
+import { applyDyingCounters } from './sweepBoardDyingCounterSeeds.js';
 import { closeSweepTable, openSweepTable, type SweepTable } from './sweepHarness.js';
 import {
   apply, calibratedNoise, changeVerdict, errorText, failureVerdict, meaningfulWeak, phase, runAction,
@@ -206,8 +207,12 @@ async function deathPhase(table: SweepTable, text: string, name: string, out: Sw
     return;
   }
   resetBetweenPhases(table);
-  const run = await runAction(table, () => table.game.movePermanentToGraveyard(String(perm.id), true), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
+  const seeded = applyDyingCounters(perm, line);
+  const run = await runAction(table, () => table.game.movePermanentToGraveyard(String(perm.id), true), {
+    ignoreCardIds: [SWEEP_SOURCE_CARD_ID], resolveIgnoreCardIds: [],
+  });
   const outcome = phase('death', 'dies_trigger', line, run);
+  if (Object.keys(seeded).length > 0) outcome.notes.push(`seeded_dying_counters:${JSON.stringify(seeded)}`);
   out.push(apply(outcome, failureVerdict(run) || changeVerdict(run.diff, [...run.settle.castPrompts, ...run.settle.resolvePrompts])));
 }
 

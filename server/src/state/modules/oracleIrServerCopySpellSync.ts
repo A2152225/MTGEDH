@@ -478,7 +478,8 @@ function appendCopyTriggeredSpellResolveEvent(
   }
 }
 
-function queueSpellCopyRetargetChoice(
+/** Offers the copy's controller a retarget prompt (also used for storm/replicate keyword copies). */
+export function queueSpellCopyRetargetChoice(
   ctx: GameContext,
   params: {
     controller: PlayerID;

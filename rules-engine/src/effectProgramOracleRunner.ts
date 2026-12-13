@@ -1,6 +1,8 @@
 import type { GameState } from '../../shared/src';
 import { ChoiceEventType, type ChoiceOption, type TargetSelectionEvent } from './choiceEventsTypes';
 import { applyOracleIRStepsToGameState } from './oracleIRExecutor';
+import { bindProgramOutcome, programAntecedent } from './effectProgramOracleRunner-handlers/effectProgramOracleRunnerOutcomes';
+import type { OracleEffectStepThisWayBinding } from './oracleIRThisWayBinding';
 import {
   applyGrantGraveyardPermissionStep,
   applyModifyGraveyardPermissionsStep,
@@ -149,13 +151,16 @@ export function createOracleIRCommandHandler(
       return graveyardPermissionModifierResult;
     }
 
+    const executionCtx = createOracleIRContextWithEffectProgramBindings(ctx, runtime);
+    const original: OracleEffectStep & OracleEffectStepThisWayBinding = oracleCommand.step;
+    const index = programAntecedent(runtime, original.thisWayAntecedentStepIndex);
     const execution = applyOracleIRStepsToGameState(
       state,
-      [oracleCommand.step],
-      createOracleIRContextWithEffectProgramBindings(ctx, runtime),
+      [index === original.thisWayAntecedentStepIndex ? original : { ...original, thisWayAntecedentStepIndex: index }],
+      executionCtx,
       createOracleIROptionsWithEffectProgramBindings(options, runtime, step)
     );
-    const bindings: Record<string, unknown> = {};
+    const bindings = bindProgramOutcome(runtime, executionCtx, original, execution);
     if (execution.lastStepOutcome) {
       bindings[LAST_ACTION_OUTCOME_BINDING] = execution.lastStepOutcome;
     }
@@ -279,6 +284,7 @@ export function createOracleIREffectProgramHandlers(
       const executionCtx = createOracleIRContextWithEffectProgramBindings(ctx, args.runtime);
       const evaluation = evaluateConditionalWrapperCondition({
         condition: args.step.condition as any,
+        thisWayAntecedentStepIndex: programAntecedent(args.runtime, args.step.thisWayAntecedentStepIndex),
         nextState: args.state,
         controllerId: ctx.controllerId,
         ctx: executionCtx,

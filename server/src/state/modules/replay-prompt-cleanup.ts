@@ -318,14 +318,13 @@ export function replayEnsureAsEntersPermanentFromPromptSteps(
 
   const candidateIds = new Set<string>();
   const fallback = String(fallbackSourceId || '').trim();
-  // A spell-copy retarget prompt means the copy is still on the stack; it has not entered.
-  const onlyRetargetSteps = (queuedSteps || []).length > 0
-    && (queuedSteps || []).every((step: any) => step?.retargetSpellCopy === true);
-  if (fallback && !onlyRetargetSteps) candidateIds.add(fallback);
+  // Neither retargeting nor a cast-trigger choice implies permanent entry.
+  const beforeEntry = (step: any) => step?.retargetSpellCopy === true || !!step?.oracleIrSacrificeFrame;
+  if (fallback && (!queuedSteps?.length || !queuedSteps.every(beforeEntry))) candidateIds.add(fallback);
 
   for (const step of queuedSteps || []) {
     if (!step || typeof step !== 'object') continue;
-    if ((step as any).retargetSpellCopy === true) continue;
+    if (beforeEntry(step)) continue;
     const stepType = String((step as any).type || '').trim().toLowerCase();
     if (!AS_ENTERS_CHOICE_STEP_TYPES.has(stepType)) continue;
     const permanentId = String((step as any).permanentId || '').trim();

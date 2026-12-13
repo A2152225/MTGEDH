@@ -38,10 +38,16 @@ function recordLegacyTriggerHandled(
   recordLegacyTriggerHandlerTelemetry(ctx, sourceName, effectText, handlerFamily, legacyHandler);
 }
 
-function emitFirebendingResolved(ctx: GameContext, controller: PlayerID, triggerItem: any): void {
+function redManaInPool(ctx: GameContext, controller: PlayerID): number {
+  return Number((ctx as any).state?.manaPool?.[String(controller)]?.red) || 0;
+}
+
+/** The firebending trigger's own "Add {R}..." step may already have produced the mana; add only what is missing. */
+function emitFirebendingResolved(ctx: GameContext, controller: PlayerID, triggerItem: any, redBefore: number): void {
   if (String(triggerItem?.triggerType || '').toLowerCase() !== 'firebending') return;
   const amount = Number(triggerItem?.value?.amount ?? triggerItem?.effectData?.amount) || 0;
-  addFirebendingMana((ctx as any).state, String(controller), amount);
+  const alreadyAdded = Math.max(0, redManaInPool(ctx, controller) - redBefore);
+  addFirebendingMana((ctx as any).state, String(controller), Math.max(0, amount - alreadyAdded));
   processDetectedFirebendingResolvedTriggers(ctx, {
     playerId: String(controller),
     sourcePermanentId: String(triggerItem?.permanentId || triggerItem?.source || ''),
@@ -141,6 +147,7 @@ export function executeTriggerEffect(
     return;
   }
 
+  const firebendingRedBefore = redManaInPool(ctx, controller);
   const triggerIrOutcome = tryResolveTriggerViaOracleIR(ctx, {
     controller,
     sourceName,
@@ -149,7 +156,7 @@ export function executeTriggerEffect(
   });
   if (triggerIrOutcome.handled) {
     tryApplyRoomDoorStateFromResolvedEffect(ctx, controller, normalizedDescription, triggerItem);
-    emitFirebendingResolved(ctx, controller, triggerItem);
+    emitFirebendingResolved(ctx, controller, triggerItem, firebendingRedBefore);
     return;
   }
 
@@ -253,7 +260,7 @@ export function executeTriggerEffect(
     });
     if (fallbackIrOutcome.handled) {
       tryApplyRoomDoorStateFromResolvedEffect(ctx, controller, normalizedDescription, triggerItem);
-      emitFirebendingResolved(ctx, controller, triggerItem);
+      emitFirebendingResolved(ctx, controller, triggerItem, firebendingRedBefore);
       return;
     }
   }

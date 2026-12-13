@@ -94,26 +94,29 @@ function appendOracleStepToEffectProgram(args: {
   readonly steps: EffectProgramStep[];
   readonly oracleStep: OracleEffectStep;
   readonly clauseIndex: number;
+  readonly branchPath?: readonly number[];
   readonly baseId: string;
   readonly skipTargetStepId?: string;
 }): void {
   const { input, steps, oracleStep, clauseIndex, baseId } = args;
-  const kind = String((oracleStep as any)?.kind || '');
+  const kind = oracleStep.kind;
+  const clause: EffectProgramClauseRef = {
+    abilityIndex: input.abilityIndex, clauseIndex, raw: oracleStep.raw,
+    ...(args.branchPath && { branchPath: args.branchPath }),
+  };
 
-  if ((oracleStep as any)?.kind === 'conditional' && Array.isArray((oracleStep as any).steps)) {
-    const condition = normalizeInterveningIfCondition((oracleStep as any).condition);
+  if (oracleStep.kind === 'conditional') {
+    const condition = normalizeInterveningIfCondition(oracleStep.condition);
     const afterConditionalStepId = args.skipTargetStepId || `${baseId}:after-conditional`;
-    const innerSteps = (oracleStep as any).steps as readonly OracleEffectStep[];
+    const innerSteps = oracleStep.steps;
 
     if (condition) {
       steps.push({
         id: `${baseId}:condition`,
         kind: 'condition',
-        clause: {
-          abilityIndex: input.abilityIndex,
-          clauseIndex,
-          raw: oracleStep.raw,
-        },
+        clause,
+        ...('thisWayAntecedentStepIndex' in oracleStep && typeof oracleStep.thisWayAntecedentStepIndex === 'number'
+          && { thisWayAntecedentStepIndex: oracleStep.thisWayAntecedentStepIndex }),
         raw: oracleStep.raw,
         condition,
         onFalse: { action: 'skip_to_step', stepId: afterConditionalStepId },
@@ -129,6 +132,7 @@ function appendOracleStepToEffectProgram(args: {
         steps,
         oracleStep: innerStep,
         clauseIndex,
+        branchPath: [...(args.branchPath ?? []), innerIndex],
         baseId: innerBaseId,
         skipTargetStepId: nextInnerStep
           ? getFirstLoweredOracleStepId(`${baseId}:then-${innerIndex + 1}`, nextInnerStep, steps)
@@ -140,11 +144,7 @@ function appendOracleStepToEffectProgram(args: {
       steps.push({
         id: afterConditionalStepId,
         kind: 'note',
-        clause: {
-          abilityIndex: input.abilityIndex,
-          clauseIndex,
-          raw: oracleStep.raw,
-        },
+        clause,
         raw: oracleStep.raw,
         message: 'conditional complete',
       });
@@ -152,12 +152,6 @@ function appendOracleStepToEffectProgram(args: {
 
     return;
   }
-
-    const clause: EffectProgramClauseRef = {
-      abilityIndex: input.abilityIndex,
-      clauseIndex,
-      raw: oracleStep.raw,
-    };
 
     if (appendLifeGainedBoundedManaXPaymentSteps({
       input,

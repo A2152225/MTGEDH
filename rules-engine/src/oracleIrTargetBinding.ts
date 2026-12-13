@@ -138,9 +138,17 @@ export function inferOracleIrTargetBinding(
     }
     if (players.some((player: any) => String(player?.id || '').trim() === id)) {
       const isOpponent = Boolean(controller) && id !== controller;
+      // "Target opponent gains control of target permanent you control" (Harmless Offering): the player
+      // comes first, but the permanent target is still bound for the object half of the effect.
+      const alsoPermanent = ids
+        .map((otherId) => battlefield.find((entry: any) => String(entry?.id || '').trim() === otherId))
+        .find((entry: any) => Boolean(entry));
+      const alsoPermanentId = alsoPermanent ? String((alsoPermanent as any).id || '').trim() : '';
       return {
         targetPlayerId: id as PlayerID,
         ...(isOpponent ? { targetOpponentId: id as PlayerID } : {}),
+        ...(alsoPermanentId ? { targetPermanentId: alsoPermanentId } : {}),
+        ...(alsoPermanentId && isCreatureObject(alsoPermanent) ? { targetCreatureId: alsoPermanentId } : {}),
         chosenObjectIds: ids,
       };
     }

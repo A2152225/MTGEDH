@@ -19,6 +19,8 @@ import {
 } from './oracleIRExecutorPlayerUtils';
 import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
+import { snapshotObjectAtZone } from './oracleIRSnapshotFactory';
+import type { RuntimeObjectSnapshot } from './oracleIRTransitionTypes';
 
 /** "mills half their library, rounded down/up" is half that player's library. */
 function halfLibraryMillCount(state: GameState, playerId: PlayerID, amount: unknown): number | null {
@@ -160,6 +162,9 @@ export function applyMillStep(
   let nextState = state;
   const log: string[] = [];
   const lastMilledCards: any[] = [];
+  const committedSubjects: RuntimeObjectSnapshot[] = [];
+  const replayMutations: OracleIRReplayMutation[] = [];
+  const index = ctx.currentStepIndex ?? 0;
   const bridgeOptions = buildPlayerZoneBridgeOptions(ctx, 'mill');
   let ledgerRecordedViaBridge = false;
   for (const playerId of players) {
@@ -175,11 +180,23 @@ export function applyMillStep(
     nextState = result.state;
     log.push(...result.log);
     if (result.ledgerRecordedViaBridge) ledgerRecordedViaBridge = true;
-    nextState = result.state;
-    log.push(...result.log);
-    if (Array.isArray(result.milledCards) && result.milledCards.length > 0) {
-      lastMilledCards.push(...result.milledCards);
+    const cards = result.milledCards;
+    if (!cards.length) continue;
+    lastMilledCards.push(...cards);
+    for (const card of cards) {
+      const destination = bridgeOptions ? card.zone : 'graveyard';
+      committedSubjects.push({
+        ...snapshotObjectAtZone({
+          object: card, zone: bridgeOptions ? 'library' : 'graveyard', ownerId: playerId,
+          affectedByStepIndex: index, transitionId: `mill:${index}:${playerId}:${committedSubjects.length}`,
+          transitionKind: 'zone-change',
+        }),
+        outputRole: 'milled', committedDestination: destination,
+      });
     }
+    const cardIds = cards.map(card => String(card.id ?? '')).filter(Boolean);
+    replayMutations.push({ kind: 'mill', playerId, count: cards.length,
+      ...(cardIds.length === cards.length ? { cardIds } : {}) });
   }
 
   const unknownRaw = String((step.amount as any)?.raw || '').toLowerCase();
@@ -189,9 +206,6 @@ export function applyMillStep(
   const lastRevealedCardCount = isRevealThisWay
     ? Array.from(millCountByPlayer.values()).reduce((sum, count) => sum + (Number(count) || 0), 0)
     : undefined;
-  const replayMutations: OracleIRReplayMutation[] = Array.from(millCountByPlayer.entries())
-    .filter(([, count]) => Number(count) > 0)
-    .map(([playerId, count]) => ({ kind: 'mill', playerId, count: Number(count) }));
 
   const flagged = withDiscardLedgerFlags({
     applied: true,
@@ -206,6 +220,7 @@ export function applyMillStep(
   return {
     ...flagged,
     applied: true as const,
+    committedSubjects,
     ...(lastMilledCards.length > 0 ? { lastMilledCards } : {}),
   };
 }

@@ -711,7 +711,9 @@ export function parseMoveZoneThisCardAndNamedCardsFromYourGraveyard(what: {
   if (what.kind !== 'raw') return null;
   const raw = String((what as any).text || '').trim().toLowerCase().replace(/[.\s]+$/g, '');
   const match = raw.match(
-    /^this (?:card|permanent) and ([a-z]+|\d+) cards named this permanent from your graveyard$/
+    // "named this permanent" after self-reference normalization, or the printed full name when the
+    // `named` guard kept it ("four cards named Dragon's Approach"); the executor matches by source name.
+    /^this (?:card|permanent) and ([a-z]+|\d+) cards named (?:this permanent|[a-z0-9][a-z0-9 ,'\u2019-]*) from your graveyard$/
   );
   if (!match) return null;
   const namedCount = parseSmallNumberWord(String(match[1] || '').trim());

@@ -281,7 +281,7 @@ describe('Oracle IR gap batch 374 — 36 condition clusters', () => {
       evaluateExtendedConditionalClause({
         ...baseParams,
         normalizedRaw: 'a creature card is exiled this way',
-        lastMovedCards: [{ type_line: 'Creature — Human' }],
+        lastMovedCards: [{ type_line: 'Creature — Human', zone: 'exile' }],
         nextState: {} as GameState,
       })
     ).toBe(true);

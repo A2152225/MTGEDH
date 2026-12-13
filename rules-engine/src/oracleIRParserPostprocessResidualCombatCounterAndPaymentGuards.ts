@@ -165,7 +165,7 @@ export function parseResidualCombatCounterAndPaymentGuardsOne(
     return staticMetadata('you', raw);
   }
 
-  if (/^yell\s+"surprise!"?\s+and\s+put\s+onto\s+the\s+battlefield\s+any\s+number\s+of\s+printed\s+clown\s+robot\s+tokens/i.test(raw)) {
+  if (/^yell\s+"(?:surprise|this permanent)!"?\s+and\s+put\s+onto\s+the\s+battlefield\s+any\s+number\s+of\s+printed\s+clown\s+robot\s+tokens/i.test(raw)) {
     return staticMetadata('you', raw);
   }
 

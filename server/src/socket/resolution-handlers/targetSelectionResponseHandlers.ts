@@ -12,7 +12,8 @@
 import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
 import { canPermanentBeTargetedByPlayer } from "../../rules-engine/targeting";
-import { maybeApplyOracleIrChoiceStepFromResolution, maybeResumeOracleIRStepsAfterResolution } from "../../state/modules/oracleIrServerZoneSync.js";
+import { applyOracleIRStepsOnServer, maybeApplyOracleIrChoiceStepFromResolution, maybeResumeOracleIRStepsAfterResolution } from "../../state/modules/oracleIrServerZoneSync.js";
+import { isSacrificeFramePrompt, resolveSacrificeAnswer } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrSacrificeChoiceFrame.js";
 import {
   persistTargetedTriggeredStackItems,
   triggerPermanentTargetedTriggersFromAbility,
@@ -42,6 +43,7 @@ import { handleOpponentTargetChooserSelection } from "../opponentChosenTargets.j
 import { handlePreCostAbilityTargetSelection } from "../interaction-handlers/activationCostStepAfterTargets.js";
 import { handlePayXEnergyActivationStage } from "../interaction-handlers/activationPayXEnergyCost.js";
 import { handleCraftMaterialSelection } from "../interaction-handlers/activationCraftCost.js";
+import { persistingImmediateBattlefieldAction } from "../../state/modules/stackResolveAbilityDirectMutationPersistence.js";
 
 /** TARGET_SELECTION: validate selections then dispatch to the specialized branch. */
 export async function handleTargetSelectionResponse(
@@ -56,6 +58,18 @@ export async function handleTargetSelectionResponse(
   if (await handleSpecialCombatDamageAssignmentResponse(io, game, gameId, step, response)) return;
   const pid = response.playerId;
   const selections = response.selections as string[];
+
+  // Sacrificing uses the object picker, but never targets, triggers ward or
+  // resumes the continuation separately from the last chooser's answer.
+  if (isSacrificeFramePrompt(step)) {
+    const ctx = game.ctx || game;
+    ctx.gameId = gameId;
+    ctx.state = game.state;
+    resolveSacrificeAnswer(ctx, step, pid, selections, applyOracleIRStepsOnServer);
+    game.bumpSeq?.();
+    broadcastGame(io, game, gameId);
+    return;
+  }
 
   if ((step as any)?.oracleIrAnyPlayerMayPaymentSelection === true) {
     getResolutionHandlerDeps().handleOracleIrAnyPlayerMayPaymentSelection(io, game, gameId, step, response);
@@ -414,8 +428,8 @@ export async function handleTargetSelectionResponse(
   }
 
   // Execute immediate actions for certain target-selection steps
-  const immediateBattlefieldActionHandled = await getResolutionHandlerDeps()
-    .tryHandleTargetSelectionImmediateBattlefieldAction(io, game, gameId, step, response);
+  const immediateBattlefieldActionHandled = await persistingImmediateBattlefieldAction(game, gameId, step, () =>
+    getResolutionHandlerDeps().tryHandleTargetSelectionImmediateBattlefieldAction(io, game, gameId, step, response));
   if (immediateBattlefieldActionHandled) return;
 
   const graveyardCardActionHandled = getResolutionHandlerDeps()

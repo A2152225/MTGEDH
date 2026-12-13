@@ -19,6 +19,9 @@ export function hasPersistedOracleIrContinuation(state: unknown): boolean {
 export function queuedStepOwnsOracleIrContinuation(step: unknown): boolean {
   const record = step as any;
   if (!record || typeof record !== 'object') return false;
+  // The frame owns both the unanswered step and its tail. Never also
+  // schedule the tail for a priority-pass resume before the answers arrive.
+  if (record.oracleIrSacrificeFrame) return true;
   if (String(record.oracleIrWarpWorldChoice || '').trim()) return true;
   if (record.oracleIrUnlessPayChoice === true) return true;
   if (String(record.oracleIrChoiceStepJson || '').trim()) return true;

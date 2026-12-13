@@ -1,6 +1,8 @@
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import type { OracleEffectStepThisWayBinding } from './oracleIRThisWayBinding';
+import { evaluateCommittedPredicate } from './oracleIRThisWayResolver';
 import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
 import { getAmountOfManaSpent } from './oracleIRExecutorManaUtils';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
@@ -17,6 +19,7 @@ import { tryEvaluateConditionalKicked } from './oracleIRExecutorConditionalStepK
 import { tryEvaluateConditionalSpellCastFlagOrKeyword } from './oracleIRExecutorConditionalStepSpellCastFlagOrKeyword.js';
 import { tryEvaluateConditionalYouHaveGraveyard } from './oracleIRExecutorConditionalStepYouHaveGraveyard.js';
 import { tryEvaluateConditionalItsStatComparison } from './oracleIRExecutorConditionalStepItsStatComparison.js';
+import { tryEvaluateConditionalSourceLastKnown } from './oracleIRExecutorConditionalStepSourceLastKnown.js';
 import { tryEvaluateConditionalStillOnTopOfLibrary } from './oracleIRExecutorConditionalStepStillOnTop.js';
 import { tryEvaluateWinIfCastSameNameThisGame } from './oracleIRExecutorWinIfCastSameNameThisGame.js';
 import { tryEvaluateWinIfControlDifferentNames } from './oracleIRExecutorWinIfControlDifferentNames.js';
@@ -44,7 +47,7 @@ export function evaluateOracleStepUnlessCondition(
 }
 
 export function evaluateConditionalWrapperCondition(
-  params: EvaluateConditionalWrapperConditionParams,
+  params: EvaluateConditionalWrapperConditionParams & OracleEffectStepThisWayBinding,
 ): boolean | null {
   const {
     condition,
@@ -94,6 +97,11 @@ export function evaluateConditionalWrapperCondition(
     normalizedRaw = normalizedRaw.replace(/^if\s+/i, '').trim();
   }
 
+  const binding = params.step as OracleEffectStepThisWayBinding | undefined;
+  const committed = evaluateCommittedPredicate(normalizedRaw, ctx,
+    params.thisWayAntecedentStepIndex ?? binding?.thisWayAntecedentStepIndex);
+  if (committed !== undefined) return committed;
+
   const countersThisWay = normalizedRaw.match(
     /^you put (one|two|three|four|five|\d+) or more \+1\/\+1 counters on creatures this way$/,
   );
@@ -113,6 +121,11 @@ export function evaluateConditionalWrapperCondition(
   {
     const itsStat = tryEvaluateConditionalItsStatComparison({ ...params, normalizedRaw });
     if (itsStat !== undefined) return itsStat;
+  }
+
+  {
+    const sourceLastKnown = tryEvaluateConditionalSourceLastKnown({ ...params, normalizedRaw });
+    if (sourceLastKnown !== undefined) return sourceLastKnown;
   }
 
   {

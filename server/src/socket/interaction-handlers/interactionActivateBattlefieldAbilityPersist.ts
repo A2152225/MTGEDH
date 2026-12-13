@@ -76,7 +76,13 @@ export async function applyActivateBattlefieldAbilityPersist(
   // Apply any deferred counter removals for activation costs now that we know the activation completed.
   // This ensures we don't remove counters if the activation later fails due to mana payment, etc.
   if (pendingCounterRemovals.length > 0) {
-    removedCountersForCost.push(...await applyDeferredCounterRemovals(game, gameId, String(permanentId), permanent, pendingCounterRemovals));
+    removedCountersForCost.push(...await applyDeferredCounterRemovals(
+      game, gameId, String(permanentId), permanent, pendingCounterRemovals, 'activateBattlefieldAbility',
+    ));
+  }
+  if (persistedStackItemId && removedCountersForCost.length) {
+    const item = game.state.stack?.find((s: any) => s.id === persistedStackItemId);
+    if (item) (item as any).removedCountersForCost = structuredClone(removedCountersForCost);
   }
 
   // Apply any deferred life payment for activation costs now that we know the activation completed.

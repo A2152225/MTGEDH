@@ -2,6 +2,7 @@ import type { PlayerID } from '../../../../shared/src/index.js';
 import { buildEffectProgramFromOracleIR, createEffectProgramRuntime } from '../../../../rules-engine/src/effectProgram.js';
 import { buildOracleIRExecutionContext } from '../../../../rules-engine/src/oracleIRExecutor.js';
 import { createOracleIREffectProgramHandlers } from '../../../../rules-engine/src/effectProgramOracleRunner.js';
+import { readOutcomeContinuation } from './effectProgramOutcomeContinuation.js';
 import { ResolutionQueueManager, type ResolutionStep } from '../resolution/index.js';
 import { collectTriggerExecutionSteps, buildTriggerExecutionOptionsFromSteps } from '../modules/oracleIrTriggerExecutionHelpers.js';
 import { collectOracleEffectSteps } from '../modules/trigger-runtime-wiring.js';
@@ -98,6 +99,21 @@ export function restoreEffectProgramRuntimeForPendingStep(
 
   const state = hydrateGameStateForEffectProgram(game);
   const stackItem = findStackItemForEffectProgram(state, metadata, step);
+  const frame = readOutcomeContinuation(step, metadata);
+  if (frame === null) return false;
+  if (frame) {
+    // The trigger may already be off the stack. Resume the exact lowered
+    // choice against the replayed board, never re-execute its prefix.
+    const { program, bindings, cursor, context, selectedModeIds, spellId } = frame;
+    const { sourceId, sourceName, sourceImage, controllerId } = program;
+    restoreEffectProgramRuntimeStoreEntry(gameId, step.id, {
+      runtime: createEffectProgramRuntime({ program, state, cursor, bindings }),
+      handlers: createOracleIREffectProgramHandlers(context, { allowOptional: true, selectedModeIds }),
+      queueExtraConfig: { sourceId: step.sourceId ?? sourceId, sourceName, sourceImage, ...(spellId && { spellId }) },
+      oracleIrBridge: { irCtx: context, selectedModeIds, controller: controllerId, sourceName, sourceId, triggerItem: stackItem },
+    });
+    return true;
+  }
   const controller = String(step.playerId || stackItem?.controller || '').trim() as PlayerID;
   if (!controller) return false;
 

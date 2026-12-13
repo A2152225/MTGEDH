@@ -19,6 +19,7 @@ import { attachEquipmentToCreature } from './triggerEquipmentUtils.js';
 import { processMonstrousTriggers } from './triggerEmissionFamilyUtils.js';
 import { drawCards } from './zones.js';
 import { resolveCraftReturnTransformed } from './craftAbility.js';
+import { persistingDirectAbilityMutations } from './stackResolveAbilityDirectMutationPersistence.js';
 
 function resolveCreatureUpgradeAbility(ctx: GameContext, item: any, controller: PlayerID): void {
   const state = (ctx as any).state;
@@ -587,17 +588,17 @@ export function tryResolveStackActivatedAbilityMidHandlers(
     return true;
   }
   if (abilityType === 'outlast') {
-    resolveOutlastAbility(ctx, item, controller);
+    persistingDirectAbilityMutations(ctx, item, () => resolveOutlastAbility(ctx, item, controller));
     ctx.bumpSeq();
     return true;
   }
   if (abilityType === 'monstrosity') {
-    resolveMonstrosityAbility(ctx, item, controller);
+    persistingDirectAbilityMutations(ctx, item, () => resolveMonstrosityAbility(ctx, item, controller));
     ctx.bumpSeq();
     return true;
   }
   if (abilityType === 'adapt') {
-    resolveAdaptAbility(ctx, item, controller);
+    persistingDirectAbilityMutations(ctx, item, () => resolveAdaptAbility(ctx, item, controller));
     ctx.bumpSeq();
     return true;
   }

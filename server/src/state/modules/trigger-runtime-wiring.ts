@@ -1,9 +1,8 @@
 import { parseOracleTextToIR } from '../../../../rules-engine/src/oracleIRParser.js';
+import { flattenOracleResolutionSteps } from '../../../../rules-engine/src/oracleIRThisWayBinding.js';
 import {
   collectOracleEffectStepsWithOverlay,
   collectSpellResolutionEffectStepsWithOverlay,
-  isOracleIRSpellResolutionAbility,
-  resolveOracleIRWithOverlay,
 } from '../../../../rules-engine/src/oracleIRCompilerEnvelope.js';
 import type { OracleEffectStep, OracleObjectSelector } from '../../../../rules-engine/src/oracleIR.js';
 import {
@@ -512,13 +511,7 @@ function parseTriggerEffectStepsUncached(effectText: string, cardName: string): 
   const repairedAbilities = repairRandomChooseModeSagaAbilities(
     repairGapClosureAbilitySteps(parsed.abilities || []),
   );
-  const steps: OracleEffectStep[] = [];
-  for (const ability of repairedAbilities) {
-    for (const step of ability.steps || []) {
-      if (step) steps.push(step as OracleEffectStep);
-    }
-  }
-  return steps;
+  return flattenOracleResolutionSteps(repairedAbilities);
 }
 
 /**
@@ -554,7 +547,7 @@ export function collectOracleEffectSteps(
   }
 
   const ir = parseOracleTextToIR(text, sourceName);
-  const fromAbilities = (ir.abilities || []).flatMap((ability) => ability.steps || []);
+  const fromAbilities = flattenOracleResolutionSteps(ir.abilities || []);
   if (fromAbilities.length > 0) {
     return fromAbilities as OracleEffectStep[];
   }
@@ -628,10 +621,7 @@ export function collectSpellResolutionEffectSteps(
     );
   }
 
-  const resolved = resolveOracleIRWithOverlay(text, sourceName, null, options?.overlayOptions);
-  const spellSteps = (resolved.abilities || [])
-    .filter((ability) => isOracleIRSpellResolutionAbility(ability))
-    .flatMap((ability) => [...(ability.steps || [])]) as OracleEffectStep[];
+  const spellSteps = collectSpellResolutionEffectStepsWithOverlay(text, sourceName, null, options?.overlayOptions);
   if (spellSteps.length > 0) return omitPrintedGraveyardKeywordReminderSteps(spellSteps);
 
   // Fragment-only text (no ability framing) — keep trigger-fragment fallback.

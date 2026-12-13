@@ -40,7 +40,6 @@ export function flushObservationLedgerFromChoiceDeferredResult(args: {
   if (args.result.skipLedgerFlush) return false;
   if (!CHOICE_DEFERRED_OBSERVATION_STEP_KINDS.has(String(args.step.kind || ''))) return false;
   if (!Array.isArray(args.result.lastMovedCards) || args.result.lastMovedCards.length === 0) return false;
-  trackAppliedStepKind(args.appliedStepKinds, args.stepIndex, args.step);
   flushStepLedgerFromAppliedResult({
     ledger: args.ledger,
     appliedStepKinds: args.appliedStepKinds,
@@ -140,6 +139,8 @@ export function flushStepLedgerFromAppliedResult(args: {
   step: OracleEffectStep;
   controllerId: string;
   appliedResult: {
+    readonly committedSubjects?: readonly import('./oracleIRTransitionTypes').RuntimeObjectSnapshot[];
+    readonly skipLedgerFlush?: boolean;
     readonly lastExiledCards?: readonly unknown[];
     readonly lastMovedCards?: readonly unknown[];
     readonly lastDiscardedCards?: readonly unknown[];
@@ -148,9 +149,15 @@ export function flushStepLedgerFromAppliedResult(args: {
     readonly lastTappedMatchingPermanentIds?: readonly string[];
   };
 }): void {
+  trackAppliedStepKind(args.appliedStepKinds, args.stepIndex, args.step);
+  // A final result supersedes any provisional bridge snapshots, even for [].
+  if (args.appliedResult.committedSubjects) {
+    args.ledger.set(args.stepIndex, [...args.appliedResult.committedSubjects]);
+    return;
+  }
+  if (args.appliedResult.skipLedgerFlush) return;
   const existingSnapshots = args.ledger.get(args.stepIndex);
   if (Array.isArray(existingSnapshots) && existingSnapshots.length > 0) {
-    trackAppliedStepKind(args.appliedStepKinds, args.stepIndex, args.step);
     return;
   }
 

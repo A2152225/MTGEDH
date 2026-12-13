@@ -1,24 +1,94 @@
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { readStepSubjects } from './oracleIRResolutionSlots';
 import type {
+  OracleIRScalarOutcome,
   RuntimeObjectSnapshot,
   ThisWayReference,
+  ThisWaySubjectFilter,
   ThisWayTrait,
 } from './oracleIRTransitionTypes';
 
-export type ThisWaySnapshotCountFilter = {
+export const outcomeProducer = {
+  sacrificed: 'sacrifice',
+  destroyed: 'destroy',
+  milled: 'mill',
+} as const;
+
+// A shared destination does not make discard a producer of "milled this way".
+export function committedProducerIndex(ctx: OracleIRExecutionContext, kind: string, explicit?: number) {
+  if (explicit !== undefined) return explicit;
+  for (let i = (ctx.currentStepIndex ?? 0) - 1; i >= 0; i--) {
+    if (ctx.appliedStepKinds?.get(i) === kind) return i;
+  }
+  return null;
+}
+
+/** Undefined delegates an unbound/unsupported clause; null is a missing bound result. */
+export function evaluateCommittedPredicate(raw: string, ctx: OracleIRExecutionContext, explicit?: number) {
+  if (!raw.endsWith('this way')) return;
+  const scalar = /^(no |any )?(life|damage) (?:is|was) (lost|gained|dealt) this way$/.exec(raw);
+  if (scalar) {
+    if ((scalar[2] === 'damage') !== (scalar[3] === 'dealt')) return;
+    const scalarKind = scalar[3] === 'lost' ? 'lose_life' : scalar[3] === 'gained' ? 'gain_life' : 'deal_damage';
+    const index = committedProducerIndex(ctx, scalarKind, explicit);
+    if (index === null) return;
+    const value = resolveScalarOutcome({ scalarKind, antecedentStepIndex: index }, ctx);
+    return value === null ? null : scalar[1] === 'no ' ? value === 0 : value > 0;
+  }
+  const object = /^(a|an|no|one or more) (creature|permanent|artifact|land|enchantment|planeswalker|battle|nonland|noncreature|card)s?(?: cards?)?( you controlled)? (?:is|are|was|were) (milled|destroyed|sacrificed) this way$/.exec(raw);
+  if (!object) return;
+  const [, quantifier, type, controlled, verb] = object;
+  const outputRole = verb as keyof typeof outcomeProducer;
+  const index = committedProducerIndex(ctx, outcomeProducer[outputRole], explicit);
+  if (index === null) return;
+  const count = resolveThisWayTrait({
+    binding: 'this_way', outputRole, antecedentStepIndex: index, aggregation: 'count', trait: 'object',
+    subjectFilter: {
+      ...(controlled && { controllerId: ctx.controllerId }),
+      ...(type !== 'permanent' && type !== 'card' && {
+        typeLineMatch: type.startsWith('non') ? { excludes: [type.slice(3)] } : { includes: [type] },
+      }),
+    },
+  }, ctx);
+  return count === null ? null : quantifier === 'no' ? count === 0 : count > 0;
+}
+
+export interface ScalarReference {
+  readonly antecedentStepIndex: number;
+  readonly scalarKind: OracleIRScalarOutcome['kind'];
+  readonly playerId?: string;
+  readonly multiplier?: number;
+}
+
+export function resolveScalarOutcome(ref: ScalarReference, ctx: OracleIRExecutionContext): number | null {
+  const index = ref.antecedentStepIndex;
+  const record = ctx.scalarOutcomes?.[index];
+  if (index < 0 || (ctx.currentStepIndex !== undefined && index >= ctx.currentStepIndex)
+    || record?.kind !== ref.scalarKind || ctx.appliedStepKinds?.get(index) !== ref.scalarKind) return null;
+  if (ref.playerId && !record.byPlayer) return null;
+  const value = ref.playerId ? record.byPlayer?.[ref.playerId] ?? 0 : record.total;
+  return value * (ref.multiplier ?? 1);
+}
+
+export type ThisWaySnapshotCountFilter = Pick<ThisWaySubjectFilter, 'ownerId' | 'controllerId' | 'zone'> & {
   readonly typeIncludes?: string;
   readonly typeExcludes?: string;
 };
 
-function matchesSimpleSnapshotFilter(
-  snap: RuntimeObjectSnapshot,
+export function collectFilteredStepSubjects(
+  ctx: OracleIRExecutionContext,
+  stepIndex: number,
   filter?: ThisWaySnapshotCountFilter,
-): boolean {
-  if (!filter) return true;
-  const typeLine = snap.typeLine.toLowerCase();
-  if (filter.typeIncludes && !typeLine.includes(String(filter.typeIncludes).toLowerCase())) return false;
-  if (filter.typeExcludes && typeLine.includes(String(filter.typeExcludes).toLowerCase())) return false;
-  return true;
+): readonly RuntimeObjectSnapshot[] {
+  if (!filter) return readStepSubjects(ctx, stepIndex) ?? [];
+  const { typeIncludes, typeExcludes, ...scope } = filter;
+  return readStepSubjects(ctx, stepIndex, {
+    ...scope,
+    typeLineMatch: {
+      includes: typeIncludes ? [typeIncludes] : [],
+      excludes: typeExcludes ? [typeExcludes] : [],
+    },
+  }) ?? [];
 }
 
 export function resolveSnapshotCountAtAntecedent(
@@ -26,9 +96,7 @@ export function resolveSnapshotCountAtAntecedent(
   antecedentStepIndex: number,
   filter?: ThisWaySnapshotCountFilter,
 ): number {
-  const snapshots = ctx.stepLedger?.get(antecedentStepIndex) ?? [];
-  if (snapshots.length === 0) return 0;
-  return snapshots.filter((snap) => matchesSimpleSnapshotFilter(snap, filter)).length;
+  return collectFilteredStepSubjects(ctx, antecedentStepIndex, filter).length;
 }
 
 export function resolveCardCountDiscardedThisWay(
@@ -56,7 +124,7 @@ export function resolveGreatestPerPlayerDiscardCountThisWay(
   ctx: OracleIRExecutionContext,
   antecedentStepIndex: number,
 ): number {
-  const snapshots = ctx.stepLedger?.get(antecedentStepIndex) ?? [];
+  const snapshots = readStepSubjects(ctx, antecedentStepIndex) ?? [];
   if (snapshots.length === 0) return 0;
 
   const countsByOwner = new Map<string, number>();
@@ -74,19 +142,34 @@ export function collectThisWaySubjects(
   ref: ThisWayReference,
   ctx: OracleIRExecutionContext,
 ): readonly RuntimeObjectSnapshot[] {
-  const ledger = ctx.stepLedger;
-  if (!ledger || ledger.size === 0) return [];
-  const raw = ledger.get(ref.antecedentStepIndex) ?? [];
-  return raw.filter((snap) => matchesSubjectFilter(snap, ref.subjectFilter));
+  return readBoundSubjects(ref, ctx) ?? [];
+}
+
+function readBoundSubjects(ref: ThisWayReference, ctx: OracleIRExecutionContext) {
+  const index = ref.antecedentStepIndex;
+  if (ref.outputRole) {
+    if (ctx.currentStepIndex !== undefined && index >= ctx.currentStepIndex) return undefined;
+    if (ctx.appliedStepKinds?.get(index) !== outcomeProducer[ref.outputRole]) return undefined;
+    const recorded = readStepSubjects(ctx, index);
+    if (!recorded || recorded.some(s => s.outputRole !== ref.outputRole)) return undefined;
+  }
+  return readStepSubjects(ctx, index, ref.subjectFilter);
 }
 
 export function resolveThisWayTrait(
   ref: ThisWayReference,
   ctx: OracleIRExecutionContext,
 ): number | null {
-  const subjects = collectThisWaySubjects(ref, ctx);
+  const recorded = readBoundSubjects(ref, ctx);
+  if (!recorded && ref.outputRole) return null;
+  const value = aggregateSubjects(ref, recorded ?? []);
+  return value === null ? null : value * (ref.multiplier ?? 1);
+}
+
+function aggregateSubjects(ref: ThisWayReference, subjects: readonly RuntimeObjectSnapshot[]): number | null {
+  if (ref.aggregation === 'count') return subjects.length;
   if (subjects.length === 0) {
-    return ref.aggregation === 'count' ? 0 : null;
+    return ref.outputRole && ref.aggregation === 'total' ? 0 : null;
   }
 
   const values = subjects
@@ -94,8 +177,6 @@ export function resolveThisWayTrait(
     .filter((value): value is number => value !== null);
 
   switch (ref.aggregation) {
-    case 'count':
-      return subjects.length;
     case 'greatest':
       return values.length > 0 ? Math.max(...values) : null;
     case 'total':
@@ -111,6 +192,8 @@ export function resolveThisWayTrait(
 
 function readTrait(snap: RuntimeObjectSnapshot, trait: ThisWayTrait): number | null {
   switch (trait) {
+    case 'object':
+      return 1;
     case 'power':
       return snap.power;
     case 'toughness':
@@ -128,23 +211,6 @@ function readTrait(snap: RuntimeObjectSnapshot, trait: ThisWayTrait): number | n
     default:
       return null;
   }
-}
-
-function matchesSubjectFilter(
-  snap: RuntimeObjectSnapshot,
-  filter?: ThisWayReference['subjectFilter'],
-): boolean {
-  if (!filter) return true;
-  if (filter.zone && snap.zone !== filter.zone) return false;
-
-  const typeLine = snap.typeLine.toLowerCase();
-  for (const inc of filter.typeLineMatch?.includes ?? []) {
-    if (!typeLine.includes(String(inc).toLowerCase())) return false;
-  }
-  for (const exc of filter.typeLineMatch?.excludes ?? []) {
-    if (typeLine.includes(String(exc).toLowerCase())) return false;
-  }
-  return true;
 }
 
 export function resolveGreatestPowerExiledThisWay(

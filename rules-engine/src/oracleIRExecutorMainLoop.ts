@@ -2,6 +2,8 @@ import type { GameState, PlayerID, BattlefieldPermanent, OracleAutomationGap } f
 import type { OracleEffectStep } from './oracleIR';
 import { isPerPlayerOptionalOracleStep } from './oracleIRPerPlayerOptional';
 import { collectReplayMutationsFromAppliedStep, mergeReplayMutations, type OracleIRReplayMutation } from './oracleIRReplayMutations';
+import { collectDepartureReplayMutations } from './oracleIRReplayBattlefieldDepartures';
+import { snapshotZonesBeforeStep, type ZonesBeforeStep } from './oracleIRReplayZoneDepartures';
 import {
   appendOracleAutomationGapRecords,
   createOracleAutomationGapRecord,
@@ -38,6 +40,7 @@ import { attachPreventionFollowUpStep } from './damagePreventionFollowUps';
 import { clearPerformedPlayerChoiceGaps } from './oracleIRPerformedChoiceGapClear';
 import { isAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
 import { withWhereClauseFromRaw } from './oracleIRExecutorWhereClauseFromRaw';
+import { appliedOutcome, prepareOutcomeStep } from './oracleIROutcomeQuantity';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -193,7 +196,7 @@ export function applyOracleIRStepsToGameStateImpl(
   const setLastStepOutcome = (step: OracleEffectStep, kind: StepOutcomeKind, metadata?: { readonly count?: number }): void => {
     lastStepOutcome = { kind, stepKind: step.kind, ...(metadata?.count !== undefined ? { count: metadata.count } : {}) };
     if (kind === 'applied' || kind === 'choice_required' || kind === 'impossible') {
-      lastActionOutcome = { kind, stepKind: step.kind, ...(metadata?.count !== undefined ? { count: metadata.count } : {}) };
+      lastActionOutcome = lastStepOutcome;
       if (typeof metadata?.count === 'number' && Number.isFinite(metadata.count)) {
         lastReferenceAmount = Math.max(0, Number(metadata.count) || 0);
       }
@@ -294,6 +297,7 @@ export function applyOracleIRStepsToGameStateImpl(
     }
   };
 
+  let zonesBeforeStep: ZonesBeforeStep = new Map();
   const applyHandledStepResult = (
     step: OracleEffectStep,
     result: any,
@@ -329,6 +333,7 @@ export function applyOracleIRStepsToGameStateImpl(
       return false;
     }
 
+    const stateBeforeStep = nextState;
     nextState = result.state;
     if (currentCtx.transitionHaltState?.halted) {
       const commanderOnly = isCommanderZoneReplacementHalt(currentCtx.transitionHaltState);
@@ -348,11 +353,9 @@ export function applyOracleIRStepsToGameStateImpl(
         return false;
       }
     }
-    if (typeof result?.count === 'number' && Number.isFinite(result.count)) {
-      setLastStepOutcome(step, 'applied', { count: result.count });
-    } else {
-      setLastStepOutcome(step, 'applied');
-    }
+    const outcome = appliedOutcome(currentCtx, step, result);
+    currentCtx = outcome.ctx;
+    setLastStepOutcome(step, 'applied', outcome);
     if (result?.lastMovedCountByPlayer && typeof result.lastMovedCountByPlayer === 'object') {
       lastMovedCountByPlayer = { ...result.lastMovedCountByPlayer };
     }
@@ -392,17 +395,15 @@ export function applyOracleIRStepsToGameStateImpl(
         ? { ...appliedPayload, lastMovedCountByPlayer }
         : appliedPayload,
     );
-    trackAppliedStepKind(appliedStepKinds, Number(currentCtx.currentStepIndex ?? 0), step);
-    if (!result.skipLedgerFlush) {
-      flushStepLedgerFromAppliedResult({
-        ledger: stepLedger,
-        appliedStepKinds,
-        stepIndex: Number(currentCtx.currentStepIndex ?? 0),
-        step,
-        controllerId: String(controllerId),
-        appliedResult: result,
-      });
-    }
+    // flushStepLedgerFromAppliedResult tracks the applied kind and honors skipLedgerFlush itself.
+    flushStepLedgerFromAppliedResult({
+      ledger: stepLedger,
+      appliedStepKinds,
+      stepIndex: Number(currentCtx.currentStepIndex ?? 0),
+      step,
+      controllerId: String(controllerId),
+      appliedResult: result,
+    });
     currentCtx = {
       ...currentCtx,
       stepLedger: snapshotStepLedger(stepLedger),
@@ -414,9 +415,12 @@ export function applyOracleIRStepsToGameStateImpl(
     };
     log.push(...result.log);
     appliedSteps.push(step);
+    const collectedMutations = collectReplayMutationsFromAppliedStep(step, result, nextState, currentCtx);
     replayMutations = mergeReplayMutations(
       replayMutations,
-      collectReplayMutationsFromAppliedStep(step, result, nextState, currentCtx),
+      collectedMutations.length > 0
+        ? collectedMutations
+        : collectDepartureReplayMutations(step, stateBeforeStep, nextState, zonesBeforeStep),
     );
     return true;
   };
@@ -547,9 +551,10 @@ export function applyOracleIRStepsToGameStateImpl(
     : 0;
 
   for (let relativeIndex = 0; relativeIndex < steps.length; relativeIndex += 1) {
-    const step = withWhereClauseFromRaw(steps[relativeIndex]);
+    let step = withWhereClauseFromRaw(steps[relativeIndex]);
     const stepIndex = baseStepIndex + relativeIndex;
     familyStepIndex = stepIndex;
+    zonesBeforeStep = snapshotZonesBeforeStep(nextState);
     currentCtx = {
       ...currentCtx,
       currentStepIndex: stepIndex,
@@ -677,6 +682,9 @@ export function applyOracleIRStepsToGameStateImpl(
       break;
     }
 
+    const prepared = prepareOutcomeStep(loopCtx, step);
+    if (!prepared) continue;
+    step = prepared;
     switch (step.kind) {
       case 'exile_top':
       case 'impulse_exile_top':
@@ -900,6 +908,7 @@ export function applyOracleIRStepsToGameStateImpl(
     pendingOptionalSteps,
     ...(pendingContinuationSteps ? { pendingContinuationSteps } : {}),
     lastStepOutcome,
+    scalarOutcomes: currentCtx.scalarOutcomes,
     ...(falseConditionalMarkers.size + nestedConditionFalseSteps.size > 0
       ? { conditionFalseSteps: [...falseConditionalMarkers, ...nestedConditionFalseSteps] }
       : {}),

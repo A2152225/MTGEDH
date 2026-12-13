@@ -603,8 +603,8 @@ describe('activated exert costs (integration)', () => {
         opponentId,
         'Target Creature',
         '',
-        1,
-        1,
+        2,
+        2,
       ),
     ];
 

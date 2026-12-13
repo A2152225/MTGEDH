@@ -396,6 +396,17 @@ export function applySacrificeChoiceEvents(ctx: GameContext, e: GameEvent): bool
         break;
       }
 
+      case "oracleIrObjectChoiceResolve": {
+        // The next prompt stores the updated slots. Committed objects have
+        // their own zone-move events; never execute the effect during replay.
+        const resolvedStepId = String(e.resolvedStepId || '');
+        if (resolvedStepId) {
+          clearReplayQueuedSteps(ctx.gameId, step => step?.id === resolvedStepId);
+          ctx.bumpSeq();
+        }
+        break;
+      }
+
       case "sacrificeSelectionResolve": {
         try {
           const gameId = String((ctx as any).gameId || '').trim();

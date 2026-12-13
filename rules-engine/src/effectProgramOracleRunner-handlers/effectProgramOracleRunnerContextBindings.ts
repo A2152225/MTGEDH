@@ -26,11 +26,13 @@ import {
   normalizeChosenManaSelection,
 } from './effectProgramOracleRunnerChoiceClassify';
 import { normalizeChoiceResponseSelections } from './effectProgramOracleRunnerChoiceNormalize';
+import { withProgramOutcomes } from './effectProgramOracleRunnerOutcomes';
 
 export function createOracleIRContextWithEffectProgramBindings(
   ctx: OracleIRExecutionContext,
   runtime: EffectProgramRuntime<GameState>
 ): OracleIRExecutionContext {
+  ctx = withProgramOutcomes(ctx, runtime);
   const derived = deriveOracleIRContextFromEffectProgramBindings(runtime);
   const boundLastSacrificed = runtime.bindings[LAST_SACRIFICED_PERMANENTS_BINDING];
   if (Array.isArray(boundLastSacrificed) && boundLastSacrificed.length > 0) {

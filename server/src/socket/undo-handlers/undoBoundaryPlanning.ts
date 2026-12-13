@@ -60,6 +60,7 @@ const ORACLE_IR_MUTATION_TAIL_EVENT_TYPES = new Set([
   'assignTriggeredAbilityTargets',
   'goadPermanent',
   'battlefieldPermanentPatch',
+  'manaSourcePaymentTap',
   'changePermanentControl',
   'updateCounters',
   'updateCountersBulk',
@@ -71,6 +72,8 @@ const ORACLE_IR_MUTATION_TAIL_EVENT_TYPES = new Set([
   'discardEffect',
   'shuffleLibrary',
   'effectProgramZoneMove',
+  'setDamagePreventionEffects',
+  'setStackEntryCounters',
   'exilePermanent',
   'putCardFromHandOntoBattlefield',
   'counterStackObject',
@@ -98,7 +101,7 @@ function isOracleIrMutationTailEvent(event: PersistedEvent): boolean {
   if (!ORACLE_IR_MUTATION_TAIL_EVENT_TYPES.has(type)) return false;
   const payload = eventPayload(event);
   if (type === 'assignTriggeredAbilityTargets' || type === 'scheduleExtraCombat') return true;
-  if (type === 'goadPermanent' || type === 'battlefieldPermanentPatch') return true;
+  if (type === 'goadPermanent' || type === 'battlefieldPermanentPatch' || type === 'manaSourcePaymentTap') return true;
   if (type === 'changePermanentControl') return payload.spellResolutionMutation === true;
   if (payload.oracleIrReplayMutation === true || payload.effectProgramMutation === true) return true;
   if ((type === 'updateCounters' || type === 'updateCountersBulk') && payload.skipCounterModifications === true) return true;
@@ -107,6 +110,38 @@ function isOracleIrMutationTailEvent(event: PersistedEvent): boolean {
 
 function isPromptOnlyTailEvent(event: PersistedEvent): boolean {
   return PROMPT_ONLY_TAIL_EVENT_TYPES.has(String(event?.type || '').trim());
+}
+
+/** A raw event-count undo must not split a choice from the next prompt,
+ * simultaneous zone moves, continuation, or deferred spell finalization. */
+export function alignObjectChoiceUndo(events: readonly PersistedEvent[], keep: number): number {
+  const isTail = (event: PersistedEvent) => event.type === 'moveResolvedInstantOrSorcery'
+    || isOracleIrMutationTailEvent(event) || isPromptOnlyTailEvent(event);
+  if (!events[keep] || !isTail(events[keep])) return keep;
+  let index = keep - 1;
+  let forcedBatch = false;
+  while (index >= 0 && events[index].type !== 'moveResolvedInstantOrSorcery' && isTail(events[index])) {
+    if (eventPayload(events[index]).committedRemoval) forcedBatch = true;
+    index--;
+  }
+  if (events[index]?.type === 'oracleIrObjectChoiceResolve') return index;
+  // A direct IR pass saves its patches before the spell destination. Undoing
+  // just that destination would restore a spell whose damage was already dealt.
+  // Never cross a prompt, an earlier spell destination or a manual mutation.
+  if (events[keep].type === 'moveResolvedInstantOrSorcery' && !forcedBatch) {
+    let start = keep;
+    while (start > 0 && isOracleIrMutationTailEvent(events[start - 1])) {
+      const payload = eventPayload(events[start - 1]);
+      if (payload.oracleIrReplayMutation !== true && payload.effectProgramMutation !== true) break;
+      start--;
+    }
+    if (start < keep) {
+      return ['resolveTopOfStack', 'passPriority'].includes(events[start - 1]?.type) ? start - 1 : start;
+    }
+  }
+  // No answer row exists for a forced sacrifice or a destruction batch.
+  if (!forcedBatch) return keep;
+  return ['resolveTopOfStack', 'passPriority'].includes(events[index]?.type) ? index : index + 1;
 }
 
 /** Collapse IR mutation tails and prompt-only rows into their parent player action for display. */

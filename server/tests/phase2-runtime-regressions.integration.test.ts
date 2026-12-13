@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { initDb } from '../src/db/index.js';
+import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
+import { ensureGame } from '../src/socket/util.js';
 import { createInitialGameState } from '../src/state/gameState';
 import { executeTriggerEffect } from '../src/state/modules/stackExecuteTriggerEffectUtils.js';
 import { resolveTopOfStack } from '../src/state/modules/stackResolveTopOfStackUtils.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../src/state/resolution/index.js';
+import { registerResolutionHandlers } from '../src/socket/resolution.js';
+import { games } from '../src/socket/socket.js';
 import type { PlayerID } from '../../shared/src';
 
 describe('Phase 2 runtime regression fixes', () => {
@@ -106,10 +109,11 @@ describe('Phase 2 runtime regression fixes', () => {
     expect(((g.state as any).zones[p1].hand || []).some((card: any) => card?.name === 'Darting Merfolk')).toBe(true);
   });
 
-  it('Deepfathom Echo combat trigger queues optional copy selection after explore', () => {
+  it('Deepfathom Echo combat trigger queues optional copy selection after explore resolves and the may is accepted', async () => {
     const gameId = 'phase2_deepfathom_echo';
     ResolutionQueueManager.removeQueue(gameId);
-    const g = createInitialGameState(gameId);
+    createGameIfNotExists(gameId, 'commander', 40);
+    const g = ensureGame(gameId) as any;
     const p1 = 'p1' as PlayerID;
 
     g.applyEvent({ type: 'join', playerId: p1, name: 'P1' });
@@ -158,9 +162,42 @@ describe('Phase 2 runtime regression fixes', () => {
       },
     );
 
-    const queue = ResolutionQueueManager.getQueue(gameId);
-    expect(queue.steps.some((step: any) => step?.type === ResolutionStepType.EXPLORE_DECISION)).toBe(true);
+    // The explore is clause 0 of an Effect Program; the optional copy is clause 1 and is queued once explore resolves.
+    let queue = ResolutionQueueManager.getQueue(gameId);
+    const exploreStep = queue.steps.find((step: any) => step?.type === ResolutionStepType.EXPLORE_DECISION) as any;
+    expect(exploreStep).toBeDefined();
+    expect(queue.steps.some((step: any) => step?.type === ResolutionStepType.TARGET_SELECTION)).toBe(false);
+
+    const emitted: Array<{ room?: string; event: string; payload: any }> = [];
+    const handlers: Record<string, Function> = {};
+    const socket = {
+      data: { playerId: p1, spectator: false },
+      rooms: new Set<string>([gameId]),
+      on: (ev: string, fn: Function) => { handlers[ev] = fn; },
+      emit: (event: string, payload: any) => { emitted.push({ event, payload }); },
+    } as any;
+    const io = {
+      to: (room: string) => ({ emit: (event: string, payload: any) => emitted.push({ room, event, payload }) }),
+      emit: (event: string, payload: any) => emitted.push({ event, payload }),
+      sockets: { sockets: new Map([['s_0', socket]]) },
+    } as any;
+    registerResolutionHandlers(io, socket);
+
+    await handlers['submitResolutionResponse']({
+      gameId,
+      stepId: String(exploreStep.id),
+      selections: { permanentId: 'deepfathom_1', toGraveyard: false },
+    });
+
+    queue = ResolutionQueueManager.getQueue(gameId);
+    const mayStep = queue.steps.find((step: any) => step?.type === ResolutionStepType.OPTION_CHOICE) as any;
+    expect(mayStep).toBeDefined();
+    await handlers['submitResolutionResponse']({ gameId, stepId: String(mayStep.id), selections: 'yes' });
+
+    queue = ResolutionQueueManager.getQueue(gameId);
     expect(queue.steps.some((step: any) => step?.type === ResolutionStepType.TARGET_SELECTION && step?.action === 'self_become_copy_of_creature')).toBe(true);
     ResolutionQueueManager.removeQueue(gameId);
+    games.delete(gameId as any);
+    await deleteGame(gameId);
   });
 });

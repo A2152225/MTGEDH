@@ -243,7 +243,8 @@ export function payDeferredStepActivationCosts(
     } as any;
     const removed: Array<{ permanentId: string; counterType: string; count: number }> = [];
     for (const entry of counterRemovals) {
-      updateCounters(counterCtx, String(permanentId), { [entry.counterType]: -entry.count });
+      // activateBattlefieldAbility.removedCountersForCost is the single saver.
+      updateCounters(counterCtx, String(permanentId), { [entry.counterType]: -entry.count }, { skipEventPersistence: true });
       removed.push({ permanentId: String(permanentId), counterType: entry.counterType, count: entry.count });
     }
     stepAny.removedCountersForCost = [...(Array.isArray(stepAny.removedCountersForCost) ? stepAny.removedCountersForCost : []), ...removed];

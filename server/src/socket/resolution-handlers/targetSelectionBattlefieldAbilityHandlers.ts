@@ -23,6 +23,7 @@ import { handleEquipSacrificeCostStage } from "./targetSelectionEquipSacrificeCo
 import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
 import { attachActivationCostDiscardedCards } from "../../state/modules/activationCostDiscardedCardEvidence.js";
+import { announceStackTargets } from "../../state/modules/oracleIrStackAnnouncement.js";
 import { applyPowerUpDiscountsToActivationManaCost } from "../../state/modules/marvelMechanicsHelpers.js";
 import { queueTapTriggersForTappedPermanents } from "../../state/modules/tap-trigger-queue.js";
 import {
@@ -299,6 +300,10 @@ export async function handleBattlefieldAbilityTargetSelection(
   }
 
   attachActivationCostDiscardedCards(game.state, stackItem, controllerId, stepAny?.discardedCardIdsForCost);
+  stackItem.oracleIrAnnouncement = announceStackTargets(game.state, stackItem);
+  if (stepAny.removedCountersForCost?.length) {
+    stackItem.removedCountersForCost = structuredClone(stepAny.removedCountersForCost);
+  }
 
   game.state.stack = game.state.stack || [];
   game.state.stack.push(stackItem);
@@ -315,6 +320,7 @@ export async function handleBattlefieldAbilityTargetSelection(
     try {
       appendEvent(gameId, (game as any).seq ?? 0, 'activateBattlefieldAbility', {
         ...battlefieldAbilityStackReplayEvidence(stackItem.id),
+        oracleIrAnnouncement: stackItem.oracleIrAnnouncement,
         playerId: controllerId,
         permanentId,
         abilityId: abilityId || undefined,
@@ -355,9 +361,7 @@ export async function handleBattlefieldAbilityTargetSelection(
           : undefined,
         lifePaidForCost: Number(stepAny?.lifePaidForCost || 0) > 0 ? Number(stepAny.lifePaidForCost) : undefined,
         energyPaidForCost: Number(stepAny?.energyPaidForCost || 0) > 0 ? Number(stepAny.energyPaidForCost) : undefined,
-        removedCountersForCost: Array.isArray(stepAny?.removedCountersForCost) && stepAny.removedCountersForCost.length > 0
-          ? stepAny.removedCountersForCost.map((entry: any) => ({ ...entry }))
-          : undefined,
+        removedCountersForCost: stackItem.removedCountersForCost,
         exiledSelfForCost: stepAny?.exiledSelfForCost ? String(stepAny.exiledSelfForCost) : undefined,
         returnedPermanentsToHandForCost: Array.isArray(stepAny?.returnedPermanentsToHandForCost) && stepAny.returnedPermanentsToHandForCost.length > 0
           ? stepAny.returnedPermanentsToHandForCost.map((id: any) => String(id))

@@ -225,6 +225,9 @@ export function applyLibrarySearchEvents(ctx: GameContext, e: GameEvent): boolea
             const isCreature = typeLine.includes('creature');
             ctx.state.battlefield = ctx.state.battlefield || [];
             const createdPermanentId = createdPermanentIds.shift() || generateDeterministicId(ctx, 'perm', String(card?.id || 'library_search'));
+            // An earlier saved zone move may already have put this permanent onto the battlefield (with the full card;
+            // the snapshot on this event carries no power or toughness, so a second copy would die as a 0/0).
+            if ((ctx.state.battlefield as any[]).some((perm: any) => perm && String(perm.id || '') === createdPermanentId)) return;
             (ctx.state.battlefield as any[]).push({
               id: createdPermanentId,
               controller: pid,
@@ -241,6 +244,8 @@ export function applyLibrarySearchEvents(ctx: GameContext, e: GameEvent): boolea
           const moveToHand = (card: any) => {
             if (!card) return;
             z.hand = Array.isArray(z.hand) ? z.hand : [];
+            // An earlier saved zone move may already have put it there.
+            if ((z.hand as any[]).some((entry: any) => entry && String(entry.id || '') === String(card.id || ''))) return;
             (z.hand as any[]).push({ ...card, zone: 'hand' });
             z.handCount = (z.hand as any[]).length;
           };

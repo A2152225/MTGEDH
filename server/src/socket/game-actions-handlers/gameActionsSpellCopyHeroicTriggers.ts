@@ -28,6 +28,7 @@ import {
 import { collectMatchingParsedEventLines } from "../../state/modules/triggers/triggerConditionFamilyMatch.js";
 import { ResolutionQueueManager, ResolutionStepType, createResolutionStep } from "../../state/resolution/index.js";
 import { uid } from "../../state/utils";
+import { forkStackCopy } from "../../state/modules/oracleIrStackAnnouncement.js";
 import { debug, debugWarn } from "../../utils/debug.js";
 import { getPlayerName } from "../util";
 
@@ -190,6 +191,7 @@ export function cloneTriggeredSpellCopy(
     isCopy: true,
   };
 
+  forkStackCopy(copiedItem);
   stack.push(copiedItem);
   if (String(copiedItem.type || (original as any).type || '').toLowerCase() === 'spell') {
     persistNamedSpellCastThisGame(game.state, String(copiedItem.controller || controllerId).trim(), {
@@ -387,6 +389,7 @@ export function consumeDelayedSpellCopiesForCast(
       isCopy: true,
     };
 
+    forkStackCopy(copiedItem);
     stack.push(copiedItem);
     if (String(copiedItem.type || (original as any).type || '').toLowerCase() === 'spell') {
       persistNamedSpellCastThisGame(game.state, String(copiedItem.controller || casterId).trim(), {

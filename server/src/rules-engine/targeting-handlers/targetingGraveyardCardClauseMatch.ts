@@ -11,7 +11,7 @@
 // were read as graveyard-card targets.
 
 const CLAUSE_LOCAL_TYPE_WORDS =
-  String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|number\s+of|equal\s+to)\b)[^.;])+?)`;
+  String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|who|whose|number\s+of|equal\s+to)\b)[^.;])+?)`;
 
 const GRAVEYARD_CARD_TAIL =
   String.raw`\s+)?cards?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:(your|a|any|an\s+opponent['’]?s?|that\s+player['’]?s?|their)\s+)?graveyards?`;

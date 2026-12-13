@@ -253,6 +253,8 @@ export function queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(
     const stepKind = String(gap.stepKind || '');
     if (!TARGETED_STEP_KINDS.has(stepKind)) continue;
     if (!TARGET_GAP_REASONS.has(String(gap.reasonCode || ''))) continue;
+    // Targets are already chosen; the open question is how to split counters among them.
+    if (Array.isArray(gap.metadata?.distributionTargetIds)) continue;
 
     const step = findSkippedOracleStep(result, gap);
     if (!step) {
@@ -351,6 +353,7 @@ export function queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(
     const stepKind = String(leftover?.stepKind || '');
     if (!TARGETED_STEP_KINDS.has(stepKind)) continue;
     if (!TARGET_GAP_REASONS.has(String(leftover?.reasonCode || ''))) continue;
+    if (Array.isArray(leftover?.metadata?.distributionTargetIds)) continue;
     if (!sourceAlreadyHasTargetOrOptionPrompt(gameId, params.controller, sourceId, sourceName)
       && !sourceAlreadyHasTargetOrOptionPrompt(gameId, params.controller, String(leftover?.sourceId || '') || undefined, String(leftover?.sourceName || sourceName))) {
       continue;

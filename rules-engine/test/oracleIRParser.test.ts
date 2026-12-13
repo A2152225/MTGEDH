@@ -1,4 +1,4 @@
-﻿import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { parseOracleTextToIR } from '../src/oracleIRParser';
 import {
   parseBareTriggerEffectFragmentSteps,
@@ -71,7 +71,7 @@ function collectStepsFromIrText(text: string, cardName: string): readonly any[] 
 
 const CANONICALLY_PRUNED_RESIDUAL_CASES = new Set([
   'Guided Passage',
-  'Celeborn the Wise',
+  // Celeborn the Wise now lowers its pump into a structured modify_pt, so it is no longer pruned.
   // Far Traveler was listed here, but "Commander creatures you own have \"At the beginning of your end
   // step, ...\"" grants a real triggered ability. It now lowers into grant_static_ability like the
   // identically worded Guild Artisan row in oracleIRCurrentBatch.
@@ -3980,7 +3980,8 @@ When The Spot dies, put him on the bottom of his owner's library. If you do, ret
       ['Patron of the Kitsune', 'Fox offering (You may cast this spell any time you could cast an instant by sacrificing a Fox and paying the difference in mana costs between this and the sacrificed Fox.'],
       ['Gond Gate', 'Gates you control enter untapped.'],
       ['Fioran Reformist', 'get rid of the monarchy.'],
-      ['Growth Charm', 'Giant Growth.'],
+      // Not named Growth Charm: its short name would swallow the second word of the spell name it mentions.
+      ['Giant Growth Probe', 'Giant Growth.'],
       ['Animation Module', 'Give that permanent or player another counter of that kind.'],
       ['Patron of the Akki', 'Goblin offering (You may cast this spell any time you could cast an instant by sacrificing a Goblin and paying the difference in mana costs between this and the sacrificed Goblin.'],
       ['Llanowar Reborn', 'Graft 1 (This land enters with a +1/+1 counter on it.'],
@@ -12829,22 +12830,23 @@ When The Spot dies, put him on the bottom of his owner's library. If you do, ret
       kind: 'conditional',
       condition: { kind: 'if', raw: 'you gained life this turn' },
     });
-    expect((steps[0] as any)?.steps).toMatchObject([
-      {
-        kind: 'move_zone',
-        what: { kind: 'raw', text: 'target creature card from your graveyard' },
-        to: 'hand',
-      },
-      {
-        kind: 'conditional',
-        condition: { kind: 'if', raw: 'you gained 7 or more life this turn' },
-      },
-    ]);
-    expect(((steps[0] as any)?.steps?.[1] as any)?.steps?.[0]).toMatchObject({
-      kind: 'move_zone',
-      what: { kind: 'raw', text: 'that card' },
-      to: 'battlefield',
+    // The upgrade replaces the base return, so it is folded into one conditional: battlefield if 7+, else hand.
+    const upgrade = (steps[0] as any)?.steps?.[0] as any;
+    expect((steps[0] as any)?.steps).toHaveLength(1);
+    expect(upgrade).toMatchObject({
+      kind: 'conditional',
+      condition: { kind: 'if', raw: 'you gained 7 or more life this turn' },
     });
+    expect(upgrade.steps).toMatchObject([{
+      kind: 'move_zone',
+      what: { kind: 'raw', text: 'target creature card from your graveyard' },
+      to: 'battlefield',
+    }]);
+    expect(upgrade.elseSteps).toMatchObject([{
+      kind: 'move_zone',
+      what: { kind: 'raw', text: 'target creature card from your graveyard' },
+      to: 'hand',
+    }]);
   });
 
   it('parses Planewide Celebration as a repeatable choose-four modal block', () => {

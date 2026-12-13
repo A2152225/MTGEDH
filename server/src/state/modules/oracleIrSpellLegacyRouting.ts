@@ -193,6 +193,11 @@ export function isSpellEffectFullyIrWired(oracleText: string, spellName: string)
   const steps = collectSpellEffectSteps(text, spellName);
   if (steps.length === 0) return false;
   if (steps.some((step) => step.kind === 'unknown')) return false;
+  // "Repeat this process ..." / "As many times as you choose ..." are parsed as static metadata, but they are loops the executor does not run
+  // (Lim-Dul's Vault). The spell is not wired; the legacy prompt owns it.
+  if (steps.some((step) => /^(?:repeat this process|as many times as you choose)\b/i.test(String((step as { raw?: string }).raw || '').trim()))) {
+    return false;
+  }
 
   return steps.every((step) => isTriggerStepRuntimeWired(step as OracleEffectStep));
 }

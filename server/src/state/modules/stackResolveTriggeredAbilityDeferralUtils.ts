@@ -91,16 +91,8 @@ export function tryDeferTriggeredAbilityBeforeExecution(
     return true;
   }
 
-  if (tryDeferTriggeredAbilityTargetSelection(ctx, item, state, {
-    triggerController,
-    sourceName,
-    sourceId,
-    description,
-    triggerType,
-  })) {
-    return true;
-  }
-
+  // The "you may" decision comes before target selection: Always No / "No until targets change" decline
+  // without asking for a target, and accepting resumes into the target prompt.
   if (tryDeferOptionalTriggeredAbilityMayDecision(ctx, item, state, {
     triggerController,
     sourceName,
@@ -109,6 +101,16 @@ export function tryDeferTriggeredAbilityBeforeExecution(
     description,
     optionalTriggeredAbilityDecisionApplied,
     bumpSeq,
+  })) {
+    return true;
+  }
+
+  if (tryDeferTriggeredAbilityTargetSelection(ctx, item, state, {
+    triggerController,
+    sourceName,
+    sourceId,
+    description,
+    triggerType,
   })) {
     return true;
   }

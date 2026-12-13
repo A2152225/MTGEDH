@@ -3,6 +3,7 @@ import type { GameContext } from '../context.js';
 import { debug } from '../../utils/debug.js';
 import { enqueueLibrarySearchStep } from './triggerLibrarySearchUtils.js';
 import { millCardsFromLibrary } from './triggerLibraryMillUtils.js';
+import { drawCards } from './zones-handlers/zonesDrawCards.js';
 import { tryApplyOracleIRToActivatedAbility } from './oracleIrAbilityExecution.js';
 import { queueAuraSwapExchange } from './keywordPrintedSpecials.js';
 import type { StackActivatedAbilityHandlerContext } from './stackResolveSharedTypes.js';
@@ -119,14 +120,10 @@ function resolveCyclingAbility(ctx: GameContext, item: any, controller: PlayerID
     return;
   }
 
-  const lib = zones.library || [];
-  if (lib.length > 0) {
-    const drawnCard = lib.shift();
-    zones.hand = zones.hand || [];
-    zones.hand.push({ ...drawnCard, zone: 'hand' });
-    zones.handCount = zones.hand.length;
-    zones.libraryCount = lib.length;
-
+  // Go through drawCards so the draw saves a `drawCards` event (a reload otherwise loses the card),
+  // and draw replacements / "whenever you draw" triggers see the cycling draw.
+  const drawnCards = drawCards(ctx, controller, 1);
+  if (drawnCards.length > 0) {
     (ctx as any).io?.to((ctx as any).gameId).emit('chat', {
       id: `m_${Date.now()}`,
       gameId: (ctx as any).gameId,

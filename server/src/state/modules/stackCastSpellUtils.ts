@@ -15,6 +15,7 @@ import {
 } from './turn-tracking.js';
 import { getCascadeInstancesForCast } from './cascadeCastGrants.js';
 import { normalizeDamageDivisionMap } from './dividedDamageDivision.js';
+import { announceStackTargets } from './oracleIrStackAnnouncement.js';
 
 function removeCardIdFromZonesLibrary(zones: Record<string, any>, playerId: string, cardId: string): boolean {
   const playerZones = zones?.[playerId];
@@ -464,6 +465,7 @@ export function castSpell(
   }
 
   state.stack = state.stack || [];
+  if (stackItem.targets.length) stackItem.oracleIrAnnouncement = announceStackTargets(state, stackItem);
   state.stack.push(stackItem as any);
   // FACE A DILEMMA: choosing one or more modes (modal or spree) as the spell is cast.
   const dilemmaModes = (Array.isArray(stackItem.selectedModes) ? stackItem.selectedModes.length : 0) + (Array.isArray(stackItem.selectedSpreeModes) ? stackItem.selectedSpreeModes.length : 0);

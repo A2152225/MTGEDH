@@ -129,6 +129,8 @@ export function queueVentureRingLearnPromptsFromOracleIRResult(
     if (stepKind === 'venture_into_dungeon') {
       if (ventured) continue;
       ventured = true;
+      // The trigger bridge already ventured for this text; venturing again would advance the dungeon twice.
+      if ((result as unknown as { venturedByTriggerBridge?: boolean }).venturedByTriggerBridge) continue;
       const mode = /undercity/i.test(raw) ? 'undercity' : 'dungeon';
       resolveVentureProgress(ctx, controller as PlayerID, sourceName, sourceId, mode);
       continue;

@@ -1,3 +1,5 @@
+import { readTriggeringStackItemSnapshot } from './triggerCastSpellStackBinding.js';
+
 export function buildInterveningIfSubjectSnapshot(permanent: any): any | undefined {
   if (!permanent || typeof permanent !== 'object') return undefined;
   return {
@@ -49,6 +51,17 @@ export function readTriggerEffectCastXValue(state: any, triggerItem: any): numbe
   const effect = `${String(triggerItem?.effect || '')} ${String(triggerItem?.description || '')}`;
   if (!/\bx\b/i.test(effect)) return undefined;
   if (/where\s+x\s+is\b/i.test(effect)) return undefined;
+
+  // A self-cast trigger resolves before the permanent enters. X belongs to
+  // the announced spell, not to the printed card or another spell on stack.
+  if (/\bwhen you cast this spell\b/i.test(effect)) {
+    const snapshot = readTriggeringStackItemSnapshot(triggerItem);
+    const id = triggerItem.triggeringStackItemId ?? triggerItem.effectData?.triggeringStackItemId;
+    const spell = id && Array.isArray(state?.stack) ? state.stack.find((s: any) => s.id === id) : undefined;
+    const castX = readFiniteX(snapshot?.xValue) ?? readFiniteX(snapshot?.card?.xValue)
+      ?? readFiniteX(spell?.xValue) ?? readFiniteX(spell?.card?.xValue);
+    if (castX !== undefined) return castX;
+  }
 
   const sourceId = String(triggerItem?.source || triggerItem?.permanentId || '').trim();
   const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];

@@ -3,18 +3,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
 import { resolveThisWayAntecedentStepIndex, REVEALED_THIS_WAY_ANTECEDENT_KINDS, SEARCHED_THIS_WAY_ANTECEDENT_KINDS, expandAntecedentStepKinds } from './oracleIRThisWayBinding';
 import type { RuntimeObjectSnapshot } from './oracleIRTransitionTypes';
-import type { ThisWaySnapshotCountFilter } from './oracleIRThisWayResolver';
-
-function matchesSnapshotFilter(
-  snap: RuntimeObjectSnapshot,
-  filter?: ThisWaySnapshotCountFilter,
-): boolean {
-  if (!filter) return true;
-  const typeLine = snap.typeLine.toLowerCase();
-  if (filter.typeIncludes && !typeLine.includes(String(filter.typeIncludes).toLowerCase())) return false;
-  if (filter.typeExcludes && typeLine.includes(String(filter.typeExcludes).toLowerCase())) return false;
-  return true;
-}
+import { collectFilteredStepSubjects, type ThisWaySnapshotCountFilter } from './oracleIRThisWayResolver';
 
 export function snapshotToCardLike(snap: RuntimeObjectSnapshot): Record<string, unknown> {
   const ownerId = String(snap.ownerId || '').trim();
@@ -52,10 +41,7 @@ export function collectLedgerCardsAtAntecedent(
   antecedentStepIndex: number,
   filter?: ThisWaySnapshotCountFilter,
 ): Record<string, unknown>[] {
-  const snapshots = ctx.stepLedger?.get(antecedentStepIndex) ?? [];
-  return snapshots
-    .filter((snap) => matchesSnapshotFilter(snap, filter))
-    .map(snapshotToCardLike);
+  return collectFilteredStepSubjects(ctx, antecedentStepIndex, filter).map(snapshotToCardLike);
 }
 
 export function resolveLedgerAntecedentStepIndex(
@@ -152,9 +138,7 @@ export function resolveTotalPowerFromLedgerAntecedent(
   antecedentStepIndex: number,
   filter?: ThisWaySnapshotCountFilter,
 ): number {
-  const snapshots = ctx.stepLedger?.get(antecedentStepIndex) ?? [];
-  return snapshots
-    .filter((snap) => matchesSnapshotFilter(snap, filter))
+  return collectFilteredStepSubjects(ctx, antecedentStepIndex, filter)
     .reduce((sum, snap) => sum + (Number.isFinite(snap.power) ? Math.max(0, snap.power as number) : 0), 0);
 }
 

@@ -80,6 +80,9 @@ const THIS_WAY_ANTECEDENT_RULES: ReadonlyArray<{
   },
   { pattern: /\bsacrificed this way\b/i, kinds: ['sacrifice'] },
   { pattern: /\bdestroyed this way\b/i, kinds: ['destroy'] },
+  { pattern: /\bdamage (?:(?:was|is) )?dealt this way\b/i, kinds: ['deal_damage'] },
+  { pattern: /\blife (?:(?:you|was|is) )?lost this way\b/i, kinds: ['lose_life'] },
+  { pattern: /\blife (?:(?:you|was|is) )?gained this way\b/i, kinds: ['gain_life'] },
   { pattern: /\btapped this way\b/i, kinds: ['tap', 'untap'] },
   { pattern: /\bmilled this way\b/i, kinds: ['mill'] },
   {
@@ -91,6 +94,8 @@ const THIS_WAY_ANTECEDENT_RULES: ReadonlyArray<{
 
 function collectThisWayClauseTexts(step: OracleEffectStep): readonly string[] {
   const texts: string[] = [];
+  // The consequence may mention a different producer than the predicate.
+  if (step.kind === 'conditional' && step.condition?.raw) texts.push(step.condition.raw);
   if (String(step.raw || '').trim()) texts.push(String(step.raw));
 
   const extended = step as OracleEffectStep & {
@@ -102,7 +107,7 @@ function collectThisWayClauseTexts(step: OracleEffectStep): readonly string[] {
   };
 
   if (String(extended.whereX?.raw || '').trim()) texts.push(String(extended.whereX!.raw));
-  if (String(extended.condition?.raw || '').trim()) texts.push(String(extended.condition!.raw));
+  if (step.kind !== 'conditional' && extended.condition?.raw) texts.push(extended.condition.raw);
   if (String(extended.unlessCondition?.raw || '').trim()) texts.push(String(extended.unlessCondition!.raw));
   if (extended.scaler?.kind === 'reference_scaler' && String(extended.scaler.raw || '').trim()) {
     texts.push(String(extended.scaler.raw));
@@ -129,7 +134,9 @@ export function findAntecedentStepIndexInProgram(
   beforeIndex: number,
 ): number | null {
   if (beforeIndex <= 0) return null;
-  const expanded = expandAntecedentStepKinds(kinds);
+  // "Milled" denotes the action, not any move to the graveyard. Keep the
+  // discard alias for destination-only references with multiple candidates.
+  const expanded = kinds.length === 1 && kinds[0] === 'mill' ? kinds : expandAntecedentStepKinds(kinds);
   if (expanded.length === 0) return null;
 
   for (let index = beforeIndex - 1; index >= 0; index -= 1) {
@@ -168,6 +175,23 @@ export function bindThisWayAntecedentOnAbilities(abilities: readonly OracleIRAbi
     ...ability,
     steps: bindThisWayAntecedentOnSteps(ability.steps),
   }));
+}
+
+/** The parser binds inside each ability. When a single resolution combines
+ * several fragments, relocate those indices without rebinding by proximity. */
+export function flattenOracleResolutionSteps(abilities: readonly Pick<OracleIRAbility, 'steps'>[]): OracleEffectStep[] {
+  const result: OracleEffectStep[] = [];
+  for (const ability of abilities) {
+    const base = result.length;
+    for (const step of ability.steps ?? []) {
+      if (!step) continue;
+      const { thisWayAntecedentStepIndex: local } = step as OracleEffectStepThisWayBinding;
+      result.push(base && local !== undefined && local >= 0
+        ? { ...step, thisWayAntecedentStepIndex: base + local } as OracleEffectStep
+        : step);
+    }
+  }
+  return result;
 }
 
 export function resolveThisWayAntecedentStepIndex(

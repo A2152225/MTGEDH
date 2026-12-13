@@ -1,7 +1,7 @@
 import type { GameState, PlayerID, OracleAutomationGap } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRServerExecutionBridge } from './oracleIRServerBridge';
-import type { RuntimeObjectSnapshot } from './oracleIRTransitionTypes';
+import type { OracleIRScalarOutcomes, RuntimeObjectSnapshot } from './oracleIRTransitionTypes';
 import type { OracleIRPendingTransition } from './oracleIRTransitionTypes';
 import type { OracleIRConditionContextFacts } from './oracleIRExecutionConditionContextFacts';
 
@@ -525,6 +525,10 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
    * Populated by transition commit or interim recordCardsToStepLedger bridge.
    */
   readonly stepLedger?: ReadonlyMap<number, readonly RuntimeObjectSnapshot[]>;
+  /** Only the current resolution or its explicitly restored continuation. */
+  readonly scalarOutcomes?: OracleIRScalarOutcomes;
+  /** Scoped inputs: announced targets, paid costs and separate resolution choices. */
+  readonly resolutionInputs?: import('./oracleIRResolutionSlots').ResolutionInputs;
   /** Set by the main loop during step execution. */
   readonly currentStepIndex?: number;
   /** Tracks which step kinds were applied at each index (antecedent lookup). */
@@ -543,6 +547,7 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
 
 export interface OracleIRExecutionResult {
   readonly state: GameState;
+  readonly scalarOutcomes?: OracleIRScalarOutcomes;
   readonly log: readonly string[];
   readonly appliedSteps: readonly OracleEffectStep[];
   readonly skippedSteps: readonly OracleEffectStep[];

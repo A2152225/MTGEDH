@@ -388,6 +388,8 @@ export function resolveTokenAmount(
   ctx: OracleIRExecutionContext,
   runtime?: TokenStepRuntime
 ): number | null {
+  // A bound quantity already includes the per-object factor.
+  if ('outcomeReference' in step && step.amount.kind === 'number') return step.amount.value;
   const rawText = String(step.raw || '').trim();
   if (/\bfor each\b/i.test(rawText) && /\bthis way\b/i.test(rawText)) {
     const controllerIdForEach = (String(ctx.controllerId || '').trim() || ctx.controllerId) as PlayerID;

@@ -14,6 +14,7 @@ export type StepApplyResult = {
   readonly lastExiledCardCount?: number;
   readonly lastSacrificedCreaturesPowerTotal?: number;
   readonly lastSacrificedPermanents?: readonly LastKnownPermanentSnapshot[];
+  readonly committedSubjects?: readonly import('./oracleIRTransitionTypes').RuntimeObjectSnapshot[];
   readonly lastMovedCards?: readonly any[];
   readonly lastMovedBattlefieldPermanentIds?: readonly string[];
   readonly lastAntecedentBattlefieldPermanentIds?: readonly string[];

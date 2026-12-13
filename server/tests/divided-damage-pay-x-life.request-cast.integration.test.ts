@@ -1,8 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
+import { createGameIfNotExists, deleteGame, getEvents, initDb } from '../src/db/index.js';
+import { createInitialGameState } from '../src/state/index.js';
+import { resolveTopOfStack } from '../src/state/modules/stackResolveTopOfStackUtils.js';
+import { performUndo } from '../src/socket/undo-handlers/undoPerformReplay.js';
 import { registerGameActions } from '../src/socket/game-actions.js';
-import { ensureGame } from '../src/socket/util.js';
+import { ensureGame, transformDbEventsForReplay } from '../src/socket/util.js';
 import { registerResolutionHandlers } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
@@ -67,10 +70,15 @@ describe('Fire Covenant request-cast pay-X-life then divided damage', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    ResolutionQueueManager.removeQueue(`${gameId}_reload`);
     await resetGame();
   });
 
   it('announces X life before targets, then prompts for an uneven split before mana payment', async () => {
+    vi.stubEnv('ORACLE_IR_SPELL_PRIMARY', '1');
+    vi.stubEnv('ORACLE_IR_SPELL_LEGACY', undefined);
     createGameIfNotExists(gameId, 'commander', 40, undefined, playerId);
     const game = ensureGame(gameId);
     if (!game) throw new Error('ensureGame returned undefined');
@@ -134,6 +142,10 @@ describe('Fire Covenant request-cast pay-X-life then divided damage', () => {
       [opponentId]: { hand: [], handCount: 0, graveyard: [], graveyardCount: 0, exile: [], exileCount: 0 },
     };
 
+    const initial = structuredClone({
+      players: state.players, life: state.life, battlefield: state.battlefield, zones: state.zones,
+      stack: [], manaPool: state.manaPool, priority: playerId, turnPlayer: playerId, phase: state.phase, step: state.step,
+    });
     const emitted: Emitted = [];
     const { socket, handlers } = createMockSocket(playerId, emitted, gameId);
     const io = createMockIo(emitted, [socket]);
@@ -209,5 +221,37 @@ describe('Fire Covenant request-cast pay-X-life then divided damage', () => {
     expect(stackItem.xValue).toBe(5);
     expect(stackItem.damageDivisionByTargetId).toEqual({ giant: 4, wurm: 1 });
     expect((state.zones[playerId].hand || []).map((card: any) => card.id)).not.toContain('covenant_1');
+    expect(stackItem.oracleIrAnnouncement.targets).toMatchObject([{ id: 'giant', share: 4 }, { id: 'wurm', share: 1 }]);
+    const view = (g: any, id: string) => ({
+      stack: g.state.stack.map((s: any) => [s.id, s.xValue, s.oracleIrAnnouncement]),
+      damage: g.state.battlefield.slice(3).map((p: any) => p.damageMarked),
+      life: g.state.life[playerId],
+      prompts: ResolutionQueueManager.getQueue(id).steps.map(s => s.id),
+      graveyard: g.state.zones[playerId].graveyard.map((c: any) => c.id),
+    });
+    const replay = () => {
+      const id = `${gameId}_reload`;
+      ResolutionQueueManager.removeQueue(id);
+      const fresh = createInitialGameState(id);
+      Object.assign(fresh.state, structuredClone(initial));
+      fresh.replay!(transformDbEventsForReplay(getEvents(gameId)));
+      return view(fresh, id);
+    };
+    const before = view(game, gameId);
+    expect(replay()).toEqual(before);
+    resolveTopOfStack(game as any);
+    const done = view(game, gameId);
+    expect(done).toMatchObject({ damage: [4, 1], life: 35, stack: [], prompts: [], graveyard: ['covenant_1'] });
+    expect(replay()).toEqual(done);
+    const reset = game.reset!.bind(game);
+    vi.spyOn(game, 'reset').mockImplementation((preserve?: boolean) => {
+      reset(preserve);
+      Object.assign(game.state, structuredClone(initial));
+    });
+    expect(await performUndo(gameId, 1)).toMatchObject({ success: true });
+    expect(view(game, gameId)).toEqual(before);
+    resolveTopOfStack(game as any);
+    expect(view(game, gameId)).toEqual(done);
+    expect(replay()).toEqual(done);
   });
 });

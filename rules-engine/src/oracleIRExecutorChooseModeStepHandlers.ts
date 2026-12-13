@@ -7,6 +7,7 @@ import type {
 } from './oracleIRExecutionTypes';
 import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
 import { applyChooseModePerTargetBranches } from './oracleIRExecutorChooseModePerTarget';
+import type { OracleIRReplayMutation } from './oracleIRReplayMutations';
 
 type ChooseModeStep = Extract<OracleEffectStep, { readonly kind: 'choose_mode' }>;
 
@@ -46,6 +47,7 @@ export type ChooseModeStepResult =
       readonly skippedSteps: readonly OracleEffectStep[];
       readonly automationGaps: OracleIRExecutionResult['automationGaps'];
       readonly pendingOptionalSteps: readonly OracleEffectStep[];
+      readonly replayMutations: readonly OracleIRReplayMutation[];
     };
 
 export function applyChooseModeStep(
@@ -175,6 +177,7 @@ export function applyChooseModeStep(
   const skippedSteps: OracleEffectStep[] = [];
   const automationGaps: OracleIRExecutionResult['automationGaps'][number][] = [];
   const pendingOptionalSteps: OracleEffectStep[] = [];
+  const replayMutations: OracleIRReplayMutation[] = [];
 
   for (const mode of selectedModes) {
     const modeResult = applyNestedSteps(
@@ -190,6 +193,7 @@ export function applyChooseModeStep(
     skippedSteps.push(...modeResult.skippedSteps);
     automationGaps.push(...modeResult.automationGaps);
     pendingOptionalSteps.push(...modeResult.pendingOptionalSteps);
+    replayMutations.push(...(modeResult.replayMutations || []));
   }
 
   if (rememberChosenModes) {
@@ -208,5 +212,6 @@ export function applyChooseModeStep(
     skippedSteps,
     automationGaps,
     pendingOptionalSteps,
+    replayMutations,
   };
 }

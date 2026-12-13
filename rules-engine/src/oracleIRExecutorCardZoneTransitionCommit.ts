@@ -84,6 +84,7 @@ function resolveLibraryPlacementFromTransition(
 function applyReadyCardZoneTransitions(args: {
   state: GameState;
   playerId: PlayerID;
+  stepKind: string;
   sourceZone: PlayerSourceZoneName;
   readyTransitions: readonly OracleIRPendingTransition[];
   fallbackDestination: RuntimeObjectZone;
@@ -126,7 +127,8 @@ function applyReadyCardZoneTransitions(args: {
       } else {
         sourceCards = [card, ...sourceCards];
       }
-      movedCards.push(card);
+      // A replacement that kept a card in the library did not mill it.
+      if (args.stepKind !== 'mill') movedCards.push(card);
       continue;
     }
 
@@ -135,7 +137,7 @@ function applyReadyCardZoneTransitions(args: {
       ? (resolveLibraryPlacementFromTransition(transition) ?? args.fallbackLibraryPlacement)
       : undefined;
     placeCardInPlayerZone(args.state, player, card, destination, libraryPlacement);
-    movedCards.push(card);
+    movedCards.push(args.stepKind === 'mill' ? { ...card, zone: destination } : card);
   }
 
   writePlayerZoneCards(args.state, args.playerId, player, sourceZoneName, sourceCards);
@@ -213,6 +215,7 @@ export function commitCardZoneChanges(args: {
   const applied = applyReadyCardZoneTransitions({
     state: args.state,
     playerId: args.playerId,
+    stepKind: args.stepKind,
     sourceZone: args.sourceZone,
     readyTransitions: ready,
     fallbackDestination: args.intendedDestination,

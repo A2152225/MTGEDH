@@ -24,6 +24,7 @@ import { trySpecialDestroyStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { bridgedZoneStepResult } from './oracleIRStepLedgerRuntime';
 import { executorPermanentHasIndestructible } from './oracleIRExecutorBattlefieldIndestructible';
 import { buildBattlefieldDestroyReplayMutations } from './oracleIRReplayMutations';
+import { snapshotBattlefieldRemoval } from './oracleIRSnapshotFactory';
 
 export function applyDestroyStep(
   state: GameState,
@@ -49,10 +50,10 @@ export function applyDestroyStep(
       .replace(/\s+they can't be regenerated$/i, '')
       .trim();
     if (
-      /^(?:all|each|up to (?:one|x)|the creature with the least power|one of them at random)\b/i.test(targetText) ||
+      /^(?:all|each|up to (?:one|x)|any number of|the creature with the least power|one of them at random)\b/i.test(targetText) ||
       /^destroy all\b/i.test(String(step.raw || ''))
     ) {
-      return { applied: true, state, log: ['No matching permanents to destroy'] };
+      return { applied: true, state, committedSubjects: [], log: ['No matching permanents to destroy'] };
     }
     if (
       /(?:destroy\s+)?two target (?:creatures?(?: and\/or lands)?|permanents?)(?: you control)?/i.test(
@@ -72,7 +73,7 @@ export function applyDestroyStep(
       && hasExplicitTargetBinding(ctx)
     ) {
       // CR 608.2b: the only chosen target is illegal, so this instruction does nothing.
-      return { applied: true, state, log: [`Destroy target is illegal; nothing destroyed: ${step.raw}`] };
+      return { applied: true, state, committedSubjects: [], log: [`Destroy target is illegal; nothing destroyed: ${step.raw}`] };
     }
     if (/\btarget\b/i.test(`${targetText} ${String(step.raw || '')}`)) {
       return {
@@ -87,13 +88,13 @@ export function applyDestroyStep(
         rawTargetText
       )
     ) {
-      return { applied: true, state, log: ['Destroy condition not met'] };
+      return { applied: true, state, committedSubjects: [], log: ['Destroy condition not met'] };
     }
     if (
       /\bif its mana value is (?:\d+|x) or less(?: instead)?$/i.test(targetText) ||
       /\bthat artifact if its mana value is (?:\d+|x) or less(?: instead)?$/i.test(rawTargetText)
     ) {
-      return { applied: true, state, log: ['Destroy mana-value condition not met or artifact already gone'] };
+      return { applied: true, state, committedSubjects: [], log: ['Destroy mana-value condition not met or artifact already gone'] };
     }
     return {
       applied: false,
@@ -112,7 +113,7 @@ export function applyDestroyStep(
     return false;
   });
   if (destroyable.length === 0) {
-    return { applied: true, state, log };
+    return { applied: true, state, committedSubjects: [], log };
   }
 
   const removed: BattlefieldPermanent[] = [];
@@ -197,6 +198,7 @@ export function applyDestroyStep(
   if (removed.length === 0) {
     return {
       applied: true,
+      committedSubjects: [],
       state: {
         ...(stateWithShields as any),
         battlefield: kept,
@@ -205,13 +207,17 @@ export function applyDestroyStep(
     };
   }
 
+  const snapshots = snapshotBattlefieldRemoval(ctx, state, removed, 'destroy');
   const result = finalizeBattlefieldRemoval(stateWithShields, removed, removedIds, kept, 'graveyard', 'destroyed', oracleIrBattlefieldRemovalOptions(ctx, 'destroy'));
-  const movedCards = removed
+  const remaining = new Set(result.state.battlefield.map(p => p.id));
+  const committed = removed.filter(p => !remaining.has(p.id));
+  const movedCards = committed
     .filter(perm => !(perm as any).isToken)
     .map(perm => buildPermanentCardWithStats(perm, 'graveyard'));
-  const replayMutations = buildBattlefieldDestroyReplayMutations(removed);
+  const replayMutations = buildBattlefieldDestroyReplayMutations(committed, { before: state, after: result.state });
   return bridgedZoneStepResult(ctx, {
     applied: true,
+    committedSubjects: snapshots.filter(s => !remaining.has(s.objectId)),
     state: result.state,
     log: [...log, ...result.log],
     ...(movedCards.length > 0 ? { lastMovedCards: movedCards } : {}),

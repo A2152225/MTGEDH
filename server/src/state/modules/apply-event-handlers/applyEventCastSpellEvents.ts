@@ -37,7 +37,7 @@ import { consumeChosenTypeFlashGrantsAfterCast, consumeConvokeGrantsAfterCast } 
 import { consumeNextSpellCostReductionAfterCast } from "../nextSpellCostReduction.js";
 import { delayedNextCastEntryMatches } from "../nextCastDelayedRiders.js";
 import { buildSacrificedCostLastKnownSnapshot, stampSacrificedCostLastKnown } from "../sacrificedCostLastKnown.js";
-import { stampDamageDivisionOnHost, normalizeDamageDivisionMap } from '../dividedDamageDivision.js';
+import { restoreCastAnnouncement } from '../oracleIrStackAnnouncement.js';
 
 export function applyCastSpellEvents(ctx: GameContext, e: GameEvent): boolean {
   switch (e.type) {
@@ -261,12 +261,6 @@ export function applyCastSpellEvents(ctx: GameContext, e: GameEvent): boolean {
           if (stackArr.length > stackLengthBefore && stackArr.length > 0) {
             const topStackItem = stackArr[stackArr.length - 1];
             stampSacrificedCostLastKnown(topStackItem, sacrificedCostLastKnown);
-            {
-              const division = normalizeDamageDivisionMap(
-                (e as any).damageDivisionByTargetId || (e as any).card?.damageDivisionByTargetId,
-              );
-              if (division) stampDamageDivisionOnHost(topStackItem, division);
-            }
             const persistedStackItemId = String((e as any).stackItemId || '').trim();
 
             if (persistedStackItemId) {
@@ -307,6 +301,7 @@ export function applyCastSpellEvents(ctx: GameContext, e: GameEvent): boolean {
             if ((e as any).targetGrouping && typeof (e as any).targetGrouping === 'object') {
               applyToStackItem('targetGrouping', (e as any).targetGrouping);
             }
+            restoreCastAnnouncement(ctx.state, topStackItem, e);
 
             // Provenance
             if (typeof (e as any).fromZone === 'string' && (e as any).fromZone) {

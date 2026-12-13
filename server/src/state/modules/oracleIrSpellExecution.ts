@@ -40,10 +40,9 @@ import { normalizeOracleIrSelectedModeIds } from './oracleIrModeSelection.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { parseRatherThanPayThisSpellManaCost } from './alternate-costs.js';
 import { isSpellEffectOwnedByOracleIrPrimary } from './oracleIrSpellLegacyRouting.js';
-import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
+import { stackInputContext } from './oracleIrStackAnnouncement.js';
 import { applyInstantSorceryGraveyardConditionalTokenRider } from './stackResolveSpellPostCategorizeRidersUtils.js';
 import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
-import { sacrificedCostLastKnownContext } from './sacrificedCostLastKnown.js';
 import { normalizeDamageDivisionMap } from './dividedDamageDivision.js';
 
 export { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
@@ -121,12 +120,6 @@ function exiledCostCardsContext(params: TryResolveSpellViaOracleIRParams): { las
   return Array.isArray(raw) && raw.length > 0 ? { lastExiledCards: raw } : {};
 }
 
-function discardedCostCardsContext(params: TryResolveSpellViaOracleIRParams): { lastDiscardedCards?: readonly any[] } {
-  const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
-  const raw = (params.sourceItem as any)?.discardedCostCards ?? (card as any)?.discardedCostCards;
-  return Array.isArray(raw) && raw.length > 0 ? { lastDiscardedCards: raw } : {};
-}
-
 function readRevealedCostCards(params: TryResolveSpellViaOracleIRParams): { lastRevealedCards?: readonly any[] } {
   const card = params.effectiveCard || params.card || (params.sourceItem as any)?.card;
   const raw = (params.sourceItem as any)?.revealedCostCards ?? (card as any)?.revealedCostCards;
@@ -151,12 +144,14 @@ function ratherThanPayCostContext(params: TryResolveSpellViaOracleIRParams): {
 }
 
 function buildSpellIrContext(
+  state: any,
   params: TryResolveSpellViaOracleIRParams,
   targetBinding: ReturnType<typeof inferOracleIrTargetBinding>,
 ) {
   const chosenMana = chosenColorToChosenMana(params.chosenColor);
-  const sourceManaSpentTotal = getAmountOfManaSpent(params.sourceItem);
-  const sourceManaColorsSpent = getManaColorsSpentList(params.sourceItem);
+  const stackInputs = stackInputContext(state, params.sourceItem, {
+    xValue: params.xValue, card: params.effectiveCard ?? params.card, targets: params.targets,
+  });
   const dieRollResultsRaw = (params.sourceItem as any)?.dieRollResults ?? (params.sourceItem as any)?.card?.dieRollResults;
   const dieRollResults = Array.isArray(dieRollResultsRaw)
     ? dieRollResultsRaw.map(Number).filter((value: number) => Number.isFinite(value))
@@ -174,10 +169,8 @@ function buildSpellIrContext(
       sourceId: params.sourceId || params.sourcePermanentId,
       sourceName: params.spellName,
       sourceObjectType: 'spell',
-      xValue: params.xValue,
+      ...stackInputs,
       ...(damageDivisionByTargetId ? { damageDivisionByTargetId } : {}),
-      ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
-      ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),
       ...(dieRollResults.length > 0 ? { dieRollResults } : {}),
       ...(sourceGrantedAbilities ? { sourceGrantedAbilities } : {}),
       sourceColors: params.sourceColors,
@@ -191,8 +184,6 @@ function buildSpellIrContext(
         : {}),
       ...ratherThanPayCostContext(params),
       ...(params.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
-      ...sacrificedCostLastKnownContext(params.sourceItem),
-      ...discardedCostCardsContext(params),
       ...exiledCostCardsContext(params),
       ...oracleIrTargetBindingToBaseContext(targetBinding),
       ...readRevealedCostCards(params),
@@ -267,7 +258,7 @@ function probeOracleIrSpellShadow(
     const state = structuredClone((shadowCtx as any).state);
     hydrateOracleIRPlayerZonesFromContext(shadowCtx, state);
     const targetBinding = inferOracleIrTargetBinding(state, params.targets || [], params.controller);
-    const irCtx = buildSpellIrContext(params, targetBinding);
+    const irCtx = buildSpellIrContext(state, params, targetBinding);
     const adjustedSteps = applyMillReplacementEffectsToSteps(
       shadowCtx,
       [...steps],
@@ -345,7 +336,7 @@ export function tryResolveSpellViaOracleIR(
   const primary = isOracleIrSpellPrimaryEnabled();
   const state = (ctx as any).state;
   const targetBinding = inferOracleIrTargetBinding(state, params.targets || [], params.controller);
-  const irCtx = buildSpellIrContext(params, targetBinding);
+  const irCtx = buildSpellIrContext(state, params, targetBinding);
   const executionOptions = {
     allowOptional: true,
     selectedModeIds: normalizedSelectedModeIds,

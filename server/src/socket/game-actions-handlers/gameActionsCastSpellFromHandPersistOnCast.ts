@@ -14,6 +14,7 @@ import { formatCastSpellMessage } from "../../../../shared/src/gameLogFormat.js"
 import { appendEvent } from "../../db";
 import { buildPersistedCastPermissionFields, buildPersistedFreeCastIntentFields, buildPersistedWebSlingingCastIntentFields } from "../../state/modules/castIntent.js";
 import { inferTriggeredAbilityTargetMetadata } from "../../state/modules/inferTriggeredAbilityTargetMetadata.js";
+import { announceStackTargets } from "../../state/modules/oracleIrStackAnnouncement.js";
 import { isOnCastReflexiveCostGateEffect, resolveOnCastSpellTriggerDescriptions } from "../../state/modules/onCastSpellTriggerUtils.js";
 import { parseRippleOnCastEffect } from "../../state/modules/rippleTrigger.js";
 import { queueExpendTriggers } from "../../state/modules/triggerEmissionFamilyUtils.js";
@@ -116,6 +117,9 @@ export async function persistAndProcessCastSpellFromHand(
         if (persistedCastStackItem && (targets as any)?.targetGrouping) {
           (persistedCastStackItem as any).targetGrouping = (targets as any).targetGrouping;
         }
+        if (persistedCastStackItem?.targets?.length) {
+          (persistedCastStackItem as any).oracleIrAnnouncement = announceStackTargets(game.state, persistedCastStackItem);
+        }
         const persistedCastMetadata = (() => {
           const stackItem: any = persistedCastStackItem;
           if (!stackItem) return {};
@@ -204,6 +208,8 @@ export async function persistAndProcessCastSpellFromHand(
           targets,
           ...((targets as any)?.targetGrouping ? { targetGrouping: (targets as any).targetGrouping } : {}),
           ...(persistedCastStackItem?.id ? { stackItemId: String(persistedCastStackItem.id) } : {}),
+          oracleIrAnnouncement: (persistedCastStackItem as any)?.oracleIrAnnouncement,
+          removedCountersForCost: (persistedCastStackItem as any)?.removedCountersForCost,
           // Include full card data for replay to work correctly after server restart
           card: { ...cardInHand, ...(castSourceZone === 'command' ? { isCommander: true } : {}) },
           xValue,

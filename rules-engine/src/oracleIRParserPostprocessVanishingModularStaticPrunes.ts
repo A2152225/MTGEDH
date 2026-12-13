@@ -295,7 +295,7 @@ export function pruneExternallyHandledStaticUnknownAbilities(
 
     if (
       /^draft this card face up[.)]*$/i.test(normalizedText) ||
-      /^a deck can have any number of cards named (?:this permanent|this card)[.)]*$/i.test(normalizedText) ||
+      /^a deck can have any number of cards named .+?[.)]*$/i.test(normalizedText) ||
       /^remove this card from your deck before playing if you're not playing for ante[.)]*$/i.test(normalizedText) ||
       /^ready to run(?:\s*\([^)]*\))?[.)]*$/i.test(normalizedText) ||
       /^banding(?:\b|\s*\().*$/i.test(normalizedText) ||

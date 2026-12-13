@@ -33,6 +33,7 @@ import { getGrantedWardCost } from './faceDownWardKeyword.js';
 import type { GameContext } from "../context.js";
 import { debug, debugWarn } from "../../utils/debug.js";
 import { persistNamedSpellCastThisGame } from "./namedSpellsCastThisGame.js";
+import { forkStackCopy, retargetStackItem } from "./oracleIrStackAnnouncement.js";
 import { queueSpellCopiedTriggers } from "./triggers/spell-copied.js";
 import { pushCardToPlayerGraveyardWithReplacements } from "./graveyardEntryUtils.js";
 import { shouldExileStackCardInsteadOfGraveyard } from "./stack-zone-replacements.js";
@@ -442,18 +443,12 @@ export function copyStackItem(
     ...original,
     id: `copy_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     controller: newController,
-    targets: newTargets || original.targets,
+    targets: original.targets?.slice(),
     timestamp: Date.now(),
   };
 
-  if (newTargets) {
-    const originalIds = (original.targets || []).map((target: any) => String(typeof target === 'string' ? target : target?.id || '').trim()).filter(Boolean).join(',');
-    const nextIds = newTargets.map((target: any) => String(typeof target === 'string' ? target : target?.id || '').trim()).filter(Boolean).join(',');
-    if (originalIds !== nextIds) {
-      delete (copy as any).damageDivisionByTargetId;
-      if (copy.card && typeof copy.card === 'object') delete (copy.card as any).damageDivisionByTargetId;
-    }
-  }
+  forkStackCopy(copy);
+  if (newTargets) retargetStackItem(ctx.state, copy, newTargets);
   
   // Copies are put on top of the stack
   stack.push(copy);
@@ -489,7 +484,7 @@ export function changeTargets(
     return { success: false, reason: "This spell or ability has no targets" };
   }
   
-  item.targets = newTargets;
+  retargetStackItem(ctx.state, item, newTargets);
   ctx.bumpSeq();
   
   return { success: true };

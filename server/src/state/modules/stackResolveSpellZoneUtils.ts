@@ -22,12 +22,13 @@ import { withoutCastFromGraveyardGrant } from './castFromAnyGraveyard.js';
 
 type ResolvedInstantOrSorceryDestination = 'graveyard' | 'exile' | 'library' | 'hand' | 'ceased';
 
-function persistMoveResolvedInstantOrSorceryEvent(
+export function persistMoveResolvedInstantOrSorceryEvent(
   ctx: GameContext,
   options: {
     controller: PlayerID;
     card: any;
     destination: ResolvedInstantOrSorceryDestination;
+    stackItemId?: string;
     libraryPosition?: 'top' | 'bottom' | 'shuffle';
     /** CR 400.3: owner whose graveyard/exile received the card when it differs from the controller. */
     zoneOwner?: PlayerID;
@@ -63,6 +64,7 @@ function persistMoveResolvedInstantOrSorceryEvent(
         playerId: options.controller,
         cardId,
         destination: options.destination,
+        ...(options.stackItemId ? { stackItemId: options.stackItemId } : {}),
         ...(options.libraryPosition ? { libraryPosition: options.libraryPosition } : {}),
         ...(options.zoneOwner && String(options.zoneOwner) !== String(options.controller) ? { zoneOwner: options.zoneOwner } : {}),
         card: { ...options.card },
@@ -287,6 +289,7 @@ export function moveResolvedInstantOrSorceryAfterResolution(
       controller,
       card,
       destination: 'ceased',
+      stackItemId: item?.id,
     });
     return;
   }
@@ -412,6 +415,7 @@ export function moveResolvedInstantOrSorceryAfterResolution(
     return;
   }
 
+  const exileBefore = ownerZones.exile?.length ?? 0;
   ownerZones.graveyard = ownerZones.graveyard || [];
   if (pushCardToPlayerGraveyardWithReplacements(ctx, zoneOwner, card, ownerZones.graveyard)) {
     ownerZones.graveyardCount = (ownerZones.graveyard as any[]).length;
@@ -430,6 +434,11 @@ export function moveResolvedInstantOrSorceryAfterResolution(
       card: { ...card, zone: 'graveyard' },
       destination: 'graveyard',
       zoneOwner,
+    });
+  } else if (state.zones?.[zoneOwner]?.exile?.slice(exileBefore).some((entry: any) => entry?.id === card.id)) {
+    // Exile replacements replace the owner's zones object, so read the new one.
+    persistMoveResolvedInstantOrSorceryEvent(ctx, {
+      controller, zoneOwner, card: { ...card, zone: 'exile' }, destination: 'exile',
     });
   } else {
     debug(2, `[moveResolvedInstantOrSorceryAfterResolution] ${card?.name} self-shuffled into library instead of graveyard for ${controller}`);

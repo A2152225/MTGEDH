@@ -120,7 +120,7 @@ npm run sweep:outcomes -- --report-only --out D:/tmp/mtgpatch/outcome-sweep/full
 npm run sweep:outcomes -- --report-only --out D:/tmp/mtgpatch/outcome-sweep/new_run --compare D:/tmp/mtgpatch/outcome-sweep/full_1125
 ```
 
-Flags (from `sweepSelect.ts` / the CLI header): `--limit N`, `--offset N`, `--set a,b`, `--name x,y` (`--exact`), `--sample N`, `--chunk N` (default 200), `--workers K` (default 1, max 8), `--timeout MS` (per card, default 20000), `--resume`, `--report-only`, `--out DIR`, `--verbose`, `--compare PREV_DIR`. `--include-upcoming` is honored the same way as the census (`process.argv`, via `includeCardInCensus`), even though it is not stored on the parsed `SweepArgs` object. Default `--out` is `server/scripts/out/outcome-sweep`, or `$env:OUTCOME_SWEEP_DIR`. The process uses an in-memory game DB (`sweepEnv.ts`); nothing is written except the output directory. Set `OUTCOME_SWEEP_RAW_WEAK=1` to keep unfiltered weak snapshot keys on each phase for debugging.
+Flags (from `sweepSelect.ts` / the CLI header): `--limit N`, `--offset N`, `--set a,b`, `--name x,y` (`--exact`), `--sample N`, `--chunk N` (default 200), `--workers K` (default 1, max 8), `--timeout MS` (per card, default 20000), `--resume`, `--report-only`, `--out DIR`, `--verbose`, `--compare PREV_DIR`. `--include-upcoming` is honored the same way as the census (`process.argv`, via `includeCardInCensus`), even though it is not stored on the parsed `SweepArgs` object. Default `--out` is `server/scripts/out/outcome-sweep`, or `$env:OUTCOME_SWEEP_DIR`. The process uses an in-memory game DB (`sweepEnv.ts`); nothing is written except the output directory. Set `OUTCOME_SWEEP_RAW_WEAK=1` to keep unfiltered weak snapshot keys on each phase for debugging. Set `OUTCOME_SWEEP_EVENTS=1` to add an `events:` note (saved event types per phase), and `OUTCOME_SWEEP_REPLAY=1` to replay each phase's saved events into a fresh game seeded with the pre-phase board; the phase then carries `replay_ok` or `replay_diverged:<strong diff keys>` (live minus replayed). `OUTCOME_SWEEP_REPLAY_DETAIL=1` plus `OUTCOME_SWEEP_REPLAY_DETAIL_FILE=<path>` appends the live and replayed card ids of every differing zone (workers do not forward stderr). Verdicts are unchanged: the sweep itself never reloads, so only this audit shows state a reload would lose. Known noise: the death phase kills the card with a direct call (no event), and the sweep seeds an Aura on target creatures, so removal of that creature shows the Aura as `perm:+` / graveyard `-1` until a state-based-action pass runs.
 
 Official outputs in `--out`:
 
@@ -205,18 +205,20 @@ For a family of fixes:
    ```
 
    The harness is skipped unless `AI_SELFPLAY_GAMES` is set. It asserts `hookFailures: []` on every game. Useful env: `AI_SELFPLAY_SEED`, `AI_SELFPLAY_OUT`, `AI_SELFPLAY_MAX_TURNS` (default 60), `AI_SELFPLAY_CHALLENGER` / `AI_SELFPLAY_BASELINE` (default `v0`).
-4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1210`; see section 8). Use `--resume` if a worker is interrupted.
+4. **Full sweep** into a new `--out` directory, `--compare` against the previous baseline (currently `D:\tmp\mtgpatch\outcome-sweep\full_1211`; see section 8). Use `--resume` if a worker is interrupted.
 5. **Robert commits** once the compare and self-play look good. Do not commit or push from an agent session unless he asks.
 
-## 8. Current baseline (`full_1210`)
+## 8. Current baseline (`full_1211`)
 
-Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1210\`.
+Directory: `D:\tmp\mtgpatch\outcome-sweep\full_1211\`.
 
-Command: `npm run sweep:outcomes -- --chunk 200 --workers 2 --timeout 20000 --out D:/tmp/mtgpatch/outcome-sweep/full_1210 --compare D:/tmp/mtgpatch/outcome-sweep/full_1130b` (add `--resume` to continue an interrupted run into the same directory).
+Command: `npm run sweep:outcomes -- --chunk 200 --workers 2 --timeout 20000 --out D:/tmp/mtgpatch/outcome-sweep/full_1211 --compare D:/tmp/mtgpatch/outcome-sweep/full_1210` (add `--resume` to continue an interrupted run into the same directory).
 
-Finished 10 Dec 2026, 8:50 PM America/New_York (`run-meta.json` `finishedAt` `2026-12-11T01:50:06.568Z`, elapsed `5304223` ms, about 88 minutes). Code under test: commit `1040a98a` (`Lots more fixes`), working tree clean. **32,643** cards: **ok 29,582 · noop 2,319 · throw 633 · stuck 39 · skipped 70**.
+Finished 12 Dec 2026, 12:53 AM America/New_York (`run-meta.json` `finishedAt` `2026-12-12T05:53:01.613Z`, elapsed `5252642` ms, about 88 minutes). Code under test: commit `7c33b589` (`A lot of card fixes`), working tree clean, which also includes `30788541` (`More Fixes for misses and 2 abilities from board`). **32,643** cards: **ok 30,227 · noop 2,030 · throw 284 · stuck 32 · skipped 70**.
 
-Compare against `full_1130b`: `newly_ok=2711`, `newly_broken=213`, `changed_failure=144`, `unchanged_failure=2634`. Of the 213 newly broken, 112 were ok before (76 ok to throw, 36 ok to noop) and 101 were skipped before (73 skipped to noop, 28 skipped to throw). Many of those skipped cards are stack-target spells the previous run did not cast (`needs_stack_target`); this run attempts them. The first 150 names are in `compare.txt`; the full lists are in `compare.json`.
+Compare against `full_1210`: `newly_ok=795`, `newly_broken=150`, `changed_failure=98`, `unchanged_failure=2098`. All 150 newly broken were ok before (112 ok to noop, 36 ok to throw, 2 ok to stuck). Largest newly-broken groups: activated abilities (76; 38 of them `no_state_change`, many planeswalker loyalty lines), cast `NO_VALID_TARGETS` (28, mostly Auras), and cast automation gaps or `no_state_change` (22). Net versus `full_1210`: ok **+645**, noop **−289**, throw **−349**, stuck **−7**, skipped unchanged. Names are in `compare.txt` and `compare.json`.
+
+Previous baseline: `full_1210` (finished 10 Dec 2026, 8:50 PM America/New_York; `finishedAt` `2026-12-11T01:50:06.568Z`, elapsed `5304223` ms, about 88 minutes; commit `1040a98a`, working tree clean). **32,643** cards: **ok 29,582 · noop 2,319 · throw 633 · stuck 39 · skipped 70**. Compare against `full_1130b`: `newly_ok=2711`, `newly_broken=213`, `changed_failure=144`, `unchanged_failure=2634`. Of the 213 newly broken, 112 were ok before (76 ok to throw, 36 ok to noop) and 101 were skipped before (73 skipped to noop, 28 skipped to throw). Many of those skipped cards are stack-target spells the previous run did not cast (`needs_stack_target`); that run attempts them.
 
 Previous baseline: `full_1130b` (finished 1 Dec 2026, 12:01 AM America/New_York; `finishedAt` `2026-12-01T05:01:16.233Z`, elapsed `2893662` ms, about 48 minutes; commit `2b05e929` plus the uncommitted working tree after AM-5, AM-6 and the round-5 re-validation fixes). **32,643** cards: **ok 26,793 · noop 4,636 · throw 805 · stuck 48 · skipped 361**. Command: `npm run sweep:outcomes -- --chunk 200 --workers 4 --out D:/tmp/mtgpatch/outcome-sweep/full_1130b --compare D:/tmp/mtgpatch/outcome-sweep/full_1130`. Notes: `rv_analysis.txt` in that directory.
 
@@ -230,4 +232,4 @@ Same session: Codsworth's attach ability checks that the chosen Aura or Equipmen
 
 Previous baseline: `full_1130` (finished 30 Nov 2026, 9:09 PM America/New_York; ok 29,384 · noop 2,044 · throw 805 · stuck 49 · skipped 361; compare against `full_1125b`: `newly_ok=477`, `newly_broken=15`, `changed_failure=36`). Before that: `full_1125b` (finished 25 Nov 2026, 6:51 PM America/New_York; code `a5021c8f`; ok 28,922 · noop 2,237 · throw 1,074 · stuck 50 · skipped 360).
 
-When you finish a full rerun, point this section at the new directory and keep `full_1210` as the previous `--compare` baseline until Robert says otherwise.
+When you finish a full rerun, point this section at the new directory and keep `full_1211` as the previous `--compare` baseline until Robert says otherwise.

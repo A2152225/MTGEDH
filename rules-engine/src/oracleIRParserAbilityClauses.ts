@@ -402,6 +402,30 @@ function splitConservativeCommaDrawGainClause(args: {
   return [first, second];
 }
 
+/**
+ * "Gain 3 life, draw three cards," (the head of "Gain 3 life, draw three cards, and ~ deals 3 damage…"
+ * after the trailing "and <subject> verb" split) → "Gain 3 life" + "draw three cards".
+ */
+function splitConservativeGainLifeCommaListClause(args: {
+  rawClause: string;
+  parseEffectClauseToStep: (rawClause: string) => OracleEffectStep;
+}): string[] | null {
+  const { rawClause, parseEffectClauseToStep } = args;
+  const clause = normalizeOracleText(rawClause).replace(/[.,]+$/g, '').trim();
+  const match = clause.match(/^((?:you )?gains?\s+(?:\d+|x|[a-z]+)\s+life),\s*(.+)$/i);
+  if (!match) return null;
+
+  const first = String(match[1] || '').trim();
+  const second = String(match[2] || '').trim();
+  if (!first || !second) return null;
+  if (/^(?:and|then|where|if|unless|for each|equal)\b/i.test(second)) return null;
+
+  const firstStep = parseEffectClauseToStep(first);
+  const secondStep = parseEffectClauseToStep(second);
+  if (firstStep.kind !== 'gain_life' || secondStep.kind === 'unknown') return null;
+  return [first, second];
+}
+
 function splitConservativeAndCreateTokenClause(args: {
   rawClause: string;
   parseEffectClauseToStep: (rawClause: string) => OracleEffectStep;
@@ -509,6 +533,7 @@ export function buildAbilityClauses(args: {
     splitConservativeDamageDrawGainLifeClause({ rawClause: clause, parseEffectClauseToStep }) ??
     splitConservativeDrawGainControlClause({ rawClause: clause, parseEffectClauseToStep }) ??
     splitConservativeCommaDrawGainClause({ rawClause: clause, parseEffectClauseToStep }) ??
+    splitConservativeGainLifeCommaListClause({ rawClause: clause, parseEffectClauseToStep }) ??
     splitConservativeActionConjunctionClause({ rawClause: clause, parseEffectClauseToStep }) ??
     splitConservativeKnownSentenceFollowups({ rawClause: clause, parseEffectClauseToStep }) ??
     splitConservativeCreateTokenLeadClause({ rawClause: clause, parseEffectClauseToStep }) ??

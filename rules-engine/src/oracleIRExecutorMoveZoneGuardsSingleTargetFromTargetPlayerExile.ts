@@ -223,9 +223,10 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
       if (isUpToOneTargetReference(step.what)) return buildNoOpOptionalSingleTargetResult(nextState, step);
       if (declaredTargetIds.length > 0) {
         return {
-          applied: true,
-          state: nextState,
-          log: [`Skipped move zone (declared graveyard target unavailable): ${step.raw}`],
+          applied: false,
+          message: `Skipped move zone (declared graveyard target unavailable): ${step.raw}`,
+          reason: 'impossible_action',
+          options: { persist: false },
         };
       }
       return {
@@ -241,9 +242,10 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
     const targetIsInYourGraveyard = controllerGraveyard.some((card: any) => String(card?.id || '').trim() === targetObjectId);
     if (!targetIsInYourGraveyard && declaredTargetIds.length > 0) {
       return {
-        applied: true,
-        state: nextState,
-        log: [`Skipped move zone (declared graveyard target unavailable): ${step.raw}`],
+        applied: false,
+        message: `Skipped move zone (declared graveyard target unavailable): ${step.raw}`,
+        reason: 'impossible_action',
+        options: { persist: false },
       };
     }
 

@@ -56,6 +56,22 @@ function addCopy(state: any, item: any, count: number): void {
     state.stack.push({
       ...item,
       id: `${item.id || 'spell'}-copy-${state.stack.length}`,
+      // CR 707.10: a copy is not a card. Without these flags the resolved copy was moved to the graveyard
+      // (a second copy of the physical card id after storm / replicate / gravestorm).
+      ...(item.card && typeof item.card === 'object'
+        ? {
+          card: {
+            ...item.card,
+            zone: 'stack',
+            ceaseOnResolution: true,
+            ceaseOnCounter: true,
+            castFromHand: false,
+            castFromExile: false,
+            castFromGraveyard: false,
+            castFromLibrary: false,
+          },
+        }
+        : {}),
       isCopy: true,
       copiedFrom: item.id,
     });

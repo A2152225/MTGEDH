@@ -17,6 +17,7 @@ import { hasPartner } from '../../../rules-engine/src/casualVariants.js';
 import { keywordActionBoard } from './runKeywordActionSituations.js';
 import { runGapKeyword } from './keywordAbilityGapSituations.js';
 import { applyOnCastKeywordsAfterSpellStacked } from '../state/modules/onCastKeywordsAfterStack.js';
+import { stampPermanentEntryTimestamp } from '../../../rules-engine/src/permanentTimestamps.js';
 
 function perm(state: any, id: string) {
   return (state.battlefield || []).find((entry: any) => entry?.id === id);
@@ -77,6 +78,7 @@ function runAscend(): string | null {
     card: { name: `Extra ${index}`, type_line: 'Creature — Soldier' },
   }));
   state.battlefield.push(...extras);
+  for (const extra of extras) stampPermanentEntryTimestamp(state, extra as any);
   const granted = applyAscendCitysBlessing({ state, bumpSeq: () => {} } as any);
   const blessed = state.cityBlessing?.p1 === true && granted.includes('p1');
   return blessed ? null : `city's blessing ${Boolean(state.cityBlessing?.p1)}`;

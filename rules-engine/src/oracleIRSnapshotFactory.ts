@@ -1,3 +1,5 @@
+import type { BattlefieldPermanent, GameState } from '../../shared/src';
+import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type {
   OracleIRTransitionKind,
   RuntimeObjectSnapshot,
@@ -10,6 +12,22 @@ import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 
 let snapshotSequence = 0;
+
+/** Freeze the entire simultaneous batch while continuous effects still apply. */
+export function snapshotBattlefieldRemoval(
+  ctx: OracleIRExecutionContext, state: GameState, candidates: readonly BattlefieldPermanent[],
+  action: 'destroy' | 'sacrifice',
+): RuntimeObjectSnapshot[] {
+  const index = ctx.currentStepIndex ?? 0;
+  return candidates.map(p => {
+    const snapshot = snapshotObjectAtZone({
+      object: p, zone: 'battlefield', ownerId: p.owner ?? p.controller, controllerId: p.controller,
+      affectedByStepIndex: index, transitionId: `${action}:${index}:${p.id}`, transitionKind: 'zone-change',
+    });
+    const stats = snapshot.types.includes('creature') ? ctx.resolveCurrentPowerToughness?.(state, p) : null;
+    return { ...snapshot, ...stats, outputRole: action === 'destroy' ? 'destroyed' : 'sacrificed' };
+  });
+}
 
 export function nextOracleIRSnapshotId(prefix = 'ir-snap'): string {
   snapshotSequence += 1;

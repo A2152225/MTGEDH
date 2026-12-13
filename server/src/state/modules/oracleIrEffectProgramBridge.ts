@@ -21,9 +21,11 @@ import { persistEffectProgramReplayMutationsFromRun } from '../effects/effectPro
 import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToLibraryPrompts.js';
 import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToExilePrompts.js';
 import { queueSearchLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerLibrarySearchLookChoosePilePrompts.js';
+import { queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerCopyPermanentMoveZonePrompts.js';
 
 export interface EffectProgramOracleIrBridgeConfig {
   readonly irCtx: OracleIRExecutionContext;
+  readonly selectedModeIds?: readonly string[];
   readonly controller: PlayerID;
   readonly sourceName?: string;
   readonly sourceId?: string;
@@ -139,6 +141,11 @@ export function bridgeOracleIrEffectProgramRunEvents(
     queueSearchLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, {
       ...handPromptParams,
       sourceItem: bridge.triggerItem,
+    });
+    queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult(ctx, state, typed.execution, {
+      controller: bridge.controller,
+      sourceName: handPromptParams.sourceName,
+      sourceId: handPromptParams.sourceId,
     });
     emitLifeChangeTriggersFromEffectProgramExecution(ctx, typed.execution.replayMutations);
   }

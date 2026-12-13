@@ -17,6 +17,7 @@ import { resolveActivatedAbilityLineById } from "./manaAbilityLineResolvers.js";
 import { calculateManaProduction } from "./calculateManaProduction.js";
 import { consumeManaFromPool } from "./consumeManaFromPool.js";
 import { applyManaAbilityLifeEffectToState, resolveManaAbilityLifeEffect } from "../../state/modules/mana-abilities-handlers/manaAbilitySelfDamage.js";
+import { persistManaSourcePaymentChange } from "./manaSourcePaymentPersistence.js";
 import {
   getPoolNumericSnapshot,
   validateAndConsumeManaCostFromPool,
@@ -611,6 +612,8 @@ import {
       for (const key of MANA_COLOR_KEYS) {
         pool[key] = Number(beforePool[key] || 0);
       }
+      // Sources already sacrificed stay sacrificed; the taps were rolled back above.
+      persistManaSourcePaymentChange(gameState, playerId, { sacrificed: sacrificedPermanents });
       return {
         ok: false,
         error: (paid as any).error || `Unable to pay ${manaCost}.`,
@@ -621,6 +624,7 @@ import {
       };
     }
 
+    persistManaSourcePaymentChange(gameState, playerId, { tapped: tappedPermanents, sacrificed: sacrificedPermanents });
     const paymentManaDelta: Record<string, number> = {};
     for (const key of MANA_COLOR_KEYS) {
       const delta = Number(pool[key] || 0) - Number(beforePool[key] || 0);
@@ -656,4 +660,5 @@ import {
       if (!tappedIds.has(String((permanent as any).id || ''))) continue;
       (permanent as any).tapped = false;
     }
+    persistManaSourcePaymentChange(gameState, playerId, { untapped: [...tappedIds] });
   }

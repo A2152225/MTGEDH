@@ -2,6 +2,8 @@
  * Outcome sweep phase core: runs one action on a sweep table (snapshot, act, settle, snapshot) and turns
  * the result into a classified phase outcome. Shared by the battlefield driver and the zone-ability phases.
  */
+import { getEvents } from '../../src/db/index.js';
+import { captureReplaySeed, replayAuditEnabled, replayDivergence } from './sweepReplayAudit.js';
 import { markSweepErrors, settleSweepTable, sweepErrorsSince, type SweepSettle, type SweepTable } from './sweepHarness.js';
 import { diffSweepSnapshots, takeSweepSnapshot, type SweepDiff } from './sweepSnapshot.js';
 import { errorFamily, isConditionalText, oracleFamily } from './sweepFamilies.js';
@@ -46,7 +48,19 @@ export type ActionRun = {
   rejected: string[];
   /** Automation gaps this action recorded, as "stepKind|reasonCode|raw" (triage: which clause was skipped). */
   gaps: string[];
+  /** Saved event types appended while this action and its settle ran (reload evidence; see OUTCOME_SWEEP_EVENTS). */
+  events: string[];
+  /** Reload audit (OUTCOME_SWEEP_REPLAY=1): strong diff keys between live and replayed state; [] when reload matches. */
+  replay?: string[];
 };
+
+function savedEventCount(gameId: string): number {
+  try { return getEvents(gameId).length; } catch { return 0; }
+}
+
+function savedEventTypesSince(gameId: string, from: number): string[] {
+  try { return getEvents(gameId).slice(from).map((event) => String(event.type)); } catch { return []; }
+}
 
 function automationGapRecords(game: any): any[] {
   const list = game?.state?.oracleAutomationGaps;
@@ -66,12 +80,20 @@ export function errorText(error: unknown): string {
 export async function runAction(
   table: SweepTable,
   action: () => unknown,
-  options: { ignoreCardIds?: string[]; ignoreSigOfPermId?: string } = {},
+  options: {
+    ignoreCardIds?: string[];
+    /** Cards ignored in the diff taken after the stack item starts resolving. Defaults to ignoreCardIds.
+     * A dies trigger passes [] so "return it to its owner's hand" is visible. */
+    resolveIgnoreCardIds?: string[];
+    ignoreSigOfPermId?: string;
+  } = {},
 ): Promise<ActionRun> {
   const before = takeSweepSnapshot(table.game);
   const gapsBefore = new Set(automationGapRecords(table.game).map((gap: any) => String(gap?.id || '')));
   const mark = markSweepErrors();
   const emittedMark = table.emitted.length;
+  const eventsMark = savedEventCount(table.gameId);
+  const replaySeed = replayAuditEnabled() ? captureReplaySeed(table.game) : undefined;
   const thrown: string[] = [];
   try {
     await action();
@@ -91,9 +113,10 @@ export async function runAction(
     .map((entry) => String(entry.payload?.code || entry.payload?.message || 'error'));
   const totalDiff = diffSweepSnapshots(before, after, options);
   const diff = settle.preResolve
-    ? diffSweepSnapshots(settle.preResolve, after, { ignoreCardIds: options.ignoreCardIds })
+    ? diffSweepSnapshots(settle.preResolve, after, { ignoreCardIds: options.resolveIgnoreCardIds ?? options.ignoreCardIds })
     : totalDiff;
-  return { diff, totalDiff, settle, errors: [...thrown, ...sweepErrorsSince(mark)], rejected, gaps: newAutomationGaps(table.game, gapsBefore) };
+  return { diff, totalDiff, settle, errors: [...thrown, ...sweepErrorsSince(mark)], rejected, gaps: newAutomationGaps(table.game, gapsBefore), events: savedEventTypesSince(table.gameId, eventsMark),
+    ...(replaySeed ? { replay: replayDivergence(table.gameId, replaySeed, eventsMark, after) } : {}) };
 }
 
 export function phase(kind: SweepPhaseKind, label: string, text: string, run?: ActionRun): SweepPhaseOutcome {
@@ -113,6 +136,9 @@ export function phase(kind: SweepPhaseKind, label: string, text: string, run?: A
       ...(run.diff.weak.includes('state:oracleAutomationGaps') ? ['automation_gap_recorded'] : []),
       ...run.gaps.slice(0, 4).map((gap) => `gap:${gap}`),
       // Triage aid: OUTCOME_SWEEP_RAW_WEAK=1 keeps the unfiltered weak keys (calibrated noise included).
+      // Reload audit: OUTCOME_SWEEP_REPLAY=1 replays this phase's saved events; OUTCOME_SWEEP_EVENTS=1 lists their types.
+      ...(run.replay ? [run.replay.length ? `replay_diverged:${run.replay.slice(0, 6).join(' ; ')}` : 'replay_ok'] : []),
+      ...(process.env.OUTCOME_SWEEP_EVENTS === '1' ? [`events:${[...new Set(run.events)].join(',')}`] : []),
       ...(process.env.OUTCOME_SWEEP_RAW_WEAK === '1' ? [`raw_weak:${run.diff.weak.join(',')}`, `ignored:${run.diff.ignored.join(',')}`] : []),
     ] : [],
     errors: run ? run.errors.slice(0, 5) : [],

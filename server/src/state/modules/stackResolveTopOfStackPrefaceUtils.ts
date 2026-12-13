@@ -7,7 +7,7 @@ import { popStackItem } from './stackPushUtils.js';
 import { resolveStackItemEffectiveCard } from './stackResolveEffectiveCardUtils.js';
 import {
   moveFizzledStackSpellCard,
-  shouldFizzleStackSpellForMissingTargets,
+  legalStackSpellTargets,
 } from './stackTargetLegalityUtils.js';
 import type { ResolveTopOfStackPrefaceResult } from './stackResolveSharedTypes.js';
 import { resolveTriggeredAbilityControllerId } from './triggerSourceUtils.js';
@@ -43,10 +43,19 @@ export function tryPrepareResolveTopOfStackContext(ctx: GameContext): ResolveTop
     (item as any).controller = resolvedController;
   }
   const controller = (resolvedController || (item as any).controller) as PlayerID;
-  const targets = (item as any).targets || [];
   const spellXValue = (item as any).xValue;
 
   const { effectiveCard, effectiveTypeLine } = resolveStackItemEffectiveCard(item, card);
+  const legal = legalStackSpellTargets(state, item, effectiveCard, controller);
+  if (legal?.length === 0) {
+    moveFizzledStackSpellCard(ctx, item, controller);
+    bumpSeq();
+    return { handled: true };
+  }
+  const targets = legal ?? (item as any).targets ?? [];
+  if (legal && legal.length !== (item as any).targets.length) {
+    (item as any).targets = legal;
+  }
 
   try {
     const resolvedText = `${String((item as any)?.description || '')}\n${String((effectiveCard as any)?.oracle_text || '')}`;
@@ -56,12 +65,6 @@ export function tryPrepareResolveTopOfStackContext(ctx: GameContext): ResolveTop
   } catch {}
 
   const fallbackOracleText = `${String((item as any)?.activatedAbilityText || '')}\n${String((item as any)?.description || '')}`.trim();
-
-  if (shouldFizzleStackSpellForMissingTargets(state, item, effectiveCard, controller)) {
-    moveFizzledStackSpellCard(ctx, item, controller);
-    bumpSeq();
-    return { handled: true };
-  }
 
   return {
     handled: false,

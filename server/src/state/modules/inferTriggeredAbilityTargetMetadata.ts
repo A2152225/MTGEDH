@@ -490,7 +490,7 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       const next = String(afterSubtype.match(/^\s+([a-z'-]+)/)?.[1] || '');
       if (subtype && !/^(?:or|and|card|cards|spell|spells|permanent|permanents|token|tokens)$/.test(next)) {
         targetType = 'creature';
-        targetFilterRequiredTypeWords = [...(targetFilterRequiredTypeWords || []), subtype];
+        targetFilterRequiredTypeWords = Array.from(new Set([...(targetFilterRequiredTypeWords || []), subtype]));
       }
     }
   }

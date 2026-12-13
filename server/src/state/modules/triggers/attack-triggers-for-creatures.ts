@@ -31,6 +31,7 @@ import { dropTriggersFromAbilitylessSources } from './triggeredAbilitySuppressio
 import { isControllerOptionalTriggeredAbilityEffect } from '../trigger-runtime-wiring.js';
 import { oracleTextWithGrantedTriggers } from './grantedOracleTriggerScan.js';
 import { applyParsedGroupAttackTriggers } from './attack-group-ir.js';
+import { attackTriggerConditionHolds } from './attackWithGreaterPowerCondition.js';
 
 // ============================================================================
 // Attack Triggers
@@ -109,6 +110,7 @@ export function getAttackTriggersForCreatures(
         .filter((trigger) =>
           !isAttackWatcherTriggerType(trigger.triggerType)
           && !isReflexiveDelayedDoTriggerType(trigger.triggerType)
+          && attackTriggerConditionHolds(trigger, attacker, attackingCreatures, detectGameState)
         )
         .map((trigger) => ({
           ...trigger,

@@ -129,21 +129,6 @@ export function trySpecialDestroyStep(
     return { applied: true, state, log: ['No attacking creature to destroy'] };
   }
 
-  if (
-    target === 'any number of target planeswalkers' ||
-    /destroy any number of target planeswalkers/.test(raw)
-  ) {
-    const boundIds = new Set(collectBoundIds(ctx));
-    const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
-    const matches = battlefield.filter((perm: any) => {
-      const id = String(perm?.id || '').trim();
-      if (!permanentMatchesType(perm, 'planeswalker')) return false;
-      if (boundIds.size > 0 && !boundIds.has(id)) return false;
-      return true;
-    });
-    return exileBattlefieldPermanents(state, matches, ctx, 'any number of target planeswalkers');
-  }
-
   if (/destroy target tapped nonland permanent that player controls/.test(raw)) {
     const playerId = String(
       ctx.selectorContext?.targetPlayerId || ctx.selectorContext?.targetOpponentId || 'p2'

@@ -32,7 +32,7 @@ const ZONE_TYPE_LINE: Record<string, string> = {
 
 type RemoveHit = { key: string; amount: number; ref: string };
 
-function counterKey(phrase: string): string | null {
+export function counterKey(phrase: string): string | null {
   const text = phrase.trim().toLowerCase();
   if (/\+1\/\+1|\+\s*1\s*\/\s*\+\s*1/.test(text)) return '+1/+1';
   if (/-1\/-1|-\s*1\s*\/\s*-\s*1/.test(text)) return '-1/-1';

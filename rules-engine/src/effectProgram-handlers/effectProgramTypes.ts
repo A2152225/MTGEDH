@@ -20,6 +20,8 @@ export type EffectProgramStepKind = 'condition' | 'command' | 'choice' | 'keywor
 export interface EffectProgramClauseRef {
   readonly abilityIndex?: number;
   readonly clauseIndex?: number;
+  /** Child ordinals beneath the original Oracle clause, independent of choice cursors. */
+  readonly branchPath?: readonly number[];
   readonly raw?: string;
 }
 
@@ -41,6 +43,7 @@ export interface BaseEffectProgramStep {
 
 export interface EffectProgramConditionStep extends BaseEffectProgramStep {
   readonly kind: 'condition';
+  readonly thisWayAntecedentStepIndex?: number;
   readonly condition: OracleClauseCondition | { readonly kind: string; readonly raw?: string };
   readonly interveningIf?: boolean;
   readonly onFalse?:

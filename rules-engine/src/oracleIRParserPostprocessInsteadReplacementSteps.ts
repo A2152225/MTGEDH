@@ -128,6 +128,8 @@ function resolveInsteadReplacementStep(alt: OracleEffectStep, base: OracleEffect
   if (String(alt.kind || '') === 'move_zone' && String(base.kind || '') === 'move_zone') {
     const altWhat = selectorText((alt as any).what);
     if (!/^(?:it|that permanent|that creature|that card)$/.test(altWhat)) return null;
+    // "you may put it onto the battlefield instead" (Court of Ardenvale): declining the may must still leave the base move.
+    if ((alt as any).optional === true) return null;
     if (String((alt as any).to || '') === String((base as any).to || '')) return null;
     const baseWhat = (base as any).what;
     if (!baseWhat) return null;

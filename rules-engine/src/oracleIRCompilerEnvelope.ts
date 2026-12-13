@@ -9,6 +9,7 @@ import type {
   OracleZone,
 } from './oracleIR';
 import { parseOracleTextToIR } from './oracleIRParser';
+import { flattenOracleResolutionSteps } from './oracleIRThisWayBinding';
 
 /**
  * External compiler output for cards whose oracle phrasing is not yet covered by
@@ -787,7 +788,7 @@ export function collectOracleEffectStepsWithOverlay(
   options?: ResolveOracleIRWithOverlayOptions
 ): OracleEffectStep[] {
   const resolved = resolveOracleIRWithOverlay(oracleText, sourceName, overlay, options);
-  return (resolved.abilities || []).flatMap((ability) => [...(ability.steps || [])]);
+  return flattenOracleResolutionSteps(resolved.abilities || []);
 }
 
 /** True for spell-resolution abilities (excludes activated / triggered / static / etc.). */
@@ -809,7 +810,5 @@ export function collectSpellResolutionEffectStepsWithOverlay(
   options?: ResolveOracleIRWithOverlayOptions
 ): OracleEffectStep[] {
   const resolved = resolveOracleIRWithOverlay(oracleText, sourceName, overlay, options);
-  return (resolved.abilities || [])
-    .filter((ability) => isOracleIRSpellResolutionAbility(ability))
-    .flatMap((ability) => [...(ability.steps || [])]);
+  return flattenOracleResolutionSteps((resolved.abilities || []).filter(isOracleIRSpellResolutionAbility));
 }

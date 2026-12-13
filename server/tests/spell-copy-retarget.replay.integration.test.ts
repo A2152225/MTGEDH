@@ -167,7 +167,7 @@ describe('spell-copy retarget replay integration', () => {
         { id: alternateTargetId, label: 'P3' },
       ],
       retargetSpellCopyMinTargets: 1,
-      retargetSpellCopyMaxTargets: 1,
+      retargetSpellCopyMaxTargets: 2, // original chose one, so the copy must still have one
       retargetSpellCopyTargetDescription: 'target player',
     } as any);
 
@@ -181,7 +181,7 @@ describe('spell-copy retarget replay integration', () => {
     const retargetTargetStep = ResolutionQueueManager
       .getQueue(gameId)
       .steps.find((step: any) => (step as any).retargetSpellCopyTargetSelection === true);
-    expect(retargetTargetStep).toBeDefined();
+    expect(retargetTargetStep).toMatchObject({ minTargets: 1, maxTargets: 1 });
     expect((retargetTargetStep as any)?.sourceId).toBe('spell_copy_1');
 
     const promptEvent = [...getEvents(gameId)].reverse().find((event: any) => {
@@ -210,6 +210,10 @@ describe('spell-copy retarget replay integration', () => {
     const resolveEvent = replayEvents.find((event: any) => event.type === 'retargetSpellCopyResolve');
     expect(resolveEvent?.stackItemId).toBe('spell_copy_1');
     expect(resolveEvent?.targets).toEqual([alternateTargetId]);
+    expect(resolveEvent?.resolvedStepId).toBe(retargetTargetStep!.id);
+    expect(resolveEvent?.oracleIrAnnouncement).toMatchObject({
+      frameId: 'spell_copy_1', targets: [{ id: alternateTargetId, zone: 'player' }],
+    });
 
     const replayGameId = `${gameId}_replay`;
     const replayGame = createInitialGameState(replayGameId);
@@ -225,6 +229,7 @@ describe('spell-copy retarget replay integration', () => {
     const replayOriginalSpell = ((replayGame.state as any).stack || []).find((item: any) => item?.id === 'spell_original_1');
     expect(replayOriginalSpell?.targets).toEqual([opponentId]);
     expect(replayCopiedSpell?.targets).toEqual([alternateTargetId]);
+    expect(replayCopiedSpell?.oracleIrAnnouncement).toEqual(copiedSpell.oracleIrAnnouncement);
     expect(ResolutionQueueManager.getQueue(replayGameId).steps).toEqual([]);
   });
 });

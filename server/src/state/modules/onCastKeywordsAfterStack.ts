@@ -17,6 +17,7 @@ import { queueSpellCopiedTriggers } from "./triggers/spell-copied.js";
 import { appendEvent } from '../../db/index.js';
 import { applyPrintedCastKeywordCopies } from '../../keywordSituation/keywordAbilityGapRules.js';
 import { tryRevealHiddenAgenda } from './keywordPrintedSpecials.js';
+import { queueSpellCopyRetargetChoice } from './oracleIrServerCopySpellSync.js';
 
 function ctxOf(game: any, gameId?: string): any {
   const ctx = (game?.ctx || game) as any;
@@ -72,7 +73,35 @@ export function applyOnCastKeywordsAfterSpellStacked(args: {
   const paid = shouldCopyForOnCastKeyword(item);
   if (paid.casualty) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Casualty');
   if (paid.conspire) copyStackItemForOnCastKeyword(args.game, gameId, item, playerId, 'Conspire');
+  const stackIdsBeforeKeywordCopies = new Set(
+    (Array.isArray(args.game?.state?.stack) ? args.game.state.stack : []).map((entry: any) => String(entry?.id || '')),
+  );
   applyPrintedCastKeywordCopies(args.game?.state || args.game, playerId, item);
+  // CR 702.40 / 702.108: storm, replicate and gravestorm copies may each choose new targets.
+  if (gameId) {
+    const retargetCtx = ctxOf(args.game, gameId);
+    const stackAfter: any[] = Array.isArray(args.game?.state?.stack) ? args.game.state.stack : [];
+    for (const copy of stackAfter) {
+      const copyId = String(copy?.id || '');
+      if (!copyId || stackIdsBeforeKeywordCopies.has(copyId)) continue;
+      if (copy?.isCopy !== true || String(copy?.copiedFrom || '') !== String(item.id || '')) continue;
+      // Replay never re-runs this hook, so each keyword copy is saved the way casualty/conspire copies are.
+      try {
+        appendEvent(gameId, Number((args.game as any)?.seq ?? retargetCtx.seq ?? 0), 'onCastKeywordCopy', {
+          sourceStackItemId: String(item.id),
+          copiedStackItemId: copyId,
+          controllerId: playerId,
+          reason: 'Keyword',
+          copy,
+        });
+      } catch { /* persist optional; live copy already applied */ }
+      queueSpellCopyRetargetChoice(retargetCtx, {
+        controller: playerId as any,
+        sourceName: String(item.card?.name || item.sourceName || 'Spell'),
+        copiedItem: copy,
+      });
+    }
+  }
   tryRevealHiddenAgenda(args.game?.state || args.game, String(item.card?.name || item.sourceName || ''));
 
   maybeGrantTwelfthDoctorDemonstrate({

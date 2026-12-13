@@ -172,13 +172,58 @@ Guard-run hoists out of `parseCurrentResidualUnknownStep` live in `oracleIRParse
 
 See [`mtg-logic-module-map-executor.md`](mtg-logic-module-map-executor.md).
 
+Resolution memory: `oracleIRResolutionSlots.ts` owns frame-local object inputs
+and filtered `StepLedger` snapshot reads. `oracleIRThisWayResolver.ts` and
+`oracleIRLedgerCardAccess.ts` share these reads. `oracleIRSacrificeChoiceSlots.ts`
+plans counted sacrifices; `oracleIRExecutorBattlefieldSacrificeSteps.ts` commits
+the whole batch. Server `oracleIrServerZoneSync-handlers/oracleIrSacrificeChoiceFrame.ts`
+owns the prompt, validated answers and continuation. `oracleIrStackAnnouncement.ts`
+binds controller-grouped targets, divisions, paid inputs and cast-trigger links.
+`stackTargetLegalityUtils.ts` checks spell targets before resolution;
+`oracleIRExecutorDamageBoundTargetFallback.ts` preserves the original shares.
+`oracleIRSnapshotFactory.ts` freezes pre-move traits for `oracleIRExecutorBattlefieldSacrificeStepResult.ts`
+and `oracleIRExecutorBattlefieldDestroyStep.ts`. `oracleIRExecutorPlayerMillPutOnBottomSteps.ts`
+records actual mills, including owner and committed destination. `oracleIRStepLedgerRuntime.ts`
+replaces proposals with committed subjects, including empty results. `oracleIRThisWayBinding.ts`
+binds producers; its `flattenOracleResolutionSteps` relocates local indices when
+`trigger-runtime-wiring.ts` or `oracleIRCompilerEnvelope.ts` joins fragments
+for one resolution. `oracleIROutcomeQuantity.ts` and `oracleIRThisWayResolver.ts`
+resolve counts, traits, damage and signed life changes for later steps.
+`oracleIRExecutorConditionalStepSupport.ts` checks `evaluateCommittedPredicate`
+before legacy condition readers. `oracleIRExecutorConditionalStepSourceLastKnown.ts`
+then answers "it/he/she had [no] <kind> counters" and "was/wasn't a <type>" from
+`ctx.sourceLastKnownPermanent` once the source has left the battlefield; it defers
+for live sources and for state the snapshot lacks (equipped, attacking, token).
+`oracleIRReplayMutations.ts` `buildMoveZoneReplayMutations` falls back to each moved
+card's own pre-move `zone` when the step text ("it") names none, so "return it to
+the battlefield" saves `effectProgramZoneMove`. Sweep side: `sweepBoardDyingCounterSeeds.ts`
+seeds the counters a dies line reads, and `runAction`'s `resolveIgnoreCardIds` keeps
+the source card visible when a dies trigger moves it. `oracleIRReplayBattlefieldDepartures.ts` is the net for `move_zone`, `exile`, `destroy` and `sacrifice` steps whose collector found nothing: it diffs the battlefield before and after the step and saves each departed card's committed destination (`committedRemoval`), applied in `applyEventEffectProgramZoneEvents.ts`. `oracleIRReplayZoneDepartures.ts` does the same for cards that moved between library, hand, graveyard and exile (`snapshotZonesBeforeStep` before each step in `oracleIRExecutorMainLoop.ts`; step handlers rewrite zones in place) and saves a changed library order as `shuffleLibrary`. Library landings carry `libraryPlacement` and a shuffle for each library entered; `readZone` reads a player's own zone array before `state.zones`, and `oracleIRReplayMutations.ts` `findPlayerHoldingCard` picks the owner of an unstamped card. `oracleIRReplayArrivalState.ts` (`arrivalPermanentState`) saves what a new permanent entered with (tapped, face-down card stub, printed P/T, attach target) as `arrivalPermanent` on the zone move; `applyEventEffectProgramZoneEvents.ts` applies it. `battlefieldPermanentReplayPersistence.ts` mirrors a patched `type_line` onto the card object; `socket/util-handlers/manaSourcePaymentPersistence.ts` saves `manaSourcePaymentTap` (lands tapped, refunded or sacrificed) from `payManaCostWithAvailableSources` / `refundGenericManaPayment`; replay in `applyEventPermanentKeywordEvents.ts`. Arrivals (tokens, cards put onto the battlefield from another zone) use the same module. Monstrosity, outlast and adapt resolve by writing the permanent directly, so `stackResolveAbilityDirectMutationPersistence.ts` saves their counter and patch diff. The same module's `persistingImmediateBattlefieldAction` wraps the target-selection `step.action` branches (destroy, sacrifice, Lukka exile) in `targetSelectionResponseHandlers.ts`. `choose_mode` returns its nested run's `replayMutations` (`oracleIRExecutorChooseModeStepHandlers.ts`, absorbed in `oracleIRExecutorMainLoopLateSteps.ts`). `replayPostStateBasedActions.ts` runs `runSBA` once at the end of `replay`/`replayAsync` (live runs it after each resolution; replayed `resolveTopOfStack` only pops), so orphaned Auras do not survive a reload. `sweepReplayAudit.ts` (`OUTCOME_SWEEP_REPLAY=1`, detail via `OUTCOME_SWEEP_REPLAY_DETAIL=1` + `OUTCOME_SWEEP_REPLAY_DETAIL_FILE`) replays a phase's saved events against the live result. `effectProgram-handlers/effectProgramAppendOracleStep.ts`
+retains clause and branch ordinals; `effectProgramOracleRunner-handlers/effectProgramOracleRunnerOutcomes.ts`
+maps earlier visible command results into the same IR context. On the server,
+`effects/effectProgramOutcomeContinuation.ts` persists the private continuation
+beside the `resolveTopOfStackPrompt` queue snapshot. `applyEventStackPromptEvents.ts`
+attaches it on replay; `effectProgramReplayRestore.ts` resumes at the saved choice.
+`setDamagePreventionEffects` saves the ordered shield list for direct IR and
+Effect Program via `effectProgramReplayMutationPersistence.ts`; replay applies
+it in `applyEventPriorityMulliganLifeEvents.ts`. Cast-trigger entry counts stay on the originating spell:
+`setStackEntryCounters` in `effectProgramReplayMutationPersistence.ts` and
+`applyEventEffectProgramZoneEvents.ts`; `stackResolvePermanentEntryUtils.ts`
+applies entry modifiers. `oracleIrContinuationBridge.ts` recognizes the frame
+as the sole owner of the pending steps.
+`battlefieldPermanentReplayPersistence.ts` saves damage aliases and attribution;
+`alignObjectChoiceUndo` in `undoBoundaryPlanning.ts` keeps resolution batches together. See the
+[resolution ledger plan](oracle-ir-resolution-ledger-plan.md).
+
+Prevent-and-mill and self-copy bridges: `oracleIrTransitionPipeline.ts` `drainPendingOpponentDamageMills` runs Mindskinner-style mills after the executor state swap, mirrors them into the executor player rows and saves a `mill` event (`millSpecifiedPlayers` reports `cardIds`). `oracleIrServerCopyPermanentMoveZonePrompts.ts` `queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult` queues the `self_become_copy_of_creature` target prompt for `grant_temporary_ability` steps that say they become a copy of another creature you control; `oracleIrEffectProgramBridge.ts` calls it after Effect Program runs. `rippleTrigger.ts` `printedRippleOnCastDescriptions` reads printed Ripple from oracle text; `attackWithGreaterPowerCondition.ts` owns the Training attack condition; `oracleIRParserPostprocessSentenceWhereX.ts` `stripWhereXDuration` / `sentencesOf` / `sentenceIndexOf` keep a shared where-X definition inside its own sentence.
+
 ## Server spell routing (`server/src/state/modules/`)
 
 See [`mtg-logic-module-map-server-spell.md`](mtg-logic-module-map-server-spell.md).
 
 ## Keyword ability gap rules
 
-Printed CR 702 outcomes that are not an IR step live in `server/src/keywordSituation/keywordAbilityGapRules.ts` (`applyPrintedCastKeywordCopies`, `applyPrintedUpkeepKeywords`, `applyPrintedEntryKeywords`, `markLivingMetalForTurn`, `absorbDamagePrevented`, `applyCombatKeywordSideEffects`). The catalog situations are `keywordAbilityGapSituations.ts` (`runGapKeyword`). Cast, upkeep, entry, untap, and combat-damage prevention call the same functions.
+Printed CR 702 outcomes that are not an IR step live in `server/src/keywordSituation/keywordAbilityGapRules.ts` (`applyPrintedCastKeywordCopies`, `applyPrintedUpkeepKeywords`, `applyPrintedEntryKeywords`, `markLivingMetalForTurn`, `absorbDamagePrevented`, `applyCombatKeywordSideEffects`). Storm / replicate / gravestorm copies from `applyPrintedCastKeywordCopies` carry their own card with `ceaseOnResolution` so they never reach the graveyard; `onCastKeywordsAfterStack.ts` saves each as an `onCastKeywordCopy` event (reason `Keyword`) and queues its retarget prompt via `queueSpellCopyRetargetChoice` (`oracleIrServerCopySpellSync.ts`). The catalog situations are `keywordAbilityGapSituations.ts` (`runGapKeyword`). Cast, upkeep, entry, untap, and combat-damage prevention call the same functions.
 
 The resolutions that ask the player or change the board on the real trigger path live in `server/src/state/modules/keywordPrintedResolution.ts`: fading and vanishing upkeep, firebending mana, frenzy damage, read ahead, champion, hideaway, and cipher. Entry queues the choices. Upkeep payment, attack triggers, unblocked attackers, spell resolution, and state-based actions call those functions.
 
@@ -258,6 +303,7 @@ Coordinator merges owed extract-family rows there.
 | `rules-engine/src/oracleIRExecutorZoneOpsExiledTypedCardParsers.ts` | `all permanent cards exiled this way`, `each creature card you own exiled with it` (`ownedByController`); registered in `parseMoveZoneWhatReferenceQueries` next to the untyped this-way / exiled-with parsers. |
 | `rules-engine/src/oracleIRParserPostprocessTargetOpponentRevealUntilControl.ts` | Jhoira: `target opponent reveals ... until they reveal a <selector> card. You put that card onto the battlefield under your control [and lose life equal to its mana value]. That player puts the rest ...` collapsed to one `look_choose_from_top` (`putUnderYourControl`, `loseLifeEqualToManaValue`); executor side in `oracleIRExecutorLookChooseControlTransfer.ts`. |
 | `rules-engine/src/oracleIRExecutorModifyPtStepHandlers-handlers/oracleIRExecutorModifyPtKeywordScaler.ts` | `for each creature you control with <kw> [or <kw>]` modify_pt scaler (Tsagan). |
+| `rules-engine/src/oracleTextParserPreprocess.ts` (self-reference aliases) | `buildSelfReferenceAliases` / `normalizeOracleTextSelfReferences`: first word of a 2-word name or comma head becomes "this permanent" unless it is in `SHORT_SELF_NAME_STOP` (rules words, keyword actions like `clash`/`scry`, creature types), follows `named` or a determiner (`a Food`, `this Equipment`), or is lowercase (except comma heads, which the engine lowercases in trigger text). |
 | `rules-engine/src/oracleIRAbbreviationPeriodGuard.ts` | `shouldSkipSentencePeriodSplit`: a `.` after `Dr`/`Mr`/`Lt`/... followed by a capital is not a sentence end ("Dr. Crusher"). Wired into `splitIntoClauses` (`oracleIRParserUtils.ts`), `splitSentences` (`triggerEffectTextExtraction.ts`) and `splitAbilityLineIntoSentences` (`oracleTextParserPreprocess.ts`). |
 | `rules-engine/src/oracleIRParserCounterOrKeywordChoice.ts` | `tryParseCounterOrKeywordChoiceClause`: `put a <counter> counter on <subject> or <subject> gains <keyword>, <keyword>, or <keyword>` -> one `choose_mode` (the counter, or exactly one keyword). Keyword modes are `grant_temporary_ability` with `duration: 'indefinite'`. Called from `tryParseSimpleActionCounterSearchClauses` before the greedy `put ... counter on` match. |
 | `rules-engine/src/oracleIRParserSetBasePtIndefiniteClauses.ts` | `tryParseIndefiniteSetBasePtClause`: `this creature's base toughness becomes equal to <amount>` and `the base power and toughness of <creatures> become N/M` (strips `(This effect lasts indefinitely.)`) -> `set_base_pt` with `duration: 'static'` (`toughnessAmount` for the amount form). Called from `oracleIRParserEffectClauseToStep.ts` after `tryParseTemporarySetBasePtClause`. |

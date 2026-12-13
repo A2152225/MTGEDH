@@ -480,11 +480,11 @@ export function millSpecifiedPlayers(
   ctx: GameContext,
   playerIds: readonly string[],
   count: number
-): { opponentId: string; milled: number }[] {
+): { opponentId: string; milled: number; cardIds?: string[] }[] {
   const millCount = Math.max(0, Math.floor(Number(count) || 0));
   if (millCount <= 0) return [];
 
-  const results: { opponentId: string; milled: number }[] = [];
+  const results: { opponentId: string; milled: number; cardIds?: string[] }[] = [];
   const seen = new Set<string>();
 
   for (const rawId of playerIds) {
@@ -492,6 +492,7 @@ export function millSpecifiedPlayers(
     if (!opponentId || seen.has(opponentId)) continue;
     seen.add(opponentId);
     let milled = 0;
+    const milledIds: string[] = [];
 
     const zones = (ctx as any).state?.zones || {};
     const playerRow = ((ctx as any).state?.players || []).find((p: any) => String(p?.id || '') === opponentId);
@@ -506,6 +507,10 @@ export function millSpecifiedPlayers(
       }
       ctx.libraries?.set(opponentId, lib);
       milled = milledCards.length;
+      for (const card of milledCards) {
+        const id = String(card?.id || '').trim();
+        if (id) milledIds.push(id);
+      }
 
       const zones = (ctx as any).state?.zones || {};
       const oppZones = (zones[opponentId] = zones[opponentId] || {
@@ -530,6 +535,8 @@ export function millSpecifiedPlayers(
           zones.graveyard = zones.graveyard || [];
           pushCardToGraveyardFromLibrary(ctx, opponentId, card, zones.graveyard);
           milled += 1;
+          const id = String((card as any)?.id || '').trim();
+          if (id) milledIds.push(id);
         }
         zones.libraryCount = zones.library.length;
         zones.graveyardCount = (zones.graveyard || []).length;
@@ -537,7 +544,7 @@ export function millSpecifiedPlayers(
     }
 
     if (milled > 0) {
-      results.push({ opponentId, milled });
+      results.push({ opponentId, milled, ...(milledIds.length > 0 ? { cardIds: milledIds } : {}) });
     }
   }
 

@@ -13,7 +13,10 @@ import { resolveTriggeredAbilityStackItem } from './stackResolveTriggeredAbility
 import { resolvePermanentSpellStackItem } from './stackResolvePermanentSpellOrchestratorUtils.js';
 import { resolveInstantOrSorceryStackItem } from './stackResolveInstantSorceryOrchestratorUtils.js';
 import { executeTriggerEffect } from './stackExecuteTriggerEffectUtils.js';
-import { finalizeResolveTopOfStackAfterEffects } from './stackResolveTopOfStackPostResolutionUtils.js';
+import {
+  finalizeResolveTopOfStackAfterEffects,
+  runStateBasedActionsAfterAbilityResolution,
+} from './stackResolveTopOfStackPostResolutionUtils.js';
 import { applyNextCastRiders } from './nextCastDelayedRiders.js';
 import { isCostGatedNextCastRiderText } from './oracleIrTriggerLegacyRouting.js';
 
@@ -88,9 +91,11 @@ export function tryDispatchResolvedStackItem(
       controller: controller as PlayerID,
     };
     if (tryResolveStackActivatedAbilityEarlyHandlers(ctx, abilityHandlerContext)) {
+      runStateBasedActionsAfterAbilityResolution(ctx);
       return true;
     }
     if (tryResolveStackActivatedAbilityMidHandlers(ctx, abilityHandlerContext)) {
+      runStateBasedActionsAfterAbilityResolution(ctx);
       return true;
     }
     if (tryResolveStackActivatedAbilityLateHandlers(ctx, {
@@ -98,6 +103,7 @@ export function tryDispatchResolvedStackItem(
       targets,
       executeTriggerEffect,
     })) {
+      runStateBasedActionsAfterAbilityResolution(ctx);
       return true;
     }
   }
@@ -108,6 +114,7 @@ export function tryDispatchResolvedStackItem(
       controller: controller as PlayerID,
       executeTriggerEffect,
     })) {
+      runStateBasedActionsAfterAbilityResolution(ctx);
       return true;
     }
   }

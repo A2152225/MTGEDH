@@ -20,8 +20,10 @@ import {
 } from './battlefieldPermanentReplayPersistence.js';
 import {
   persistCounterDiffsFromOracleIR,
+  persistDamageShieldDiff,
   persistLifeDiffsFromOracleIR,
   persistPlayerCounterDiffsFromOracleIR,
+  snapshotDamageShields,
   snapshotPlayerCounterTotals,
   snapshotPlayerLifeTotals,
 } from './effectProgramReplayMutationPersistence.js';
@@ -29,6 +31,7 @@ import {
 export interface EffectProgramReplayBaseline {
   readonly counters: Map<string, Record<string, number>>;
   readonly permanentPatches: Map<string, BattlefieldPermanentReplayPatch>;
+  readonly damageShields: string;
   readonly life: Map<string, number>;
   readonly playerCounters: Map<string, Record<string, number>>;
 }
@@ -37,6 +40,7 @@ export function snapshotEffectProgramReplayBaseline(state: any): EffectProgramRe
   return {
     counters: snapshotBattlefieldCounters(state || {}),
     permanentPatches: snapshotBattlefieldPermanentReplayPatches(state || {}),
+    damageShields: snapshotDamageShields(state || {}),
     life: snapshotPlayerLifeTotals(state || {}),
     playerCounters: snapshotPlayerCounterTotals(state || {}),
   };
@@ -64,6 +68,7 @@ export function persistEffectProgramStateDiffs(
 
   persistCounterDiffsFromOracleIR(ctx, baseline.counters, state, mutationBridge);
   persistBattlefieldPermanentPatchesFromOracleIR(ctx, baseline.permanentPatches, state, mutationBridge);
+  persistDamageShieldDiff(ctx, baseline.damageShields, state, mutationBridge);
   persistLifeDiffsFromOracleIR(
     ctx,
     baseline.life,

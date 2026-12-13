@@ -156,17 +156,10 @@ describe('Tymna postcombat main integration', () => {
       cancelled: false,
     });
 
+    // Accepting the "you may pay X life" prompt is the decision: X is already known, so the payment and the draw apply
+    // together and no second pay-life prompt is queued.
     queue = ResolutionQueueManager.getQueue(gameId);
-    const paymentStep = queue.steps.find((queuedStep: any) => (queuedStep as any)?.optionalPaymentPrompt === true);
-    expect(paymentStep).toBeDefined();
-    expect(String((paymentStep as any)?.description || '')).toContain('pay 2 life');
-
-    await handlers['submitResolutionResponse']({
-      gameId,
-      stepId: String((paymentStep as any).id),
-      selections: ['pay_life'],
-      cancelled: false,
-    });
+    expect(queue.steps.find((queuedStep: any) => (queuedStep as any)?.optionalPaymentPrompt === true)).toBeUndefined();
 
     expect(Number((game.state as any).life?.[p1] || 40)).toBe(38);
     expect(Number((game.state as any).zones?.[p1]?.handCount || 0)).toBe(handBefore + 2);

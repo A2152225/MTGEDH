@@ -182,13 +182,10 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
         availableCards: queuedAvailableCards,
         nonSelectableCards,
         filter: built.filter,
-        ...(attachSelectedEquipmentToPermanentId
-          ? {
-              attachSelectedEquipmentToPermanentId,
-              persistLibrarySearchResolve: true,
-              persistLibrarySearchResolveReason: 'stack_resolution',
-            }
-          : {}),
+        // Saves the pick, the rest and the new library order, so a reload keeps the card in hand.
+        persistLibrarySearchResolve: true,
+        persistLibrarySearchResolveReason: 'stack_resolution',
+        ...(attachSelectedEquipmentToPermanentId ? { attachSelectedEquipmentToPermanentId } : {}),
         ...(built.contextValue !== undefined ? { contextValue: built.contextValue } : {}),
         ...(attachSelectedEquipmentToPermanentId
           ? {}
@@ -274,6 +271,8 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
             : 'bottom',
         remainderRandomOrder: built.restRandomOrder,
         availableCards: built.availableCards.map(normalizeTopLibraryPromptCard),
+        persistLibrarySearchResolve: true,
+        persistLibrarySearchResolveReason: 'stack_resolution',
         ...(built.lookedCount > 0 ? { contextValue: built.lookedCount } : {}),
         // "Look at the top X" (Memory Deluge: X = mana spent): the resume re-runs the step after
         // the spell left the stack, so carry the X actually used for the look.

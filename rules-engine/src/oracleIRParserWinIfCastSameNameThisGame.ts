@@ -242,6 +242,24 @@ export function expandWinIfCastSameNameThisGameAbilities(
           continue;
         }
       }
+      if (isSameNameWinConditional(step) && hasElseSteps(step)) {
+        // The clause parser already produced the "otherwise" library move but left "and you gain N life"
+        // as a sibling (it would then run on the win branch too), and named the printed card ("put
+        // Approach of the Second Sun into ...") rather than this spell.
+        const elseSteps = (step.elseSteps || []).map((entry) =>
+          isLibrarySeventhOtherwiseStep(entry) && entry.kind === 'move_zone' ? rewriteLibraryWhatToThisSpell(entry) : entry);
+        const trailing = rewritten[index + 1];
+        const absorbGain = elseSteps.some(isLibrarySeventhOtherwiseStep)
+          && !elseSteps.some((entry) => isGainLifeStep(entry))
+          && trailing !== undefined
+          && trailing.kind === 'gain_life';
+        if (absorbGain || elseSteps.some((entry, entryIndex) => entry !== step.elseSteps![entryIndex])) {
+          stitched.push({ ...step, elseSteps: absorbGain ? [...elseSteps, trailing!] : elseSteps });
+          if (absorbGain) index += 1;
+          changed = true;
+          continue;
+        }
+      }
       stitched.push(step);
     }
 

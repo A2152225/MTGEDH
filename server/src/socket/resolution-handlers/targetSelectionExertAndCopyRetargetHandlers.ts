@@ -17,6 +17,7 @@
 
 import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
+import { retargetStackItem } from "../../state/modules/oracleIrStackAnnouncement.js";
 import type {
   ResolutionStep,
   ResolutionStepResponse,
@@ -94,7 +95,7 @@ export async function handleRetargetAbilityCopyTargetSelection(
     return;
   }
 
-  copiedItem.targets = selections.map((value: any) => String(value)).filter(Boolean);
+  retargetStackItem(game.state, copiedItem, selections.map(String).filter(Boolean));
   if (String((copiedItem as any).abilityType || '') === 'equip' && (copiedItem as any).equipParams) {
     const nextTargetId = String(copiedItem.targets[0] || '').trim();
     const validTarget = Array.isArray((copiedItem as any).copyRetargetValidTargets)
@@ -126,6 +127,8 @@ export async function handleRetargetAbilityCopyTargetSelection(
 
   try {
     await appendEvent(gameId, (game as any).seq ?? 0, 'retargetAbilityCopyResolve', {
+      resolvedStepId: step.id,
+      oracleIrAnnouncement: copiedItem.oracleIrAnnouncement,
       playerId: pid,
       stackItemId: copyStackItemId,
       targets: copiedItem.targets,
@@ -162,7 +165,7 @@ export async function handleRetargetSpellCopyTargetSelection(
     return;
   }
 
-  copiedItem.targets = selections.map((value: any) => String(value)).filter(Boolean);
+  retargetStackItem(game.state, copiedItem, selections.map(String).filter(Boolean));
 
   io.to(gameId).emit('chat', {
     id: `m_${Date.now()}`,
@@ -174,6 +177,8 @@ export async function handleRetargetSpellCopyTargetSelection(
 
   try {
     await appendEvent(gameId, (game as any).seq ?? 0, 'retargetSpellCopyResolve', {
+      resolvedStepId: step.id,
+      oracleIrAnnouncement: copiedItem.oracleIrAnnouncement,
       playerId: pid,
       stackItemId: copyStackItemId,
       targets: copiedItem.targets,

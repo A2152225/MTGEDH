@@ -45,6 +45,7 @@ import {
 } from './joinForcesResolutionQueue.js';
 import { normalizeTriggerEffectDescriptionForExecution } from './trigger-runtime-wiring.js';
 import { resolveTriggerTargetBinding } from './oracleIrTriggerTargetBinding.js';
+import { selfCastTriggerInputs } from './oracleIrStackAnnouncement.js';
 import { sourceIdsReferToSamePermanent } from '../../../../rules-engine/src/oracleIRExecutorSourceLastKnown.js';
 
 export { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
@@ -235,6 +236,7 @@ function buildTriggerIrContext(
       sourceId: binding.sourcePermanentId || binding.sourceId,
       sourceName: params.sourceName,
       sourceObjectType: 'ability',
+      ...selfCastTriggerInputs(state, params.triggerItem),
       xValue: binding.xValue,
       ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
       ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),

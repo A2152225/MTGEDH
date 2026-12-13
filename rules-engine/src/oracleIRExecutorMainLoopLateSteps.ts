@@ -401,6 +401,7 @@ export function tryApplyMainLoopLateSteps(
         skippedSteps.push(...result.skippedSteps);
         automationGaps.push(...result.automationGaps);
         pendingOptionalSteps.push(...result.pendingOptionalSteps);
+        absorbExecutionReplayMutations(result);
         break;
       }
       case 'conditional': {

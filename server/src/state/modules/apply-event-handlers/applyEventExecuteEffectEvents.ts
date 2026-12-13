@@ -95,7 +95,7 @@ export function applyExecuteEffectEvents(ctx: GameContext, e: GameEvent): boolea
                   id: tokenId,
                   controller: controllerId,
                   owner: controllerId,
-                  tapped: false,
+                  tapped: tokenData.tapped === true,
                   counters: {},
                   ...(power != null ? { basePower: power } : {}),
                   ...(toughness != null ? { baseToughness: toughness } : {}),

@@ -43,7 +43,7 @@ const PERM_FIELD_SKIP = new Set(['card', 'counters', 'tapped', 'controller', 'ow
 export type SweepSnapshot = {
   life: Record<string, number>;
   zones: Record<string, string[]>;
-  perms: Record<string, { cardId: string; name: string; sig: string; fields: Record<string, string> }>;
+  perms: Record<string, { cardId: string; name: string; sig: string; sigText?: string; fields: Record<string, string> }>;
   mana: Record<string, number>;
   players: Record<string, string>;
   misc: Record<string, string>;
@@ -81,16 +81,16 @@ function cardIdOf(card: any): string {
   return String(card?.id ?? card?.cardId ?? card?.name ?? '?');
 }
 
-function permSig(perm: any, state: any, battlefield: any[]): string {
+function permSigText(perm: any, state: any, battlefield: any[]): string {
   const pt = safe(() => getCurrentPowerToughness(perm, state), undefined);
   const keywords = KEYWORDS.filter((kw) => safe(() => permanentHasKeywordAbility(perm, kw, battlefield), false));
-  return digest(stable([
+  return stable([
     String(perm?.controller ?? ''), Boolean(perm?.tapped), perm?.counters || {}, pt ? [pt.power, pt.toughness] : null,
     keywords, perm?.attachedTo ?? null, Boolean(perm?.isToken), Boolean(perm?.faceDown), Boolean(perm?.phasedOut),
     Number(perm?.damage ?? perm?.markedDamage ?? 0), String(perm?.card?.type_line ?? ''), String(perm?.card?.name ?? ''),
     Boolean(perm?.goaded || (Array.isArray(perm?.goadedBy) && perm.goadedBy.length)),
     safe(() => isCreatureNow(perm), null), safe(() => [...getCreatureTypesNow(perm)].sort(), null),
-  ]));
+  ]);
 }
 
 function poolTotal(pool: any): number {
@@ -131,7 +131,8 @@ export function takeSweepSnapshot(game: any): SweepSnapshot {
       if (PERM_FIELD_SKIP.has(key) || PERM_FIELD_SKIP_RE.test(key) || /ThisTurn|^_|At$/.test(key) || typeof value === 'function') continue;
       fields[key] = digest(stable(value));
     }
-    snap.perms[String(perm?.id)] = { cardId: String(perm?.card?.id ?? ''), name: String(perm?.card?.name ?? ''), sig: permSig(perm, state, battlefield), fields };
+    const sigText = permSigText(perm, state, battlefield);
+    snap.perms[String(perm?.id)] = { cardId: String(perm?.card?.id ?? ''), name: String(perm?.card?.name ?? ''), sig: digest(sigText), sigText, fields };
   }
   for (const [key, value] of Object.entries(state)) {
     // Per-turn trackers (cards put into graveyards, spells cast, ...) move with the cast itself.

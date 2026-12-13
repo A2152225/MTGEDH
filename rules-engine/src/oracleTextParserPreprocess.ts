@@ -17,10 +17,25 @@ const SHORT_SELF_NAME_STOP = new Set([
   'spell', 'life', 'mana', 'damage', 'counter', 'token', 'card', 'player',
   'power', 'toughness', 'graveyard', 'library', 'exile', 'hand', 'battlefield',
   'turn', 'combat', 'ability', 'permanent', 'target',
+  // Positional / step words that rules text uses lowercase ("on top of its owner's library", "at the beginning
+  // of the end step"): "Top Archivist" must not turn "top" into this permanent.
+  'top', 'bottom', 'first', 'second', 'next', 'last', 'end', 'beginning', 'upkeep', 'draw', 'step', 'phase',
   // Quantity words that lead a card name ("Three Tragedies", "Seven Dwarves").
   'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
   'thirty', 'forty', 'fifty', 'hundred', 'thousand',
+  // Keyword actions that open an effect clause ("Fateseal 2", "Scry 1", "Amass 2").
+  'fateseal', 'scry', 'surveil', 'proliferate', 'investigate', 'amass', 'bolster', 'populate', 'explore',
+  'connive', 'manifest', 'incubate', 'discover', 'support', 'adapt', 'goad', 'fight', 'mill',
+  'clash', 'vote', 'learn', 'venture', 'detain', 'monstrosity', 'transmute',
+  // Other leading verbs / keyword actions that open a sentence ("Time travel", "Reveal the top card").
+  'time', 'reveal', 'look', 'return', 'destroy', 'sacrifice', 'search', 'shuffle', 'tap', 'untap', 'discard',
+  'create', 'put', 'gain', 'lose', 'add', 'cast', 'play', 'attach', 'choose', 'exchange', 'regenerate', 'transform',
+  // Keyword abilities that lead a rules line ("Replicate {1}{U}", "Aggressive (During your turn ...)").
+  'replicate', 'aggressive', 'flashback', 'buyback', 'kicker', 'multikicker', 'cycling', 'equip', 'fortify', 'crew',
+  'annihilator', 'storm', 'cascade', 'convoke', 'delve', 'dredge', 'echo', 'evoke', 'exalted', 'flanking', 'haste',
+  'hexproof', 'infect', 'madness', 'miracle', 'morph', 'megamorph', 'myriad', 'persist', 'undying', 'prowess',
+  'rebound', 'retrace', 'ripple', 'shroud', 'skulk', 'suspend', 'trample', 'vigilance', 'wither', 'ward', 'unearth',
 ]);
 
 /**
@@ -243,6 +258,14 @@ function unmaskVoteBallotLists(masked: string, parts: readonly string[]): string
 export function normalizeOracleTextSelfReferences(oracleText: string, cardName?: string): string {
   const { masked, parts } = maskCreateTokenDescriptors(oracleText);
   const ballots = maskVoteBallotLists(masked);
+  // Heads of comma names ("Grakmaw, Skyclave Ravager") are real short names even when the engine lowercases rules text.
+  const commaHeads = new Set(
+    String(cardName || '')
+      .split(/\s*\/\/\s*/)
+      .filter((face) => face.includes(','))
+      .map((face) => face.split(',')[0]?.trim().toLowerCase() || '')
+      .filter((head) => head.length >= 3),
+  );
   const normalized = buildSelfReferenceAliases(cardName).reduce((text, alias) => {
     if (/^ascend\s+magiccon\b/i.test(alias)) return text;
     const pattern = new RegExp(`(^|[^a-z0-9])(${escapeRegex(alias)})(?=[^a-z0-9]|$)`, 'gi');
@@ -252,10 +275,17 @@ export function normalizeOracleTextSelfReferences(oracleText: string, cardName?:
       const before = full.slice(0, offset + String(lead || '').length);
       // "a card named Life Burst" is a name to search for, not this object.
       if (/\bnamed\s+$/i.test(before)) return whole;
+      // A printed short name keeps its capital letter in rules text. A lowercase "tapped" / "top" is the ordinary word
+      // (Tapped Gravecaller: "onto the battlefield tapped"), not this object.
+      if (singleWord && _name === _name.toLowerCase() && alias !== alias.toLowerCase() && alias.toLowerCase() !== String(cardName || '').trim().toLowerCase() && !commaHeads.has(alias.toLowerCase())) return whole;
       if (singleWord && /^\s+(?:target|up to|all|each|another|any|two|three|x)\b/i.test(after)) return whole;
+      // "sacrifice a Food" / "this Equipment": a short name after a determiner is a type or subtype word, never this object.
+      if (singleWord && /\b(?:a|an|this|that|each|another|other|any|one|your)\s+$/i.test(before)) return whole;
       // "the number of Gates you control" / "number of time counters" uses the short name as a type or counter word.
       if (singleWord && /\b(?:number|kind|type)s?\s+of\s+$/i.test(before)) return whole;
       if (singleWord && /^\s+you\b/i.test(after)) return whole;
+      // "create a Junk token" names a token type, not this object (Junk Jet).
+      if (singleWord && /^\s+tokens?\b/i.test(after)) return whole;
       // "target nontoken Rebel" names the creature type, even when that word is also this card's short name.
       if (singleWord && isCreatureTypeWord(_name)) {
         if (/(?:\btarget|\bnontoken|\btoken|\beach|\ball|\banother|\bother|\bevery|\bany|\bchoose)\s+(?:[a-z'-]+\s+){0,4}$/i.test(before)) {

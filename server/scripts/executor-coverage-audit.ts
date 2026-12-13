@@ -547,7 +547,8 @@ export function enrichAuditStateAndContextForTargets(
       },
     } as typeof nextCtx;
   }
-  if (/counter target spell/.test(oracleTextLower)) {
+  if (/counter target (?:creature )?spell/.test(oracleTextLower)) {
+    const counterTargetsCreatureSpell = /counter target creature spell/.test(oracleTextLower);
     nextState = {
       ...nextState,
       stack: [
@@ -559,7 +560,8 @@ export function enrichAuditStateAndContextForTargets(
           card: {
             id: 'stack-card-1',
             name: 'Counterable Spell',
-            type_line: 'Instant',
+            type_line: counterTargetsCreatureSpell ? 'Creature — Audit' : 'Instant',
+            ...(counterTargetsCreatureSpell ? { power: '3', toughness: '3' } : {}),
             colors: ['U'],
             cmc: 2,
             mana_cost: '{1}{U}',
@@ -17277,6 +17279,29 @@ export function enrichAuditStateAndContextForTargets(
         ),
       },
     } as typeof nextCtx;
+  }
+
+  // "Look at the top N cards. Put K of them into your hand ..." is a real choice; the audit answers it
+  // with the first K looked-at cards so the corridor can run to completion.
+  const lookSelectTopChoose = steps.find(
+    (step) => step.kind === 'look_select_top' && (step as any).choose?.kind === 'number',
+  ) as any;
+  if (lookSelectTopChoose) {
+    const controller = String(nextCtx.controllerId || 'p1').trim();
+    const looked = (nextState.players || []).find((player: any) => String(player?.id || '').trim() === controller) as any;
+    const pickIds = (Array.isArray(looked?.library) ? looked.library : [])
+      .slice(0, Math.max(0, Number(lookSelectTopChoose.choose.value) || 0))
+      .map((card: any) => String(card?.id || '').trim())
+      .filter(Boolean);
+    if (pickIds.length > 0) {
+      nextCtx = {
+        ...nextCtx,
+        selectorContext: {
+          ...(nextCtx.selectorContext || {}),
+          chosenObjectIds: Array.from(new Set([...(nextCtx.selectorContext?.chosenObjectIds || []), ...pickIds])),
+        },
+      } as typeof nextCtx;
+    }
   }
 
   if (needsBatch398ExileFromHand) {

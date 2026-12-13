@@ -115,6 +115,10 @@ export function parseBareTriggerEffectFragmentSteps(raw: string): readonly Oracl
     .replace(/[.)"]+$/g, '')
     .trim();
   if (!normalized) return null;
+  // The trim above eats the closing quote and period, so a granted quoted trigger ("gains "When this creature
+  // dies, return it ...."") would reach the residual-grant parsers as an unterminated quote. The full parse
+  // keeps the quote and lowers it to grant_temporary_dies_trigger.
+  if (/\b(?:gains?|has|have)\s+"(?:when|whenever|at the beginning of)\b/i.test(String(raw || ''))) return null;
 
   const sequence = {} as { sequence?: 'then' };
   const energySteps = parseBareEnergyGainSteps(normalized, raw, sequence);

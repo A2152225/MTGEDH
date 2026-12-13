@@ -237,6 +237,9 @@ export function pruneObsoleteResolutionQueueAfterReplay(
 
   for (const step of [...queue.steps]) {
     if (step.status !== ResolutionStepStatus.PENDING) continue;
+    // Resolution choices aren't pre-cast targets. The source spell may still
+    // be on the stack; only its explicit answer closes this frame's prompt.
+    if ('oracleIrSacrificeFrame' in step) continue;
 
     const stepType = String(step.type || '');
     const effectId = spellCastEffectId(step);

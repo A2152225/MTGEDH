@@ -1,5 +1,5 @@
 import { detectCastTrigger, extractSelfCastEffectClauses } from '../../../../rules-engine/src/cards/castTriggers.js';
-import { grantedRippleOnCastDescriptions } from './rippleTrigger.js';
+import { grantedRippleOnCastDescriptions, printedRippleOnCastDescriptions } from './rippleTrigger.js';
 
 export type OnCastSpellTriggerDescription = { description: string; effect: string };
 
@@ -41,7 +41,7 @@ export function resolveOnCastSpellTriggerDescriptions(
   const grantedRipple = grantContext?.state && grantContext.playerId
     ? grantedRippleOnCastDescriptions(grantContext.state, grantContext.playerId, card)
     : [];
-  return [...resolvePrintedOnCastSpellTriggerDescriptions(card), ...grantedRipple];
+  return [...resolvePrintedOnCastSpellTriggerDescriptions(card), ...printedRippleOnCastDescriptions(card), ...grantedRipple];
 }
 
 function resolvePrintedOnCastSpellTriggerDescriptions(

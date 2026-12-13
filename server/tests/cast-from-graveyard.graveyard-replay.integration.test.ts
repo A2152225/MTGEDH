@@ -3261,7 +3261,7 @@ describe('cast-from-graveyard replay semantics (integration)', () => {
     const preventionEffect = ((game.state as any).damagePreventionEffects || [])
       .find((effect: any) => effect?.combatOnly === true && effect?.targetSourceId === '*') as any;
     expect(preventionEffect).toMatchObject({
-      description: 'Prevent all combat damage this turn',
+      description: 'Prevent all combat damage that would be dealt this turn',
       sourceName: "Moment's Peace",
       controllerId: playerId,
       targetSourceId: '*',
@@ -3343,7 +3343,7 @@ describe('cast-from-graveyard replay semantics (integration)', () => {
     const preventionEffect = ((game.state as any).damagePreventionEffects || [])
       .find((effect: any) => effect?.combatOnly === true && effect?.targetSourceId === '*') as any;
     expect(preventionEffect).toMatchObject({
-      description: 'Prevent all combat damage this turn',
+      description: 'Prevent all combat damage that would be dealt this turn',
       sourceName: "Moment's Peace",
       controllerId: playerId,
       targetSourceId: '*',
