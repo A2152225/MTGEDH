@@ -10,6 +10,7 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { parseEffectClauseToStep } from './oracleIRParserEffectClauseToStep';
+import { splitLifeAmountTailStep } from './oracleIRParserPostprocessLifeAmountTailSplit';
 import { parseStructuredKeywordActionGrant } from './oracleIRParserPostprocessKeywordStaticGrantSteps';
 import { parseStructuredTriggerResidualGrant } from './oracleIRParserPostprocessStructuredTriggerResidualChain';
 import {
@@ -254,9 +255,29 @@ export function parseBareTriggerEffectFragmentSteps(raw: string): readonly Oracl
     rawClause: normalized,
     parseEffectClauseToStep,
   });
-  if (leadingConditional) return [leadingConditional];
+  if (leadingConditional) return [splitConditionalLifeAmountTails(leadingConditional)];
 
   return null;
+}
+
+/**
+ * The clause parser leaves "target player loses 4 life and you gain 4 life" as one life step with an unknown amount
+ * (Bleak Coven Vampires, High Fae Negotiator); split it the same way the full-card postprocess does.
+ */
+function splitConditionalLifeAmountTails(step: OracleEffectStep): OracleEffectStep {
+  if (step.kind !== 'conditional' || !Array.isArray(step.steps)) return step;
+  let changed = false;
+  const steps: OracleEffectStep[] = [];
+  for (const nested of step.steps) {
+    const split = splitLifeAmountTailStep(nested);
+    if (split) {
+      changed = true;
+      steps.push(...split);
+    } else {
+      steps.push(nested);
+    }
+  }
+  return changed ? ({ ...step, steps } as OracleEffectStep) : step;
 }
 
 function parseCounterFromAmongOptions(optionsText: string): string[] {

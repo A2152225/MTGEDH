@@ -15,6 +15,7 @@ import {
   isPermanentCurrentlyAttacking,
   isPermanentCurrentlyBlocking,
 } from '../../state/modules/triggeredAbilityBattlefieldTargetMatch.js';
+import { permanentMatchesTargetQualifiers, type TargetQualifiers } from './targetingQualifiedTargetPhrase.js';
 
 // Same keyword set categorize uses for "target creature with [keyword]".
 const PARSED_TARGET_KEYWORD_ABILITIES = [
@@ -40,6 +41,8 @@ export type ParsedTargetRequirementStatKeywordFilters = {
   stackObjectMustHaveSingleTarget?: boolean;
   /** Chef's Kiss: all target instances must point at one permanent or player. */
   stackObjectMustTargetOnlySinglePermanentOrPlayer?: boolean;
+  /** Adjective qualifiers ("that's black or red"); see targetingQualifiedTargetPhrase. */
+  targetQualifiers?: TargetQualifiers;
 };
 
 function escapeRegExp(value: string): string {
@@ -139,13 +142,19 @@ export function parseTargetRequirementStatKeywordFilters(oracleText?: string): P
 
   if (!result.targetRestriction) {
     for (const keyword of PARSED_TARGET_KEYWORD_ABILITIES) {
-      const keywordPattern = new RegExp(`\\btarget\\b[\\s\\S]{0,80}?\\bwith\\s+${escapeRegExp(keyword)}\\b`, 'i');
-      if (keywordPattern.test(t)) {
+      // "Target land becomes a 3/3 creature with haste" names the result, not a target restriction (CR 115.1).
+      const keywordPattern = new RegExp(`\\btarget\\b([^.;]{0,80}?)\\bwith\\s+${escapeRegExp(keyword)}\\b`, 'i');
+      const span = t.match(keywordPattern)?.[1];
+      if (span !== undefined && !/\b(?:becomes?|gets?|gains?|has|have|and|until|it|this|untap|tap|is)\b/.test(span)) {
         result.targetRestriction = buildHasKeywordRestriction(keyword);
         break;
       }
     }
   }
+
+  // Devout Decree: "target creature or planeswalker that's black or red" (CR 115.1, 601.2c).
+  const thatsColor = t.match(/\btarget\b[^.;]{0,60}?\bthat(?:'|\u2019)s (white|blue|black|red|green)(?:,? (?:or )?(white|blue|black|red|green))?(?:,? or (white|blue|black|red|green))?\b/);
+  if (thatsColor) result.targetQualifiers = { colorsAny: thatsColor.slice(1).filter(Boolean) as string[] };
 
   if (/\btargets only a single (?:permanent or player|player or permanent)\b/i.test(t)) {
     result.stackObjectMustTargetOnlySinglePermanentOrPlayer = true;
@@ -182,10 +191,13 @@ export function attachParsedTargetRequirementStatKeywordFilters<T extends object
     && !filters.creatureRestriction
     && !filters.stackObjectMustHaveSingleTarget
     && !filters.stackObjectMustTargetOnlySinglePermanentOrPlayer
+    && !filters.targetQualifiers
   ) {
     return result as T & ParsedTargetRequirementStatKeywordFilters;
   }
-  return { ...result, ...filters };
+  const prior = (result as { targetQualifiers?: TargetQualifiers }).targetQualifiers;
+  const targetQualifiers = prior || filters.targetQualifiers ? { ...(prior || {}), ...(filters.targetQualifiers || {}) } : undefined;
+  return { ...result, ...filters, ...(targetQualifiers ? { targetQualifiers } : {}) };
 }
 
 function readPermanentStat(permanent: any, stat: 'power' | 'toughness'): number {
@@ -308,6 +320,8 @@ export function permanentMatchesTargetRequirementStatKeywordFilters(
   if (filters.statRequirement && !permanentMeetsStatRequirement(permanent, filters.statRequirement)) {
     return false;
   }
+  const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];
+  if (filters.targetQualifiers && !permanentMatchesTargetQualifiers(permanent, filters.targetQualifiers, battlefield)) return false;
   if (filters.targetRestriction && !permanentMeetsTargetRestriction(permanent, state, filters.targetRestriction, casterId)) {
     return false;
   }

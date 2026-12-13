@@ -81,17 +81,33 @@ function isQuotedGrant(oracle: string, ability: { cost: string; fullText: string
   return Boolean(cost) && oracle.includes(cost) && !unquoted.includes(cost);
 }
 
+/** The swept card is cast "in response" to the seeded stack: its hand copy gets the Flash keyword line. */
+function grantSeededFlash(table: SweepTable): void {
+  const hand: any[] = table.game.state?.zones?.[SWEEP_P1]?.hand || [];
+  const card = hand.find((entry) => String(entry?.id) === SWEEP_SOURCE_CARD_ID);
+  if (card && !/\bflash\b/i.test(String(card.oracle_text || ''))) card.oracle_text = 'Flash\n' + String(card.oracle_text || '');
+}
+
 async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: string, text: string, out: SweepPhaseOutcome[]): Promise<void> {
   const isLand = /\bLand\b/.test(faceType);
   const isPermanent = /\b(?:Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(faceType);
   const name = String(card.name || '');
-  if (!isPermanent && needsStackTarget(text)) seedSituationStack(table.game.state, text);
+  // A spell's own text, or a permanent's enter trigger, that targets a spell or ability needs those on the stack first.
+  const etbLine = isPermanent ? etbTriggerLine(text, name) : undefined;
+  const stackText = isPermanent ? etbLine || '' : text;
+  const seeded = needsStackTarget(stackText) ? seedSituationStack(table.game.state, stackText) : [];
+  // A sorcery-speed permanent cannot be cast over a non-empty stack (requestCastSpell ignores a client timing flag);
+  // the seeded stack stands in for "in response", so its hand copy is given flash (recorded as timing_bypass).
+  const timingBypass = seeded.length > 0 && !/\bInstant\b/.test(faceType) && !/\bflash\b/i.test(text);
+  if (timingBypass) grantSeededFlash(table);
   const gameId = table.gameId;
   const run = isLand
     ? await runAction(table, () => table.handlers[SWEEP_P1].playLand({ gameId, cardId: SWEEP_SOURCE_CARD_ID }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] })
     : await runAction(table, () => table.handlers[SWEEP_P1].requestCastSpell({ gameId, cardId: SWEEP_SOURCE_CARD_ID, ...castFaceIndex(card) }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
   const kind: SweepPhaseKind = isLand ? 'play' : 'cast';
   const main = phase(kind, isPermanent ? 'permanent' : 'spell', isPermanent ? `enter: ${faceType}` : text, run);
+  if (seeded.length > 0) main.notes.push(`stack_seeded:${seeded.join(',')}`);
+  if (timingBypass) main.notes.push('timing_bypass:seeded_stack');
   const failure = failureVerdict(run);
   const onBattlefield = Boolean(findSource(table));
   if (failure) {
@@ -108,9 +124,9 @@ async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: st
   const entered = findSource(table);
   const counters = entered?.counters && Object.keys(entered.counters).length ? JSON.stringify(entered.counters) : '';
   if (counters) main.notes.push(`source_counters:${counters}`);
-  const etbLine = isPermanent ? etbTriggerLine(text, name) : undefined;
   if (etbLine) {
     const etb = phase('etb', 'etb_trigger', etbLine, run);
+    if (seeded.length > 0) etb.notes.push(`stack_seeded:${seeded.join(',')}`);
     if (failure) apply(etb, { cls: 'skipped', detail: `entry_failed:${failure.cls}` });
     else if (!onBattlefield && run.diff.strong.length === 0 && run.settle.resolvePrompts.length === 0) apply(etb, { cls: 'skipped', detail: 'not_on_battlefield' });
     else apply(etb, changeVerdict(run.diff, run.settle.resolvePrompts));
@@ -145,9 +161,9 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     resetBetweenPhases(table);
     readyPermanent(table, perm);
     if (/\{q\}/i.test(ability.cost)) perm.tapped = true;
-    if (needsStackTarget(ability.effect) || needsStackTarget(ability.fullText)) {
-      seedSituationStack(table.game.state, `${ability.effect}\n${ability.fullText}`);
-    }
+    const seeded = needsStackTarget(ability.effect) || needsStackTarget(ability.fullText)
+      ? seedSituationStack(table.game.state, `${ability.effect}\n${ability.fullText}`)
+      : [];
     const permId = String(perm.id);
     const actor = sweepActivatingPlayer(table, perm);
     if (actor !== SWEEP_P1) {
@@ -180,6 +196,7 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
       table.game.state.turnPlayer = savedTiming.turnPlayer;
     }
     const outcome = phase('activate', label, ability.fullText, run);
+    if (seeded.length > 0) outcome.notes.push(`stack_seeded:${seeded.join(',')}`);
     if (actor !== SWEEP_P1) outcome.notes.push('activated_as:' + actor);
     outcome.family = oracleFamily(ability.effect);
     outcome.conditional = isConditionalText(ability.fullText);
@@ -208,11 +225,13 @@ async function deathPhase(table: SweepTable, text: string, name: string, out: Sw
   }
   resetBetweenPhases(table);
   const seeded = applyDyingCounters(perm, line);
+  const stackSeeded = needsStackTarget(line) ? seedSituationStack(table.game.state, line) : [];
   const run = await runAction(table, () => table.game.movePermanentToGraveyard(String(perm.id), true), {
     ignoreCardIds: [SWEEP_SOURCE_CARD_ID], resolveIgnoreCardIds: [],
   });
   const outcome = phase('death', 'dies_trigger', line, run);
   if (Object.keys(seeded).length > 0) outcome.notes.push(`seeded_dying_counters:${JSON.stringify(seeded)}`);
+  if (stackSeeded.length > 0) outcome.notes.push(`stack_seeded:${stackSeeded.join(',')}`);
   out.push(apply(outcome, failureVerdict(run) || changeVerdict(run.diff, [...run.settle.castPrompts, ...run.settle.resolvePrompts])));
 }
 

@@ -6,6 +6,7 @@
  *
  * Public entry symbols: tryPushCastSpellFromHandToStack.
  */
+import { buildCastAuraHostTargets } from "./castAuraHostTargets.js";
 import type { Socket } from "socket.io";
 import type { PaymentItem, PlayerID } from "../../../../shared/src/index.js";
 import {
@@ -173,68 +174,7 @@ export function tryPushCastSpellFromHandToStack(
               targetTypes = ['aura_target'];
               targetDescription = `Enchant ${auraTargetType}`;
 
-              if (auraTargetType === 'player') {
-                validTargetList = (game.state.players || [])
-                  .filter((player: any) => canPlayerBeTargetedByPlayer(player.id, game.state, playerId as PlayerID))
-                  .map((player: any) => ({
-                    id: player.id,
-                    kind: 'player',
-                    name: player.name || player.id,
-                    isOpponent: player.id !== playerId,
-                  }));
-              } else if (auraTargetType === 'opponent') {
-                validTargetList = (game.state.players || [])
-                  .filter((player: any) => player.id !== playerId && canPlayerBeTargetedByPlayer(player.id, game.state, playerId as PlayerID))
-                  .map((player: any) => ({
-                    id: player.id,
-                    kind: 'player',
-                    name: player.name || player.id,
-                    isOpponent: true,
-                  }));
-              } else if (auraTargetType === 'creature') {
-                validTargetList = (game.state.battlefield || [])
-                  .filter((permanent: any) => {
-                    const permanentTypeLine = String(permanent?.card?.type_line || '').toLowerCase();
-                    if (!permanentTypeLine.includes('creature')) return false;
-                    if (auraControllerRestriction === 'you_control' && permanent.controller !== playerId) return false;
-                    if (auraControllerRestriction === 'opponent_controls' && permanent.controller === playerId) return false;
-                    return canPermanentBeTargetedByPlayer(permanent, game.state, playerId as PlayerID);
-                  })
-                  .map((permanent: any) => ({
-                    id: permanent.id,
-                    kind: 'permanent',
-                    name: permanent.card?.name || 'Unknown',
-                    controller: permanent.controller,
-                    isOpponent: permanent.controller !== playerId,
-                    imageUrl: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
-                    typeLine: permanent.card?.type_line,
-                  }));
-              } else if (auraTargetType === 'permanent') {
-                validTargetList = (game.state.battlefield || [])
-                  .filter((permanent: any) => canPermanentBeTargetedByPlayer(permanent, game.state, playerId as PlayerID))
-                  .map((permanent: any) => ({
-                    id: permanent.id,
-                    kind: 'permanent',
-                    name: permanent.card?.name || 'Unknown',
-                    controller: permanent.controller,
-                    isOpponent: permanent.controller !== playerId,
-                    imageUrl: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
-                    typeLine: permanent.card?.type_line,
-                  }));
-              } else if (auraTargetType) {
-                validTargetList = (game.state.battlefield || [])
-                  .filter((permanent: any) => String(permanent?.card?.type_line || '').toLowerCase().includes(auraTargetType)
-                    && canPermanentBeTargetedByPlayer(permanent, game.state, playerId as PlayerID))
-                  .map((permanent: any) => ({
-                    id: permanent.id,
-                    kind: 'permanent',
-                    name: permanent.card?.name || 'Unknown',
-                    controller: permanent.controller,
-                    isOpponent: permanent.controller !== playerId,
-                    imageUrl: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
-                    typeLine: permanent.card?.type_line,
-                  }));
-              }
+              validTargetList = buildCastAuraHostTargets(game, String(playerId), cardInHand, String(cardInHand?.oracle_text || '')) ?? [];
             } else {
               if (multiTargetClauses.length > 1) return null;
               if ((targetReqs as any)?.perOpponent === true) return null;

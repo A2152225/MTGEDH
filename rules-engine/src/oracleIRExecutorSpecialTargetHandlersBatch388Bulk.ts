@@ -226,8 +226,10 @@ export function tryBatch388ExileStep(
     if (targets.length === 0) return { applied: true, state, log: ['No target permanents you control to exile'] };
     const removedIds = new Set(targets.map((perm: any) => String(perm?.id || '').trim()));
     const kept = battlefield.filter((perm: any) => !removedIds.has(String(perm?.id || '').trim()));
-    const result = finalizeBattlefieldRemoval(state, targets, removedIds, kept, 'exile', 'exiled');
-    return { applied: true, state: result.state, log: result.log };
+    const result = finalizeBattlefieldRemoval(state, targets, removedIds, kept, 'exile', 'exiled', oracleIrBattlefieldRemovalBridgeOptions(ctx, 'exile'));
+    // "... then return those cards to the battlefield" (Ghostly Flicker) reads the exiled cards as the antecedent.
+    const movedCards = targets.filter((perm: any) => !perm?.isToken).map((perm: any) => buildExileMovedCardSnapshot(perm));
+    return { applied: true, state: result.state, log: result.log, ...(movedCards.length > 0 ? { lastMovedCards: movedCards } : {}) };
   }
 
   if (/^exile two target artifacts$/i.test(raw)) {

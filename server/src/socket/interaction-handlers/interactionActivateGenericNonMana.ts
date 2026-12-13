@@ -46,6 +46,7 @@ import { reviewActivatedAbilityTargets } from "../../../../rules-engine/src/aiAc
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { buildDependentPlayerObjectTargets, parseDependentPlayerObjectTarget } from "./activatedDependentPlayerTargets.js";
 import { paySelfSourceActivationCost, type SelfSourceCostKind } from "./activationSelfSourceCost.js";
+import { residualReturnSelfToHand } from "./activationResidualSelfCosts.js";
 import { addTargetStepWithChooser, chooserControlsTargets, opponentChoosesAllTargets } from "../opponentChosenTargets.js";
 import { buildAttachTargetClauses, withAttachTargetFollowup } from "./activationAttachTargetClauses.js";
 import {
@@ -249,6 +250,9 @@ export async function tryHandleActivateGenericNonMana(
       deferredSelfSourceCost = 'sacrifice';
     }
 
+    // Magosi: the remove-counter payer leaves "and return it to its owner's hand" for this source-only payer.
+    if (!deferredSelfSourceCost && pendingCounterRemovals.length > 0 && residualReturnSelfToHand(String(manaCost || ''))) deferredSelfSourceCost = 'return_to_hand';
+
     // "Sacrifice enchanted creature" (Bloodfire Infusion) / "Sacrifice equipped creature": the permanent this source is
     // attached to. Only a permanent the activator controls can be sacrificed (CR 701.21a); it used to be skipped.
     let attachedSacrificeId: string | undefined;
@@ -296,6 +300,7 @@ export async function tryHandleActivateGenericNonMana(
         return false;
       }
       if (deferredSelfSourceCost === 'sacrifice') sacrificedPermanentsForCost.push(String(permanentId));
+      else if (deferredSelfSourceCost === 'return_to_hand') mut.returnedSelfToHandForCost = String(permanentId);
       else mut.exiledSelfForCost = String(permanentId);
       selfSourceLastKnown = paid.snapshot;
       deferredSelfSourceCost = undefined;

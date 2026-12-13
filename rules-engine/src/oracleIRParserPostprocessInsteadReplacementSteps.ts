@@ -17,6 +17,7 @@
  * Public entry: repairIntraAbilityInsteadConditionalSteps
  */
 import type { OracleEffectStep, OracleIRAbility } from './oracleIR';
+import { splitGainControlIfItsStatAbilities } from './oracleIRParserPostprocessGainControlIfItsStat';
 
 function isInsteadConditionalStep(step: OracleEffectStep | undefined): boolean {
   if (!step || String(step.kind || '') !== 'conditional') return false;
@@ -134,6 +135,25 @@ function resolveInsteadReplacementStep(alt: OracleEffectStep, base: OracleEffect
     const baseWhat = (base as any).what;
     if (!baseWhat) return null;
     return { ...(alt as any), what: baseWhat } as OracleEffectStep;
+  }
+
+  // "Gain control of target creature ... If this spell's madness cost was paid, instead gain control of that creature
+  // ..." (Welcome to the Fold): the alternative names the same creature for the same new controller.
+  if (String(alt.kind || '') === 'gain_control' && String(base.kind || '') === 'gain_control') {
+    if (!/^(?:it|that creature|that permanent)\b/.test(selectorText((alt as any).what))) return null;
+    if (JSON.stringify((alt as any).newController ?? null) !== JSON.stringify((base as any).newController ?? null)) return null;
+    return alt;
+  }
+
+  // Both sides carry their own resolution-time check ("gain control of ... if its toughness is 2 or less"):
+  // fold the inner effects and keep the alternative's own condition.
+  if (String(alt.kind || '') === 'conditional' && String(base.kind || '') === 'conditional') {
+    const altInner = (alt as any).steps;
+    const baseInner = (base as any).steps;
+    if ((alt as any).elseSteps || (base as any).elseSteps) return null;
+    if (!Array.isArray(altInner) || !Array.isArray(baseInner) || altInner.length !== 1 || baseInner.length !== 1) return null;
+    const inner = resolveInsteadReplacementStep(altInner[0], baseInner[0]);
+    return inner ? ({ ...(alt as any), steps: [inner] } as OracleEffectStep) : null;
   }
 
   // "gets -2/-2. If it's night, that creature gets -13/-13 instead." Only one pump applies.
@@ -287,7 +307,7 @@ export function dropBaseDuplicatedByInsteadElse(abilities: readonly OracleIRAbil
 export function repairIntraAbilityInsteadConditionalSteps(
   abilities: readonly OracleIRAbility[]
 ): OracleIRAbility[] {
-  const folded = abilities.map((original) => {
+  const folded = splitGainControlIfItsStatAbilities(abilities).map((original) => {
     const residualFolded = original.steps?.length
       ? foldResidualObjectTypeDamageInstead(foldResidualTwiceDamageInstead(original.steps))
       : original.steps;

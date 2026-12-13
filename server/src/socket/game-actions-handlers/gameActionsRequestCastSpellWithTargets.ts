@@ -8,6 +8,7 @@
  * see spellTargetsBeforeAdditionalCosts.ts.
  * Public entry symbols: tryQueueRequestCastSpellWithTargets.
  */
+import { getCastAuraEnchantRestriction } from "./castAuraHostTargets.js";
 import type { Server, Socket } from "socket.io";
 import { permanentMatchesAdditionalCostTypeFilter, typeLineMatchesAdditionalCostFilter } from '../additionalCostTypeFilter.js';
 import type { PlayerID } from "../../../../shared/src/index.js";
@@ -694,12 +695,7 @@ export function tryQueueRequestCastSpellWithTargets(
 
           debug(2, `[requestCastSpell] Added ${multiTargetClauses.length} TARGET_SELECTION steps to Resolution Queue for ${cardName} (effectId: ${effectId})`);
         } else {
-          const auraMatchForDescription = isAura
-            ? oracleText.match(/enchant\s+(creature|permanent|player|artifact|land|opponent|enchantment)/i)
-            : null;
-          const auraTargetTypeForDescription = auraMatchForDescription
-            ? String(auraMatchForDescription[1] || 'creature').toLowerCase()
-            : null;
+          const auraTargetTypeForDescription = isAura ? getCastAuraEnchantRestriction(oracleText) : null;
           const mainPhaseExtraTargets = !isAura
             ? getOwnMainPhaseExtraTargetAugmentation(game, String(playerId), oracleText, cardName)
             : null;

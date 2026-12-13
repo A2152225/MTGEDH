@@ -4,9 +4,13 @@
 // Public entry: splitAddCounterAndGainLifeStepsInAbilities.
 
 import type { OracleEffectStep, OracleIRAbility } from './oracleIR.js';
+import { splitCompoundAddCounterStep } from './oracleIRParserAddCounterCompoundTargets.js';
+import { isEndureReminderStep, rewriteSelfEndureStep } from './oracleIRParserSelfEndure.js';
 
 function splitAddCounterAndGainLifeSteps(steps: readonly OracleEffectStep[]): OracleEffectStep[] {
+  const hasSelfEndure = steps.some((step) => rewriteSelfEndureStep(step) !== null);
   return steps.flatMap((step) => {
+    if (hasSelfEndure && isEndureReminderStep(step)) return [];
     if (step.kind === 'conditional') {
       const conditional = step as Extract<OracleEffectStep, { kind: 'conditional' }> & {
         steps?: readonly OracleEffectStep[];
@@ -24,6 +28,8 @@ function splitAddCounterAndGainLifeSteps(steps: readonly OracleEffectStep[]): Or
       return [next as OracleEffectStep];
     }
 
+    const endure = rewriteSelfEndureStep(step);
+    if (endure) return [endure];
     if (step.kind !== 'add_counter') return [step];
 
     const addStep = step as Extract<OracleEffectStep, { kind: 'add_counter' }>;
@@ -34,7 +40,7 @@ function splitAddCounterAndGainLifeSteps(steps: readonly OracleEffectStep[]): Or
       /^put (?:a|an|\d+)\s+.+?\s+counters?\s+on\s+(.+?)\s+and you gain (\d+) life$/i,
     );
     const match = fromTarget || fromRaw;
-    if (!match) return [step];
+    if (!match) return splitCompoundAddCounterStep(step) || [step];
 
     const cleanedTarget = String(match[1] || '').trim();
     const lifeAmount = Number.parseInt(String(match[2] || ''), 10);

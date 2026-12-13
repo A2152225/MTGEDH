@@ -52,6 +52,7 @@ import {
   splitSacrificeFollowOnInstructionsStep,
   splitTapAndCounterStep,
 } from './oracleIRParserPostprocessDiscardMillLifeStepSplitters';
+import { splitLifeAmountTailStep } from './oracleIRParserPostprocessLifeAmountTailSplit';
 import {
   pruneMalformedAbilitySteps,
   splitCommaChainedPlayerEffectStep,
@@ -238,6 +239,11 @@ function expandDynamicCounterRiderSteps(steps: readonly OracleEffectStep[]): Ora
     const splitLoseLifeSacrifice = splitLoseLifeAndSacrificeChoiceStep(cleanedStep);
     if (splitLoseLifeSacrifice) {
       expanded.push(...splitLoseLifeSacrifice);
+      continue;
+    }
+    const splitLifeTail = splitLifeAmountTailStep(cleanedStep);
+    if (splitLifeTail) {
+      expanded.push(...splitLifeTail);
       continue;
     }
     const splitSacrificeLife = splitSacrificeAndLifeStep(cleanedStep);

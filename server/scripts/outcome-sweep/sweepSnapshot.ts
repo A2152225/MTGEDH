@@ -9,6 +9,7 @@
 import { getCurrentPowerToughness } from '../../src/state/modules/currentPowerToughness.js';
 import { permanentHasKeywordAbility } from '../../../rules-engine/src/permanentKeywordAbilities.js';
 import { getCreatureTypesNow, isCreatureNow } from '../../src/state/creatureTypeNow.js';
+import { seededStackDigest } from './sweepStackTargetSpecs.js';
 
 const KEYWORDS = ['flying', 'hexproof', 'shroud', 'haste', 'trample', 'vigilance', 'first strike', 'double strike',
   'deathtouch', 'lifelink', 'reach', 'indestructible', 'menace', 'defender'];
@@ -139,6 +140,8 @@ export function takeSweepSnapshot(game: any): SweepSnapshot {
     if (SNAPSHOT_IGNORED_TOP_KEYS.has(key) || typeof value === 'function') continue;
     snap.misc[key] = digest(stable(value));
   }
+  // Seeded stack objects (a countered spell or ability, a redirected target) are the only trace some effects leave.
+  snap.misc.sweepSeededStack = digest(seededStackDigest(state));
   return snap;
 }
 

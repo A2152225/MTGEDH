@@ -25,6 +25,7 @@ import {
 import { repairCardIdAwayFromZones } from "../stackReplayUtils.js";
 import { drawCards as drawCardsFromZone } from "../zones.js";
 import { pushDeathTriggerOntoStack } from "./countersTokensDeathTriggerStack.js";
+import { withDyingLastKnownStats } from "./dyingPermanentLastKnown.js";
 import {
   getKeywordDeathTriggersForPermanent,
   mergeDeathTriggers,
@@ -251,9 +252,11 @@ export function movePermanentToGraveyard(ctx: GameContext, permanentId: string, 
         }
       }
       
+      // CR 608.2h: triggers and intervening-if checks read the permanent as it last existed.
+      const lkiPerm = withDyingLastKnownStats(state, perm);
       const deathTriggers = mergeDeathTriggers(
-        getDeathTriggers(ctx, perm, controller),
-        getKeywordDeathTriggersForPermanent(perm, controller, (ctx as any)?.state),
+        getDeathTriggers(ctx, lkiPerm, controller),
+        getKeywordDeathTriggersForPermanent(lkiPerm, controller, (ctx as any)?.state),
       ).filter((trigger: any) => {
         // "Whenever one or more ... die" fires once per simultaneous event (board wipe).
         const sourceId = String(trigger?.source?.permanentId || '');
@@ -277,7 +280,7 @@ export function movePermanentToGraveyard(ctx: GameContext, permanentId: string, 
         for (const trigger of orderedDeathTriggers) {
           // Intervening-if (Rule 603.4): if recognized and false at trigger time, do not trigger.
           const sourcePerm = trigger?.source?.permanentId === perm.id
-            ? perm
+            ? lkiPerm
             : (state.battlefield || []).find((p: any) => p?.id === trigger?.source?.permanentId);
           const raw = String(trigger.effect || '').trim();
           let textForEval = raw;
@@ -301,7 +304,7 @@ export function movePermanentToGraveyard(ctx: GameContext, permanentId: string, 
           );
           if (ok === false) continue;
 
-          pushDeathTriggerOntoStack(ctx, trigger, perm);
+          pushDeathTriggerOntoStack(ctx, trigger, lkiPerm);
         }
       }
       

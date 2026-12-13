@@ -16,6 +16,7 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { tryApplyMassDamageRecipients } from './oracleIRExecutorDamageMassRecipientFallback';
 import { tryApplyLooseBoundDamageTargets } from './oracleIRExecutorDamageBoundTargetFallback';
+import { tryApplyEachDealsDamageToItself, tryApplyQualifiedMassDamage } from './oracleIRExecutorDamageQualifiedMassRecipients';
 
 type DealDamageStep = Extract<OracleEffectStep, { kind: 'deal_damage' }>;
 
@@ -283,6 +284,12 @@ export function resolveDamageTargetFallback(args: {
   // ("target player or planeswalker", "each of one or two targets", divided damage).
   const looseBound = tryApplyLooseBoundDamageTargets({ state, step, ctx, amount: args.amount, applyBoundTarget });
   if (looseBound) return looseBound;
+
+  // Recipient lists with qualifiers, combat state, exclusions or "an additional N damage" riders.
+  const qualifiedMass = tryApplyQualifiedMassDamage({ state, step, ctx, amount: args.amount, applyBoundTarget });
+  if (qualifiedMass) return qualifiedMass;
+  const selfDamage = tryApplyEachDealsDamageToItself({ state, step, ctx, applyBoundTarget });
+  if (selfDamage) return selfDamage;
 
   return unsupportedOrChoice(step);
 }

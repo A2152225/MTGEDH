@@ -82,6 +82,12 @@ export function applyResolvingSpellSelfMoveFallback<R extends { readonly applied
   if ((ctx as any).sourceObjectType !== 'spell') return result;
   const sourceId = String(ctx.sourceId || '').trim();
   if (!sourceId) return result;
+  // "(Then put Timetwister into its owner's graveyard.)": the graveyard is where a resolving instant or
+  // sorcery goes anyway (CR 608.2n), so the reminder instruction needs no record.
+  const selfToGraveyard = String(step.raw || '').replace(/\s+/g, ' ').trim().replace(/[.)]+$/, '').replace(/^\(?then\s+/i, '');
+  if (step.kind === 'move_zone' && new RegExp('^put ' + SELF + " into (?:its owner's|your) graveyard$", 'i').test(selfToGraveyard)) {
+    return { applied: true, state, log: [String(ctx.sourceName || 'This spell') + ' goes to its graveyard as it finishes resolving'] } as unknown as R;
+  }
   const parsed = parseResolvingSpellSelfMove(step.kind, String(step.raw || ''), String(ctx.sourceName || ''));
   if (!parsed) return result;
 

@@ -19,6 +19,8 @@ import { isPermanentCardTypeLine } from './stackResolvePermanentSpellTypeUtils.j
 import { stampMissingTargetMetadataAfterOptionalAccept } from './stackResolveTriggeredAbilityMissingTargetSafetyNet.js';
 import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
 import { permanentWithinReflexiveTargetBounds } from './reflexiveTargetBounds.js';
+import { filterTriggerTargetsByQualifiedPhrase, qualifiedTriggerTargetType, readQualifiedTriggerTarget } from './triggeredAbilityQualifiedTargetFilter.js';
+import { buildExiledCardTriggerTargets } from './triggeredAbilityExiledCardTargets.js';
 
 /** Damage the trigger will deal, for the target prompt ("deals 3 damage", "deals damage equal to its power"). */
 function resolveTriggeredTargetDamagePreview(state: any, item: any, effectText: string): number | undefined {
@@ -345,16 +347,46 @@ export function tryDeferTriggeredAbilityTargetSelection(
     return false;
   }
 
+  // "choose target face-up exiled card" (Riftsweeper): the target is a card in exile.
+  if (!isReplaying && existingTargets.length === 0) {
+    const exiledTargets = buildExiledCardTriggerTargets(state, String((item as any).effect || description || ''), String(triggerController));
+    if (exiledTargets) {
+      if (exiledTargets.length === 0) return false;
+      queueResolveTopOfStackPrompt(ctx, {
+        type: ResolutionStepType.TARGET_SELECTION,
+        playerId: triggerController as PlayerID,
+        description: sourceName + ': Choose target card in exile',
+        mandatory: true,
+        sourceId,
+        sourceName,
+        validTargets: exiledTargets,
+        targetTypes: ['card'],
+        minTargets: 1,
+        maxTargets: 1,
+        targetDescription: 'target card in exile',
+        targetedTriggeredAbility: true,
+        triggerItem: item,
+        action: (item as any).action,
+        targetedTriggeredAbilitySourceName: sourceName,
+        targetedTriggeredAbilityDescription: description,
+        targetedTriggeredAbilityController: String(triggerController),
+        triggerStackItemId: String((item as any).id || ''),
+      } as any);
+      return true;
+    }
+  }
+
   if (!isReplaying && !hasLockedBattlefieldTargets) {
     const targetFilterTypes = Array.isArray((item as any).targetFilterTypes) ? (item as any).targetFilterTypes : undefined;
     const targetFilterRequiredTypeWords = Array.isArray((item as any).targetFilterRequiredTypeWords) ? (item as any).targetFilterRequiredTypeWords : undefined;
     const targetFilterExcludeTypes = Array.isArray((item as any).targetFilterExcludeTypes) ? (item as any).targetFilterExcludeTypes : undefined;
     const inferredTargetCounts = inferTriggeredAbilityTargetMetadata(String((item as any).effect || description || ''));
     const twoSlots = inferredTargetCounts.targetSlots ?? parseTwoDistinctTargetSlots(String((item as any).effect || description || ''));
-    const normalizedTargetType = String(targetType || inferredTargetCounts.targetType || twoSlots?.[0]?.targetType || '').toLowerCase();
+    const qualifiedTargetReqs = twoSlots && twoSlots.length >= 2 ? null : readQualifiedTriggerTarget(String((item as any).effect || description || ''));
+    const normalizedTargetType = String(targetType || inferredTargetCounts.targetType || twoSlots?.[0]?.targetType || qualifiedTriggerTargetType(qualifiedTargetReqs) || '').toLowerCase();
     const targetsBattlefield = PERMANENT_TRIGGER_TARGET_TYPES.has(normalizedTargetType) || normalizedTargetType === 'any' || Boolean(twoSlots && twoSlots.length >= 2);
     const targetsPlayers = ['player', 'opponent', 'any', 'any target', 'any_target'].includes(normalizedTargetType);
-    const validPermanentTargets = targetsBattlefield
+    const validPermanentTargets = filterTriggerTargetsByQualifiedPhrase(targetsBattlefield
       ? battlefield
           .filter((permanent: any) => {
             if (!permanent) return false;
@@ -373,6 +405,13 @@ export function tryDeferTriggeredAbilityTargetSelection(
               state,
             );
             if (!matchesType) return false;
+            // "exile another target permanent" (Flickerwisp): the source permanent can't be chosen (CR 115.2 wording).
+            if (
+              /\b(?:another|other)\s+target\b/i.test(String((item as any).effect || description || ''))
+              && [(item as any).source, (item as any).sourcePermanentId, (item as any).sourceId, sourceId]
+                .map((id: unknown) => String(id || '').trim())
+                .some((id: string) => id && String(permanent.id || '') === id)
+            ) return false;
             // "any target that isn't a commander" (Lozhan, Dragons' Legacy).
             if (/\bthat (?:isn't|is not|isn\u2019t) a commander\b/i.test(String((item as any).effect || description || ''))) {
               const cid = String(permanent.card?.id || '');
@@ -395,7 +434,7 @@ export function tryDeferTriggeredAbilityTargetSelection(
             description: permanent.card?.type_line || 'Permanent',
             image: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
           }))
-      : [];
+      : [], battlefield, qualifiedTargetReqs, String(triggerController), Boolean(targetType || inferredTargetCounts.targetType || twoSlots?.[0]?.targetType));
     const validPlayerTargets = targetsPlayers
       ? ((state.players || []) as any[])
           .filter((player: any) => player && player.id && (player as any).hasLost !== true)

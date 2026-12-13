@@ -40,6 +40,7 @@ import { buildPendingCastPaymentManaCost } from "./resolutionPendingCastPaymentP
 import { priorityResolutionHandlerState } from "./resolutionPriorityHandlerState.js";
 import { applyCancelledPlayerInitiatedXStep } from "./cancellablePlayerInitiatedXSteps.js";
 import { persistPlayerInitiatedStepCancel } from "./persistPlayerInitiatedStepCancel.js";
+import { refundActivationCostAndPersist } from "../interaction-handlers/activationCostRefundPersist.js";
 import { rollbackTargetsFirstSpellCostStep } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
 
@@ -306,6 +307,8 @@ export function applyCancelledResolutionStepSideEffects(
         (perm as any).tapped = false;
       }
     }
+    // Exile-from-graveyard costs paid before the targets (Zombie Assassin): rewind them all (CR 602.2b, 728.1).
+    if ((cancelledStep as any)?.activationCostRefund) refundActivationCostAndPersist(game, gameId, (cancelledStep as any).activationCostRefund, String(cancelledStep.id || ''));
     const cardName = String((cancelledStep as any)?.cardName || cancelledStep.sourceName || 'ability');
     io.to(gameId).emit('chat', {
       id: `m_${Date.now()}`,

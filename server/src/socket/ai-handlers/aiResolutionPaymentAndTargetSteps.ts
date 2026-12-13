@@ -19,6 +19,7 @@ import { getAIHandlerDeps } from "../aiHandlerDeps.js";
 import { chooseAIPayLifeAdditionalCost } from "./aiPayLifeAdditionalCost.js";
 import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
 import { aiCostOptionsAwayFromLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
+import { chooseAIDiscardCostCards } from "./aiDiscardCostChoice.js";
 
 export async function handleAIResolutionPaymentAndTargetSteps(
   io: Server,
@@ -95,7 +96,8 @@ export async function handleAIResolutionPaymentAndTargetSteps(
           break;
         }
 
-        const cardIds = chooseCardsToDiscard(game, playerId, discardCount);
+        // Cost prompts offer only qualifying cards and may carry a name rule.
+        const cardIds = chooseAIDiscardCostCards(game, String(playerId), step, discardCount, chooseCardsToDiscard as any);
         if (!Array.isArray(cardIds) || cardIds.length !== discardCount) {
           debugWarn(1, `[AI] Discard selection: could not choose ${discardCount} cards, chosen=${cardIds?.length || 0}`);
           const response = createResponse([]);

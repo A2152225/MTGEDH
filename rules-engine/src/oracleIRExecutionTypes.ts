@@ -42,6 +42,12 @@ export interface OracleIRSelectorContext {
   readonly lifeRedistributionByPlayerId?: Readonly<Record<string, number>>;
   /** Bound target for selectors parsed as target player. */
   readonly targetPlayerId?: PlayerID;
+  /** Answer to a non-targeting "Choose a player" step (bound to targetPlayerId for "that player"). */
+  readonly chosenPlayerId?: PlayerID;
+  /** Answer to "Choose a permanent type" / "Choose creature or land" (rewrites "of the chosen type"). */
+  readonly chosenCardType?: string;
+  /** Answer to "Choose hexproof or indestructible" (rewrites "that ability"). */
+  readonly chosenKeyword?: string;
   /** The ability's target player while targetPlayerId names the player an amount is resolved for. */
   readonly abilityTargetPlayerId?: PlayerID;
   /** Owner of the bound targeted object (may differ from controller). */

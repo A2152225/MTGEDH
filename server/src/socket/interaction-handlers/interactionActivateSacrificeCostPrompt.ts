@@ -27,6 +27,13 @@ import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBat
 import { findNontokenActivatedAdditionalLandSacrifice } from "./nontokenActivatedAdditionalSacrificeCost.js";
 import { landSacrificeCandidatesForPlayer } from "./additionalLandSacrificeFollowUp.js";
 import { tryQueueExileYouControlActivationCost } from "./activationExileYouControlCost.js";
+import {
+  describeSacrificeRequirementList,
+  matchSacrificeRequirementSlots,
+  parseSacrificeRequirementList,
+  permanentMatchesSacrificeRequirementList,
+  sacrificeRequirementSlotCount,
+} from "./sacrificeCostRequirementList.js";
 
 export async function tryHandleActivateSacrificeCostPrompt(
   ctx: ActivateBattlefieldAbilityContext,
@@ -84,20 +91,25 @@ export async function tryHandleActivateSacrificeCostPrompt(
   if (sacrificeType && sacrificeType !== 'self') {
     // Get the sacrifice count (default 1)
     const sacrificeInfo = parseSacrificeCost(manaCost || '');
-    const sacrificeCount = sacrificeInfo.sacrificeCount || 1;
-    const mustBeOther = sacrificeInfo.mustBeOther || false;
+    // "Sacrifice a green creature, a white creature, and a blue creature" / "an artifact, creature, or land".
+    const sacrificeRequirementList = sacrificeType !== 'artifact_or_creature' && !/\bdiscard\b/i.test(String(manaCost || ''))
+      ? parseSacrificeRequirementList(String(manaCost || ''))
+      : null;
+    const sacrificeCount = sacrificeRequirementList ? sacrificeRequirementSlotCount(sacrificeRequirementList) : (sacrificeInfo.sacrificeCount || 1);
+    const mustBeOther = sacrificeRequirementList ? false : (sacrificeInfo.mustBeOther || false);
 
     // Optional supported additional clause: "Pay N life" (non-interactive).
     // IMPORTANT: do not actually pay life until the sacrifice selection step resolves;
     // otherwise canceling the step would incorrectly charge life.
     const costStr = String(manaCost || '');
     const costLower = costStr.toLowerCase();
+    const costStrForClauses = sacrificeRequirementList ? costStr.replace(sacrificeRequirementList.clauseText, ' ') : costStr;
     let lifeToPayForCost: number | undefined;
     {
       const payLifeMatch = costStr.match(/\bpay\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/i);
       if (payLifeMatch) {
         const multiple = (costLower.match(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi) || []).length;
-        if (multiple > 1 || /\bor\b/i.test(costStr)) {
+        if (multiple > 1 || /\bor\b/i.test(costStrForClauses)) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: pay-life costs with choices ("or") are not supported yet.`,
@@ -131,7 +143,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
     // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus the sacrifice clause
     // and optionally exactly one pay-life clause.
     // (Discard+sacrifice is handled by the dedicated flow below.)
-    const remainingNonManaCostTextForSacOnly = costStr
+    const remainingNonManaCostTextForSacOnly = costStrForClauses
       .replace(/\{[^}]+\}/g, ' ')
       .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
       .replace(/\bsacrifice\b[^,]*/gi, ' ')
@@ -350,6 +362,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
       if (p.controller !== pid) return false;
       // If mustBeOther is true, exclude the source permanent
       if (mustBeOther && p.id === permanentId) return false;
+      if (sacrificeRequirementList) return permanentMatchesSacrificeRequirementList(p, sacrificeRequirementList, String(permanentId));
       
       const permTypeLine = (p.card?.type_line || '').toLowerCase();
       
@@ -397,7 +410,13 @@ export async function tryHandleActivateSacrificeCostPrompt(
       sacrificeLabelPlural = 'nonland permanents';
     }
     
-    if (eligiblePermanents.length < sacrificeCount) {
+    if (sacrificeRequirementList) {
+      sacrificeLabel = describeSacrificeRequirementList(sacrificeRequirementList);
+      sacrificeLabelPlural = sacrificeLabel;
+    }
+    const requirementListUnpayable = Boolean(sacrificeRequirementList)
+      && !matchSacrificeRequirementSlots(eligiblePermanents, sacrificeRequirementList!, String(permanentId)).every(Boolean);
+    if (requirementListUnpayable || eligiblePermanents.length < sacrificeCount) {
       socket.emit("error", {
         code: "INSUFFICIENT_SACRIFICE_TARGETS",
         message: `You don't control enough ${sacrificeLabelPlural} to sacrifice. (Need ${sacrificeCount}, have ${eligiblePermanents.length})`,
@@ -597,6 +616,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
         sacrificeCount,
         mustBeOther,
         lifeToPayForCost,
+        ...(sacrificeRequirementList ? { sacrificeRequirementList: sacrificeRequirementList.requirements } : {}),
         ...(typeof ctx.selectedXValue === 'number' ? { xValue: ctx.selectedXValue } : null),
       } as any);
       if (!queuedSacrifice) {

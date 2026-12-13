@@ -38,6 +38,7 @@ import {
   chooseAIZursWeirdingOpponentSelection,
 } from "./aiChoicePromptHandlers.js";
 import { chooseAIMayRevealHandWinIfOwnNamedSelection } from "./aiMayRevealHandWinChoiceHandlers.js";
+import { chooseAIUnlessActionCostSelection } from "./aiUnlessActionCostChoice.js";
 import {
   chooseAIOptionalDiscardThenDrawSelection,
   chooseAIReflexiveFixedPaymentSelection,
@@ -70,6 +71,7 @@ import {
 } from "./aiPileAndKeywordChoiceHandlers.js";
 import { chooseAIPlayerChoiceId } from "./aiPlayerCardNameChoiceHandlers.js";
 import { chooseAIBatch24OptionSelection } from "./aiBatch24OptionChoices.js";
+import { chooseAIAnyPlayerMayDamageSelection } from "./aiAnyPlayerMayDamageChoice.js";
 
 /** Phyrexian attack-cost payment answers with an object (optionId + phyrexianChoices); everything else is string ids. */
 export type AIOptionSelectionDecision = {
@@ -130,6 +132,9 @@ function chooseAIOptionSelectionsByHeuristic(
   }
 
   const resolveOptionId = (option: any): string => String(option?.id || option?.value || option || '');
+
+  const unlessActionCostDecision = chooseAIUnlessActionCostSelection(game, playerId, step);
+  if (unlessActionCostDecision) return unlessActionCostDecision;
 
   if (step?.oracleIrMoveZoneDestinationChoice === true) {
     const battlefield = options.find((option: any) => resolveOptionId(option) === 'battlefield');
@@ -473,6 +478,9 @@ function chooseAIOptionSelectionsByHeuristic(
     const shouldPay = currentLife - payLifeAmount >= 10 && wantUntapped;
     return { selections: [shouldPay ? 'pay_2_life' : 'enter_tapped'], cancelled: false };
   }
+
+  const punisherChoice = chooseAIAnyPlayerMayDamageSelection(game, playerId, step, options, resolveOptionId);
+  if (punisherChoice) return punisherChoice;
 
   if (step?.optionalPaymentPrompt === true) {
     return chooseAIOptionalPaymentPromptSelection(game, playerId, step, options, resolveOptionId);

@@ -16,6 +16,7 @@ import { isTargetOnlySpellSpecOwnedByOracleIr } from './oracleIrSpellTargetOnlyL
 import { wasSpellCastFromGraveyard } from './stackResolveSpellCopyChoiceUtils.js';
 import type { categorizeSpell } from '../../rules-engine/targeting.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
+import { sacrificedCostLastKnownContext } from './sacrificedCostLastKnown.js';
 import { getAmountOfManaSpent, getManaColorsSpentList } from '../../../../rules-engine/src/oracleIRExecutorManaUtils.js';
 
 function buildUncategorizedSpellIrContext(
@@ -46,6 +47,11 @@ function buildUncategorizedSpellIrContext(
       ...(sourceManaSpentTotal !== null ? { sourceManaSpentTotal } : {}),
       ...(sourceManaColorsSpent ? { sourceManaColorsSpent } : {}),
       ...(dieRollResults.length > 0 ? { dieRollResults } : {}),
+      // Additional-cost LKI ("if the modified creature was sacrificed", discarded-card riders).
+      ...sacrificedCostLastKnownContext(options.sourceItem),
+      ...(Array.isArray(options.sourceItem?.discardedCostCards) && options.sourceItem.discardedCostCards.length > 0
+        ? { lastDiscardedCards: structuredClone(options.sourceItem.discardedCostCards) }
+        : {}),
       ...(options.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
       ...oracleIrTargetBindingToBaseContext(targetBinding),
       selectorContext: oracleIrTargetBindingToBaseContext(targetBinding).selectorContext,

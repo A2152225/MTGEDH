@@ -11,6 +11,7 @@ import { notifyNoncombatPlayerDamage } from '../../state/modules/triggers/player
 import { appendEvent } from "../../db";
 import { applyDeferredCounterRemovals } from "./activationDeferredCounterRemoval.js";
 import { applyDeferredLifePayment } from "./activationDeferredLifePayment.js";
+import { applyManaAbilitySelfCounterRider } from "./activationManaAbilitySelfCounterRider.js";
 import { payCommittedActivationEnergy } from "./activationEnergyCost.js";
 import { pushWheneverYouExertTriggersOntoStack } from "../exert-triggers.js";
 import { broadcastGame, getPlayerName } from "../util";
@@ -129,6 +130,11 @@ export async function applyActivateBattlefieldAbilityPersist(
     }
   }
 
+  // "{T}: Add {R}. Put a charge counter on this artifact.": the rider resolves with the mana.
+  if (isManaAbility) {
+    applyManaAbilitySelfCounterRider(game, String(permanentId), String(cardName || ''), String(resolvedActivatedAbilityText || resolvedAbilityText || ''));
+  }
+
   const exertedPermanentIdForCost = (() => {
     if (!requiresSelfExert) {
       return undefined;
@@ -172,6 +178,7 @@ export async function applyActivateBattlefieldAbilityPersist(
     lifePaidForCost: pendingLifePaymentForCost,
     ...(energyPaidForCost > 0 ? { energyPaidForCost } : null),
     ...(mut.exiledSelfForCost ? { exiledSelfForCost: mut.exiledSelfForCost } : null),
+    ...(mut.returnedSelfToHandForCost ? { returnedPermanentsToHandForCost: [mut.returnedSelfToHandForCost] } : null),
     exertedPermanentIdForCost,
   });
 

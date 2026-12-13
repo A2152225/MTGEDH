@@ -151,12 +151,17 @@ export function tryApplyStackSpellProperty(
   if (!/\btarget\b/.test(raw) || !/\bspell\b/.test(raw)) return null;
   const uncounterable = /can'?t be countered/.test(raw);
   const colorless = /becomes colorless/.test(raw);
-  const chosenColor = /becomes the chosen colou?r/.test(raw);
+  // "Target spell or permanent becomes red" (Chaoslace cycle): a named color on a targeted spell.
+  const namedColor = raw.match(/becomes (white|blue|black|red|green)\b/);
+  const namedLetter = namedColor ? ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as Record<string, string>)[namedColor[1]!] : '';
+  const chosenColor = /becomes the chosen colou?r/.test(raw) || Boolean(namedLetter);
   if (!uncounterable && !colorless && !chosenColor) return null;
-  const chosenLetters = chosenColor ? chosenColorLetters(ctx) : [];
+  const chosenLetters = namedLetter ? [namedLetter] : chosenColor ? chosenColorLetters(ctx) : [];
   if (chosenColor && chosenLetters.length === 0) return null;
 
   const found = findStackSpell(state, ctx);
+  // "spell or permanent" bound to a permanent falls through to the battlefield grant.
+  if (!found && namedLetter) return null;
   if (!found) {
     return {
       applied: false,

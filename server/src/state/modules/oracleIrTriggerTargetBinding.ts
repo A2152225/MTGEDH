@@ -210,9 +210,13 @@ export function resolveTriggerTargetBinding(
   const triggerEffectText = String(triggerItem?.effect || triggerItem?.description || '');
   // The source's own intervening-if subject is not a target: "return target creature card ... with a
   // finality counter on it" (Mirko) uses "it" for the returned card, and the target is still unchosen.
+  // "attach up to one target Equipment you control to it" (Cloud, Ex-SOLDIER; Kemba): the pronoun is where the target
+  // goes, so the entering source still binds as "it".
+  const pronounIsAttachRecipient = /\battach\b[^.]*\btarget\b[^.]*\bto (?:it|that creature|him|her)\b/i.test(triggerEffectText);
   const sourceIsOwnSubject = Boolean(interveningSubjectPermanentId)
     && interveningSubjectPermanentId === sourcePermanentId
     && normalizedTargetIds.length === 0
+    && !pronounIsAttachRecipient
     && /\btarget\b/i.test(triggerEffectText.replace(/\([^()]*\)/g, ' '));
   const bindEnteringCreatureAsTarget = !sourceIsOwnSubject && shouldBindEnteringCreatureAsChosenObject(
     triggerEffectText,

@@ -478,6 +478,12 @@ export function resolveTokenAmount(
     .replace(/["')\].]+$/g, '')
     .replace(/[.;:,]+$/g, '')
     .trim();
+  // "where X is twice the number of cards exiled this way" with nothing exiled by the effect itself (Corpseweft): the cards
+  // were exiled to pay the cost, and the activation fixed X then (CR 601.2h / 602.2b), so it rides on the ability as xValue.
+  if (/\bexiled this way\b/i.test(whereExpr) && !/\bexile\b/i.test(raw.slice(0, whereMatch.index || 0))) {
+    const costX = readFiniteAmount(ctx.xValue);
+    if (costX !== null) return Math.max(0, Math.floor(costX)) * twiceXMultiplier;
+  }
   const destroyedThisWay = resolveDestroyedThisWayAmount(whereExpr, ctx, runtime, step);
   if (destroyedThisWay !== null) return destroyedThisWay * twiceXMultiplier;
   const whereRaw = `X is ${whereExpr}`;

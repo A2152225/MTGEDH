@@ -14,6 +14,7 @@ import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { resolveVentureProgress } from '../triggerVentureUtils.js';
 import { isOracleIrPlayerChoiceGap } from '../oracleIrServerPromptResumeUtils.js';
+import { LEARN_DECLINE_CHOICE_ID } from '../../../../../rules-engine/src/oracleIRExecutorPlayerLearnAttractionPlaneswalkSteps.js';
 
 function handCards(state: any, playerId: string): any[] {
   const zoneHand = state?.zones?.[playerId]?.hand;
@@ -32,6 +33,14 @@ function handCards(state: any, playerId: string): any[] {
     }
   }
   return cards;
+}
+
+function lessonCardsOutsideGame(state: any, playerId: string): any[] {
+  const player = (Array.isArray(state?.players) ? state.players : []).find(
+    (entry: any) => String(entry?.id || '').trim() === playerId,
+  );
+  const sideboard = Array.isArray(player?.sideboard) ? player.sideboard : [];
+  return sideboard.filter((card: any) => /\blesson\b/i.test(String(card?.type_line || '')));
 }
 
 function controlledCreatures(state: any, playerId: string): any[] {
@@ -161,18 +170,21 @@ export function queueVentureRingLearnPromptsFromOracleIRResult(
       continue;
     }
 
+    // Learn (CR 701.48a): reveal a Lesson from outside the game, discard a card to draw a card, or do nothing.
     const cards = handCards(state, controller);
-    if (cards.length < 2) continue;
+    const lessons = lessonCardsOutsideGame(state, controller);
+    if (cards.length + lessons.length < 1) continue;
     queued.add(`${stepKind}|${raw}`);
     queueObjectChoice(gameId, {
       controller,
       sourceId,
       sourceName,
-      description: `${sourceName}: Discard a card to learn.`,
-      options: cards.map((card) => ({
-        id: String(card.id),
-        label: String(card.name || 'Card'),
-      })),
+      description: `${sourceName}: Learn - discard a card to draw a card, put a Lesson into your hand, or do nothing.`,
+      options: [
+        ...cards.map((card) => ({ id: String(card.id), label: 'Discard ' + String(card.name || 'a card') + ', then draw' })),
+        ...lessons.map((card) => ({ id: String(card.id), label: 'Put ' + String(card.name || 'a Lesson') + ' into your hand' })),
+        { id: LEARN_DECLINE_CHOICE_ID, label: 'Do nothing' },
+      ],
       steps: choiceSteps(result, step),
       raw,
     });

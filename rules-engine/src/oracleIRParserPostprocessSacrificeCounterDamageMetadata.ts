@@ -532,6 +532,8 @@ export function annotateDamageMetadataAbilities(abilities: readonly OracleIRAbil
     const steps = ability.steps.map(annotateDamageMetadataOnStep);
     const withAnnotatedSteps = steps.some((step, index) => step !== ability.steps[index]) ? { ...ability, steps } : ability;
     if (hasDamageStepInTree(withAnnotatedSteps.steps)) return withAnnotatedSteps;
+    // Punisher (Browbeat): the damage is the any_player_may payment itself.
+    if (withAnnotatedSteps.steps.some((s) => s.kind === 'any_player_may' && (s as any).payment?.kind === 'damage')) return withAnnotatedSteps;
 
     const parsed = parseDamageMetadataFromAbilityText(withAnnotatedSteps);
     if (!parsed) return withAnnotatedSteps;

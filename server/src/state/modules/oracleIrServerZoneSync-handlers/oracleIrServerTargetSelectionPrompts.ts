@@ -10,6 +10,7 @@ import type { PlayerID } from '../../../../../shared/src/index.js';
 import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { attachOracleIrResumeMetadata, findSkippedOracleStep } from '../oracleIrServerPromptResumeUtils.js';
+import { buildChosenSourceTargetPrompt } from '../oracleIrServerChosenSourcePrompt.js';
 
 const TARGETED_STEP_KINDS = new Set([
   'modify_pt',
@@ -113,6 +114,9 @@ function buildTargetPrompt(
   step: OracleEffectStep,
   params: { controller: PlayerID; sourceName: string; sourceId?: string },
 ): Record<string, unknown> | null {
+  // "a source of your choice" (Pay No Heed): chosen on resolution, offered as a one-object pick.
+  const chosenSourcePrompt = buildChosenSourceTargetPrompt(state, step, params);
+  if (chosenSourcePrompt) return chosenSourcePrompt;
   const needle = parseTargetNeedle(step);
   if (!/\btarget\b/.test(needle) && !/\bup to one\b/.test(needle)) return null;
 

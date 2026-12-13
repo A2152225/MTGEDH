@@ -11,6 +11,7 @@
  */
 import { debugError } from "../../utils/debug.js";
 import { detectAdditionalCost, type AdditionalCostResult } from "../land-helpers";
+import { permanentMatchesAdditionalCostTypeFilter } from "../additionalCostTypeFilter.js";
 import { getEffectivePower } from "../util";
 import type { SpellCastSourceZone } from "./gameActionsCastCostReduction.js";
 import { repeatManaCost } from "./gameActionsModalCastModeCosts.js";
@@ -127,6 +128,10 @@ export function getRevealAdditionalCostCards(hand: any[], castSourceZone: SpellC
       if (!filter) return true;
       const typeLine = String(card?.type_line || '').toLowerCase();
       const name = String(card?.name || '').toLowerCase();
-      return typeLine.includes(filter) || name.includes(filter);
+      if (typeLine.includes(filter) || name.includes(filter)) return true;
+      // "reveal a colorless creature card" (Titan's Presence): color words are checked on the card, types word by word.
+      const colors = Array.isArray(card?.colors) ? card.colors
+        : Array.from(new Set(String(card?.mana_cost || '').toUpperCase().match(/[WUBRG]/g) || []));
+      return permanentMatchesAdditionalCostTypeFilter({ card: { ...card, colors } }, filter);
     });
 }

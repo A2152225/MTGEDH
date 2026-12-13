@@ -5,6 +5,8 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { applyAssimilateAfterMoveZone } from './oracleIRExecutorAssimilateGainControl';
+import { settleNthFromTopLibraryPlacement } from './oracleIRExecutorMoveZoneNthFromTopSettle';
+import { withResolvedTokenCounterRider } from './oracleIRExecutorTokenEntersWithCountersRider';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 import { evaluateConditionalWrapperCondition } from './oracleIRExecutorConditionalStepSupport';
 import { applyAttachStep } from './oracleIRExecutorAttachStepHandlers';
@@ -565,6 +567,10 @@ export function tryApplyMainLoopMillPtTokenSteps(
               },
             };
           }
+          const targetedIds = Array.isArray((appliedResult as any).lastAntecedentBattlefieldPermanentIds)
+            ? ((appliedResult as any).lastAntecedentBattlefieldPermanentIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
+            : [];
+          if (targetedIds.length > 0) currentCtx = { ...currentCtx, lastAntecedentBattlefieldPermanentIds: targetedIds };
           // Join Shields: "Untap all creatures you control. They gain ..." -> "they" is that group.
           const massText = String((step.target as any)?.text || '').trim();
           if (/^(?:all|each)\b/i.test(massText)) {
@@ -675,10 +681,10 @@ export function tryApplyMainLoopMillPtTokenSteps(
       }
       case 'move_zone': {
         const battlefieldBeforeMove = nextState.battlefield;
-        const result = applyResolvingSpellSelfMoveFallback(applyAssimilateAfterMoveZone(applyMoveZoneStep(nextState, step, currentCtx, {
+        const result = applyResolvingSpellSelfMoveFallback(applyAssimilateAfterMoveZone(settleNthFromTopLibraryPlacement(applyMoveZoneStep(nextState, step, currentCtx, {
           lastMovedCards,
           lastExiledCards,
-        }), step, currentCtx), nextState, step, currentCtx);
+        }), nextState, step), step, currentCtx), nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           if (step.to === 'hand' && !(Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0)) {
             // Bounce handlers that only log: the permanents this step returned are the moved cards.
@@ -724,7 +730,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'create_token': {
-        const result = applyCreateTokenStep(nextState, step, currentCtx, {
+        const result = applyCreateTokenStep(nextState, withResolvedTokenCounterRider(step, nextState, currentCtx), currentCtx, {
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
           lastMilledCards,

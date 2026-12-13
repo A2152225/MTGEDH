@@ -232,6 +232,8 @@ export function tryApplyTargetedDamageFromEffectText(
 ): boolean {
   const text = String(description || '').replace(/\s+/g, ' ').trim();
   if (!text || /to each opponent/i.test(text)) return false;
+  // Different amounts to different targets (Cone of Flame): one amount for every target would be wrong.
+  if (/\d+ damage to [^.]*?\btarget\b[^.]*?,\s*(?:and\s+)?\d+ damage to\b/i.test(text)) return false;
 
   const thatPlayerMatch = text.match(THAT_PLAYER_DAMAGE_PATTERN);
   const sacrificedPowerMatch = !thatPlayerMatch ? text.match(SACRIFICED_POWER_DAMAGE_PATTERN) : null;

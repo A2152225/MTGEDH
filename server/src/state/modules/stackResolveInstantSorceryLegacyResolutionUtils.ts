@@ -25,6 +25,24 @@ import type {
   InstantSorceryStackResolveOptions,
 } from './stackResolveSharedTypes.js';
 
+function deferSpellWhileEffectProgramChoicePending(ctx: GameContext, item: any): boolean {
+  const gameId = String((ctx as any).gameId || '').trim();
+  const itemId = String(item?.id || '').trim();
+  if (!gameId || gameId === 'unknown' || !itemId) return false;
+  const pending = ResolutionQueueManager.getQueue(gameId).steps || [];
+  // Color choices keep their own stamp-and-resolve finalizer (effectProgramSpellColorChoiceFinalize).
+  const waiting = pending.some((step: any) =>
+    step?.effectProgramPrompt === true
+    && String(step?.spellId || '').trim() === itemId
+    && String(step?.type || '') !== 'color_choice');
+  if (!waiting) return false;
+  const stack = Array.isArray((ctx as any).state?.stack) ? (ctx as any).state.stack : [];
+  const entry = stack.find((candidate: any) => String(candidate?.id || '').trim() === itemId);
+  if (!entry) return false;
+  entry.oracleIrDeferredFinalize = true;
+  return true;
+}
+
 export function tryResolveInstantSorceryLegacyResolution(
   ctx: GameContext,
   options: InstantSorceryStackResolveOptions,
@@ -220,6 +238,14 @@ export function tryResolveInstantSorceryLegacyResolution(
     uncategorizedSpellFallbackApplied,
     oracleIrSpellHandled,
   });
+
+  // CR 608.2m: an Effect Program started by the IR fallback is still waiting on a choice for this spell.
+  // Keep the spell on the stack (flagged like IR-primary deferral) so it finalizes once the queue empties,
+  // instead of moving it to the graveyard now and leaving the re-pushed item stranded.
+  if (uncategorizedSpellFallbackApplied > 0 && deferSpellWhileEffectProgramChoicePending(ctx, item)) {
+    resyncPreparedExileCopiesWithControllers((ctx as any).state);
+    return true;
+  }
 
   const legacyBodyResult = legacySelectedModalApplied
     ? { shouldEarlyReturn: false }

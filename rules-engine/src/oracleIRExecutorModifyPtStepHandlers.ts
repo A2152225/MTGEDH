@@ -778,6 +778,20 @@ export function applySwitchPowerToughnessStep(
 ): ModifyPtStepHandlerResult {
   const targetCreatureId = resolveSingleCreatureTargetId(state, step.target, ctx);
   if (!targetCreatureId) {
+    // "Switch each creature's power and toughness" (Mannichi, the Fevered Dream): every matching creature switches.
+    const massText = (step.target as any)?.kind === 'raw' ? String((step.target as any)?.text || '').trim() : '';
+    const massTargets = /^(?:each|all)\b/i.test(massText) ? resolveMassBattlefieldSelector(state, massText, ctx) : null;
+    if (massTargets) {
+      let massState = state;
+      let switched = 0;
+      for (const perm of massTargets) {
+        const typeLine = String((perm as any)?.card?.type_line || (perm as any)?.type_line || '');
+        if (!/\bcreature\b/i.test(typeLine)) continue;
+        const next = applyTemporarySwitchPowerToughness(massState, String((perm as any)?.id || ''), ctx);
+        if (next) { massState = next; switched += 1; }
+      }
+      return { kind: 'applied', state: massState, log: [switched + ' creature(s) switch power and toughness until end of turn'] };
+    }
     return {
       kind: 'recorded_skip',
       message: `Skipped power/toughness switch (no deterministic creature target): ${step.raw}`,

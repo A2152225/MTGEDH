@@ -23,7 +23,7 @@ import type {
 import { debugWarn } from "../../utils/debug.js";
 import { handlePlayLandRequest, requestCastSpellForSocket } from "../game-actions.js";
 import { emitToPlayer } from "../util.js";
-import { clearCastFromGraveyardGrant, findCardGraveyardOwner } from "../../state/modules/castFromAnyGraveyard.js";
+import { clearCastFromGraveyardGrant, findCardGraveyardOwner, grantCastFromGraveyard } from "../../state/modules/castFromAnyGraveyard.js";
 import { extractOptionChoiceSelectionId } from "./resolutionOptionChoiceSelectionIds.js";
 
 function appendCastFromGraveyardPromptResolveEvent(
@@ -161,6 +161,8 @@ export async function handleCastFromGraveyardPromptChoice(
         },
       };
 
+      // The prompt is the permission: "cast target card from an opponent's graveyard" (Arcane Heist).
+      if (graveyardOwnerId !== String(playerId)) grantCastFromGraveyard(graveyard[cardIndex], String(playerId));
       await requestCastSpellForSocket(
         io,
         fakeSocket,

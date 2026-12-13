@@ -359,7 +359,11 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
       }
       continue;
     }
-    const searchers = resolvePlayers(state, searchStep.who, params.irCtx);
+    // The resolution's moved cards (the destroyed target, Magmatic Hellkite) answer "its controller searches".
+    const searchers = resolvePlayers(state, searchStep.who, {
+      ...params.irCtx,
+      lastMovedCards: [...((params.irCtx as any)?.lastMovedCards || []), ...(((result as any)?.lastMovedCards) || [])],
+    } as any);
     const chooserIds = searchers.length > 0 ? searchers : [params.controller];
 
     for (const searcherId of chooserIds) {
@@ -370,6 +374,10 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
       const built = buildSearchLibrarySelectionOptions(state, playerStep, playerIrCtx);
       if (!built || built.matches.length === 0) continue;
 
+      // "Search target opponent's library" (Praetor's Grasp): you search; the resolved player only owns the library.
+      const searchesOtherLibrary = String(searcherId) !== String(params.controller)
+        && /^search\s+(?:target|that|an?)\s+(?:opponent|player)['\u2019]s\s+library\b/i.test(stepRaw.trim());
+      const searchChooserId = searchesOtherLibrary ? params.controller : searcherId;
       const queueKey = `search_library:${String((searchStep as any).raw || '')}:${searcherId}`;
       if (queuedKeys.has(queueKey)) continue;
       queuedKeys.add(queueKey);
@@ -431,7 +439,8 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
 
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.LIBRARY_SEARCH,
-        playerId: searcherId,
+        playerId: searchChooserId,
+        ...(searchesOtherLibrary ? { searchOwnerId: searcherId } : {}),
         description: `${sourceName}: ${stepRaw}`,
         mandatory: (searchStep as any).optional !== true,
         sourceId,
@@ -458,11 +467,11 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
                 || Boolean((searchStep as any).entersTapped),
             }
           : ((searchStep as any).entersTapped ? { entersTapped: true } : {})),
-        oracleIrChoiceStepJson: JSON.stringify([playerStep]),
-        oracleIrControllerId: searcherId,
+        oracleIrChoiceStepJson: JSON.stringify([searchesOtherLibrary ? searchStep : playerStep]),
+        oracleIrControllerId: searchChooserId,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
-      } as any, result, { ...params, controller: searcherId }) as any);
+      } as any, result, { ...params, controller: searchChooserId }) as any);
     }
   }
 }

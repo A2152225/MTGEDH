@@ -5,6 +5,8 @@ import type { OracleEffectStepThisWayBinding } from './oracleIRThisWayBinding';
 import { evaluateCommittedPredicate } from './oracleIRThisWayResolver';
 import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
 import { getAmountOfManaSpent } from './oracleIRExecutorManaUtils';
+import { getSourceCounterCount } from './oracleIRExecutorConditionalStepSupportHelpers.js';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown.js';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { findObjectByIdInState } from './oracleIRExecutorModifyPtWhereUtils';
 import { evaluateExtendedConditionalClause } from './oracleIRExecutorConditionalStepSupportExtended';
@@ -23,6 +25,11 @@ import { tryEvaluateConditionalSourceLastKnown } from './oracleIRExecutorConditi
 import { tryEvaluateConditionalStillOnTopOfLibrary } from './oracleIRExecutorConditionalStepStillOnTop.js';
 import { tryEvaluateWinIfCastSameNameThisGame } from './oracleIRExecutorWinIfCastSameNameThisGame.js';
 import { tryEvaluateWinIfControlDifferentNames } from './oracleIRExecutorWinIfControlDifferentNames.js';
+import {
+  normalizeIfConditionClauseRaw,
+  tryEvaluateConditionalCastHistoryClause,
+} from './oracleIRExecutorConditionalStepCastHistoryClauses.js';
+import { tryEvaluateConditionalReferentPredicateClause } from './oracleIRExecutorConditionalStepReferentPredicateClauses.js';
 
 export function evaluateOracleStepUnlessCondition(
   unlessCondition: ConditionalCondition,
@@ -47,6 +54,24 @@ export function evaluateOracleStepUnlessCondition(
 }
 
 export function evaluateConditionalWrapperCondition(
+  params: EvaluateConditionalWrapperConditionParams & OracleEffectStepThisWayBinding,
+): boolean | null {
+  const decided = evaluateConditionalWrapperConditionCore(params);
+  if (decided !== null) return decided;
+  const { condition, nextState, controllerId, ctx, lastMovedCards, lastDiscardedCards } = params;
+  if (condition.kind !== 'if' && condition.kind !== 'as_long_as') return null;
+  // Generic grammar runs last: several specific evaluators return null for shapes they only partly cover,
+  // so this never replaces an answer one of them decided.
+  const normalizedRaw = normalizeIfConditionClauseRaw(condition.raw);
+  const castHistory = tryEvaluateConditionalCastHistoryClause({ normalizedRaw, nextState, controllerId, ctx, lastMovedCards });
+  if (castHistory !== undefined) return castHistory;
+  const referent = tryEvaluateConditionalReferentPredicateClause({
+    normalizedRaw, nextState, controllerId, ctx, lastMovedCards, lastDiscardedCards,
+  });
+  return referent === undefined ? null : referent;
+}
+
+function evaluateConditionalWrapperConditionCore(
   params: EvaluateConditionalWrapperConditionParams & OracleEffectStepThisWayBinding,
 ): boolean | null {
   const {
@@ -217,6 +242,20 @@ export function resolveConditionalReferenceAmount(params: {
 }): number | null {
   const { condition, nextState, ctx } = params;
   if (condition.kind !== 'if' && condition.kind !== 'as_long_as') return null;
+
+  // "If it had one or more -1/-1 counters on it, its owner draws that many cards" (Oft-Nabbed Goat): the count
+  // on the (last known) referenced object.
+  const hadCounters = String(condition.raw || '').trim().toLowerCase().match(/^it had (?:one|a|an|[0-9]+) or more ([a-z0-9/+ -]+?) counters on it$/);
+  if (hadCounters) {
+    const counterName = String(hadCounters[1] || '').trim();
+    const lastKnown = getSourceLastKnownPermanent(nextState, ctx);
+    const counters = (lastKnown?.counters || lastKnown?.card?.counters) as Record<string, unknown> | undefined;
+    if (counters) {
+      const count = Number(counters[counterName] ?? 0);
+      return Number.isFinite(count) ? Math.max(0, count) : 0;
+    }
+    return getSourceCounterCount(nextState, ctx, counterName);
+  }
 
   const battlefield = getProcessedBattlefield(nextState);
   const sourceRef = getContextSourceObject(ctx, (idRaw: string) => findObjectByIdInState(nextState, battlefield, idRaw));

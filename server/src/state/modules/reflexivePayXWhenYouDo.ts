@@ -14,7 +14,8 @@ export interface ReflexivePayXWhenYouDo {
 export function parseReflexivePayXWhenYouDo(effectText: string): ReflexivePayXWhenYouDo | null {
   const normalized = normalizeReflexiveEffectText(effectText);
   if (!normalized) return null;
-  const match = normalized.match(/^(?:you\s+may\s+)?pay\s+\{X\}\.\s*when\s+you\s+do,?\s*([\s\S]+)$/i);
+  // "If you do" (Squealing Devil) pays X the same way; X is still the amount paid.
+  const match = normalized.match(/^(?:you\s+may\s+)?pay\s+\{X\}\.\s*(?:when|if)\s+you\s+do,?\s*([\s\S]+)$/i);
   if (!match) return null;
   const followupText = String(match[1] || '').trim();
   if (!followupText) return null;

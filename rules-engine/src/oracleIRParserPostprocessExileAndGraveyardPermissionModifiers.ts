@@ -422,7 +422,7 @@ function isGraveyardExileReplacementText(rawText: string): boolean {
   if (!normalized) return false;
 
   return (
-    /^if\s+(?:that spell|that card|this card|it|the spell|the card|a card)\s+would be put into (?:your|its|their)\s+graveyard(?: from anywhere)?(?: this turn)?,?\s*exile (?:it|that card) instead\.?$/i.test(
+    /^if\s+(?:that spell|that card|this card|it|the spell|the card|a card)\s+would be put into (?:a|your|its|their)\s+graveyard(?: from anywhere)?(?: this turn)?,?\s*exile (?:it|that card) instead\.?$/i.test(
       normalized
     )
     || /^if\s+a card would be put into your graveyard from anywhere this turn,?\s*exile that card instead\.?$/i.test(

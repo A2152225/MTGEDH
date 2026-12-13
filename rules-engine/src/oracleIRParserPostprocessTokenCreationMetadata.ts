@@ -220,6 +220,8 @@ function hasCreateTokenStepInTree(steps: readonly OracleEffectStep[] | undefined
   if (!Array.isArray(steps)) return false;
   for (const step of steps) {
     if (step.kind === 'create_token') return true;
+    // A delayed trigger that creates the token later (Ochre Jelly) already owns that creation.
+    if (step.kind === 'schedule_delayed_trigger' && /\bcreates?\b[\s\S]*\btokens?\b/i.test(String((step as any).effect || ''))) return true;
     if (hasCreateTokenStepInTree((step as any).steps)) return true;
     if (Array.isArray((step as any).modes)) {
       for (const mode of (step as any).modes) {

@@ -39,6 +39,7 @@ export {
 export { buildOracleIRExecutionContext } from './oracleIRExecutorExecutionContext';
 export { resolveOracleQuantity, resolveOracleQuantityForPlayer } from './oracleIRExecutorResolveQuantity';
 export type { ResolveOracleQuantityOptions } from './oracleIRExecutorResolveQuantity';
+import { substituteChosenTypeOrKeywordInSteps } from './oracleIRExecutorChosenCardTypeText';
 
 /**
  * Best-effort executor for Oracle Effect IR.
@@ -58,7 +59,8 @@ export function applyOracleIRStepsToGameState(
   try {
     return applyOracleIRStepsToGameStateImpl(
       state,
-      steps,
+      // "all cards of the chosen type" / "gain that ability" once a type or keyword choice is bound.
+      substituteChosenTypeOrKeywordInSteps(steps, ctx.selectorContext),
       ctx,
       options,
       applyOracleIRStepsToGameState

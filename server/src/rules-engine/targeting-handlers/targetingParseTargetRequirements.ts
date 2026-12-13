@@ -20,8 +20,10 @@ import {
   stripTargetTypeRestrictionSuffix,
 } from './targetingParseTargetRequirementRestrictions.js';
 import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause, normalizeGraveyardCardScope as normalizeGraveyardScope } from './targetingGraveyardCardClauseMatch.js';
+import { matchCountedGraveyardCardTargets } from './targetingGraveyardCountedTargets.js';
 import { matchSpellOrPermanentUnionTarget } from './targetingSpellOrPermanentUnion.js';
 import { parseEachOfCountedTargets } from './targetingEachOfCountedTargets.js';
+import { parseTrailingTargetPhrase, type TargetQualifiers } from './targetingQualifiedTargetPhrase.js';
 
 export {
   parseTargetRequirementStatKeywordFilters,
@@ -292,6 +294,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   stackObjectMustHaveSingleTarget?: boolean;
   stackObjectMustTargetOnlySinglePermanentOrPlayer?: boolean;
   stackTargetsIgnoreCantBeCountered?: boolean;
+  targetQualifiers?: TargetQualifiers;
 } {
   if (!oracleText) return { needsTargets: false, targetTypes: [], minTargets: 0, maxTargets: 0, targetDescription: '' };
   
@@ -583,10 +586,10 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
   if (graveyardMatch) {
     const rawTargetType = String(graveyardMatch[1] || '').trim().toLowerCase();
     const manaValueConstraint = buildManaValueConstraintFromClause(graveyardMatch[2], manaValueContext);
-    minTargets = 1;
-    maxTargets = 1;
+    const counted = matchCountedGraveyardCardTargets(t);
+    minTargets = maxTargets = counted?.count ?? 1;
     targetTypes.push(...buildGraveyardCardTargetTypes(rawTargetType));
-    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, 'your', 'target') + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
+    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, 'your', counted ? `${counted.countWord} target` : 'target') + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: 'your', ...manaValueConstraint };
   }
 
@@ -609,10 +612,10 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     const rawTargetType = String(anyGraveyardMatch[1] || '').trim().toLowerCase();
     const manaValueConstraint = buildManaValueConstraintFromClause(anyGraveyardMatch[2], manaValueContext);
     const scope = normalizeGraveyardScope(anyGraveyardMatch[3]);
-    minTargets = 1;
-    maxTargets = 1;
+    const counted = matchCountedGraveyardCardTargets(t);
+    minTargets = maxTargets = counted?.count ?? 1;
     targetTypes.push(...buildGraveyardCardTargetTypes(rawTargetType));
-    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, scope, 'target') + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
+    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, scope, counted ? `${counted.countWord} target` : 'target') + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope, ...manaValueConstraint };
   }
   
@@ -835,27 +838,6 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     }
   }
 
-  // Creature-type targets: "Target Villain you control", "target Dragon", etc.
-  const creatureTypeTargetMatch = t.match(
-    /target\s+([a-z][a-z0-9'-]*)(?:\s+creature)?(?:\s+(you\s+control|an\s+opponent\s+controls))?/i,
-  );
-  if (creatureTypeTargetMatch && isCreatureTypeWord(String(creatureTypeTargetMatch[1] || ''))) {
-    minTargets = 1;
-    maxTargets = 1;
-    const subtype = String(creatureTypeTargetMatch[1] || '').trim().toLowerCase();
-    targetTypes.push(subtype);
-    const scope = String(creatureTypeTargetMatch[2] || '').trim().toLowerCase();
-    targetDescription = `target ${subtype}${scope ? ` ${scope}` : ''}`;
-    return finish({
-      needsTargets: true,
-      targetTypes,
-      minTargets,
-      maxTargets,
-      targetDescription,
-      ...(scope === 'you control' ? { targetControllerConstraint: 'you' as const } : {}),
-      ...(scope === 'an opponent controls' ? { targetControllerConstraint: 'opponent' as const } : {}),
-    });
-  }
-  
-  return { needsTargets: false, targetTypes: [], minTargets: 0, maxTargets: 0, targetDescription: '' };
+  const trailingTarget = parseTrailingTargetPhrase(t);
+  return trailingTarget ? finish(trailingTarget) : { needsTargets: false, targetTypes: [], minTargets: 0, maxTargets: 0, targetDescription: '' };
 }

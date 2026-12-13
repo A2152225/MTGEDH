@@ -3,12 +3,14 @@
  * (Dash Hopes / Temporal Extortion / Phantasmagorian / Brain Gorgers).
  */
 import type { OracleEffectStep } from './oracleIR';
+import { repairAnyPlayerMayDamagePunisherSteps } from './oracleIRAnyPlayerMayDamagePunisher';
 
 export type AnyPlayerMayPayment =
   | { readonly kind: 'life'; readonly amount: number }
   | { readonly kind: 'half_life_rounded_up' }
   | { readonly kind: 'discard'; readonly amount: number }
-  | { readonly kind: 'sacrifice'; readonly what: string };
+  | { readonly kind: 'sacrifice'; readonly what: string }
+  | { readonly kind: 'damage'; readonly amount: number; readonly sourceText?: string };
 
 const COMPOUND_RE =
   /^any\s+player\s+may\s+(.+?)\s*[.]\s*if\s+a\s+player\s+does,\s*counter\s+(.+)$/i;
@@ -120,6 +122,7 @@ export function repairAnyPlayerMayTaxSteps(
   steps: readonly OracleEffectStep[],
 ): OracleEffectStep[] {
   if (!Array.isArray(steps) || steps.length === 0) return steps as OracleEffectStep[];
+  steps = repairAnyPlayerMayDamagePunisherSteps(steps);
 
   const out: OracleEffectStep[] = [];
   for (let i = 0; i < steps.length; i++) {
@@ -178,6 +181,8 @@ export function describeAnyPlayerMayPayment(payment: AnyPlayerMayPayment): strin
       return `discard ${payment.amount} card${payment.amount === 1 ? '' : 's'}`;
     case 'sacrifice':
       return `sacrifice ${payment.what}`;
+    case 'damage':
+      return `take ${payment.amount} damage`;
     default:
       return 'pay';
   }

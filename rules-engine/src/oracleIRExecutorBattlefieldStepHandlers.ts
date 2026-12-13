@@ -18,6 +18,7 @@ import {
   resolveGrantTemporaryMassTargets,
 } from './oracleIRExecutorBattlefieldPermanentSelectors';
 import { normalizeSelfReferenceText } from './oracleIRExecutorBattlefieldSelfReference';
+import { sourceLeftBattlefieldNoop } from './oracleIRExecutorSourceLeftBattlefield';
 import { resolveAttachedStaticAbilityGrantTargets } from './oracleIRExecutorBattlefieldAttachedGrantTargets';
 import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
 import { readCharacteristicNumber } from './oracleIRExecutorBattlefieldCharacteristicNumber';
@@ -351,6 +352,9 @@ export function applyAddCounterStep(
     });
     const target =
       commanders.find((perm: any) => boundIds.includes(String(perm?.id || '').trim())) || commanders[0];
+    if (!target && /\bup to (?:one|\w+) target\b/i.test(String(step.raw || ''))) {
+      return { applied: true, state, log: [`Chose no commander creature for: ${step.raw}`] };
+    }
     if (!target) {
       return {
         applied: false,
@@ -459,11 +463,14 @@ export function applyAddCounterStep(
   const special = trySpecialAddCounterStep(state, step, ctx);
   if (special) return special;
 
+  // "Create a token. Put X counters on it" (Fractal Harness): "it" is the new token; handled below.
+  const itIsRecentToken = resolveRecentlyCreatedTokenPermanents((state.battlefield || []) as BattlefieldPermanent[], normalizedTarget as any, runtime).length > 0;
   if (
+    !itIsRecentToken && (
     /^it$/i.test(normalizedTargetText) ||
     /^put (?:two|three|four|five|six|seven|eight|nine|ten|\d+|x|\w+) \+1\/\+1 counters on it$/i.test(
       String(step.raw || '').trim()
-    )
+    ))
   ) {
     const contextualIds = buildContextualBattlefieldTargetIds(
       (state.battlefield || []) as BattlefieldPermanent[],
@@ -791,6 +798,10 @@ export function applyAddCounterStep(
         ...(nextMovedCards ? { lastMovedCards: nextMovedCards } : {}),
       };
     }
+
+    // "Put a quest counter on this enchantment" after it left the battlefield (Quest for Ancient Secrets).
+    const sourceGone = sourceLeftBattlefieldNoop(state, ctx, normalizedTargetText || rawTargetText, String(step.raw || ''));
+    if (sourceGone) return sourceGone;
 
     return {
       applied: false,

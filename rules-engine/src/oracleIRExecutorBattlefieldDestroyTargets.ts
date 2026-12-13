@@ -24,6 +24,7 @@ import {
 } from './oracleIRExecutorBattlefieldOps';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
+import { substituteChosenNumberSelectorText } from './oracleIRExecutorChosenNumberSelectorText';
 
 export function hasExplicitTargetBinding(ctx: OracleIRExecutionContext): boolean {
   const list = (value: unknown): string[] =>
@@ -45,7 +46,7 @@ export function resolveDestroyTargets(
   ctx: OracleIRExecutionContext
 ): BattlefieldPermanent[] {
   const rawTargetText = String((step.target as any)?.text || '');
-  let targetText = normalizeBattlefieldTargetReferenceText(rawTargetText)
+  let targetText = normalizeBattlefieldTargetReferenceText(substituteChosenNumberSelectorText(rawTargetText, ctx))
     .replace(/\s+unless\s+that\s+player\s+pays\b.*$/i, '')
     .replace(/,\s*where\s+x\s+is\b.*$/i, '')
     .replace(/\s+they can't be regenerated$/i, '')

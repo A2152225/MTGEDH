@@ -52,6 +52,11 @@ import {
 import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js';
 import { applyStepActivationX, readActivationStepXValue, stripExtendedDiscardCostClauses } from '../interaction-handlers/activationCostXAndDiscardClauses.js';
 import { completePreselectedAbilityTargets } from '../interaction-handlers/activationCostStepAfterTargets.js';
+import {
+  parseSacrificeRequirementList,
+  permanentMatchesSacrificeRequirementList,
+  sacrificeSelectionPaysRequirementList,
+} from '../interaction-handlers/sacrificeCostRequirementList.js';
 
 /** TARGET_SELECTION with `sacrificeAbilityAsCost`: pay the sacrifice cost and continue the ability. */
 export async function handleSacrificeAbilityAsCostTargetSelection(
@@ -79,6 +84,11 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
   const sacrificeSubtype = stepAny?.sacrificeSubtype ? String(stepAny?.sacrificeSubtype) : undefined;
   const sacrificeCount = Number(stepAny?.sacrificeCount || selections.length || 1);
   const mustBeOther = Boolean(stepAny?.mustBeOther);
+  // Several requirements or alternatives ("a green creature, a white creature, and a blue creature").
+  const sacrificeRequirementList = Array.isArray(stepAny?.sacrificeRequirementList) && stepAny.sacrificeRequirementList.length > 0
+    ? { requirements: stepAny.sacrificeRequirementList }
+    : null;
+  const requirementListClause = sacrificeRequirementList ? parseSacrificeRequirementList(manaCost)?.clauseText : undefined;
   const prePaidTappedPermanentsForCost = Array.isArray(stepAny?.prePaidTappedPermanentsForCost)
     ? (stepAny.prePaidTappedPermanentsForCost as any[]).map((entry: any) => String(entry)).filter(Boolean)
     : [];
@@ -113,7 +123,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
   const discardClauseRegex =
     /\bdiscard\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|nonland|noncreature)\s+)?cards?\b/gi;
 
-  let remainingNonManaCostText = stripExtendedDiscardCostClauses(manaCost)
+  let remainingNonManaCostText = stripExtendedDiscardCostClauses(requirementListClause ? manaCost.replace(requirementListClause, ' ') : manaCost)
     .replace(/\{[^}]+\}/g, ' ')
     .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
     .replace(/\bsacrifice\b[^,]*/gi, ' ');
@@ -219,6 +229,7 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
     if (!perm) return false;
     if (String(perm.controller || '') !== controllerId) return false;
     if (mustBeOther && String(perm.id) === String(permanentId)) return false;
+    if (sacrificeRequirementList) return permanentMatchesSacrificeRequirementList(perm, sacrificeRequirementList, permanentId);
     const tl = String(perm.card?.type_line || '').toLowerCase();
 
     let okType = false;
@@ -282,6 +293,18 @@ export async function handleSacrificeAbilityAsCostTargetSelection(
       });
       return;
     }
+  }
+
+  if (sacrificeRequirementList && !sacrificeSelectionPaysRequirementList(
+    selections.map((id) => battlefield.find((p: any) => p && String(p.id) === String(id))),
+    sacrificeRequirementList,
+    permanentId,
+  )) {
+    emitToPlayer(io, controllerId as any, 'error', {
+      code: 'INVALID_SELECTION',
+      message: 'Choose one permanent for each part of the sacrifice cost',
+    });
+    return;
   }
 
   // Refresh continuous effects so sacrificed power includes lords (Morophon, etc.)

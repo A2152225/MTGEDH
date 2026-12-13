@@ -36,7 +36,8 @@ function resolvePlayerByLifeTotal(state: GameState, mode: 'most' | 'least'): rea
 function resolvePlayersFromRawSelectorText(
   state: GameState,
   rawText: string,
-  ctx: OracleIRExecutionContext
+  ctx: OracleIRExecutionContext,
+  runtime?: ReferencedObjectRuntime
 ): readonly PlayerID[] {
   const normalized = String(rawText || '')
     .replace(/\u2019/g, "'")
@@ -47,6 +48,11 @@ function resolvePlayersFromRawSelectorText(
 
   if (normalized === 'the player with the most life') return resolvePlayerByLifeTotal(state, 'most');
   if (normalized === 'the player with the lowest life total') return resolvePlayerByLifeTotal(state, 'least');
+  if (normalized === 'each player other than its owner') {
+    const owners = new Set(resolvePlayers(state, { kind: 'owner_of_referenced_object' }, ctx, runtime).map(String));
+    if (owners.size === 0) return [];
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((id) => !owners.has(String(id)));
+  }
   if (normalized === "the exiled card's owner" || normalized === 'the exiled cards owner') {
     return resolvePlayers(state, { kind: 'owner_of_source' }, ctx);
   }
@@ -288,7 +294,7 @@ export function resolvePlayers(
           ? String((selector as any).text || '')
           : String((selector as any).raw || '');
       if (!rawText) return [];
-      return resolvePlayersFromRawSelectorText(state, rawText, ctx);
+      return resolvePlayersFromRawSelectorText(state, rawText, ctx, runtime);
     }
   }
 }

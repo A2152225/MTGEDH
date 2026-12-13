@@ -29,6 +29,7 @@ import type {
   BuildEffectProgramFromOracleIRInput,
 } from './effectProgram-handlers/effectProgramTypes.js';
 import { BASIC_LAND_TYPE_OPTIONS } from './effectProgram-handlers/effectProgramTypes.js';
+import { EFFECT_PROGRAM_BRANCH_JUMP } from './effectProgram-handlers/effectProgramConditionalElse.js';
 export type {
   EffectProgramStepKind,
   EffectProgramClauseRef,
@@ -319,8 +320,11 @@ export function runEffectProgram<S = GameState>(
     }
 
     if (step.kind === 'condition') {
+      // A then-branch end lowered from elseSteps always takes its onFalse skip past the else branch.
       const evaluation = normalizeConditionEvaluation(
-        handlers.evaluateCondition?.({ state, step, runtime: stepRuntime }) ?? 'unknown'
+        String((step.condition as { kind?: string })?.kind || '') === EFFECT_PROGRAM_BRANCH_JUMP
+          ? false
+          : handlers.evaluateCondition?.({ state, step, runtime: stepRuntime }) ?? 'unknown'
       );
 
       if (evaluation.value === 'unknown') {

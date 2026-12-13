@@ -10,12 +10,14 @@ import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src
 import type { CopyTokenOverrides } from '../../shared/src/copyTokenOverrides.js';
 import { copyAsEntersCopiableChoicesFromSource } from '../../shared/src/copyTokenUtils.js';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { findBoundSourceCardZoneLocation } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { stampCopiedTokenExceptGrantedAbilities } from './oracleIRExecutorTokenExceptCopyStamp';
 import {
   findCardsExiledWithSource,
   parseMoveZoneSingleTargetFromLinkedExile,
 } from './oracleIRExecutorZoneOps';
 import { resolveTargetCopySource } from './oracleIRExecutorTokenCopyTargetSource';
+import { sourceIdsReferToSamePermanent } from './oracleIRExecutorSourceLastKnown';
 
 type TokenStepRuntime = {
   readonly lastMovedBattlefieldPermanentIds?: readonly string[];
@@ -310,12 +312,21 @@ function collectCopySourceSnapshots(ctx: OracleIRExecutionContext, runtime?: Tok
 
 function resolveSnapshotCopySource(
   ctx: OracleIRExecutionContext,
-  runtime?: TokenStepRuntime
+  runtime?: TokenStepRuntime,
+  tokenHint?: string
 ): CopySourceResolution | null {
   const snapshots = collectCopySourceSnapshots(ctx, runtime)
     .map(snapshotToCopySourceObject)
     .filter((entry): entry is any => Boolean(entry));
   if (snapshots.length === 1) return { kind: 'resolved', sourceObject: snapshots[0] };
+  // CR 608.2h: "copy of it" from a dies/leaves trigger copies the source's last-known permanent.
+  const lastKnown = (ctx as any).sourceLastKnownPermanent;
+  const sourceId = String(ctx.sourceId || '').trim();
+  if (snapshots.length === 0 && lastKnown && typeof lastKnown === 'object' && lastKnown.card
+    && !/\bat the beginning of\b/i.test(String(tokenHint || ''))
+    && (!sourceId || sourceIdsReferToSamePermanent(String(lastKnown.id || ''), sourceId))) {
+    return { kind: 'resolved', sourceObject: { ...lastKnown } };
+  }
   return null;
 }
 
@@ -339,6 +350,17 @@ function findSourceObjectByIdAcrossState(state: GameState, sourceId: string): an
   }
 
   return null;
+}
+
+// The source left play as a new card object (CR 400.7): a delayed "create a token that's a copy of it"
+// (Ochre Jelly) copies that card's copiable values from the graveyard or exile.
+function findSourceObjectOrMovedSourceCard(state: GameState, sourceId: string): any | null {
+  const direct = findSourceObjectByIdAcrossState(state, sourceId);
+  if (direct || !String(sourceId || '').trim()) return direct;
+  const moved = findBoundSourceCardZoneLocation(state, String(sourceId).trim(), undefined, ['graveyard', 'exile']);
+  const owner: any = moved ? (state.players as any[]).find((player: any) => String(player?.id || '').trim() === moved.playerId) : null;
+  const zone = moved && Array.isArray(owner?.[moved.zone]) ? owner[moved.zone] : [];
+  return moved ? zone.find((card: any) => String(card?.id || card?.card?.id || '').trim() === moved.cardId) ?? null : null;
 }
 
 function findBattlefieldObjectById(state: GameState, id: string): any | null {
@@ -439,9 +461,9 @@ function resolveCopyTokenSource(
       return { kind: 'unavailable' };
     }
 
-    const sourceFallback = findSourceObjectByIdAcrossState(state, String(ctx.sourceId || '').trim());
+    const sourceFallback = findSourceObjectOrMovedSourceCard(state, String(ctx.sourceId || '').trim());
     if (sourceFallback) return { kind: 'resolved', sourceObject: sourceFallback };
-    const snapshotFallback = resolveSnapshotCopySource(ctx, runtime);
+    const snapshotFallback = resolveSnapshotCopySource(ctx, runtime, tokenHint);
     return snapshotFallback || { kind: 'unavailable' };
   }
 
@@ -454,9 +476,9 @@ function resolveCopyTokenSource(
     referenceText === 'this vehicle' ||
     referenceText === 'this token'
   ) {
-    const sourceFallback = findSourceObjectByIdAcrossState(state, String(ctx.sourceId || '').trim());
+    const sourceFallback = findSourceObjectOrMovedSourceCard(state, String(ctx.sourceId || '').trim());
     if (sourceFallback) return { kind: 'resolved', sourceObject: sourceFallback };
-    const snapshotFallback = resolveSnapshotCopySource(ctx, runtime);
+    const snapshotFallback = resolveSnapshotCopySource(ctx, runtime, tokenHint);
     return snapshotFallback || { kind: 'unavailable' };
   }
 
@@ -484,7 +506,7 @@ function resolveCopyTokenSource(
   if (/^that aura(?: attached to (?:that|the) creature)?$/i.test(referenceText)) {
     const aura = resolveAttachedAuraOnBattlefield(state, ctx);
     if (aura) return { kind: 'resolved', sourceObject: aura };
-    const sourceFallback = findSourceObjectByIdAcrossState(state, String(ctx.sourceId || '').trim());
+    const sourceFallback = findSourceObjectOrMovedSourceCard(state, String(ctx.sourceId || '').trim());
     if (sourceFallback && typeLineHasWord(sourceFallback, 'enchantment')) {
       return { kind: 'resolved', sourceObject: sourceFallback };
     }

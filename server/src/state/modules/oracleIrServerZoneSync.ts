@@ -300,7 +300,14 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
   if (paid && String(stepData.optionalPaymentValidationKind || '') === 'mana') {
     const manaCost = String(choiceManaAmount || stepData.optionalPaymentManaCost || stepData.manaCost || '').trim();
     if (manaCost) {
-      payManaCostWithAvailableSources((ctx as any).state, playerId, manaCost);
+      const sourcePayment = payManaCostWithAvailableSources((ctx as any).state, playerId, manaCost);
+      // The resumed unless_pays_mana step charges the pool itself: float what the sources paid so it is charged once.
+      if (sourcePayment.ok && stepData.oracleIrUnlessPayChoice === true && stepData.oracleIrUnlessPayKind !== 'life') {
+        const unlessPool = (ctx as any).state?.manaPool?.[playerId];
+        if (unlessPool) {
+          for (const [key, amount] of Object.entries(sourcePayment.consumed || {})) unlessPool[key] = Number(unlessPool[key] || 0) + Number(amount || 0);
+        }
+      }
     }
   }
 
@@ -587,6 +594,12 @@ function buildOracleIrResumeContextFromResolutionStep(step: any): {
   }
   if (playerChoiceKind === 'letter') {
     return { selectorContext: { chosenLetter: selectionIds[0]!.slice(0, 1) } };
+  }
+  if (playerChoiceKind === 'chosen_card_type') {
+    return { selectorContext: { chosenCardType: selectionIds[0]!.toLowerCase() } };
+  }
+  if (playerChoiceKind === 'chosen_keyword') {
+    return { selectorContext: { chosenKeyword: selectionIds[0]!.toLowerCase() } };
   }
 
   return { chosenObjectIds: selectionIds };

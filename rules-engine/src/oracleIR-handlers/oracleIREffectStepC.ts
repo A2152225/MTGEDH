@@ -771,8 +771,12 @@ export type OracleEffectStepC =
         | { readonly kind: 'life'; readonly amount: number }
         | { readonly kind: 'half_life_rounded_up' }
         | { readonly kind: 'discard'; readonly amount: number }
-        | { readonly kind: 'sacrifice'; readonly what: string };
+        | { readonly kind: 'sacrifice'; readonly what: string }
+        | { readonly kind: 'damage'; readonly amount: number; readonly sourceText?: string };
       readonly steps: readonly OracleEffectStep[];
+      /** 'nobody_pays': nested steps apply only when no player takes the payment (Browbeat). */
+      readonly nestedWhen?: 'player_pays' | 'nobody_pays';
+      readonly payerScope?: 'any' | 'opponents' | 'target_opponent';
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

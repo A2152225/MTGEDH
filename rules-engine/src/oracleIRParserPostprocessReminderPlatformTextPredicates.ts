@@ -343,13 +343,14 @@ export function pruneCurrentBatchReminderUnknownAbilities(
         continue;
       }
 
-      if (step.kind !== 'unknown') {
-        nextSteps.push(step);
+      // Role reminder lines describe the Aura token; they are not effects even when they parse (lose_life, +1/+1 grant).
+      if (mentionsRoleToken && isRoleTokenReminderText(String(step.raw || ''))) {
+        changed = true;
         continue;
       }
 
-      if (mentionsRoleToken && isRoleTokenReminderText(String(step.raw || ''))) {
-        changed = true;
+      if (step.kind !== 'unknown') {
+        nextSteps.push(step);
         continue;
       }
 

@@ -12,7 +12,7 @@
  * undefined instead of guessing.
  */
 import type { EvaluateConditionalWrapperConditionParams } from './oracleIRExecutorConditionalStepSupportHelpers.js';
-import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
+import { getSourceLastKnownPermanent, readSourceLastKnownStat } from './oracleIRExecutorSourceLastKnown';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 
 const SUBJECT = String.raw`(?:it|he|she|this [a-z]+)`;
@@ -21,6 +21,9 @@ const QUANTITY_WORDS: Record<string, number> = {
 };
 const HAD_COUNTERS = new RegExp(
   String.raw`^${SUBJECT} (had|didn't have|did not have) (?:(no|an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?: or more)? )?(?:([^ ,]+) )?counters?(?: on (?:it|him|her|this [a-z]+))?$`,
+);
+const STAT_WAS = new RegExp(
+  String.raw`^(?:its|his|her|this [a-z]+'s) (power|toughness|mana value) was (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) or (greater|more|less|fewer)$`,
 );
 const WAS_TYPE = new RegExp(String.raw`^${SUBJECT} (was|wasn't|was not) (?:a|an) ([a-z-]+(?: [a-z-]+)*)$`);
 /** State a last-known permanent snapshot does not carry; never answered from here. */
@@ -64,7 +67,14 @@ export function tryEvaluateConditionalSourceLastKnown(
   const text = String(params.normalizedRaw || '').trim().replace(/\.$/, '');
   const hadCounters = text.match(HAD_COUNTERS);
   const wasType = hadCounters ? null : text.match(WAS_TYPE);
-  if (!hadCounters && !wasType) return undefined;
+  const statWas = hadCounters || wasType ? null : text.match(STAT_WAS);
+  if (!hadCounters && !wasType && !statWas) return undefined;
+  if (statWas) {
+    const value = readSourceLastKnownStat(params.nextState, params.ctx, statWas[1] === 'mana value' ? 'mana_value' : statWas[1]);
+    if (value === null) return undefined;
+    const need = /^\d+$/.test(statWas[2]) ? Number(statWas[2]) : QUANTITY_WORDS[statWas[2]] ?? 1;
+    return statWas[3] === 'greater' || statWas[3] === 'more' ? value >= need : value <= need;
+  }
   const lastKnown = getSourceLastKnownPermanent(params.nextState, params.ctx);
   if (!lastKnown) return undefined;
   return hadCounters ? evaluateHadCounters(hadCounters, lastKnown) : evaluateWasType(wasType!, lastKnown);

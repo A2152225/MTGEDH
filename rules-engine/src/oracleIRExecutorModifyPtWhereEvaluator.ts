@@ -38,6 +38,7 @@ import { tryEvaluateModifyPtWhereSpecializedExtrema } from './oracleIRExecutorMo
 import { tryEvaluateModifyPtWhereTurnStats } from './oracleIRExecutorModifyPtWhereTurnStats';
 import { tryEvaluateModifyPtWhereZoneCardCounts } from './oracleIRExecutorModifyPtWhereZoneCardCounts';
 import { tryEvaluateModifyPtWhereCombatDamageCounts } from './oracleIRExecutorModifyPtWhereCombatDamageCounts';
+import { tryEvaluateWhereSelectorCount } from './oracleIRExecutorWhereSelectorCount';
 
 export function evaluateModifyPtWhereX(
   state: GameState,
@@ -385,6 +386,12 @@ export function evaluateModifyPtWhereX(
       hasExecutorClass,
     });
     if (lateReferenceStats !== null) return lateReferenceStats;
+  }
+
+  {
+    // Generic selector counts (basic/legendary/multicolored/subtype ... you control), after every specialized reader.
+    const selectorCount = tryEvaluateWhereSelectorCount({ state, raw, controllerId, ctx, evaluateInner });
+    if (selectorCount !== null) return selectorCount;
   }
 
   // ── Safe-skips (non-deterministic or complex context) ────────────────────

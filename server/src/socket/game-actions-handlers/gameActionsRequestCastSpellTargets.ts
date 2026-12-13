@@ -44,6 +44,7 @@ import {
 } from "./gameActionsSpellTargetSelection.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
 import { isAuraSpell } from "../auraEnchantKeyword.js";
+import { buildCastAuraHostTargets } from "./castAuraHostTargets.js";
 
 export type RequestCastSpellTargetsArgs = {
   io: Server;
@@ -284,63 +285,8 @@ export function tryComputeRequestCastSpellTargets(
           .flatMap((clause) => clause.validTargetList)
           .filter((target, index, all) => all.findIndex((candidate) => String(candidate.id) === String(target.id)) === index);
       } else if (isAura) {
-        const auraMatch = oracleText.match(/enchant\s+([a-z][a-z'-]*)/i);
-        const auraTargetType = auraMatch ? auraMatch[1].toLowerCase() : 'creature';
-
-        if (/enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracleText)) {
-          validTargetList = (game.state.players || []).flatMap((player: any) => {
-            const playerGraveyard = Array.isArray(player?.graveyard) ? player.graveyard : [];
-            const zoneGraveyard = Array.isArray(game.state?.zones?.[player.id]?.graveyard)
-              ? game.state.zones[player.id].graveyard
-              : [];
-            const graveyard = playerGraveyard.length > 0 ? playerGraveyard : zoneGraveyard;
-            return graveyard
-              .filter((card: any) => /\bcreature\b/i.test(String(card?.type_line || '')))
-              .map((card: any) => ({
-                id: String(card?.id || ''),
-                kind: 'graveyard_card',
-                name: card?.name || 'Creature',
-                controller: player.id,
-                zone: 'graveyard',
-                typeLine: card?.type_line,
-              }))
-              .filter((entry: any) => entry.id);
-          });
-        } else if (auraTargetType === 'player' || auraTargetType === 'opponent') {
-          validTargetList = (game.state.players || [])
-            .filter((p: any) => {
-              if (auraTargetType === 'opponent' && p.id === playerId) return false;
-              return canPlayerBeTargetedByPlayer(p.id, game.state, playerId as PlayerID);
-            })
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'player',
-              name: p.name || p.id,
-              isOpponent: p.id !== playerId,
-            }));
-        } else {
-          validTargetList = (game.state.battlefield || [])
-            .filter((p: any) => {
-              const tl = (p.card?.type_line || '').toLowerCase();
-              if (auraTargetType === 'permanent') {
-                // keep all permanents
-              } else if (!tl.includes(auraTargetType)) {
-                return false;
-              }
-              if (permanentRejectsAuraSpellTargets(p)) return false; // R22 Bartel Runeaxe
-              if (sourceCanTargetOnlyWalls(cardForCast || cardInHand) && permanentRejectsWallOnlyTargets(p)) return false; // B60 Wall of Shadows
-              return canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID);
-            })
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-              typeLine: p.card?.type_line,
-            }));
-        }
+        // CR 303.4a: the whole enchant ability ("Enchant nonblack creature", "Enchant instant card in a graveyard").
+        validTargetList = buildCastAuraHostTargets(game, String(playerId), cardForCast || cardInHand, oracleText) ?? [];
       } else if (spellSpec && !preferParsedTargetReqs) {
         const validRefs = evaluateTargeting(game.state as any, playerId, spellSpec);
         validTargetList = validRefs.map((t: any) => mapSpellTargetRefToDisplay(game, String(playerId), t));
@@ -371,7 +317,8 @@ export function tryComputeRequestCastSpellTargets(
         ? targetGrouping.groups.reduce((sum: number, group: any) => sum + Math.min(Number(group.maxTargets || 0), group.targets.length), 0)
         : requiredMaxTargets;
 
-      if (validTargetList.length === 0) {
+      // CR 601.2c: a spell that needs N targets can't be cast with fewer legal ones (Sinister Waltz: three cards).
+      if (validTargetList.length === 0 || validTargetList.length < groupedMinTargets) {
         if (groupedMinTargets > 0) {
           if ((game.state as any).pendingSpellCasts?.[effectId]) {
             delete (game.state as any).pendingSpellCasts[effectId];

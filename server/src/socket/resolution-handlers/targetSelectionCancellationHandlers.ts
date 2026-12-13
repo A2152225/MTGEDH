@@ -25,6 +25,7 @@ import type {
 } from "../../state/resolution/index.js";
 import { emitWardCounterOutcome, tryCounterByWard } from "../resolutionWardUtils.js";
 import { broadcastGame, getPlayerName } from "../util.js";
+import { refundActivationCostAndPersist } from "../interaction-handlers/activationCostRefundPersist.js";
 import { emitPendingCastPaymentIfNeeded } from "./resolutionPendingCastPaymentPrompt.js";
 import { handleAttackCostPermanentPaymentCancelled } from "./attackCostPermanentPaymentHandlers.js";
 
@@ -38,6 +39,13 @@ export function handleCancelledTargetSelectionResponse(
 ): void {
   const pid = response.playerId;
   const stepAny = step as any;
+
+  // Activated ability whose graveyard exile, mana, life and {T} were paid before its targets (Zombie Assassin):
+  // backing out of the target prompt rewinds all of it (CR 602.2b, 728.1).
+  if (stepAny?.battlefieldAbilityTargetSelection === true && stepAny?.activationCostRefund) {
+    refundActivationCostAndPersist(game, gameId, stepAny.activationCostRefund, String(step.id || ''));
+    broadcastGame(io, game, gameId);
+  }
 
   if (stepAny?.wardPayment === true) {
     const triggeredBy = String(stepAny?.wardTriggeredBy || step.sourceId || '').trim();

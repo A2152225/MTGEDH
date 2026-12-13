@@ -24,7 +24,9 @@ export function resolvePreventionRecipientPermanentId(
   if (anyTargetId) return anyTargetId;
 
   const selfText = String((target as { text?: string })?.text || '').trim().toLowerCase();
-  if (selfText === 'this creature' || selfText === 'this permanent' || selfText === 'it' || selfText === 'enchanted creature') {
+  // "him"/"her" in current Oracle wording is the named legendary source itself ("Gideon becomes ... Prevent all damage
+  // that would be dealt to him this turn"); players are "that player"/"they".
+  if (selfText === 'this creature' || selfText === 'this permanent' || selfText === 'it' || selfText === 'him' || selfText === 'her' || selfText === 'enchanted creature') {
     const sourceId = String(ctx.sourceId || '').trim();
     const battlefield = (state.battlefield || []) as any[];
     const source = battlefield.find((permanent) => String(permanent?.id || '').trim() === sourceId);

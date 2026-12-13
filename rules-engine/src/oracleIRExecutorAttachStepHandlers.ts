@@ -6,6 +6,7 @@ import { parseSimpleBattlefieldSelector } from './oracleIRExecutorBattlefieldPar
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 import { canPermanentLegallyAttachTo } from './oracleIRExecutorAttachLegality';
+import { isRecognizedMassAttachmentSelector, resolveSelfEnterTriggerAttachIt } from './oracleIRExecutorAttachSelfEnterIt';
 import {
   attachExistingBattlefieldPermanentToTarget,
   moveTargetedCardFromGraveyard,
@@ -99,7 +100,7 @@ function resolveBattlefieldPermanentBySelector(
     if (movedIds.length === 1) return movedIds[0];
     if (movedIds.length > 1) return 'player_choice_required';
     const contextualTargetId = String(ctx.targetCreatureId || ctx.targetPermanentId || '').trim();
-    return contextualTargetId || '';
+    return contextualTargetId || resolveSelfEnterTriggerAttachIt(state, ctx);
   }
 
   if (normalized === 'the chosen creature') {
@@ -711,6 +712,9 @@ export function applyAttachStep(
       reason: 'player_choice_required',
       options: { classification: 'player_choice' },
     };
+  }
+  if (!brunaAuraAttachments && (!attachmentIds || attachmentIds.length === 0) && isRecognizedMassAttachmentSelector(normalizeAttachText(parsed.attachmentText))) {
+    return { applied: true, state, log: ['No matching permanents to attach: ' + step.raw] };
   }
   if ((!brunaAuraAttachments || brunaAuraAttachments.length === 0) && (!attachmentIds || attachmentIds.length === 0)) {
     return {

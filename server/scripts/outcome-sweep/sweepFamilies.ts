@@ -3,6 +3,8 @@
  * Families group failures by what the ability tries to do, so shared runtime causes surface first.
  */
 
+import { hasStackTarget } from './sweepStackTargetSpecs.js';
+
 /** Ordered: the first match wins, so specific shapes come before broad ones. */
 const FAMILY_PATTERNS: Array<[string, RegExp]> = [
   ['counter_spell', /\bcounter target\b|\bcounter (?:it|that spell)\b/],
@@ -101,14 +103,13 @@ export function untestedTriggerKinds(text: string, cardName: string): string[] {
   return out;
 }
 
-/** Abilities whose only legal targets live on the stack. The driver seeds a spell or ability there. */
+/**
+ * Text that targets a spell or an ability on the stack ("counter target spell", "copy target instant or sorcery
+ * spell you control", "counter target activated ability from an artifact source"), alone or next to battlefield
+ * targets. The driver seeds those objects on the stack first (sweepStackSeeding.ts).
+ */
 export function needsStackTarget(text: string): boolean {
-  const raw = String(text || '');
-  // "target artifact or creature spell" contains the words artifact and creature, and the
-  // object is still a spell. Drop those spell phrases before the permanent-target exclusion.
-  const withoutSpellTargets = raw.replace(/\btarget\s+(?:[a-z'-]+\s+){0,6}spell\b/gi, ' ');
-  return /\btarget (?:[a-z-]+ )*(?:spell|activated ability|triggered ability|ability)\b/i.test(raw)
-    && !/\btarget (?:[a-z-]+ )*(?:creature|player|permanent|opponent|artifact|enchantment|land)\b/i.test(withoutSpellTargets);
+  return hasStackTarget(text);
 }
 
 const UNSUPPORTED_TYPES = /\b(?:Plane|Phenomenon|Scheme|Vanguard|Conspiracy|Dungeon|Attraction|Contraption|Stickers?)\b/;

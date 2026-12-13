@@ -76,10 +76,16 @@ export function parseEffectClauseToStep(rawClause: string): OracleEffectStep {
     if (discardThisWay && String(discardThisWay[2] || '').trim()) {
       const descriptor = String(discardThisWay[1] || '').trim().toLowerCase();
       const conditionRaw = descriptor ? 'a ' + descriptor + ' card was discarded this way' : 'you discarded a card this way';
+      const followup = String(discardThisWay[2]).trim();
+      // A follow-up with a target is a reflexive trigger: it goes on the stack after the discard and its
+      // target is chosen then, so it is queued like "When you do, E" (server reflexive queue).
+      const followupStep = /\btarget\b/i.test(followup)
+        ? ({ kind: 'schedule_delayed_trigger', timing: 'on_event', effect: followup, raw: 'When you do, ' + followup, reflexiveThisWay: true } as OracleEffectStep)
+        : parseEffectClauseToStep(followup);
       return withMeta({
         kind: 'conditional',
         condition: { kind: 'if', raw: conditionRaw },
-        steps: [parseEffectClauseToStep(String(discardThisWay[2]).trim())],
+        steps: [followupStep],
         raw: rawClause,
       } as OracleEffectStep);
     }

@@ -15,6 +15,7 @@ import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveOptionalStepChoosingPlayerId } from './effectProgramOptionalChoicePlayer';
 import { buildSacrificeTargetSelectionOptions } from './oracleIRExecutorBattlefieldStepHandlers';
 import { fillGraveyardUpToReturnChoiceEvent } from './effectProgram-handlers/effectProgramGraveyardUpToReturnChoice';
+import { dropModesWithoutLegalGraveyardTargets } from './effectProgramOracleRunner-handlers/effectProgramModeTargetAvailability';
 import { getPopulateTargets } from './keywordActions/populate';
 import { parseOracleTextToIR } from './oracleIRParser';
 import type { OracleEffectStep, OracleIRResult } from './oracleIR';
@@ -317,6 +318,10 @@ function createOracleIRChoiceEvent(
   if (graveyardReturn) return graveyardReturn;
 
   const payload = request.payload || {};
+  if (request.type === ChoiceEventType.MODE_SELECTION) {
+    const available = dropModesWithoutLegalGraveyardTargets(args.state, args.runtime, String(args.step.id || ''), payload as Record<string, unknown>);
+    if (available) return createChoiceEventFromEffectProgramChoiceRequest({ request: { ...request, payload: available } });
+  }
   if (request.type === ChoiceEventType.TARGET_SELECTION && String((payload as any).oracleStepKind || '') === 'sacrifice') {
     const oracleStep = (payload as any).oracleStep as OracleEffectStep | undefined;
     const executionContext = createOracleIRContextWithEffectProgramBindings(ctx, args.runtime);

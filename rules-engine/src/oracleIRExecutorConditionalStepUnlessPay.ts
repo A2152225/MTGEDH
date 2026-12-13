@@ -24,7 +24,9 @@ import { countDilemmasFacedThisTurn, countOpponentsAttackedThisTurn } from './tr
 import { getProcessedBattlefield, getSourceBattlefieldPermanent } from './oracleIRExecutorCreatureStepUtils';
 import { getAmountOfSpecificManaSymbolSpent } from './oracleIRExecutorManaUtils';
 import { findObjectByIdInState } from './oracleIRExecutorModifyPtWhereUtils';
+import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
+import { evaluateUnlessActionCostInner } from './oracleIRExecutorUnlessActionCost';
 import { evaluateExtendedConditionalClause } from './oracleIRExecutorConditionalStepSupportExtended';
 import {
   collectContextualCardsLedgerFirst,
@@ -241,6 +243,12 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
         return !unlessPayResolved;
       }
 
+      const actionCostResolved = evaluateUnlessActionCostInner(inner, { ctx, nextState, controllerId, pendingSteps, step: params.step });
+      if (actionCostResolved !== undefined) {
+        if (actionCostResolved === null) return null;
+        return !actionCostResolved;
+      }
+
       const manaSpentUnlessMatch = inner.match(/^\{([wubrgcs])\} was spent to cast it$/);
       const satisfied = manaSpentUnlessMatch
         ? (() => {
@@ -334,8 +342,18 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
   {
     // "Reveal the top card of your library. If it's a creature card, ..." reads the same way for
     // every card type, so the descriptor is captured rather than hard-coded to "permanent".
-    const cardTypeClauseMatch = normalizedRaw.match(/^it(?:'s|\s+is)\s+an?\s+(.+?)\s+cards?$/i);
+    const cardTypeClauseMatch = normalizedRaw.match(/^it(?:'s|\s+is)\s+an?\s+(.+?)\s+cards?(?:\s+with\s+mana\s+value\s+(\d+)\s+or\s+(less|greater|more))?$/i);
     const cardTypeDescriptor = cardTypeClauseMatch ? String(cardTypeClauseMatch[1] || '').trim() : '';
+    // "if it's a permanent card with mana value 3 or less" (Matter Reshaper) adds a mana value bound.
+    const manaValueBound = cardTypeClauseMatch?.[2] ? Number(cardTypeClauseMatch[2]) : null;
+    const matchesClause = (card: any): boolean => {
+      if (!matchesCardTypeDescriptor(card, cardTypeDescriptor)) return false;
+      if (manaValueBound === null) return true;
+      // Ledger snapshots can carry only the card id, so the live object is read when the snapshot has no cost.
+      const live = card?.id ? findObjectByIdInState(nextState, getProcessedBattlefield(nextState), String(card.id)) : null;
+      const mv = getCardManaValue(card) ?? getCardManaValue(card?.card) ?? getCardManaValue(live?.card || live) ?? 0;
+      return cardTypeClauseMatch?.[3] === 'less' ? mv <= manaValueBound : mv >= manaValueBound;
+    };
     if (cardTypeDescriptor) {
       const revealed = collectRevealedThisWayCardsLedgerFirst(ctx, params.step);
       const movedCards = movedCardsFromCtx(ctx, lastMovedCards);
@@ -349,7 +367,7 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
         // than to anything revealed or moved, so the bound object is consulted before guessing the
         // library top (which only fits the "reveal the top card, if it's a ..." templates).
         const referencedObject = getReferencedConditionalObject(nextState, getProcessedBattlefield(nextState), ctx);
-        if (referencedObject) return matchesCardTypeDescriptor(referencedObject, cardTypeDescriptor);
+        if (referencedObject) return matchesClause(referencedObject);
         const ownerId = String(
           ctx.lastTopLibraryOwnerId || (ctx as any).targetPlayerId || ctx.selectorContext?.targetPlayerId || controllerId || '',
         ).trim();
@@ -358,9 +376,9 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
         ) as any;
         const library = Array.isArray(player?.library) ? player.library : [];
         const topCard = library.length > 0 ? library[0] : null;
-        return topCard ? matchesCardTypeDescriptor(topCard, cardTypeDescriptor) : false;
+        return topCard ? matchesClause(topCard) : false;
       }
-      return matchesCardTypeDescriptor(subject, cardTypeDescriptor);
+      return matchesClause(subject);
     }
   }
 

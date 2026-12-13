@@ -170,7 +170,9 @@ export function tryParseDelayedTriggerClause(args: {
     if (trailing) {
       const effect = normalizeEffectText(String(trailing[1] || ''));
       if (!effect) return null;
-      if (/^create(?:s)?\b/i.test(effect)) return null;
+      // "Create a token that's a copy of it at the beginning of the next end step" (Ochre Jelly) delays the
+      // copy itself; other trailing-timing create clauses keep their own token lowering.
+      if (/^create(?:s)?\b/i.test(effect) && !/^create (?:a|one) token that(?:'s| is) a copy of (?:it|this creature|~)$/i.test(effect)) return null;
       if (isCompoundCreateTokenTrailingTimingClause(effect)) return null;
       return withMeta({
         kind: 'schedule_delayed_trigger',

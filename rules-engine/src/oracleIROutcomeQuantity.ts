@@ -7,6 +7,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type { MainLoopStepFamilyCtx } from './oracleIRExecutorMainLoopStepTypes';
 import type { OracleIRReplayMutation } from './oracleIRReplayMutations';
 import type { OracleEffectStepThisWayBinding } from './oracleIRThisWayBinding';
+import { bindThatManyToPriorStepSubjects } from './oracleIRThatManyPriorStepBinding';
 import { committedProducerIndex, outcomeProducer, resolveScalarOutcome, resolveThisWayTrait, type ScalarReference } from './oracleIRThisWayResolver';
 import type { OracleIRScalarOutcome, ThisWayReference } from './oracleIRTransitionTypes';
 
@@ -124,6 +125,8 @@ export function prepareOutcomeStep(loop: MainLoopStepFamilyCtx, step: OracleEffe
     delete scalarOutcomes[loop.stepIndex];
     loop.currentCtx = { ...loop.currentCtx, scalarOutcomes };
   }
+  // "..., then create/add/draw that many": the count of objects the previous zone-moving step committed.
+  step = bindThatManyToPriorStepSubjects(loop, step) ?? step;
   if (step.kind === 'sacrifice' || step.kind === 'destroy' || step.kind === 'mill') {
     // A resumed or failed producer cannot inherit the record of an earlier
     // resolution that used the same absolute index. Keep earlier steps intact.

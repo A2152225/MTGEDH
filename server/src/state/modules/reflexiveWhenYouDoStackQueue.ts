@@ -165,8 +165,10 @@ export function queueGenericReflexiveWhenYouDoFollowups(
     if (isReflexiveSacrificedCreatureDamageText(`${step?.raw || ''} ${step?.effect || ''}`)) continue;
     const index = applied.indexOf(step);
     const antecedent = index > 0 ? applied[index - 1] : undefined;
-    // The antecedent never happened: a reflexive trigger simply doesn't trigger.
-    if (!antecedent || String(antecedent.kind || '') === 'schedule_delayed_trigger') continue;
+    // The antecedent never happened: a reflexive trigger simply doesn't trigger. A "When you <verb> ... this
+    // way" step already sits behind the condition that checked the antecedent (and may run on a resume).
+    const gatedThisWay = (step as { reflexiveThisWay?: boolean }).reflexiveThisWay === true;
+    if (!gatedThisWay && (!antecedent || String(antecedent.kind || '') === 'schedule_delayed_trigger')) continue;
     const followupText = `${step?.raw || ''} ${step?.effect || ''}`;
     const exiledCards = /exiled (?:card|creature)/i.test(followupText) ? antecedentExiled : [];
     const carriedReference = Number(result.lastReferenceAmount);

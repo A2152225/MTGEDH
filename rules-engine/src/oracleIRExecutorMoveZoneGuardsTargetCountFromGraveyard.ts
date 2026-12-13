@@ -119,7 +119,8 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
       const location = findBoundCardZoneLocation(nextState, id);
       return location?.zone === 'graveyard' && String(location.playerId) === String(targetPlayerId);
     });
-    if (ownerGyIds.length < requiredCount) {
+    // CR 608.2b: bound targets that are still in that graveyard are returned even when fewer than N remain.
+    if (ownerGyIds.length === 0) {
       return {
         applied: false,
         message: `Skipped move zone (needs player card selection): ${step.raw}`,
@@ -197,12 +198,17 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
       return location?.zone === 'graveyard' && String(location.playerId) === String(targetPlayerId);
     });
 
+    // CR 608.2b: with fewer bound targets than the printed count (a target left its graveyard, or fewer were chosen),
+    // the spell still moves the targets that remain legal instead of asking for more.
+    const boundTargetCount = step.to !== 'battlefield' && preferredForOwner.length > 0
+      ? Math.min(parsedTargetCountFromGraveyard.count, preferredForOwner.length)
+      : parsedTargetCountFromGraveyard.count;
     const result =
       step.to === 'hand'
         ? returnExactMatchingFromGraveyardToHand(
             nextState,
             targetPlayerId,
-            parsedTargetCountFromGraveyard.count,
+            boundTargetCount,
             parsedTargetCountFromGraveyard.cardType,
             preferredForOwner,
           )
@@ -219,7 +225,7 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
           : exileExactMatchingFromGraveyard(
               nextState,
               targetPlayerId,
-              parsedTargetCountFromGraveyard.count,
+              boundTargetCount,
               parsedTargetCountFromGraveyard.cardType,
               preferredForOwner,
             );
@@ -401,7 +407,16 @@ export function tryApplyMoveZoneGuardsFromTargetCountFromGraveyard(args: MoveZon
       };
     }
 
-    const requiredCount = resolveMoveZoneGraveyardCount(parsedCountFromGraveyard, ctx);
+    const printedCount = resolveMoveZoneGraveyardCount(parsedCountFromGraveyard, ctx);
+    // "Return two target cards from your graveyard": CR 608.2b, the bound targets still in that graveyard are moved
+    // even when fewer than the printed count remain (or were chosen).
+    const boundInGraveyard = /\btarget\b/i.test(String(step.raw || '')) && step.to !== 'battlefield'
+      ? getChosenObjectIds(ctx).filter((id) => {
+          const location = findBoundCardZoneLocation(nextState, id);
+          return location?.zone === 'graveyard' && String(location.playerId) === String(controllerId);
+        }).length
+      : 0;
+    const requiredCount = boundInGraveyard > 0 ? Math.min(printedCount, boundInGraveyard) : printedCount;
 
     const result =
       step.to === 'hand'

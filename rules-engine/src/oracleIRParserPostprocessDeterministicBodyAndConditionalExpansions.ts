@@ -533,6 +533,27 @@ function attachOtherwiseElseStepsToConditional(
   return { ...conditional, elseSteps };
 }
 
+// "Exile it if it had a death counter on it. Otherwise, return it ..." (Bogardan Phoenix): the condition
+// trails the first action, so there is no conditional yet for the otherwise to fold into.
+function foldTrailingIfIntoConditional(head: OracleEffectStep, otherwiseStep: OracleEffectStep): OracleEffectStep | null {
+  if (head.kind === 'conditional' || (head as { optional?: boolean }).optional) return null;
+  // Only zone moves: other handlers (create_token "... if you don't control a Snail") already read their own
+  // trailing condition. The head must be one sentence, so a merged "... . If it entered ..." is left alone.
+  if (head.kind !== 'exile' && head.kind !== 'move_zone') return null;
+  const match = normalizeOracleText(String(head.raw || '')).trim().replace(/\.$/, '').match(/^(?!if\b)([^.;]+?)\s+if\s+([^.;]+)$/i);
+  if (!match) return null;
+  const thenSteps = parseDeterministicUnknownBodySteps(head, String(match[1] || ''));
+  const conditionRaw = normalizeLeadingConditionalCondition(String(match[2] || '').trim());
+  if (!thenSteps || thenSteps.length === 0 || !conditionRaw) return null;
+  return attachOtherwiseElseStepsToConditional({
+    kind: 'conditional',
+    condition: { kind: 'if', raw: conditionRaw },
+    steps: [...thenSteps],
+    ...(head.sequence ? { sequence: head.sequence } : {}),
+    raw: String(head.raw || ''),
+  }, otherwiseStep);
+}
+
 function foldOtherwiseStepsIntoPrecedingConditionals(steps: readonly OracleEffectStep[]): OracleEffectStep[] | null {
   const next: OracleEffectStep[] = [];
   let changed = false;
@@ -543,6 +564,12 @@ function foldOtherwiseStepsIntoPrecedingConditionals(steps: readonly OracleEffec
     const inverted = parseOtherwiseConditionalUnknownStep(step, previous);
     if (inverted) {
       next.push(inverted);
+      changed = true;
+      continue;
+    }
+    const trailingIf = previous && extractOtherwiseBody(String(step.raw || '')) ? foldTrailingIfIntoConditional(previous, step) : null;
+    if (trailingIf) {
+      next[next.length - 1] = trailingIf;
       changed = true;
       continue;
     }

@@ -114,8 +114,12 @@ export function getOptionalPaymentValidationFailure(
       return { code: 'UNSUPPORTED_COST', message: `Unsupported mana cost (${manaCost || 'unknown'}).` };
     }
 
+    // {X} can be 0 (CR 107.3): only the fixed part has to be payable now; X is chosen when paying.
+    const fixedManaCost = manaCost.replace(/\{X\}/gi, '').trim();
+    if (!fixedManaCost) return null;
+
     try {
-      return canPayManaCostStringWithAvailableSources(game.state, playerId, manaCost)
+      return canPayManaCostStringWithAvailableSources(game.state, playerId, fixedManaCost)
         ? null
         : {
           code: 'INSUFFICIENT_MANA',

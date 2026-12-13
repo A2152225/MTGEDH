@@ -19,6 +19,7 @@ import { debugWarn } from "../utils/debug.js";
 import { matchesRequiredTypeWords } from "./resolutionKeywordChoiceHandlers.js";
 import { buildSpellTargetListFromRequirements } from "./game-actions-handlers/gameActionsSpellTargetSelection.js";
 import { graveyardOwnerIdsForCardScope } from "../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
+import { filterTargetsByQualifiers } from "../rules-engine/targeting-handlers/targetingQualifiedTargetPhrase.js";
 export function fireBattlefieldAbilityActivatedTriggers(
   game: any,
   controllerId: string,
@@ -358,7 +359,8 @@ export function buildActivatedAbilityValidTargets(
     && (detectAnotherTargetRestriction(String(options.abilityText || '')) || sourceTappedOnlyByCost || attachesSourceToTarget)
     ? String(options.sourcePermanentId)
     : '';
-  return validTargets.filter((target, index, all) =>
+  // Adjective qualifiers (nonblack, enchanted, face-down, Island or Swamp, ...) from parseTargetRequirements.
+  return filterTargetsByQualifiers(validTargets, stateBattlefield, targetReqs).filter((target, index, all) =>
     (!excludeSourceId || target.id !== excludeSourceId)
     && all.findIndex((candidate) => candidate.id === target.id) === index);
 }

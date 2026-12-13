@@ -156,7 +156,10 @@ export function mergeContinuationSentences(sentences: string[]): string[] {
     const previous = merged.length > 0 ? merged[merged.length - 1] : '';
     const continuesTemptingOffer = /^tempting offer\b/i.test(previous)
       && /^(?:each opponent may|you copy|for each opponent who|you may choose new targets for the cop)/i.test(trimmed);
-    if (merged.length > 0 && (isContinuationSentence(trimmed) || continuesTemptingOffer)) {
+    // The answer to a "Choose <thing>." setup sentence is read by the rest of the effect ("of the chosen type").
+    const followsChoiceSetup = /^choose\b(?!\s+(?:one|two|three|four|any number|up to|target)\b)[^.]*\.$/i.test(previous)
+      && !/[\u2014\u2022]/.test(previous);
+    if (merged.length > 0 && (isContinuationSentence(trimmed) || continuesTemptingOffer || followsChoiceSetup)) {
       merged[merged.length - 1] = merged[merged.length - 1] + ' ' + trimmed;
     } else {
       merged.push(trimmed);

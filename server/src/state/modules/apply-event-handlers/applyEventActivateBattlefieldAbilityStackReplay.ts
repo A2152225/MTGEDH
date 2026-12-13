@@ -245,6 +245,9 @@ export function applyActivateBattlefieldAbilityStackReplay(ctx: GameContext, e: 
                 if (Array.isArray((e as any).lastSacrificedPermanents)) {
                   pending.lastSacrificedPermanents = structuredClone((e as any).lastSacrificedPermanents);
                 }
+                if (Array.isArray((e as any).tappedForCostPermanentIds)) {
+                  pending.tappedForCostPermanentIds = (e as any).tappedForCostPermanentIds.map(String);
+                }
                 attachActivationCostDiscardedCards(ctx.state, pending, String(playerId), (e as any).discardedCardIds);
                 restoreCastAnnouncement(ctx.state, pending, e);
               }

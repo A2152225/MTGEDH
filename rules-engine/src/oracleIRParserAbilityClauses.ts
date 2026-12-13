@@ -7,6 +7,7 @@ import {
 } from './oracleIRParserSacrificeHelpers';
 import { splitConservativeCreateTokenLeadClause } from './oracleIRParserTokenSimpleClauses';
 import { splitConservativeExileFromLeadClause } from './oracleIRParserZoneAndRemovalActions';
+import { splitLifeCompoundClauses } from './oracleIRParserLifeCompoundClauseSplit';
 
 function splitTrailingGrantedDiesTriggerFollowup(clause: string): string[] {
   const normalized = normalizeOracleText(clause).trim();
@@ -545,7 +546,8 @@ export function buildAbilityClauses(args: {
   // preceding create_token step(s) and folds these clauses into those steps.
   // Recombining them here lets the broad create-token matcher consume the
   // whole sentence and silently drops both multi-token segments and metadata.
-  return expandedClauses;
+  // A life clause that kept the rest of its list ("loses 1 life, discards a card") splits after the other splitters.
+  return splitLifeCompoundClauses(expandedClauses, parseEffectClauseToStep);
 }
 
 function acceptsCreateTokenFollowupModifierLead(clause: string): boolean {

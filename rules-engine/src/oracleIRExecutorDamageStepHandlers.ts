@@ -40,6 +40,8 @@ import { resolveDamageTargetFallback } from './oracleIRExecutorDamageExtendedTar
 import { tryApplyEachPermanentDealsToItsSubject } from './oracleIRExecutorDamageEachToItsSubject';
 import { isSingleTargetDamagePhrase, tryApplyCompoundOrDividedDamage } from './oracleIRExecutorDamageBoundTargetFallback';
 import { permanentIsExcludedAntecedentCreature } from './oracleIRSelectorExclusionQualifier';
+import { applyPreventDamageStep as applyBasePreventDamageStep } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorPreventDamageStep';
+import { tryApplyPreventDamageExtensions } from './oracleIRExecutorPreventDamageExtensions';
 export type { PreventDamageStepHandlerResult };
 
 type StepApplyResult = {
@@ -974,7 +976,13 @@ export function applyDealDamageStep(
   });
 }
 
-export { applyPreventDamageStep } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorPreventDamageStep';
+export function applyPreventDamageStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'prevent_damage' }>,
+  ctx: OracleIRExecutionContext,
+): PreventDamageStepHandlerResult {
+  return tryApplyPreventDamageExtensions(state, step, ctx, applyBasePreventDamageStep) ?? applyBasePreventDamageStep(state, step, ctx);
+}
 
 export function applyDamageCantBePreventedStep(
   state: GameState,

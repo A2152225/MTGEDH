@@ -130,6 +130,8 @@ export function parseTokenCreationFromText(
   const subtypeSource = lowerText
     .replace(/^.*?\bcreates?\s+(?:twice\s+x|x|a\s+number\s+of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|\d+)\s+/, '')
     .replace(/^\d+\/\d+\s+/, '')
+    // "green and blue Fractal": the conjunction belongs to the color list, not the subtype.
+    .replace(/\b(?:white|blue|black|red|green|colorless)(?:,?\s+(?:and\s+|or\s+)?(?:white|blue|black|red|green|colorless)\b)+/g, ' ')
     .replace(/\b(?:white|blue|black|red|green|colorless)\b/g, ' ')
     .replace(/\b(?:artifact|creature|enchantment|token|tokens)\b/g, ' ')
     .replace(/\s+/g, ' ')

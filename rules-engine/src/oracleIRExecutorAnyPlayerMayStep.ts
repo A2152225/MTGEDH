@@ -10,6 +10,7 @@ import {
   resolveHalfLifeRoundedUp,
   type AnyPlayerMayPayment,
 } from './oracleIRAnyPlayerMay';
+import { applyAnyPlayerMayDamagePayment, filterAnyPlayerMayPayersByScope } from './oracleIRExecutorAnyPlayerMayDamagePayment';
 
 type AnyPlayerMayResult =
   | {
@@ -84,6 +85,8 @@ function playerCanAfford(
     const battlefield = Array.isArray((state as any).battlefield) ? (state as any).battlefield : [];
     return battlefield.some((perm: any) => sacrificePermanentMatches(perm, playerId, payment.what));
   }
+  // A player can always be dealt damage (Browbeat).
+  if (payment.kind === 'damage') return true;
   return false;
 }
 
@@ -201,10 +204,12 @@ function applyPayment(
     };
   }
 
+  if (payment.kind === 'damage') return applyAnyPlayerMayDamagePayment(state, playerId, payment.amount, ctx);
+
   return { state, log: [], ok: false, message: 'unsupported payment' };
 }
 
-export function evaluateAnyPlayerMayStep(
+function evaluateAnyPlayerMayStepCore(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'any_player_may' }>,
   ctx: OracleIRExecutionContext,
@@ -238,7 +243,7 @@ export function evaluateAnyPlayerMayStep(
     ).map((id: unknown) => String(id || '').trim()).filter(Boolean),
   );
 
-  const ordered = getPlayersInApnapOrder(state, String(ctx.controllerId || ''));
+  const ordered = filterAnyPlayerMayPayersByScope(step, getPlayersInApnapOrder(state, String(ctx.controllerId || '')), ctx);
   const candidates = ordered.filter(
     (id) => !declinedIds.has(String(id)) && playerCanAfford(state, id, payment),
   );
@@ -355,4 +360,31 @@ export function evaluateAnyPlayerMayStep(
       },
     },
   };
+}
+
+function hasExplicitAnyPlayerMayChoice(ctx: OracleIRExecutionContext): boolean {
+  const choice = (ctx as any).anyPlayerMayChoice ?? (ctx.selectorContext as any)?.anyPlayerMayChoice;
+  return choice === 'pay' || choice === 'decline';
+}
+
+export function evaluateAnyPlayerMayStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'any_player_may' }>,
+  ctx: OracleIRExecutionContext,
+  options?: { readonly allowOptional?: boolean },
+): AnyPlayerMayResult {
+  const nobodyPays = (step as any).nestedWhen === 'nobody_pays';
+  const payment = (step as any).payment as AnyPlayerMayPayment | undefined;
+  // Auto-resolution default for a damage punisher: nobody volunteers to take the damage.
+  if (payment?.kind === 'damage' && options?.allowOptional === true && !hasExplicitAnyPlayerMayChoice(ctx)) {
+    return {
+      applied: true,
+      shouldApplyNestedSteps: nobodyPays,
+      log: [`Resolved any-player-may step (no player chose to ${describeAnyPlayerMayPayment(payment)}): ${step.raw}`],
+    };
+  }
+  const result = evaluateAnyPlayerMayStepCore(state, step, ctx, options);
+  if (!nobodyPays || !result.applied) return result;
+  // "If no one does, ...": the printed effect happens only when nobody paid.
+  return { ...result, shouldApplyNestedSteps: !result.shouldApplyNestedSteps };
 }

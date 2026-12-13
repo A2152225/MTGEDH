@@ -74,8 +74,11 @@ export function reviewActivatedAbilityTargets(
   const effect = effectText(abilityText);
   const requiresTarget = PERMANENT_TARGET.test(effect);
   const removal = /\b(?:exile|destroy)\s+target\b/.test(effect);
-  const youControl = /\byou control\b/.test(effect);
-  const opponentControls = /\ban opponent controls\b/.test(effect) || /\bopponents? control\b/.test(effect);
+  // Only the target phrase restricts the controller: "target creature or planeswalker, where X is the
+  // number of Shrines you control" (Sanctum of Shattered Heights) can target any creature.
+  const targetPhrase = (effect.match(/\btarget\b[^,.;]*/)?.[0] || effect).split(/\bwhere\b/)[0];
+  const youControl = /\byou control\b/.test(targetPhrase);
+  const opponentControls = /\ban opponent controls\b/.test(targetPhrase) || /\bopponents? control\b/.test(targetPhrase);
   const empty = { requiresTarget, removal, youControl, legal: [], bestThreat: null };
   if (!requiresTarget) return empty;
 

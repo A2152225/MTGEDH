@@ -13,6 +13,7 @@ import {
   createWhenDealtDamageThisTurnTrigger,
   registerDelayedTrigger,
 } from './delayedTriggeredAbilities';
+import { delayedEffectWithTokenCounterRider } from './oracleIRExecutorTokenEntersWithCountersRider';
 
 export function applyScheduleDelayedTriggerStep(
   state: GameState,
@@ -134,7 +135,7 @@ export function applyScheduleDelayedTriggerStep(
     String(ctx.sourceName || 'Delayed trigger'),
     controllerId,
     timing,
-    step.effect,
+    delayedEffectWithTokenCounterRider(step, state, ctx),
     currentTurn,
     {
       ...(Array.isArray(chosenObjectIds) && chosenObjectIds.length > 0 ? { targets: [...chosenObjectIds] } : {}),

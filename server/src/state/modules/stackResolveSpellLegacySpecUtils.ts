@@ -12,12 +12,14 @@ import { applyInstantSorceryItsControllerCreatesToken } from './stackResolveSpel
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import {
   isCategorizeOpcodeDeletedFromResolveSpell,
+  shouldSkipSpellUncategorizedFallback,
   isCategorizeOpcodeRetiredUnderOracleIrPrimary,
   shouldSkipLegacySpellCategorizeExecution,
   skipRetiredSpellLegacyHandler,
 } from './oracleIrSpellLegacyRouting.js';
 import { parseNumberWord } from './oracleIrSpellLegacySpellShapeUtils.js';
 import { isTargetOnlySpellSpecOwnedByOracleIr } from './oracleIrSpellTargetOnlyLegacyOwnership.js';
+import { wouldOracleIRFallbackPrefilterMatch } from './trigger-runtime-wiring.js';
 import { persistBattlefieldPermanentPatchAfterMutation } from '../effects/battlefieldPermanentReplayPersistence.js';
 
 function applyLegacyResolvedSpellRiders(
@@ -89,7 +91,14 @@ export function executeInstantSorceryLegacyCategorizedSpell(
   // P1a: resolveSpell cases deleted — always skip (including SPELL_LEGACY).
   if (isCategorizeOpcodeDeletedFromResolveSpell(spellOp)) {
     debug(1, `[spell] skip deleted resolve categorize op: ${spellOp} (${spellName})`);
-    applyLegacyResolvedSpellRiders(ctx, options);
+    // The Oracle IR uncategorized fallback resolves deleted ops, including "Its controller creates ..."
+    // (Refute Destiny); the legacy rider token would be a second token.
+    const irFallbackResolvesText = !shouldSkipSpellUncategorizedFallback(options.oracleText, spellName)
+      && wouldOracleIRFallbackPrefilterMatch(options.oracleText);
+    applyLegacyResolvedSpellRiders(
+      ctx,
+      irFallbackResolvesText ? { ...options, targetControllerForTokenCreation: null } : options,
+    );
     return;
   }
   // Defense-in-depth: retired categorize ops never execute opcodes under IR primary,

@@ -599,10 +599,10 @@ export function chooseAICastFreePromptSelection(
   let cardAvailable = Boolean(step?.castRevealedFromLibraryCard || step?.danceWithCalamityCastPrompt === true);
 
   if (!cardAvailable && cardId) {
-    const zones = game?.state?.zones?.[playerId] || {};
+    // "Cast target card from an opponent's graveyard" / an opponent's exiled card: look in every player's zone.
     const zoneName = step?.castFromExileCardId ? 'exile' : 'graveyard';
-    const zoneCards = Array.isArray(zones?.[zoneName]) ? zones[zoneName] : [];
-    cardAvailable = zoneCards.some((card: any) => String(card?.id || '') === cardId);
+    cardAvailable = Object.values(game?.state?.zones || {}).some((zones: any) =>
+      (Array.isArray(zones?.[zoneName]) ? zones[zoneName] : []).some((card: any) => String(card?.id || '') === cardId));
   }
 
   const shouldCast = Boolean(castId && cardAvailable);

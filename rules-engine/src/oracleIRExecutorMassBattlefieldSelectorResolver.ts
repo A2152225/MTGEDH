@@ -12,6 +12,7 @@ import { normalizeCreatureTypeWord } from '../../shared/src/creatureTypes.js';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getCounterCountOnObject } from './oracleIRExecutorModifyPtWhereUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
+import { massSelectorWord, normalizeMassSelectorPhrasing, numericQualifierPred } from './oracleIRExecutorMassSelectorExtensions';
 
 type Pred = (perm: any) => boolean;
 
@@ -104,7 +105,7 @@ export function resolveMassBattlefieldSelector(
   ctx: OracleIRExecutionContext,
   runtime?: { readonly lastExiledCards?: readonly any[]; readonly lastMovedCards?: readonly any[] }
 ): BattlefieldPermanent[] | null {
-  let text = cleanSelectorText(targetText);
+  let text = cleanSelectorText(normalizeMassSelectorPhrasing(targetText));
   if (!text || /\btarget\b/.test(text)) return null;
   const ofThatType = /^(?:all |each )?creatures of (?:that|the chosen) type$/.test(text);
   if (ofThatType) {
@@ -256,6 +257,8 @@ export function resolveMassBattlefieldSelector(
       preds.push((perm) => hasNamedCounter(perm, counterName));
     } else if (/^an? counters? on it$/.test(qualifier)) {
       preds.push(anyCounter);
+    } else if (numericQualifierPred(qualifier)) {
+      preds.push(numericQualifierPred(qualifier) as Pred);
     } else if (/^[a-z][a-z ]*$/.test(qualifier)) {
       preds.push((perm) => permanentKeywordLike(perm, qualifier));
     } else {
@@ -290,7 +293,7 @@ export function resolveMassBattlefieldSelector(
     text = 'creatures';
   }
   const controllerMatch = text.match(
-    / (you control|your team controls|your opponents control|an opponent controls|you don't control|defending player controls|that player controls)$/
+    / (you control|your team controls|your opponents control|an opponent controls|you don't control|defending player controls|that player controls|you own)$/
   );
   if (controllerMatch) {
     const phrase = String(controllerMatch[1]);
@@ -299,6 +302,8 @@ export function resolveMassBattlefieldSelector(
       const thatPlayerId = String(ctx.targetPlayerId || ctx.selectorContext?.targetPlayerId || '').trim();
       if (!thatPlayerId) return null;
       controllerPred = (perm) => String(perm?.controller || '').trim() === thatPlayerId;
+    } else if (phrase === 'you own') {
+      controllerPred = (perm) => String(perm?.owner || perm?.ownerId || perm?.card?.owner || perm?.controller || '').trim() === controllerId;
     } else if (phrase === 'you control' || phrase === 'your team controls') {
       controllerPred = (perm) => String(perm?.controller || '').trim() === controllerId;
     } else if (phrase === 'defending player controls') {
@@ -314,6 +319,7 @@ export function resolveMassBattlefieldSelector(
 
   // Quantifier + other
   let otherWord = false;
+  const hadQuantifier = /^(?:each|all|every)\s/.test(text);
   text = text.replace(/^(?:each|all|every)\s+/, '');
   const otherPrefix = text.match(/^(other|another)\s+/);
   if (otherPrefix) {
@@ -420,7 +426,14 @@ export function resolveMassBattlefieldSelector(
       subtypeUnion.push('assassin', 'mercenary', 'pirate', 'rogue', 'warlock');
     } else {
       const type = normalizeCreatureTypeWord(token);
-      if (!type) return null;
+      if (!type) {
+        const extra = massSelectorWord(token, state);
+        if (!extra) return null;
+        if (extra.noun) sawNoun = true;
+        if (extra.typeRequirement) typeRequirements.push(extra.typeRequirement);
+        if (extra.pred) preds.push(extra.pred);
+        continue;
+      }
       subtypeUnion.push(type);
     }
   }
@@ -432,7 +445,10 @@ export function resolveMassBattlefieldSelector(
       : (perm) => wanted.every((letter) => permanentColors(perm).includes(letter)));
   }
   if (subtypeUnion.length > 0) requireCreature = true;
-  if (!sawNoun && subtypeUnion.length > 0 && !controllerPred && !/creatures?$/.test(text)) return null;
+  // "attacking Spirits": a plural creature type names the set by itself.
+  const lastToken = tokens[tokens.length - 1] || '';
+  const pluralSubtypeNoun = /s$/.test(lastToken) && normalizeCreatureTypeWord(lastToken) !== null && normalizeCreatureTypeWord(lastToken) !== lastToken;
+  if (!sawNoun && subtypeUnion.length > 0 && !controllerPred && !pluralSubtypeNoun && !hadQuantifier && !/creatures?$/.test(text)) return null;
 
   if (!conditionMet) return [];
 

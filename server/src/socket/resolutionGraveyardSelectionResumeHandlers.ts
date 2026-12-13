@@ -18,6 +18,10 @@ import { applyTriggeredReanimationEntryRiders } from "../state/modules/triggerRe
 import { triggerETBEffectsForPermanent } from "../state/modules/triggerEtbPermanentEffects.js";
 import { materializeReflexiveSourceText } from "../state/modules/reflexive-triggers.js";
 import { uid } from "../state/utils.js";
+import { payResidualSelfCostsNow, residualSelfCostLeftover, residualSelfCostStepFields } from "./interaction-handlers/activationResidualSelfCosts.js";
+import { captureActivationCostRefund } from "../state/modules/activationCostRefund.js";
+import { xFromCostExiledCount } from "./interaction-handlers/activationExiledThisWayX.js";
+import { refundActivationCostAndPersist } from "./interaction-handlers/activationCostRefundPersist.js";
 import { debug, debugWarn, debugError } from "../utils/debug.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "./util.js";
 import { continueCastFromGraveyardAbility } from "./interaction.js";
@@ -323,19 +327,27 @@ export async function finishGraveyardSelectionAfterApply(
       const manaCost = String(stepAny?.manaCost || '');
       const requiresTap = Boolean(stepAny?.requiresTap);
       const activatedAbilityText = String(stepAny?.activatedAbilityText || '') || `${manaCost}: ${abilityText}`;
+      // CR 602.2 / 728.1: the graveyard cards are already exiled; any failure from here on rewinds every paid part.
+      const gyCostRefund = captureActivationCostRefund(game.state, controllerId, permanentId, movedCardIds);
+      const exiledThisWayX = xFromCostExiledCount(abilityText, movedCardIds.length);
+      const failGyCost = (payload: any) => {
+        refundActivationCostAndPersist(game, gameId, gyCostRefund);
+        emitToPlayer(io, controllerId, 'error', payload);
+        broadcastGame(io, game, gameId);
+      };
 
       const battlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
       const sourcePerm = battlefield.find((p: any) => p && String(p.id) === String(permanentId));
       if (!sourcePerm) {
-        emitToPlayer(io, controllerId, 'error', { code: 'PERMANENT_NOT_FOUND', message: 'Permanent no longer on battlefield' });
+        failGyCost({ code: 'PERMANENT_NOT_FOUND', message: 'Permanent no longer on battlefield' });
         return;
       }
       if (String(sourcePerm.controller || '') !== controllerId) {
-        emitToPlayer(io, controllerId, 'error', { code: 'NOT_CONTROLLER', message: 'You no longer control that permanent' });
+        failGyCost({ code: 'NOT_CONTROLLER', message: 'You no longer control that permanent' });
         return;
       }
       if (requiresTap && (sourcePerm as any).tapped) {
-        emitToPlayer(io, controllerId, 'error', { code: 'ALREADY_TAPPED', message: `${sourceName} is already tapped` });
+        failGyCost({ code: 'ALREADY_TAPPED', message: `${sourceName} is already tapped` });
         return;
       }
 
@@ -344,13 +356,13 @@ export async function finishGraveyardSelectionAfterApply(
         .replace(/\{[^}]+\}/g, ' ')
         .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
         .replace(
-          /\bexile\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
+          /\bexile\s+(?:one\s+or\s+more|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
           ' '
         )
         .replace(/[\s,]+/g, ' ')
         .trim();
-      if (remainingNonManaCostText.length > 0) {
-        emitToPlayer(io, controllerId, 'error', {
+      if (residualSelfCostLeftover(remainingNonManaCostText).length > 0) {
+        failGyCost({
           code: 'UNSUPPORTED_COST',
           message: `Unsupported activation cost (${remainingNonManaCostText}).`,
         });
@@ -363,7 +375,7 @@ export async function finishGraveyardSelectionAfterApply(
         .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
         .join('');
       if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
-        emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
+        failGyCost({ code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
         return;
       }
 
@@ -371,7 +383,7 @@ export async function finishGraveyardSelectionAfterApply(
         const { payAbilityManaCostFromPool } = await import('./util.js');
         const paid = payAbilityManaCostFromPool(game.state, controllerId, manaOnly, sourcePerm, '[graveyardExileAbilityAsCost]');
         if (!paid.ok) {
-          emitToPlayer(io, controllerId, 'error', { code: 'INSUFFICIENT_MANA', message: (paid as any).error || 'Insufficient mana.' });
+          failGyCost({ code: 'INSUFFICIENT_MANA', message: (paid as any).error || 'Insufficient mana.' });
           return;
         }
       }
@@ -381,7 +393,7 @@ export async function finishGraveyardSelectionAfterApply(
       if (lifeToPayForCost > 0) {
         const currentLife = Number((game.state as any)?.life?.[controllerId] ?? 40);
         if (!Number.isFinite(currentLife) || currentLife < lifeToPayForCost) {
-          emitToPlayer(io, controllerId, 'error', {
+          failGyCost({
             code: 'INSUFFICIENT_LIFE',
             message: `Need to pay ${lifeToPayForCost} life, but you only have ${Number.isFinite(currentLife) ? currentLife : 0}.`,
           });
@@ -407,7 +419,7 @@ export async function finishGraveyardSelectionAfterApply(
         const minTargets = Number(targetReqs.minTargets ?? 1);
         const maxTargets = Number(targetReqs.maxTargets ?? minTargets);
         if (validTargets.length < minTargets) {
-          emitToPlayer(io, controllerId, 'error', {
+          failGyCost({
             code: 'NO_VALID_TARGETS',
             message: `${cardName}'s ability requires at least ${minTargets} target(s), but only ${validTargets.length} are available.`,
           });
@@ -455,6 +467,9 @@ export async function finishGraveyardSelectionAfterApply(
                 ? stepAny.discardedCardIdsForCost.map((id: any) => String(id)).filter(Boolean)
                 : undefined,
               lifePaidForCost: lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
+              ...residualSelfCostStepFields(stepAny?.residualSelfCosts),
+              activationCostRefund: gyCostRefund,
+              ...(exiledThisWayX !== undefined ? { xValue: exiledThisWayX } : {}),
             }
           : {
               type: ResolutionStepType.TARGET_SELECTION,
@@ -480,6 +495,9 @@ export async function finishGraveyardSelectionAfterApply(
                 ? stepAny.discardedCardIdsForCost.map((id: any) => String(id)).filter(Boolean)
                 : undefined,
               lifePaidForCost: lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
+              ...residualSelfCostStepFields(stepAny?.residualSelfCosts),
+              activationCostRefund: gyCostRefund,
+              ...(exiledThisWayX !== undefined ? { xValue: exiledThisWayX } : {}),
             }) as any);
 
         try {
@@ -513,8 +531,19 @@ export async function finishGraveyardSelectionAfterApply(
         sourceName,
         description: abilityText,
         activatedAbilityText,
+        ...(exiledThisWayX !== undefined ? { xValue: exiledThisWayX } : {}),
       } as any;
 
+      // Source-only cost parts (Coin of Fate: "Sacrifice this artifact"), validated before the exile.
+      const residualPaid = payResidualSelfCostsNow(game, gameId, controllerId, permanentId, stepAny?.residualSelfCosts, sourceName);
+      if (residualPaid.error) {
+        failGyCost(residualPaid.error);
+        return;
+      }
+      if (residualPaid.paid.sourceLastKnown) {
+        stackItem.sourceLastKnown = residualPaid.paid.sourceLastKnown;
+        if (residualPaid.paid.lastSacrificedPermanents) stackItem.lastSacrificedPermanents = residualPaid.paid.lastSacrificedPermanents;
+      }
       game.state.stack = game.state.stack || [];
       game.state.stack.push(stackItem);
       fireBattlefieldAbilityActivatedTriggers(game, controllerId, permanentId, abilityText, gameId, stackItem.id, () => {

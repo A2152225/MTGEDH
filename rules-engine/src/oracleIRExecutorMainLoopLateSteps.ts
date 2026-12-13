@@ -2,6 +2,7 @@ import { tryApplyKeywordActionLifeDesignation } from './oracleIRExecutorKeywordA
 import { tryApplyEnchantAbilitySwap } from './oracleIRExecutorEnchantAbilitySwap';
 import { bindConditionalWhereX } from './oracleIRExecutorConditionalWhereXBinding';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
+import { tryApplyExileDiedSourceIt } from './oracleIRExecutorExileDiedSourceIt';
 // Origin parent: oracleIRExecutorMainLoop.ts
 // Cluster moved: applyOracleIRStepsToGameStateImpl switch cases counter_spell through
 // default (exile, piles, sacrifice, choose_mode, conditional, unless_*, modify_damage).
@@ -36,6 +37,7 @@ import {
   stripUnlessPaysChoiceFromContext,
 } from './oracleIRExecutorUnlessPaysForEachPermanents';
 import { normalizeOracleManaCostString } from './oracleIRExecutorManaUtils';
+import { buildUnlessActionCostChoiceMetadata } from './oracleIRExecutorUnlessActionCost';
 import { applyCounterSpellStep } from './oracleIRExecutorMainLoopCounterSpellStep';
 import {
   flushMainLoopFamilyMutableState,
@@ -272,7 +274,7 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       case 'exile': {
-        const result = applyResolvingSpellSelfMoveFallback(applyExileStep(nextState, step, currentCtx), nextState, step, currentCtx);
+        const result = applyResolvingSpellSelfMoveFallback(tryApplyExileDiedSourceIt(nextState, step, currentCtx) ?? applyExileStep(nextState, step, currentCtx), nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastExiledCardCount = Math.max(0, Number(appliedResult.lastExiledCardCount) || 0);
           lastExiledCards = Array.isArray(appliedResult.lastExiledCards)
@@ -446,6 +448,14 @@ export function tryApplyMainLoopLateSteps(
         }
 
         if (conditionEvaluation === null) {
+          const unlessActionCostMetadata = buildUnlessActionCostChoiceMetadata(step, nextState, controllerId, currentCtx);
+          if (unlessActionCostMetadata) {
+            recordSkippedStep(step, `Skipped conditional step (requires player choice): ${step.raw}`, 'player_choice_required', {
+              classification: 'player_choice',
+              metadata: unlessActionCostMetadata,
+            });
+            break;
+          }
           const normalizedConditionRaw = String(step.condition.raw || '')
             .replace(/\u2019/g, "'")
             .replace(/\s+/g, ' ')

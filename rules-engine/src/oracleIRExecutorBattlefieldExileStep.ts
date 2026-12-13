@@ -49,6 +49,7 @@ import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { parseReferencedPossessiveZonePhrase, resolveReferencedPlayerZone } from './oracleIRExecutorReferenceUtils';
 import { trySpecialExileStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { tryApplyForEachOpponentExileStep } from './oracleIRExecutorExileForEachOpponentTargets';
+import { tryExileBoundCountedTargets } from './oracleIRExecutorBattlefieldCountedTargetsBound';
 import { bridgedZoneStepResult } from './oracleIRStepLedgerRuntime';
 
 export function applyExileStep(
@@ -68,6 +69,8 @@ export function applyExileStep(
   const normalizedExileTargetText = normalizeExileTargetReferenceText(
     String((step.target as any)?.text || step.raw || '')
   );
+  const countedBound = tryExileBoundCountedTargets(state, step, ctx, normalizedExileTargetText);
+  if (countedBound) return countedBound;
   const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
   // R32: "the Borg assimilated with this Saga" (The Best of Both Worlds III): permanents linked via assimilatedIds
   // that are still the same objects (400.7: assimilatedBySourceId survives only while they stay on the battlefield).

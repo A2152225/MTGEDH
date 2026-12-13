@@ -7,9 +7,24 @@
 
 const ENERGY_COUNT_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
 
-const PAY_ENERGY_RE = /\bpay\s+(?:((?:\{E\})+)|(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten)\s+\{E\})/gi;
+/** "eight", "fifty", "twenty-five" (Aetherflux Conduit: "Pay fifty {E}"); 0 when not a number word. */
+function energyCountWord(word: string): number {
+  const w = String(word || '').toLowerCase();
+  if (/^\d+$/.test(w)) return Number(w);
+  const parts = w.split('-');
+  if (parts.length === 2) {
+    const tens = ENERGY_COUNT_WORDS[parts[0]] || 0;
+    const ones = ENERGY_COUNT_WORDS[parts[1]] || 0;
+    return tens >= 20 && tens % 10 === 0 && ones >= 1 && ones <= 9 ? tens + ones : 0;
+  }
+  return ENERGY_COUNT_WORDS[w] || 0;
+}
+
+const PAY_ENERGY_RE = /\bpay\s+(?:((?:\{E\})+)|(\d+|[a-z]+(?:-[a-z]+)?)\s+\{E\})/gi;
 const BARE_ENERGY_RE = /(?:\{E\})+/gi;
 
 function countEnergySymbols(text: string): number {
@@ -19,11 +34,12 @@ function countEnergySymbols(text: string): number {
 /** Split the energy clause off an activation cost; amount 0 when the cost has no energy. */
 export function extractActivationEnergyCost(cost: unknown): { amount: number; remainingCost: string } {
   let amount = 0;
-  let rest = String(cost || '').replace(PAY_ENERGY_RE, (_m: string, symbols?: string, count?: string) => {
+  let rest = String(cost || '').replace(PAY_ENERGY_RE, (m: string, symbols?: string, count?: string) => {
     if (symbols) amount += countEnergySymbols(symbols);
     else {
-      const word = String(count || '').toLowerCase();
-      amount += /^\d+$/.test(word) ? Number(word) : (ENERGY_COUNT_WORDS[word] || 0);
+      const n = energyCountWord(String(count || ''));
+      if (n <= 0) return m; // e.g. "Pay X {E}": left for the X-energy path
+      amount += n;
     }
     return ' ';
   });

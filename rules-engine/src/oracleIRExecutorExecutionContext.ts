@@ -253,6 +253,9 @@ export function buildOracleIRExecutionContext(
       ? { chosenDungeonRoomId: hintChosenDungeonRoomId ?? baseChosenDungeonRoomId }
       : {}),
     ...(hintChosenMana || baseChosenMana ? { chosenMana: hintChosenMana ?? baseChosenMana } : {}),
+    ...(normalizeId(baseSel?.chosenPlayerId) ? { chosenPlayerId: normalizeId(baseSel?.chosenPlayerId) } : {}),
+    ...(typeof baseSel?.chosenCardType === 'string' && baseSel.chosenCardType ? { chosenCardType: baseSel.chosenCardType } : {}),
+    ...(typeof baseSel?.chosenKeyword === 'string' && baseSel.chosenKeyword ? { chosenKeyword: baseSel.chosenKeyword } : {}),
     ...(baseSel?.counterDistributionByTargetId && typeof baseSel.counterDistributionByTargetId === 'object'
       ? { counterDistributionByTargetId: { ...baseSel.counterDistributionByTargetId } }
       : {}),

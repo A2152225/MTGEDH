@@ -8,10 +8,13 @@
 // toughness is less than or equal to the number of cards in your graveyard"
 // (Ghastly Demise) and "Destroy up to three target creatures ... If X is 10 or
 // more, return all creature cards from your graveyard" (Finale of Eternity)
-// were read as graveyard-card targets.
+// were read as graveyard-card targets. A player noun or a player verb ends the
+// clause too: "Target opponent loses 2 life for each creature card in their
+// graveyard" (Liliana, Death Mage) and "Target player exiles all land cards from
+// their graveyard" (Mudhole) target a player, not a graveyard card.
 
 const CLAUSE_LOCAL_TYPE_WORDS =
-  String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|who|whose|number\s+of|equal\s+to)\b)[^.;])+?)`;
+  String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|who|whose|number\s+of|equal\s+to|players?|opponents?|loses?|gains?|exiles?|sacrifices?|discards?|draws?|mills?|shuffles?|reveals?|searche?s?)\b)[^.;])+?)`;
 
 const GRAVEYARD_CARD_TAIL =
   String.raw`\s+)?cards?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:(your|a|any|an\s+opponent['’]?s?|that\s+player['’]?s?|their)\s+)?graveyards?`;

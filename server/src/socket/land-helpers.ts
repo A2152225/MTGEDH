@@ -198,10 +198,13 @@ export function detectAdditionalCost(oracleText: string): AdditionalCostResult |
   // "you may reveal" (Silumgar's Scorn) is optional, so failing to reveal must not stop the cast.
   const revealMatch = costText.match(/\bas an additional cost(?: to cast this spell)?,\s*(you may\s+)?reveal\s+(?:a|an|one|1)\s+([a-z\s-]+?)\s+card\s+from\s+your\s+hand/i);
   if (revealMatch && !revealMatch[1]) {
+    // "reveal a Merfolk card from your hand or pay {3}" (Silvergill Adept): the mana is the other way to pay.
+    const revealOrPay = costText.slice((revealMatch.index || 0) + revealMatch[0].length).match(/^\s*or\s+pay\s+((?:\{[^}]+\})+)/i);
     return {
       type: 'reveal',
       amount: 1,
       filter: revealMatch[2].trim(),
+      ...(revealOrPay ? { orPayMana: revealOrPay[1].toUpperCase() } : {}),
     };
   }
   
@@ -218,7 +221,7 @@ export function detectAdditionalCost(oracleText: string): AdditionalCostResult |
 
   // "As an additional cost to cast this spell, sacrifice a creature"
   // Also "an artifact or creature", "a nonland permanent", "a creature or pay {1}".
-  const sacrificeMatch = lowerText.match(/as an additional cost.*sacrifice\s+(?:a|an)\s+([^.,;]+)/i);
+  const sacrificeMatch = lowerText.match(/as an additional cost.*?sacrifice\s+(?:a|an)\s+([^.,;]+)/i);
   if (sacrificeMatch) {
     const parsed = parseSacrificeAdditionalCostFilter(sacrificeMatch[1]);
     return {

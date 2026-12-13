@@ -16,6 +16,7 @@ import { queueCopySpellStackPushFromOracleIRResult } from './oracleIrServerCopyS
 import { queueLifegainTriggers } from './triggers/lifegain.js';
 import { queueLifeLossTriggers } from './triggers/life-loss.js';
 import { queueOracleIrReflexiveSacrificeDamageFollowups } from './triggerReflexiveSacrificeDamageQueueUtils.js';
+import { queueOracleIrReflexiveWhenYouDoFollowups } from './triggerReflexiveWhenYouDoQueueUtils.js';
 import { queuePendingPreventionFollowUps } from './preventionFollowUpQueue.js';
 import { persistEffectProgramReplayMutationsFromRun } from '../effects/effectProgramReplayMutationPersistence.js';
 import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToLibraryPrompts.js';
@@ -123,6 +124,12 @@ export function bridgeOracleIrEffectProgramRunEvents(
       sourceItem: bridge.triggerItem,
     });
     queueOracleIrReflexiveSacrificeDamageFollowups(ctx, state, typed.execution, {
+      controller: bridge.controller,
+      sourceName: bridge.sourceName || bridge.irCtx.sourceName,
+      sourceId: bridge.sourceId || bridge.irCtx.sourceId,
+      triggerItem: bridge.triggerItem,
+    });
+    queueOracleIrReflexiveWhenYouDoFollowups(ctx, state, typed.execution, {
       controller: bridge.controller,
       sourceName: bridge.sourceName || bridge.irCtx.sourceName,
       sourceId: bridge.sourceId || bridge.irCtx.sourceId,

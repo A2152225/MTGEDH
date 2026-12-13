@@ -1,3 +1,4 @@
+import { isGenericPlayerChoiceBridgeable } from './oracleIrServerZoneSync-handlers/oracleIrServerGenericPlayerChoicePrompts.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import type { OracleIRExecutionContext, OracleIRExecutionOptions } from '../../../../rules-engine/src/oracleIRExecutor.js';
@@ -243,6 +244,8 @@ function hasNonLibraryPlayerChoiceCompound(steps: readonly OracleEffectStep[]): 
   if (choiceKind && DIRECT_IR_PLAYER_CHOICE_KINDS.has(choiceKind)) {
     return false;
   }
+  // Generic number / permanent choices queue their prompt from the direct IR gap (Expel the Interlopers).
+  if (isGenericPlayerChoiceBridgeable(steps[choiceIndex] as any, steps.slice(choiceIndex + 1))) return false;
   const hasRevealLibraryBridge = steps
     .slice(0, choiceIndex + 1)
     .some((step) => REVEAL_LIBRARY_BRIDGE_KINDS.has(String(step.kind)));

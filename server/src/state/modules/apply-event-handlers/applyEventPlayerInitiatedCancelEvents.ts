@@ -9,6 +9,7 @@ import type { GameContext } from "../../context";
 import type { GameEvent } from "../../types";
 import { ResolutionQueueManager } from "../../resolution/index.js";
 import { debugWarn } from "../../../utils/debug.js";
+import { applyActivationCostRefund } from "../activationCostRefund.js";
 
 export function applyPlayerInitiatedCancelEvents(ctx: GameContext, e: GameEvent): boolean {
   switch (e.type) {
@@ -33,6 +34,7 @@ export function applyPlayerInitiatedCancelEvents(ctx: GameContext, e: GameEvent)
         }
 
         const stateAny = ctx.state as any;
+        if (ev.activationCostRefund) applyActivationCostRefund(stateAny, ev.activationCostRefund);
         const pending = stateAny?.pendingSpellCasts;
         if (pending && typeof pending === 'object') {
           const effectId = String(ev.effectId || '').trim();

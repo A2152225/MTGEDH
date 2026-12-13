@@ -208,6 +208,11 @@ export function payDeferredStepActivationCosts(
   if (sacrificeIds.some((id) => !battlefieldNow.some((perm: any) => perm && String(perm.id) === id && String(perm.controller || '') === controllerId))) {
     return { code: 'SACRIFICE_NOT_AVAILABLE', message: `Cannot activate ${cardName}: the permanent chosen to sacrifice is gone.` };
   }
+  // Validate every part before paying any (no partial payment): the source must still be there for "sacrifice/exile/return it".
+  if ((kind === 'sacrifice' || kind === 'exile' || kind === 'return_to_hand') && !sacrificeIds.includes(String(permanentId))
+    && !battlefieldNow.some((perm: any) => perm && String(perm.id) === String(permanentId) && String(perm.controller || '') === controllerId)) {
+    return { code: 'PERMANENT_NOT_FOUND', message: `Cannot activate ${cardName}: its source is no longer on the battlefield under your control.` };
+  }
   for (const id of sacrificeIds) {
     const result = paySelfSourceActivationCost(game, gameId, controllerId, id, 'sacrifice', cardName);
     if (!result.ok) return { code: result.code, message: result.message };

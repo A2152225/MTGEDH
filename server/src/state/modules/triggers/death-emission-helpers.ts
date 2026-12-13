@@ -12,6 +12,7 @@ import { parseDiesSubjectClause, triggerConditionMatches } from "../../../../../
 import { collectMatchingParsedEventLines, parsedEffectDuplicates, parsedEventLinesFor, permanentToTriggerMatch } from "./triggerConditionFamilyMatch.js";
 import { grantedTriggerTextsForPermanent } from "./grantedOracleTriggerScan.js";
 import { detectDeathTriggers } from "./death-detection.js";
+import { printedSelfLeaveLinesMissedByLiveScan } from "./selfDiesLiveScanText.js";
 import {
   getContinuousGrantedAbilitiesForPermanent,
   primeDerivedContinuousEffectsForScan,
@@ -722,9 +723,10 @@ export function appendParsedDiesTriggerLines(
     const grantedOnly = dyingIsCreature && sourceId === dyingId
       ? grantedTriggerTextsForPermanent(permanent, ctx.state).join('\n')
       : '';
-    if (dyingIsCreature && sourceId === dyingId && !grantedOnly) continue;
+    const selfMissed = dyingIsCreature && sourceId === dyingId ? printedSelfLeaveLinesMissedByLiveScan(permanent) : '';
+    if (dyingIsCreature && sourceId === dyingId && !grantedOnly && !selfMissed) continue;
     const oracleText = (dyingIsCreature && sourceId === dyingId)
-      ? grantedOnly
+      ? [grantedOnly, selfMissed].filter(Boolean).join('\n')
       : getPermanentRulesTextFragments(permanent, ctx.state).join('\n');
     // "is put into a graveyard from the battlefield" lines are their own IR event; scan both so retiring
     // the legacy detectors (printedDeathLineIsIrOwned) never leaves noncreature leaves unqueued.
@@ -736,13 +738,24 @@ export function appendParsedDiesTriggerLines(
       subjectControllerId: dyingCreatureController,
       sourcePermanent: permanent,
       fromZone: 'battlefield',
+      // The card goes to its owner's graveyard ("is put into your graveyard").
+      zoneOwnerId: String(dyingCreature?.owner || dyingCreature?.card?.owner || dyingCreatureController || '').trim() || undefined,
+      // Brood of Cockroaches: "..., at the beginning of the next end step, you lose 1 life and return ...".
+      includeDelayedOnly: Boolean(selfMissed),
       matchContext: {
         subjectIsToken: Boolean(dyingCreature?.isToken || dyingCreature?.token || dyingCreature?.card?.isToken || dyingCreature?.card?.token),
         dealtDamageBySource: sourceDamagedDyingCreatureThisTurn(ctx, permanent, dyingCreature),
       },
     }));
     for (const line of parsedDiesLines) {
-      const effect = line.effect;
+      // "... in a face-down pile. If you do, shuffle that pile ..." (Triumph of Saint Katherine): an untargeted
+      // "if you do" is part of the same self-leave ability, so it resolves with it instead of as a rider.
+      const reflexive = line.reflexive;
+      const foldReflexive = Boolean(sourceId === dyingId && reflexive && reflexive.actor === 'you' && !reflexive.delayed
+        && !/\btarget/i.test(reflexive.effect) && !/\byou may\b/i.test(line.effect));
+      const effect = foldReflexive
+        ? line.effect.replace(/[.\s]+$/, '') + '. If you do, ' + String(reflexive!.effect).replace(/[.\s]+$/, '') + '.'
+        : line.effect;
       const normalizedEffect = effect.toLowerCase().replace(/\s+/g, ' ').trim();
       const alreadyQueued = normalizedEffect !== '' && results.some((result) => {
         const resultSourceId = String(result?.source?.permanentId || '').trim();
@@ -765,7 +778,7 @@ export function appendParsedDiesTriggerLines(
         String(permanent?.controller || ''),
         dyingCreature?.card,
         {
-          ...(line.reflexive ? { reflexiveWhenYouDo: line.reflexive } : {}),
+          ...(line.reflexive && !foldReflexive ? { reflexiveWhenYouDo: line.reflexive } : {}),
           ...(line.delayed ? { delayedEndStep: line.delayed } : {}),
         },
       );

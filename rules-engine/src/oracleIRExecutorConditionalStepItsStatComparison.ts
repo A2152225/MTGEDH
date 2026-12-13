@@ -42,7 +42,7 @@ function countUnspentMana(state: any, controllerId: string): number {
 const ITS_STAT_COMPARISON =
   /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (less than or equal to|greater than or equal to|less than|greater than|equal to) (.+?)\.?$/;
 const ITS_STAT_OR_LESS =
-  /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (\d+|one|two|three|four|five|six|seven|eight|nine|ten) or (less|greater|more)\.?$/;
+  /^(?:its|that creature's|that permanent's) (power|toughness|mana value) is (\d+|one|two|three|four|five|six|seven|eight|nine|ten|x) or (less|greater|more)\.?$/;
 
 function readStat(object: any, stat: string): number | null {
   if (!object) return null;
@@ -67,8 +67,18 @@ function resolveAmount(
 ): number | null {
   const text = amountText.trim();
   if (/^\d+$/.test(text)) return Number(text);
+  // "if its toughness is X or less" (Welcome to the Fold): X chosen when the spell was cast.
+  if (text === 'x') {
+    const xValue = Number(params.ctx?.xValue);
+    return Number.isFinite(xValue) ? xValue : null;
+  }
   const word = parseSmallNumberWord(text);
   if (typeof word === 'number' && Number.isFinite(word)) return word;
+  // Converge (Exert Influence): distinct colors of mana spent to cast the resolving spell.
+  if (/^the number of colors of mana spent to cast (?:this|that) spell$/.test(text)) {
+    const spent = (params.ctx as any)?.sourceManaColorsSpent ?? (params.ctx as any)?.manaColorsSpent;
+    return Array.isArray(spent) ? new Set(spent.map((c: unknown) => String(c || '').toLowerCase()).filter(Boolean)).size : null;
+  }
   if (/^the number of cards in your hand$/.test(text)) {
     return countYourHandCards(params.nextState, String(params.controllerId || ''));
   }

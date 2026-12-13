@@ -437,9 +437,11 @@ export function tryEvaluateModifyPtWhereBoardStateCounts(args: {
         }
         return 0;
       };
-      const chosenIds = Array.isArray(ctx?.selectorContext?.chosenObjectIds)
-        ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
-        : [];
+      // Chosen objects, else the permanents tapped to pay the cost (Impelled Giant).
+      const chosenIds = [
+        ...(Array.isArray(ctx?.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+        ...(Array.isArray((ctx as any)?.lastTappedMatchingPermanentIds) ? (ctx as any).lastTappedMatchingPermanentIds : []),
+      ].map((id: any) => String(id || '').trim()).filter(Boolean);
       for (const id of chosenIds) {
         const perm = (battlefield as any[]).find((entry) => String(entry?.id || '').trim() === id);
         if (perm && hasExecutorClass(perm, 'creature')) return readPower(perm);

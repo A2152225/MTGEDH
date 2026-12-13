@@ -462,6 +462,16 @@ export function trySetupActivateBattlefieldAbilityParse(
     abilityHasCondition = true;
   }
 
+  // "Activate only if this card is suspended" (Greater Gargadon): a permanent on the battlefield is never
+  // suspended (CR 702.62a: a suspended card is in exile with a time counter on it).
+  if (/\bactivate only if (?:this card|this creature|~|it) is suspended\b/i.test(abilityConditionText)) {
+    socket.emit("error", {
+      code: "ACTIVATION_CONDITION_NOT_MET",
+      message: `${cardName}'s ability can only be activated while it is suspended.`,
+    });
+    return true;
+  }
+
   // Timing windows from oracle ("Activate only during your upkeep/turn", etc.)
   {
     const timingSource = String(abilityConditionText || abilityText || oracleText || '');

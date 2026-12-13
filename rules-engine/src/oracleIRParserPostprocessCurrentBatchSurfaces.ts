@@ -10,9 +10,11 @@
  */
 import type { OracleEffectStep, OracleIRAbility, OraclePlayerSelector } from './oracleIR';
 import { splitAddCounterAndGainLifeStepsInAbilities } from './oracleIRParserPostprocessAddCounterGainLifeSplit.js';
+import { splitDrawAndLoseLifeStepsInAbilities } from './oracleIRParserPostprocessDrawAndLoseLifeSplit.js';
 
 function splitAddCounterAndGainLifeAbility(ability: OracleIRAbility): OracleIRAbility {
-  return splitAddCounterAndGainLifeStepsInAbilities([ability])[0] || ability;
+  const counterSplit = splitAddCounterAndGainLifeStepsInAbilities([ability])[0] || ability;
+  return splitDrawAndLoseLifeStepsInAbilities([counterSplit])[0] || counterSplit;
 }
 
 function collectText(value: unknown): string {

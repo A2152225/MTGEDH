@@ -16,6 +16,8 @@ import { energyCostError, payEnergyCost } from "../../state/modules/equipNonMana
 import { extractActivationEnergyCost, unsupportedEnergyCostCompanions } from "./activationEnergyCost.js";
 import { parseWordNumber } from "../../state/utils";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
+import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from "./activationResidualSelfCosts.js";
+import { isOnlyDiscardCostClauses } from "./activationCostXAndDiscardClauses.js";
 import { debug } from "../../utils/debug.js";
 import { broadcastGame } from "../util";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
@@ -130,7 +132,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         }
 
         // Reject choice-based or mixed costs for now.
-        if (/\bor\b/i.test(costStr)) {
+        if (/\bor\b/i.test(costStr.replace(/\bone\s+or\s+more\b/gi, ' '))) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: "pay life" costs with choices ("or") are not supported yet.`,
@@ -244,10 +246,10 @@ export async function tryHandleActivatePayLifeExileCounters(
 
     if (costLower.includes('exile') && costLower.includes('from your graveyard')) {
       const exileMatch = costStr.match(
-        /\bexile\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\s+from\s+your\s+graveyard\b/i
+        /\bexile\s+(one\s+or\s+more|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\s+from\s+your\s+graveyard\b/i
       );
       const exileTypedMatch = costStr.match(
-        /\bexile\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+cards?\s+from\s+your\s+graveyard\b/i
+        /\bexile\s+(one\s+or\s+more|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+cards?\s+from\s+your\s+graveyard\b/i
       );
 
       if (exileMatch || exileTypedMatch) {
@@ -261,7 +263,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           const payLifeMatch = costStr.match(/\bpay\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/i);
           if (payLifeMatch) {
             const multiple = (costLower.match(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi) || []).length;
-            if (multiple > 1 || /\bor\b/i.test(costStr)) {
+            if (multiple > 1 || /\bor\b/i.test(costStr.replace(/\bone\s+or\s+more\b/gi, ' '))) {
               socket.emit('error', {
                 code: 'UNSUPPORTED_COST',
                 message: `Cannot activate ${cardName}: pay-life costs with choices ("or") are not supported yet.`,
@@ -303,7 +305,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           }
         }
         // Reject choice-based or mixed costs for now.
-        if (/\bor\b/i.test(costStr)) {
+        if (/\bor\b/i.test(costStr.replace(/\bone\s+or\s+more\b/gi, ' '))) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: exile-from-graveyard costs with choices ("or") are not supported yet.`,
@@ -316,13 +318,20 @@ export async function tryHandleActivatePayLifeExileCounters(
           .replace(/\{[^}]+\}/g, ' ')
           .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
           .replace(
-            /\bexile\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
+            /\bexile\s+(?:one\s+or\s+more|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
             ' '
           )
           .replace(/[\s,]+/g, ' ')
           .trim();
 
-        if (remainingNonManaCostText.length > 0) {
+        // "..., Sacrifice this artifact" (Coin of Fate) / "... and this creature" (Zombie Assassin): source-only parts ride on the step.
+        const residualSelf = extractResidualSelfCosts(remainingNonManaCostText);
+        const residualSelfError = residualSelf.conflict || residualSelf.rest ? null : residualSelfCostError(game, String(permanentId), residualSelf.costs, cardName);
+        if (residualSelfError) {
+          socket.emit('error', residualSelfError);
+          return true;
+        }
+        if (residualSelfCostLeftover(remainingNonManaCostText).length > 0) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: exile-from-graveyard cost with additional non-mana components is not supported yet (${remainingNonManaCostText}).`,
@@ -331,7 +340,9 @@ export async function tryHandleActivatePayLifeExileCounters(
         }
 
         const raw = String((exileTypedMatch?.[1] || exileMatch?.[1]) || '').trim();
-        const exileCount = parseWordNumber(raw, 1);
+        // "Exile one or more creature cards from your graveyard" (Corpseweft): at least one, up to every eligible card.
+        const exileOneOrMore = /^one\s+or\s+more$/i.test(raw);
+        const exileCount = exileOneOrMore ? 1 : parseWordNumber(raw, 1);
         if (!Number.isFinite(exileCount) || exileCount <= 0) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
@@ -417,7 +428,7 @@ export async function tryHandleActivatePayLifeExileCounters(
             sourceId: permanentId,
             sourceName: cardName,
             sourceImage: card?.image_uris?.small || card?.image_uris?.normal,
-            description: `${cardName}: Exile ${exileCount} ${typePhrase}card${exileCount === 1 ? '' : 's'} from your graveyard to activate: ${abilityText}`,
+            description: `${cardName}: Exile ${exileOneOrMore ? 'one or more' : exileCount} ${typePhrase}card${exileCount === 1 && !exileOneOrMore ? '' : 's'} from your graveyard to activate: ${abilityText}`,
             mandatory: false,
 
             // Required GraveyardSelectionStep fields
@@ -426,7 +437,7 @@ export async function tryHandleActivatePayLifeExileCounters(
             title: `${cardName} — Exile from graveyard` ,
             targetPlayerId: String(pid),
             minTargets: exileCount,
-            maxTargets: exileCount,
+            maxTargets: exileOneOrMore ? validTargets.length : exileCount,
             destination: 'exile',
             validTargets,
             imageUrl: card?.image_uris?.small || card?.image_uris?.normal,
@@ -441,6 +452,7 @@ export async function tryHandleActivatePayLifeExileCounters(
             activatedAbilityText,
             exileCount,
             lifeToPayForCost,
+            residualSelfCosts: residualSelf.costs,
           } as any);
         }
 
@@ -468,7 +480,7 @@ export async function tryHandleActivatePayLifeExileCounters(
       // no-op
     } else if (costLower.includes('remove') && costLower.includes('counter')) {
       const removeMatch = costStr.match(
-        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+([^,]+?)\s+counters?(?:\s+from\s+([^,]+))?\b/i
+        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+([^,]+?)\s+counters?(?:\s+from\s+((?:(?!\s+and\s)[^,])+))?\b/i
       );
 
       if (removeMatch) {
@@ -500,6 +512,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         const nameLower = String(cardName || '').toLowerCase();
         const refersToSource =
           !srcRefLower ||
+          srcRefLower.includes('~') ||
           (nameLower && srcRefLower.includes(nameLower)) ||
           /\b(this|this permanent|this artifact|this creature|this land|this enchantment|it|source)\b/i.test(srcRefLower);
         if (!refersToSource) {
@@ -542,7 +555,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           // Ensure no other non-mana cost components besides this remove-counters clause.
           const remainingNonManaCostText = costStr
             .replace(/\{[^}]+\}/g, ' ')
-            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
+            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
             .replace(/[\s,]+/g, ' ')
             .trim();
           if (remainingNonManaCostText.length > 0) {
@@ -671,10 +684,14 @@ export async function tryHandleActivatePayLifeExileCounters(
         // Ensure no other non-mana cost components besides this remove-counters clause.
         const remainingNonManaCostText = costStr
           .replace(/\{[^}]+\}/g, ' ')
-          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi, ' ')
+          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
           .replace(/[\s,]+/g, ' ')
           .trim();
-        if (remainingNonManaCostText.length > 0) {
+        // "Remove an oil counter from this creature, Discard a card" (Axiom Engraver): the discard prompt
+        // pays the counters together with the discard, so cancelling it removes nothing.
+        if (isOnlyDiscardCostClauses(residualSelfCostLeftover(remainingNonManaCostText))) return false;
+        // "..., Sacrifice this enchantment" (Pursuit of Knowledge) stays in the cost for the self-sacrifice payer.
+        if (residualSelfCostLeftover(remainingNonManaCostText).length > 0) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: remove-counter cost with additional non-mana components is not supported yet (${remainingNonManaCostText}).`,
@@ -707,7 +724,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         try {
           manaCost = String(manaCost || '')
             .replace(
-              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+[^,]+|\b)/gi,
+              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi,
               ' '
             )
             .replace(/^[\s,]+|[\s,]+$/g, '')

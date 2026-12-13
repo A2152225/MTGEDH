@@ -42,6 +42,7 @@ import { finalizeBattlefieldAbilitySelfExertCost } from "../resolutionGraveyardS
 import { broadcastGame, emitToPlayer, getPlayerName, parseManaCost } from "../util.js";
 import { queueMixedChooserFollowupTargetStep, readPriorAbilityTargets } from "../opponentChosenTargets.js";
 import { payDeferredStepActivationCosts, sourceLastKnownFromCostStep } from "../interaction-handlers/activationSelfSourceCost.js";
+import { refundActivationCostAndPersist } from "../interaction-handlers/activationCostRefundPersist.js";
 import { prependDependentPlayerTarget } from "../interaction-handlers/activatedDependentPlayerTargets.js";
 
 function battlefieldAbilityTargetDetails(
@@ -233,6 +234,8 @@ export async function handleBattlefieldAbilityTargetSelection(
   // CR 602.2b: "Sacrifice/Exile this" and deferred life are paid now that targets are chosen.
   const deferredCostError = payDeferredStepActivationCosts(game, gameId, controllerId, permanentId, stepAny, cardName);
   if (deferredCostError) {
+    // Costs paid before the target prompt (graveyard exile, mana, life, {T}) come back (CR 728.1).
+    if (stepAny?.activationCostRefund && refundActivationCostAndPersist(game, gameId, stepAny.activationCostRefund, String((step as any)?.id || ''))) broadcastGame(io, game, gameId);
     emitToPlayer(io, controllerId as any, 'error', deferredCostError);
     return;
   }

@@ -51,6 +51,7 @@ import { enterPermanentTransformed } from "../state/modules/day-night.js";
 import { tryHandleGraveyardSelectionOracleIrChoiceResume } from './resolutionGraveyardSelectionOracleIrChoiceResume.js';
 import { handleGraveyardSelectionBattlefieldAbility } from './resolutionGraveyardSelectionBattlefieldAbility.js';
 import { grantCastFromGraveyard } from '../state/modules/castFromAnyGraveyard.js';
+import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from './interaction-handlers/activationResidualSelfCosts.js';
 
 export async function handleGraveyardSelectionResponse(
   io: Server,
@@ -354,13 +355,19 @@ export async function handleGraveyardSelectionResponse(
       .replace(/\{[^}]+\}/g, ' ')
       .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
       .replace(
-        /\bexile\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
+        /\bexile\s+(?:one\s+or\s+more|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary|nonland|noncreature)\s+)?cards?\s+from\s+your\s+graveyard\b/gi,
         ' '
       )
       .replace(/[\s,]+/g, ' ')
       .trim();
-    if (remainingNonManaCostText.length > 0) {
+    if (residualSelfCostLeftover(remainingNonManaCostText).length > 0) {
       emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${remainingNonManaCostText}).` });
+      return;
+    }
+    // Source-only parts (sacrifice this, counters on this) are paid at commit; check they still can be before exiling.
+    const residualSelfError = residualSelfCostError(game, permanentId, extractResidualSelfCosts(remainingNonManaCostText).costs, String(stepAny?.cardName || step.sourceName || 'Ability'));
+    if (residualSelfError) {
+      emitToPlayer(io, controllerId, 'error', residualSelfError);
       return;
     }
 

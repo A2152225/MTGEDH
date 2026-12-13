@@ -150,6 +150,9 @@ export function stackInputContext(state: any, item: any, options: {
   bindCost('sacrifice', sacrifices.map(getStackTargetId));
   if (Array.isArray(discards)) bindCost('discard', discards.map(getStackTargetId));
   bindCost('remove_counters', removed.map(entry => entry.permanentId));
+  // Permanents tapped to pay the cost ("the creature tapped this way", Impelled Giant).
+  const tappedForCost: string[] = Array.isArray(source.tappedForCostPermanentIds) ? source.tappedForCostPermanentIds.map(String) : [];
+  bindCost('tap', tappedForCost);
   return {
     resolutionInputs: inputs,
     ...(paid.x !== undefined ? { xValue: paid.x } : {}),
@@ -158,6 +161,7 @@ export function stackInputContext(state: any, item: any, options: {
     ...(paid.removed ? { countersRemovedThisWay: paid.removed.reduce((n, entry) => n + entry.count, 0) } : {}),
     ...(sacrifices.length ? { lastSacrificedPermanents: structuredClone(sacrifices) } : {}),
     ...(Array.isArray(discards) && discards.length ? { lastDiscardedCards: structuredClone(discards) } : {}),
+    ...(tappedForCost.length ? { lastTappedMatchingPermanentIds: tappedForCost } : {}),
   };
 }
 

@@ -16,6 +16,7 @@ import {
   hydratePermanentCardOracleInPlace,
 } from "../cardOracleHydration.js";
 import { cardSelfNameRegexAlternation } from "./types.js";
+import { fullSelfDiesEffectText } from "./selfDiesLiveScanText.js";
 import { stripReminderParentheticals } from "../../../../../rules-engine/src/oracleReminderText.js";
 import type { DeathTriggerResult } from "./death-emission-helpers.js";
 import {
@@ -187,6 +188,7 @@ export function getDeathTriggers(
       // "When ~ dies during combat": only while the game is in the combat phase.
       if (/\sdies\s+during\s+combat/i.test(String(match?.[0] || '')) && !isCombatPhaseNow(ctx.state)) continue;
       let effect = collectDeathTriggerEffectText(textForScan, match as RegExpMatchArray, 1);
+      effect = fullSelfDiesEffectText(textForScan, match as RegExpMatchArray, effect);
       if (/^choose one\b/i.test(effect)) {
         const matchText = String(match?.[0] || '');
         const matchIndex = typeof match?.index === 'number' ? match.index : -1;

@@ -40,6 +40,15 @@ function cardInExile(card: unknown, nextState: ExtendedConditionalParams['nextSt
   return null;
 }
 
+/** A card (either face of a split/MDFC name "A // B") has the chosen name (CR 201.3). */
+function cardHasChosenName(card: unknown, chosenName: string): boolean {
+  const raw = String((card as { name?: string; card?: { name?: string } })?.name || (card as { card?: { name?: string } })?.card?.name || '')
+    .trim()
+    .toLowerCase();
+  if (!raw) return false;
+  return raw === chosenName || raw.split(/\s*\/\/\s*/).some((face) => face === chosenName);
+}
+
 export function evaluateThisWayClause(params: ExtendedConditionalParams): boolean | null {
   const { normalizedRaw, lastActionOutcome, ctx, controllerId, nextState } = params;
   if (!normalizedRaw.includes(' this way')) return null;
@@ -167,6 +176,14 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
     return lastActionOutcome?.stepKind === 'create_token' ? lastActionOutcome.kind !== 'applied' : true;
   }
 
+  // "a card with the chosen name was milled/discarded/exiled this way" (Predict): judged by name, not by "any card moved".
+  const chosenNameThisWay = normalizedRaw.match(/^(?:a|an|at least one) card with the chosen name (?:is|was|were|are) (milled|discarded|exiled) this way$/);
+  if (chosenNameThisWay) {
+    const chosenName = String(ctx.selectorContext?.chosenCardName || (ctx as { chosenCardName?: string }).chosenCardName || '').trim().toLowerCase();
+    if (!chosenName) return null;
+    const pool = chosenNameThisWay[1] === 'milled' ? milled : chosenNameThisWay[1] === 'discarded' ? discarded : moved;
+    return pool.some((card) => cardHasChosenName(card, chosenName));
+  }
   const milledMatch = normalizedRaw.match(/^(?:a|an|at least one) ([a-z0-9' -]+?) (?:card )?(?:is|was|are) milled this way$/);
   if (milledMatch) {
     return cardsMatchDescriptor(milled, milledMatch[1]) || (antecedentApplied(lastActionOutcome, ['mill']) && milled.length > 0);

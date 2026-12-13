@@ -17,8 +17,14 @@ import { ResolutionQueueManager, ResolutionStepType } from "../../state/resoluti
 import { debug } from "../../utils/debug.js";
 import { broadcastGame } from "../util";
 import { isRandomDiscardCost, pickRandomCostDiscards } from "./activationCostExtras.js";
-import { parseExtendedDiscardCost, stripExtendedDiscardCostClauses } from "./activationCostXAndDiscardClauses.js";
+import {
+  discardCardMatchesExtendedCost,
+  discardNamesConstraintPossible,
+  parseExtendedDiscardCost,
+  stripExtendedDiscardCostClauses,
+} from "./activationCostXAndDiscardClauses.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
+import { extractResidualSelfCosts, residualSelfCostError } from "./activationResidualSelfCosts.js";
 
 export async function tryHandleActivateCostPromptDiscard(
   ctx: ActivateBattlefieldAbilityContext,
@@ -91,13 +97,15 @@ export async function tryHandleActivateCostPromptDiscard(
       const discardTypedMatch = costLower.match(
         /\bdiscard\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(creature|artifact|enchantment|land|instant|sorcery|planeswalker|nonland|noncreature)\s+cards?\b/i
       );
-      if (discardMatch || discardTypedMatch || wholeHand) {
+      // "Discard a land card or Shrine card" (Sanctum of Shattered Heights).
+      const discardAlternatives = extendedDiscard?.kind === 'alternatives';
+      if (discardMatch || discardTypedMatch || wholeHand || discardAlternatives) {
         // CR 601.2b / 602.2b: X is announced with the activation, before any cost is paid.
         if (/\{x\}/i.test(costStr) && announcedX === undefined) {
           socket.emit('error', { code: 'X_VALUE_REQUIRED', message: `Choose a value for X before activating ${cardName}.` });
           return true;
         }
-        const typedRestriction = discardTypedMatch ? String(discardTypedMatch[2] || '').trim().toLowerCase() : '';
+        const typedRestriction = discardTypedMatch && !discardAlternatives ? String(discardTypedMatch[2] || '').trim().toLowerCase() : '';
 
         // If this cost also includes a sacrifice clause, we don't yet support multi-step costs.
         // "Discard a card, Sacrifice this creature": the self-sacrifice rides the discard step (CR 602.2b).
@@ -110,7 +118,7 @@ export async function tryHandleActivateCostPromptDiscard(
           return true;
         }
 
-        const raw = String((discardTypedMatch?.[1] || discardMatch?.[1]) || '').trim();
+        const raw = String((discardTypedMatch?.[1] || discardMatch?.[1] || (extendedDiscard?.kind === 'alternatives' ? extendedDiscard.countWord : '')) || '').trim();
         let discardCount = wholeHand ? 0 : parseWordNumber(raw, 1);
 
         // Ensure the cost contains no other non-mana cost components besides the discard clause.
@@ -124,7 +132,11 @@ export async function tryHandleActivateCostPromptDiscard(
           .replace(/\bsacrifice\s+(?:~|this\b)[^,]*/gi, ' ')
           .replace(/[\s,]+/g, ' ')
           .trim();
-        if (remainingNonManaCostText.length > 0) {
+        // "Remove an oil counter from this creature" rides the discard step (paid when it commits).
+        const discardResidual = extractResidualSelfCosts(remainingNonManaCostText);
+        const discardResidualPayable = !discardResidual.conflict && !discardResidual.rest && !discardResidual.costs.selfSource;
+        const discardCounterRemovals = discardResidualPayable ? discardResidual.costs.counterRemovals : [];
+        if (remainingNonManaCostText.length > 0 && !discardResidualPayable) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: discard cost with additional non-mana components is not supported yet (${remainingNonManaCostText}).`,
@@ -143,6 +155,7 @@ export async function tryHandleActivateCostPromptDiscard(
           const filteredHand = pendingSpellCardIdForCostSelection
             ? (hand as any[]).filter((c: any) => String(c?.id || '') !== pendingSpellCardIdForCostSelection)
             : hand;
+          if (discardAlternatives) return (filteredHand as any[]).filter((c: any) => discardCardMatchesExtendedCost(c, extendedDiscard!));
           if (!typedRestriction) return filteredHand;
           return (filteredHand as any[]).filter((c: any) => {
             const tl = String(c?.type_line || '').toLowerCase();
@@ -174,6 +187,24 @@ export async function tryHandleActivateCostPromptDiscard(
           // An empty hand is discarded for free; the generic self-sacrifice path pays the rest.
           if ((eligibleHand as any[]).length === 0) return false;
           discardCount = (eligibleHand as any[]).length;
+        }
+
+        if (discardCounterRemovals.length > 0) {
+          const counterError = residualSelfCostError(game, String(permanentId), { counterRemovals: discardCounterRemovals }, cardName);
+          if (counterError) {
+            socket.emit('error', counterError);
+            return true;
+          }
+        }
+
+        // "with different names" / "with the same name" (Ormos, Sphinx of the Chimes).
+        const discardNames = extendedDiscard?.kind === 'names' ? extendedDiscard.names : undefined;
+        if (discardNames && !discardNamesConstraintPossible(eligibleHand as any[], discardNames, discardCount)) {
+          socket.emit('error', {
+            code: 'INSUFFICIENT_CARDS',
+            message: 'Need to discard ' + discardCount + ' card(s) with ' + (discardNames === 'same' ? 'the same name' : 'different names') + '.',
+          });
+          return true;
         }
 
         if (eligibleHand.length < discardCount) {
@@ -227,6 +258,8 @@ export async function tryHandleActivateCostPromptDiscard(
             discardTypeRestriction: typedRestriction || undefined,
             lifeToPayForCost,
             deferredSelfSourceCost: discardSacrificesSelf ? 'sacrifice' : undefined,
+            ...(discardNames ? { discardNameConstraint: discardNames } : {}),
+            ...(discardCounterRemovals.length > 0 ? { deferredCounterRemovals: discardCounterRemovals.map((entry) => ({ ...entry })) } : {}),
             ...(announcedX !== undefined ? { xValue: announcedX } : null),
           } as any);
         }

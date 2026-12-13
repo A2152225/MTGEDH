@@ -21,6 +21,7 @@ import { findCardsExiledWithSource } from './oracleIRExecutorZoneOps';
 import { trySpecialCopyPermanentStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { tryApplyMassExchangeControlStep } from './oracleIRExecutorBattlefieldExchangeMassSteps';
 import { registerExchangeControlEffects } from './controlEffectRegistry';
+import { applyCopyTypeExceptions, readCopyPermanentExceptions, resolveCopyPermanentTargetBinding } from './oracleIRExecutorCopyPermanentTargetBinding';
 
 const EXCHANGE_PERMANENT_CARD_TYPES = [
   'artifact',
@@ -331,6 +332,8 @@ export function applyCopyPermanentStep(
 ): BattlefieldStepHandlerResult {
   const special = trySpecialCopyPermanentStep(state, step, ctx, runtime);
   if (special) return special;
+  // "becomes a copy of [another] target X": the copied object is the ability's own (second) target.
+  const targetBinding = resolveCopyPermanentTargetBinding(step, state, ctx);
 
   const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
   const normalizedCopyTargetText = (() => {
@@ -354,7 +357,7 @@ export function applyCopyPermanentStep(
     boundTokenTargets.length > 0
       ? boundTokenTargets.slice(0, 1)
       : resolveDirectBattlefieldPermanents(battlefield, normalizedCopyTarget as any, ctx);
-  const targetIds = Array.from(
+  const targetIds = targetBinding?.targetId ? [targetBinding.targetId] : Array.from(
     new Set(
       directTargets
         .map((perm: any) => String((perm as any)?.id || '').trim())
@@ -370,7 +373,7 @@ export function applyCopyPermanentStep(
     };
   }
 
-  const sourceObject = resolveCopyPermanentSourceObject(step, runtime, state, ctx);
+  const sourceObject = targetBinding?.sourceObject || resolveCopyPermanentSourceObject(step, runtime, state, ctx);
   if (!sourceObject) {
     return {
       applied: false,
@@ -399,9 +402,16 @@ export function applyCopyPermanentStep(
     const permanentId = String((perm as any)?.id || '').trim();
     if (!targetIds.includes(permanentId)) return perm;
 
+    const exceptions = readCopyPermanentExceptions(rawRetainedAbilityText, perm, String(step.raw || ''));
     const retainedAbilityText = /^it has this ability$/i.test(rawRetainedAbilityText)
       ? String((perm as any)?.card?.oracle_text || (perm as any)?.oracle_text || step.raw || '').trim()
-      : rawRetainedAbilityText;
+      : exceptions
+        ? [exceptions.keywords.map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(', '), exceptions.abilityText || ''].filter(Boolean).join('\n')
+        : rawRetainedAbilityText;
+    const copiedTypeLine = applyCopyTypeExceptions(sourceTypeLine, exceptions);
+    const finalName = exceptions?.name || copiedName;
+    const finalPower = exceptions?.power ?? copiedPower;
+    const finalToughness = exceptions?.toughness ?? copiedToughness;
     const copiedOracleText = [sourceOracleText, retainedAbilityText].filter(Boolean).join('\n').trim();
 
     const grantedAbilities = Array.isArray((perm as any)?.grantedAbilities)
@@ -419,32 +429,32 @@ export function applyCopyPermanentStep(
         : {};
     const nextCard = {
       ...existingCard,
-      ...(copiedName ? { name: copiedName } : {}),
-      ...(sourceTypeLine ? { type_line: sourceTypeLine } : {}),
+      ...(finalName ? { name: finalName } : {}),
+      ...(copiedTypeLine ? { type_line: copiedTypeLine } : {}),
       ...(copiedOracleText ? { oracle_text: copiedOracleText } : {}),
       ...(Array.isArray(sourceCard?.colors) ? { colors: [...sourceCard.colors] } : {}),
       ...(sourceCard?.mana_cost || sourceCard?.manaCost
         ? { mana_cost: sourceCard?.mana_cost ?? sourceCard?.manaCost, manaCost: sourceCard?.mana_cost ?? sourceCard?.manaCost }
         : {}),
-      ...(copiedPower !== undefined ? { power: String(copiedPower) } : {}),
-      ...(copiedToughness !== undefined ? { toughness: String(copiedToughness) } : {}),
+      ...(finalPower !== undefined ? { power: String(finalPower) } : {}),
+      ...(finalToughness !== undefined ? { toughness: String(finalToughness) } : {}),
       id: String(existingCard?.id || (perm as any)?.id || sourceCard?.id || '').trim() || existingCard?.id,
     };
 
     return {
       ...perm,
-      ...(copiedName ? { name: copiedName } : {}),
-      ...(sourceTypeLine ? { cardType: sourceTypeLine, type_line: sourceTypeLine } : {}),
+      ...(finalName ? { name: finalName } : {}),
+      ...(copiedTypeLine ? { cardType: copiedTypeLine, type_line: copiedTypeLine } : {}),
       ...(copiedOracleText ? { oracle_text: copiedOracleText } : {}),
       ...(Array.isArray(sourceCard?.colors) ? { colors: [...sourceCard.colors] } : {}),
       ...(sourceCard?.mana_cost || sourceCard?.manaCost
         ? { manaCost: sourceCard?.mana_cost ?? sourceCard?.manaCost }
         : {}),
-      ...(copiedPower !== undefined
-        ? { power: copiedPower, basePower: copiedPower, effectivePower: undefined }
+      ...(finalPower !== undefined
+        ? { power: finalPower, basePower: finalPower, effectivePower: undefined }
         : {}),
-      ...(copiedToughness !== undefined
-        ? { toughness: copiedToughness, baseToughness: copiedToughness, effectiveToughness: undefined }
+      ...(finalToughness !== undefined
+        ? { toughness: finalToughness, baseToughness: finalToughness, effectiveToughness: undefined }
         : {}),
       ...(grantedAbilities.length > 0 ? { grantedAbilities } : {}),
       copiedFromCardId: String(sourceCard?.id || '').trim() || undefined,

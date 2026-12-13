@@ -17,6 +17,9 @@ import {
 } from '../../../../rules-engine/src/oracleIRParserPostprocess.js';
 import { normalizeGameplayEffectText, stripReminderParentheticals } from '../../../../rules-engine/src/oracleReminderText.js';
 import { isSupportedCopyPermanentTriggerPattern } from './trigger-copy-permanent.js';
+import { splitDrawAndLoseLifeSteps } from '../../../../rules-engine/src/oracleIRParserPostprocessDrawAndLoseLifeSplit.js';
+import { foldTokenEntersWithCountersRidersInSteps } from '../../../../rules-engine/src/oracleIRParserTokenEntersWithCounters.js';
+import { foldCopySpellRidersInSteps } from '../../../../rules-engine/src/oracleIRParserCopySpellRiders.js';
 
 export { isSupportedCopyPermanentTriggerPattern } from './trigger-copy-permanent.js';
 export type { CollectOracleEffectStepsOptions } from './oracleIrCompiledOverlayLookup.js';
@@ -151,6 +154,20 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'repeated_zone_draft',
   'separate_into_piles',
   'library_chaos_exchange',
+  // Keyword actions with executor + server prompt coverage (AM-29). Unlisted, the trigger was neither IR-owned
+  // nor legacy-handled ("Unhandled trigger effect") and resolved silently: the Ring tempts you (ring-bearer
+  // prompt), manifest dread, learn (lesson/discard prompt), suspect, detain, switch power and toughness.
+  'ring_tempts_you',
+  'manifest_dread',
+  'learn',
+  'suspect',
+  'detain',
+  'switch_power_toughness',
+  // "Target land becomes a Forest" / "... the basic land type of your choice" (Gaea's Liege, Reef Shaman): the
+  // executor sets the type; a choice halts as player_choice and oracleIrServerBasicLandTypeChoicePrompts asks.
+  'set_basic_land_type',
+  // "When this creature enters, open an Attraction" (Complaints Clerk, Seasoned Buttoneer ...): was activated-only.
+  'open_attraction',
 ]);
 
 /** Optional trigger steps with explicit runtime handlers outside the spell fallback. */
@@ -497,12 +514,13 @@ function parseTriggerEffectStepsUncached(effectText: string, cardName: string): 
   if (!rawText) return [];
 
   const parsedBare = parseBareTriggerEffectFragmentSteps(rawText);
-  const bareFragment = parsedBare ? dropReminderParentheticalUnknownSteps(parsedBare) : null;
+  // "... a copy of it at the beginning of the next end step. The token enters with half that many ..." (Ochre Jelly).
+  const bareFragment = parsedBare ? dropReminderParentheticalUnknownSteps(foldCopySpellRidersInSteps(foldTokenEntersWithCountersRidersInSteps(parsedBare))) : null;
   // A leading "if" on the whole effect keeps "repeat this process" and
   // "if you search your library this way, shuffle" as unknown steps. The full
   // parse expands that process and the shuffle.
   if (bareFragment && bareFragment.length > 0 && !bareFragmentLeavesProcessTailUnknown(bareFragment)) {
-    return [...bareFragment];
+    return splitDrawAndLoseLifeSteps(bareFragment);
   }
 
   if (isExternallyHandledOracleFragmentText(rawText)) return [];

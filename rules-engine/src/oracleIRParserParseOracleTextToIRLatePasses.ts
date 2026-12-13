@@ -1,4 +1,7 @@
 import { applyRound33AbilityPasses } from './oracleIRParserRound33Passes';
+import { lowerStandaloneNextStepDelayedAbilities, mergeDelayedTriggerAndContinuation } from './oracleIRParserDelayedTriggerAndContinuation';
+import { foldTokenEntersWithCountersRiders } from './oracleIRParserTokenEntersWithCounters';
+import { foldCopySpellRiders } from './oracleIRParserCopySpellRiders';
 import { sentenceIndexOf, sentencesOf, stripWhereXDuration } from './oracleIRParserPostprocessSentenceWhereX';
 import { mergeRevealedHandChooseDiscardAbilities } from './oracleIRParserPostprocessRevealedHandChooseDiscard';
 import { rewriteHandExileChoiceAbilities } from './oracleIRParserPostprocessHandExileChoice';
@@ -413,6 +416,10 @@ export function applyParseOracleTextToIRLatePasses(params: {
   // Residual lowering (and recovery) can materialize If/Otherwise as
   // conditional + trailing otherwise after the earlier otherwise-fold pass.
   abilities = expandOtherwiseConditionalUnknownAbilities(abilities);
+  abilities = mergeDelayedTriggerAndContinuation(abilities, normalizedOracleText);
+  abilities = lowerStandaloneNextStepDelayedAbilities(abilities, normalizedOracleText);
+  abilities = foldTokenEntersWithCountersRiders(abilities);
+  abilities = foldCopySpellRiders(abilities);
   abilities = lowerRecruitKeywordAbilities(abilities);
   abilities = lowerEmpowerJaceKeywordAbilities(abilities);
   abilities = pruneRedundantEmpowerJaceReminderUnknownAbilities(abilities);

@@ -24,7 +24,8 @@ import { uid } from "../state/utils.js";
 import { debug, debugWarn } from "../utils/debug.js";
 import { advanceStepPersistingEvent } from "./step-advance.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "./util.js";
-import { applyStepActivationX, stripExtendedDiscardCostClauses } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
+import { applyStepActivationX, discardNamesConstraintMet, stripExtendedDiscardCostClauses } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
+import { residualSelfCostLeftover } from "./interaction-handlers/activationResidualSelfCosts.js";
 import { appendQueuedResolutionPromptEvent } from "./resolutionCloneQueuedPromptUtils.js";
 import {
   buildTriggeredAbilitySourceContext,
@@ -182,6 +183,18 @@ export async function handleDiscardResponse(
       return;
     }
   }
+  // "Discard three cards with different names" / "two nonland cards with the same name".
+  const discardNameConstraint = (discardStep as any).discardNameConstraint;
+  if (discardNameConstraint === 'same' || discardNameConstraint === 'different') {
+    const chosen = selections.map((id: any) => (hand as any[]).find((c: any) => normalizeResolutionCardId(c?.id) === normalizeResolutionCardId(id)));
+    if (!discardNamesConstraintMet(chosen, discardNameConstraint)) {
+      emitToPlayer(io, String(response.playerId) as any, 'error', {
+        code: 'INVALID_SELECTION',
+        message: discardNameConstraint === 'same' ? 'Choose cards with the same name.' : 'Choose cards with different names.',
+      });
+      return;
+    }
+  }
   (step as any).response = response;
 
   if ((step as any)?.revealFromHand === true) {
@@ -271,6 +284,10 @@ export async function handleDiscardResponse(
     // "Discard a card, Sacrifice this creature": the self-sacrifice is paid by the activation resume.
     if (!isExileFromHandCostActivation && (stepAny as any)?.deferredSelfSourceCost === 'sacrifice') {
       remainingNonManaCostText = remainingNonManaCostText.replace(/\bsacrifice\s+(?:~|this\b)[^,]*/gi, ' ');
+    }
+    // "Remove an oil counter from this creature" carried on the step (Axiom Engraver) is paid by the activation resume.
+    if (!isExileFromHandCostActivation && Array.isArray((stepAny as any)?.deferredCounterRemovals) && (stepAny as any).deferredCounterRemovals.length > 0) {
+      remainingNonManaCostText = residualSelfCostLeftover(remainingNonManaCostText);
     }
 
     remainingNonManaCostText = remainingNonManaCostText
@@ -515,6 +532,17 @@ export async function handleDiscardResponse(
   }
 
 
+  // Cards discarded to pay an activation / cast cost are discarded (701.9): once the activation completes,
+  // "whenever you discard" triggers go on the stack above it, like the cycling and equip discard costs.
+  let discardCostTriggersQueued = false;
+  const persistMadnessAndDiscardTriggersForCost = () => {
+    persistQueuedMadnessPromptsForCost();
+    if (discardCostTriggersQueued || (!isDiscardCostActivation && !isGraveyardCastDiscardActivation) || movedCards.length === 0) return;
+    discardCostTriggersQueued = true;
+    queueDiscardTriggeredAbilities(game, gameId, String(pid), movedCards, String(pid));
+    queueDiscardTriggeredGraveyardCastAbilities(game, gameId, String(pid), movedCards);
+  };
+
   if (await tryResumeDiscardActivationCosts({
     io,
     game,
@@ -525,7 +553,7 @@ export async function handleDiscardResponse(
     discardedCardIdsForCost,
     exiledCardIdsFromHandForCost,
     queuedMadnessSteps,
-    persistQueuedMadnessPromptsForCost,
+    persistQueuedMadnessPromptsForCost: persistMadnessAndDiscardTriggersForCost,
   })) {
     return;
   }

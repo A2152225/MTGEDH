@@ -20,6 +20,9 @@ import {
   createBattlefieldPermanentsFromCards,
 } from './oracleIRExecutorZoneOps';
 
+/** Option id a learn prompt answers with to do nothing (CR 701.48a lets the player decline both branches). */
+export const LEARN_DECLINE_CHOICE_ID = 'learn:decline';
+
 export function isLessonCard(card: any): boolean {
   return /\blesson\b/i.test(String(card?.type_line || ''));
 }
@@ -144,6 +147,9 @@ export function applyLearnStep(
   const hand = Array.isArray(player.hand) ? player.hand : [];
   const lessons = (Array.isArray(player.sideboard) ? player.sideboard : []).filter(isLessonCard);
   const chosenIds = new Set(getNormalizedChosenIds(ctx));
+  if (chosenIds.has(LEARN_DECLINE_CHOICE_ID)) {
+    return { applied: true, state, log: [playerId + ' chose not to learn'], lastMovedCards: [] };
+  }
   const chosenHand = hand.filter((card: any) => chosenIds.has(String(card?.id || '').trim()));
   const chosenLessons = lessons.filter((card: any) => chosenIds.has(String(card?.id || '').trim()));
 
@@ -164,12 +170,14 @@ export function applyLearnStep(
     return applySelectedLearnLesson(state, playerId, String(chosenLessons[0]?.id || '').trim());
   }
 
-  if (!options.allowOptional) {
+  // Learn is always the player's choice. Without an accepted optional decision (a trigger resolving), ask instead
+  // of silently doing nothing; the server prompt offers each hand card, each Lesson and "do nothing".
+  if (!options.allowOptional && (hand.length > 0 || lessons.length > 0)) {
     return {
-      applied: true,
-      state,
-      log: ['Learn had no auto-selected optional branch'],
-      lastMovedCards: [],
+      applied: false,
+      message: 'Skipped learn (requires player choice): ' + step.raw,
+      reason: 'player_choice_required',
+      options: { classification: 'player_choice', metadata: { handCount: hand.length, lessonCount: lessons.length } },
     };
   }
 

@@ -72,6 +72,8 @@ export interface OracleIRConditionContextFacts {
   readonly manaSpentToCastTargetSpell?: number;
   readonly stationedCreaturePower?: number;
   readonly abilityId?: string;
+  /** Alternative cost chosen when the resolving spell was cast ("madness", "spectacle", ...); null = cast without one. */
+  readonly castAlternateCostId?: string | null;
   readonly itCreatureId?: string;
   readonly lastCoinFlipResult?: string;
   readonly paidAlternateCostRaw?: string;

@@ -222,7 +222,7 @@ export function parseReflexiveSacrificeWhenYouDo(effectText: string): ReflexiveS
     .trim();
   if (!normalized) return null;
 
-  const match = normalized.match(/^(?:you\s+may\s+)?sacrifice\s+((?:(?:a|an|another)\s+)?(?:nonland\s+|nontoken\s+)?(?:artifact|creature|enchantment|land|permanent)(?:\s+or\s+(?:artifact|creature|enchantment|land|permanent))?)\.\s*(?:when|if)\s+you\s+do,?\s*([\s\S]+)$/i);
+  const match = normalized.match(/^(?:you\s+may\s+)?sacrifice\s+((?:(?:a|an|another)\s+)?(?:nonland\s+|nontoken\s+)?(?:artifact|creature|enchantment|land|permanent)(?:\s+or\s+(?:artifact|creature|enchantment|land|permanent))?)\.\s*(?:when|if)\s+you\s+do(?![a-z'])(?!\s+not\b),?\s*([\s\S]+)$/i);
   if (!match) return null;
 
   const sacrificeType = String(match[1] || '')
@@ -239,7 +239,7 @@ export function parseReflexiveDiscardWhenYouDo(effectText: string): ReflexiveDis
   const normalized = normalizeReflexiveEffectText(effectText);
   if (!normalized) return null;
 
-  const match = normalized.match(/^(?:you\s+may\s+)?discard\s+(?:a|one|1)\s+card.\s*(?:when|if)\s+you\s+(?:do|discard\s+an?\s+([a-z][a-z -]*?)\s+card\s+this\s+way),?\s*([\s\S]+)$/i);
+  const match = normalized.match(/^(?:you\s+may\s+)?discard\s+(?:a|one|1)\s+card.\s*(?:when|if)\s+you\s+(?:do|discard\s+an?\s+([a-z][a-z -]*?)\s+card\s+this\s+way)(?![a-z'])(?!\s+not\b),?\s*([\s\S]+)$/i);
   if (!match) return null;
 
   const followupText = String(match[2] || '').trim();
@@ -256,7 +256,7 @@ export function parseReflexiveConvertWhenYouDo(effectText: string): ReflexiveCon
     .trim();
   if (!normalized) return null;
 
-  const match = normalized.match(/^(you\s+may\s+)?convert\s+(.+?).\s*(?:when|if)\s+you\s+do,?\s*([\s\S]+)$/i);
+  const match = normalized.match(/^(you\s+may\s+)?convert\s+(.+?).\s*(?:when|if)\s+you\s+do(?![a-z'])(?!\s+not\b),?\s*([\s\S]+)$/i);
   if (!match) return null;
 
   const subjectText = String(match[2] || '').replace(/\s+/g, ' ').trim();

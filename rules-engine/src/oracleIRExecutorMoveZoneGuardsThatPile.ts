@@ -71,6 +71,9 @@ export function tryApplyMoveZoneGuardsFromThatPile(args: MoveZoneGuardArgs): Mov
       workingState = result.state;
       combinedLog.push(...(result.log || []));
     }
+    // A face-down pile put back into a library is no longer face down; "shuffle that pile and put it back"
+    // (Triumph of Saint Katherine) randomizes the returned cards on top.
+    if (destination === 'library') workingState = settleReturnedPileInLibrary(workingState, new Set(candidateIds.map(String)), (step as any).order === 'random');
     return buildAppliedResult({
       state: workingState,
       log:
@@ -657,4 +660,29 @@ export function tryApplyMoveZoneGuardsFromThatPile(args: MoveZoneGuardArgs): Mov
 
 
   return undefined;
+}
+
+function settleReturnedPileInLibrary(state: any, ids: ReadonlySet<string>, shuffle: boolean): any {
+  return {
+    ...state,
+    players: (state.players || []).map((player: any) => {
+      const library = Array.isArray(player?.library) ? player.library : [];
+      if (!library.some((card: any) => ids.has(String(card?.id || '')))) return player;
+      const settled = library.map((card: any) => {
+        if (!ids.has(String(card?.id || ''))) return card;
+        const { faceDown: _faceDown, ...rest } = card;
+        return rest;
+      });
+      let topCount = 0;
+      while (topCount < settled.length && ids.has(String(settled[topCount]?.id || ''))) topCount += 1;
+      const top = settled.slice(0, topCount);
+      if (shuffle) {
+        for (let i = top.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [top[i], top[j]] = [top[j], top[i]];
+        }
+      }
+      return { ...player, library: [...top, ...settled.slice(topCount)] };
+    }),
+  };
 }

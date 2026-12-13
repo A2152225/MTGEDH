@@ -34,29 +34,43 @@ import { getResolutionHandlerDeps } from "../resolutionHandlerDeps.js";
 import { broadcastGame, emitToPlayer } from "../util.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
 import { matchesParsedGraveyardCardTargetType } from "./interactionActivationEventPersistence.js";
+import { payPayXEnergyManaAndTap, payXEnergyManaParts } from "./activationPayXEnergyManaPayment.js";
 
 export type PayXEnergyCostPlan = {
   sacrificeType?: string;
   sacrificeOther?: boolean;
   returnSelfToHand: boolean;
+  /** "Sacrifice this land" (HELIOS One). */
+  sacrificeSelf?: boolean;
+  /** Mana symbols paid with the energy ({W}{U}{U} on Sphinx of the Revelation). */
+  manaCost?: string;
+  requiresTap?: boolean;
 };
 
 const PAY_X_ENERGY_RE = /\bpay\s+x\s+\{e\}/i;
 const RETURN_SELF_RE = /\breturn\s+(?:this|~)\b[^,]*?\bto\s+its\s+owner['\u2019]s\s+hand\b/i;
+const SACRIFICE_SELF_RE = /\bsacrifice\s+(?:this|~)(?:\s+(?:land|creature|artifact|enchantment|permanent))?\b/i;
 const SACRIFICE_RE = /\bsacrifice\s+(another\s+)?(?:a|an|one)\s+([a-z]+(?:\s+[a-z]+)?)\b/i;
 
 /** Cost made only of "Pay X {E}" plus optional "Sacrifice a <type>" / "Return this ... to its owner's hand". */
 export function parsePayXEnergyCost(costText: unknown): PayXEnergyCostPlan | null {
   const cost = String(costText || '');
   if (!PAY_X_ENERGY_RE.test(cost)) return null;
-  const sacrifice = cost.match(SACRIFICE_RE);
+  const parts = payXEnergyManaParts(cost);
+  if (!parts) return null;
+  const sacrifice = parts.rest.match(SACRIFICE_RE);
   const returnSelfToHand = RETURN_SELF_RE.test(cost);
-  let rest = cost.replace(PAY_X_ENERGY_RE, ' ').replace(RETURN_SELF_RE, ' ');
+  const sacrificeSelf = SACRIFICE_SELF_RE.test(parts.rest);
+  if (sacrificeSelf && returnSelfToHand) return null;
+  let rest = parts.rest.replace(PAY_X_ENERGY_RE, ' ').replace(RETURN_SELF_RE, ' ').replace(SACRIFICE_SELF_RE, ' ');
   if (sacrifice) rest = rest.replace(sacrifice[0], ' ');
   if (rest.replace(/[\s,.]+/g, ' ').trim()) return null;
   return {
     ...(sacrifice ? { sacrificeType: sacrifice[2].toLowerCase().replace(/s$/, ''), sacrificeOther: Boolean(sacrifice[1]) } : {}),
     returnSelfToHand,
+    ...(sacrificeSelf ? { sacrificeSelf } : {}),
+    ...(parts.manaCost ? { manaCost: parts.manaCost } : {}),
+    ...(parts.tap ? { requiresTap: true } : {}),
   };
 }
 
@@ -83,12 +97,19 @@ export function tryHandleActivatePayXEnergyCost(
   abilityText: string,
   requiresTap: boolean,
 ): boolean {
-  const plan = parsePayXEnergyCost(costText);
-  if (!plan || requiresTap) return false;
+  const parsed = parsePayXEnergyCost(costText);
+  if (!parsed) return false;
+  // {T} may already be split off the cost text by the activation parser.
+  const plan: PayXEnergyCostPlan = requiresTap ? { ...parsed, requiresTap: true } : parsed;
   const { io, socket, game, gameId, pid, permanentId, abilityId, cardName } = ctx;
   const fullText = String(ctx.scopedAbilityFullText || ctx.scopedAbilityText || '');
   if (/\bactivate only as a sorcery\b/i.test(fullText) && !sorceryTimingOk(game, String(pid))) {
     socket.emit('error', { code: 'SORCERY_SPEED_ONLY', message: `${cardName}: activate only as a sorcery.` });
+    return true;
+  }
+  const sourceNow = (game.state?.battlefield || []).find((perm: any) => perm && String(perm.id) === String(permanentId));
+  if (plan.requiresTap && sourceNow?.tapped) {
+    socket.emit('error', { code: 'ALREADY_TAPPED', message: `${cardName} is already tapped.` });
     return true;
   }
   if (plan.sacrificeType && sacrificeCandidates(game, String(pid), plan, String(permanentId)).length === 0) {
@@ -190,7 +211,7 @@ export async function continuePayXEnergyActivationAfterX(
   const graveyardOnly = types.length > 0 && types.every((type) => type.toLowerCase().startsWith('graveyard_'));
   const validTargets = graveyardOnly
     ? graveyardTargetEntries(game, pid, targetReqs, abilityText)
-    : buildActivatedAbilityValidTargets(game, pid, targetReqs, { sourcePermanentId: payload.permanentId, abilityText } as any);
+    : exactManaValueTargets(game, buildActivatedAbilityValidTargets(game, pid, targetReqs, { sourcePermanentId: payload.permanentId, abilityText } as any), targetReqs, abilityText);
   const maxTargets = Math.max(1, Number(targetReqs.maxTargets ?? targetReqs.minTargets ?? 1));
   // "target ..." needs one; only "up to" lets the player choose none.
   const minTargets = /\bup to\b/i.test(abilityText) ? Number(targetReqs.minTargets ?? 0) : Math.max(1, Number(targetReqs.minTargets ?? 1));
@@ -267,6 +288,13 @@ async function activateWithDeferredCosts(io: Server, game: any, gameId: string, 
   const targets: string[] = Array.isArray(payload.targets) ? payload.targets : [];
   const xValue = Number(payload.xValue || 0);
   const plan: PayXEnergyCostPlan = payload.plan || { returnSelfToHand: false };
+  // Mana and {T} are paid with the energy and the rest, now that every choice is made (CR 601.2h).
+  const manaPaid = payPayXEnergyManaAndTap(game, pid, String(payload.permanentId), String(plan.manaCost || ''), plan.requiresTap === true, String(payload.cardName || 'Ability'));
+  if ('error' in manaPaid) {
+    emitToPlayer(io, pid as any, 'error', manaPaid.error);
+    broadcastGame(io, game, gameId);
+    return;
+  }
   const syntheticStep: any = {
     id: `payx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     type: ResolutionStepType.TARGET_SELECTION,
@@ -291,6 +319,8 @@ async function activateWithDeferredCosts(io: Server, game: any, gameId: string, 
     ...(xValue > 0 ? { deferredEnergyPaymentForCost: xValue } : {}),
     ...(sacrificeIds.length > 0 ? { deferredSacrificeChoiceIds: sacrificeIds } : {}),
     ...(plan.returnSelfToHand ? { deferredSelfSourceCost: 'return_to_hand' } : {}),
+    ...(plan.sacrificeSelf ? { deferredSelfSourceCost: 'sacrifice' } : {}),
+    ...(manaPaid.refund ? { activationCostRefund: manaPaid.refund } : {}),
   };
   const response: ResolutionStepResponse = {
     stepId: syntheticStep.id,
@@ -332,4 +362,16 @@ export async function handlePayXEnergyActivationStage(
     return;
   }
   await activateWithDeferredCosts(io, game, gameId, pid, payload, selections);
+}
+
+/** "Target nonland permanent with mana value X" (HELIOS One): with X announced, only that mana value is legal. */
+function exactManaValueTargets(game: any, entries: any[], targetReqs: any, abilityText: string): any[] {
+  const textMatch = abilityText.match(/\bwith mana value (\d+)\b(?! or)/i);
+  const exact = typeof targetReqs?.targetFilterExactManaValue === 'number' ? Number(targetReqs.targetFilterExactManaValue) : (textMatch ? Number(textMatch[1]) : undefined);
+  if (typeof exact !== 'number') return entries;
+  const battlefield: any[] = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];
+  return entries.filter((entry: any) => {
+    const perm = battlefield.find((p: any) => p && String(p.id) === String(entry?.id));
+    return !perm || cardManaValue(perm.card) === exact;
+  });
 }

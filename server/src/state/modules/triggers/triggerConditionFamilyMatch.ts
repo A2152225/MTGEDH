@@ -550,20 +550,27 @@ export function collectMatchingParsedEventLines(options: {
   matchContext?: Record<string, unknown>;
   /** Read-only state copy with derived continuous effects primed once for a battlefield-wide scan. */
   grantScanState?: any;
+  /** Keep lines whose whole effect is a delayed trigger ("..., at the beginning of the next end step, X"). */
+  includeDelayedOnly?: boolean;
 }): Array<{ effect: string; interveningIf?: string; condition?: import('../../../../../rules-engine/src/triggerCondition/index.js').TriggerConditionIR; reflexive?: { actor: 'you' | 'they'; effect: string; delayed?: { timing: 'next_end_step' | 'your_next_end_step'; effect: string } }; delayed?: { timing: 'next_end_step' | 'your_next_end_step'; effect: string } }> {
   const effects = [];
   const sourceCardName = String(options.sourcePermanent?.card?.name || options.sourcePermanent?.name || '').trim() || undefined;
   const oracleText = oracleTextWithGrantedTriggers(String(options.oracleText || ''), options.sourcePermanent, options.grantScanState ?? options.ctx?.state);
   const sentences = parsedTriggerSentencesFor(oracleText, sourceCardName);
   // No sentence for this event: nothing can match, so skip the (board-wide) ability-loss gate.
-  if (!sentences.some(({ parsed }) => parsed?.effect
+  const lineEffectOf = (parsed: any): string => String(parsed?.effect || '')
+    || (options.includeDelayedOnly && parsed?.delayed?.effect
+      ? (parsed.delayed.timing === 'your_next_end_step' ? 'at the beginning of your next end step, ' : 'at the beginning of the next end step, ') + parsed.delayed.effect
+      : '');
+  if (!sentences.some(({ parsed }) => lineEffectOf(parsed)
     && (parsed.condition.event === options.event || parsed.condition.pairedEvent === options.event))) return [];
   // Sources that lost all abilities (Humility, Dress Down, ...) have no triggers to match;
   // dies/leaves read the last-known stamp.
   if (options.sourcePermanent && !permanentHasTriggeredAbilities(options.sourcePermanent, options.ctx?.state, { event: suppressionEventFor(options.event) })) return [];
   const seen = new Set<string>();
   for (const { sentence, parsed } of sentences) {
-    if (!parsed || !parsed.effect) continue;
+    const lineEffect = lineEffectOf(parsed);
+    if (!parsed || !lineEffect) continue;
     const orEvents = (parsed.condition as any).orEvents as Array<{ event?: string; action?: string }> | undefined;
     const eventMatches = parsed.condition.event === options.event || parsed.condition.pairedEvent === options.event
       || (Array.isArray(orEvents) && orEvents.some((entry) => entry && entry.event === options.event));
@@ -602,7 +609,7 @@ export function collectMatchingParsedEventLines(options: {
         // Keep the line when the intervening-if check cannot run.
       }
     }
-    const key = effectKey(parsed.effect);
+    const key = effectKey(lineEffect);
     if (!key || seen.has(key)) continue;
     const matchCondition = parsed.condition.pairedEvent === options.event
       && parsed.condition.event !== options.event
@@ -666,11 +673,12 @@ export function collectMatchingParsedEventLines(options: {
     if (!matched) continue;
     seen.add(key);
     effects.push({
-      effect: parsed.effect,
+      effect: lineEffect,
       condition: parsed.condition,
       ...(parsed.interveningIf ? { interveningIf: parsed.interveningIf } : {}),
       ...(parsed.reflexive ? { reflexive: parsed.reflexive } : {}),
-      ...(parsed.delayed ? { delayed: parsed.delayed } : {}),
+      // A delayed-only line carries its timing in the effect text; the IR schedules it on resolution.
+      ...(parsed.delayed && parsed.effect ? { delayed: parsed.delayed } : {}),
     });
   }
   return effects;

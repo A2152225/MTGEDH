@@ -159,7 +159,7 @@ describe('outcome sweep harness gaps', () => {
     expect(single.stack.every((item: any) => Array.isArray(item.targets) && item.targets.length === 1)).toBe(true);
     const ability = { stack: [] as any[] };
     seedSituationStack(ability, 'Counter target activated ability.');
-    expect(ability.stack.map((item: any) => item.type)).toEqual(['activated_ability']);
+    expect(ability.stack.map((item: any) => item.type)).toEqual(['ability']);
   });
 
   it('seeds counted sacrifices, typed zones, tap kinds, and off-source counters from the card text', () => {
@@ -209,7 +209,7 @@ describe('outcome sweep harness gaps', () => {
 
     const marked = board();
     seedCardTargetNeeds(marked, 'remove a +1/+1 counter from a creature you control: this creature deals 2 damage to any target.');
-    expect(marked.battlefield.find((perm: any) => perm.id === 'perm_p1_bf_creature')?.counters['+1/+1']).toBe(2);
+    expect((marked.battlefield.find((perm: any) => perm.id === 'perm_p1_bf_creature') as any)?.counters['+1/+1']).toBe(2);
 
     const tapped = { battlefield: [] as any[], type_line: 'Creature — Human' };
     seedCardResourceNeeds(tapped as any, { name: 'Baylen', type_line: 'Creature — Human', oracle_text: 'Tap X untapped tokens you control: Add one mana of any color.' } as any);
@@ -283,7 +283,8 @@ describe('outcome sweep text helpers', () => {
     expect(diesTriggerLine('When this creature dies, draw a card.', 'Sweep Thing')).toMatch(/draw a card/);
     expect(untestedTriggerKinds('Whenever Sweep Thing attacks, it gets +1/+0.', 'Sweep Thing')).toEqual(['attack']);
     expect(needsStackTarget('Counter target spell.')).toBe(true);
-    expect(needsStackTarget('Counter target spell. Destroy target creature.')).toBe(false);
+    // Spell and ability targets are seeded even when the card also has battlefield targets (AM-31).
+    expect(needsStackTarget('Counter target spell. Destroy target creature.')).toBe(true);
   });
 
   it('diffs snapshots and ignores the swept card moving zones', () => {

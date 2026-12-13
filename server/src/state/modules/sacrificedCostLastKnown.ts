@@ -39,6 +39,21 @@ function readLastKnownStat(state: any, permanent: any, which: 'power' | 'toughne
   return base + plus - minus;
 }
 
+/**
+ * CR 700.9: modified = it has a counter, is equipped, or is enchanted by an Aura its controller controls
+ * (Lethal Throwdown "if the modified creature was sacrificed").
+ */
+function isModifiedPermanent(battlefield: any[], permanent: any): boolean {
+  if (Object.values(permanent?.counters || {}).some((n) => Number(n) > 0)) return true;
+  const id = String(permanent?.id || '');
+  return battlefield.some((other: any) => {
+    if (!other || String(other.attachedTo || '') !== id) return false;
+    const typeLine = String(other.card?.type_line || other.type_line || '').toLowerCase();
+    if (/\bequipment\b/.test(typeLine)) return true;
+    return /\baura\b/.test(typeLine) && String(other.controller || '') === String(permanent.controller || '');
+  });
+}
+
 /** Snapshot of a battlefield permanent taken right before it is sacrificed as a cost. */
 export function buildSacrificedCostLastKnownSnapshot(state: any, permanentId: string): Record<string, any> | null {
   const id = String(permanentId || '').trim();
@@ -66,6 +81,7 @@ export function buildSacrificedCostLastKnownSnapshot(state: any, permanentId: st
     counters: { ...(permanent.counters || {}) },
     isToken: permanent.isToken === true,
     attachedTo: String(permanent.attachedTo || '').trim() || undefined,
+    modified: isModifiedPermanent(battlefield, permanent),
     card: {
       name: card.name,
       type_line: card.type_line,

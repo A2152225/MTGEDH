@@ -81,6 +81,7 @@ import { applyActivateAbilityEvents } from "./apply-event-handlers/applyEventAct
 import { applyActivateGraveyardAbilityEvents } from "./apply-event-handlers/applyEventActivateGraveyardAbilityEvents.js";
 import { applyChoicePromptEvents } from "./apply-event-handlers/applyEventChoicePromptEvents.js";
 import { applySacrificeChoiceEvents } from "./apply-event-handlers/applyEventSacrificeChoiceEvents.js";
+import { applyUnlessActionCostEvents } from "./apply-event-handlers/applyEventUnlessActionCostEvents.js";
 import { applyLibrarySearchEvents } from "./apply-event-handlers/applyEventLibrarySearchEvents.js";
 import { applyGroupVoteEvents } from "./apply-event-handlers/applyEventGroupVoteEvents.js";
 import { applyTriggerQueueEvents } from "./apply-event-handlers/applyEventTriggerQueueEvents.js";
@@ -137,6 +138,7 @@ export function applyEvent(ctx: GameContext, e: GameEvent) {
     if (applyActivateGraveyardAbilityEvents(ctx, e)) return;
     if (applyChoicePromptEvents(ctx, e)) return;
     if (applySacrificeChoiceEvents(ctx, e)) return;
+    if (applyUnlessActionCostEvents(ctx, e)) return;
     if (applyLibrarySearchEvents(ctx, e)) return;
     if (applyGroupVoteEvents(ctx, e)) return;
     if (applyTriggerQueueEvents(ctx, e)) return;

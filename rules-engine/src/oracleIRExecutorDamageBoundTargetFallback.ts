@@ -15,6 +15,7 @@ import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolveLooseBoundTargetRecipients } from './oracleIRExecutorBoundTargetLooseFilter';
+import { tryApplyChosenTargetSplitDamage } from './oracleIRExecutorDamageChosenTargetSplits';
 
 type DealDamageStep = Extract<OracleEffectStep, { kind: 'deal_damage' }>;
 
@@ -240,6 +241,9 @@ export function tryApplyCompoundOrDividedDamage<R extends SplitApplyResult>(
   if (selfDamage) return selfDamage;
   const divided = tryApplyDividedDamageAmongBoundTargets(state, step, ctx, apply);
   if (divided) return divided as unknown as R;
+  // Per-target amounts (Cone of Flame) and division among qualified targets (Rock Slide).
+  const split = tryApplyChosenTargetSplitDamage(state, step, ctx, apply);
+  if (split) return split;
   const targetText = String((step.target as any).text || '').trim();
   const match = targetText.match(COMPOUND_RECIPIENT_RE);
   if (!match) return null;

@@ -13,6 +13,7 @@ import {
 } from './oracleIRExecutorBattlefieldEntryCommit';
 import { flattenZoneCardForBattlefield } from './oracleIRExecutorZoneCardIdentity';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
+import { auraEnchantAllows } from './oracleIRExecutorAttachLegality';
 import { getCardTypeLineLower } from './oracleIRExecutorZoneOpsThisWayParsers';
 import { assimilatedTypeLine } from './trekCountBases';
 import { applyBackFaceCharacteristicsToCard, resolveEnterFaceForCard } from './enterBattlefieldTransformedOrConverted';
@@ -171,7 +172,13 @@ export function createBattlefieldPermanentsFromCards(
     const cardIdHint = String(card?.id || '').trim();
     const base = cardIdHint ? cardIdHint : `${sourcePrefix}-${idx}`;
     const sourceZone = mapBattlefieldEntrySourceZone(sourcePrefix);
-    const counters = mergeRetainedCountersForBattlefieldEntry(card, sourceZone, withCounters);
+    const retainedCounters = mergeRetainedCountersForBattlefieldEntry(card, sourceZone, withCounters);
+    // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty (Onakke Oathkeeper returning one).
+    const printedLoyalty = Number.parseInt(String(card?.loyalty ?? ''), 10);
+    const counters = /\bplaneswalker\b/i.test(String(card?.type_line || card?.typeLine || '')) && Number.isFinite(printedLoyalty)
+      && printedLoyalty > 0 && (retainedCounters as any)?.loyalty === undefined
+      ? { ...(retainedCounters || {}), loyalty: printedLoyalty }
+      : retainedCounters;
     let faceUpCard = applyBattlefieldEntryCardOverrides(
       flattenZoneCardForBattlefield({
         ...(card || {}),
@@ -334,27 +341,9 @@ export function canCardEnterAttachedToTarget(
 
   const oracleTextLower = getCardOracleTextLower(candidateCard);
   if (/\benchant (?:a )?(?:player|opponent)\b/i.test(oracleTextLower)) return false;
-  if (/\benchant creature you control\b/i.test(oracleTextLower)) {
-    return hasExecutorClass(target, 'creature') && String((target as any)?.controller || '').trim() === String(controllerId || '').trim();
-  }
-  if (/\benchant creature\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'creature');
-  if (/\benchant land\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'land');
-  if (/\benchant artifact\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'artifact');
-  if (/\benchant enchantment\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'enchantment');
-  if (/\benchant permanent\b/i.test(oracleTextLower)) return hasExecutorClass(target, 'permanent');
-  // "Enchant Swamp" / "Enchant Goblin": the word is a subtype on the host's type line.
-  const namedHost = oracleTextLower.match(/\benchant\s+([a-z][a-z'-]*)(?:\s+(you control|an opponent controls))?/i);
-  if (namedHost) {
-    const word = namedHost[1];
-    const hostLine = String((target as any)?.card?.type_line || (target as any)?.type_line || '').toLowerCase();
-    if (!hostLine.includes(word)) return false;
-    const hostController = String((target as any)?.controller || '').trim();
-    const scope = String(namedHost[2] || '').toLowerCase();
-    if (scope === 'you control') return hostController === String(controllerId || '').trim();
-    if (scope === 'an opponent controls') return hostController !== String(controllerId || '').trim();
-    return true;
-  }
-  return false;
+  // CR 303.4a: the whole enchant ability decides ("Enchant nonblack creature", "Enchant red or green creature").
+  if (!/(?:^|\n)\s*enchant\s/.test(oracleTextLower)) return false;
+  return auraEnchantAllows({ controller: controllerId, card: { ...candidateCard, oracle_text: oracleTextLower } }, target);
 }
 
 export function canCardEnterAttachedToPlayer(

@@ -9,7 +9,10 @@
  * Only clear mismatches are refused. Enchant wording this module does not understand, and permanents
  * with no type line, are treated as legal so a missing parse never blocks an attach.
  *
- * Public entry symbols: canPermanentLegallyAttachTo, auraEnchantAllows.
+ * "Modified" (CR 700.9) and "commander" read the optional state context (attached Equipment / Auras,
+ * commandZone commanderIds); without it only the permanent's own counters and flags are seen.
+ *
+ * Public entry symbols: canPermanentLegallyAttachTo, auraEnchantAllows, AuraEnchantContext.
  */
 import { getExecutorTypeLineLower, hasExecutorClass, isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 
@@ -25,16 +28,49 @@ function colorsOf(perm: any): string[] {
   return Array.isArray(colors) ? colors.map((c: any) => String(c).toUpperCase()) : [];
 }
 
+/** Optional context: the game state, for words that look beyond the permanent itself. */
+export type AuraEnchantContext = { readonly state?: any };
+
+function hasPositiveCounter(target: any): boolean {
+  const counters = target?.counters;
+  return !!counters && typeof counters === 'object' && Object.values(counters).some((n) => Number(n) > 0);
+}
+
+/** CR 700.9: a permanent is modified if it has a counter, is equipped, or is enchanted by an Aura its controller controls. */
+function isModifiedPermanent(target: any, ctx?: AuraEnchantContext): boolean {
+  if (hasPositiveCounter(target)) return true;
+  const battlefield: any[] = Array.isArray(ctx?.state?.battlefield) ? ctx!.state.battlefield : [];
+  const id = String(target?.id ?? '').trim();
+  const controller = String(target?.controller ?? '');
+  if (id && battlefield.length > 0) {
+    return battlefield.some((p: any) => {
+      if (!p || String(p.attachedTo ?? '').trim() !== id) return false;
+      const typeLine = getExecutorTypeLineLower(p);
+      return /\bequipment\b/.test(typeLine) || (/\baura\b/.test(typeLine) && String(p.controller ?? '') === controller);
+    });
+  }
+  return ['attachedEquipment', 'equipment', 'auras'].some((key) => Array.isArray(target?.[key]) && target[key].length > 0);
+}
+
+function isCommanderPermanentForAura(target: any, ctx?: AuraEnchantContext): boolean {
+  if (target?.isCommander === true || target?.card?.isCommander === true) return true;
+  const ownerId = String(target?.owner ?? '').trim();
+  const cardId = String(target?.card?.id ?? '').trim();
+  const ids = ctx?.state?.commandZone?.[ownerId]?.commanderIds;
+  return !!ownerId && !!cardId && Array.isArray(ids) && ids.map((x: any) => String(x)).includes(cardId);
+}
+
 function enchantRestriction(aura: any): string | null {
-  const match = oracleTextLower(aura).match(/^enchant ([^\n(]+)/m);
+  // The keyword ends at a period too: "Enchant creature. Enchanted creature has flying." on one line.
+  const match = oracleTextLower(aura).match(/^enchant ([^\n(.;]+)/m);
   return match ? match[1].trim().replace(/[.\s]+$/, '') : null;
 }
 
 /** true / false for a word this module understands, null when it does not (treated as allowed). */
-function wordMatches(target: any, word: string): boolean | null {
+function wordMatches(target: any, word: string, ctx?: AuraEnchantContext): boolean | null {
   if (!word) return null;
   if (word.startsWith('non') && word.length > 3) {
-    const inner = wordMatches(target, word.replace(/^non-?/, ''));
+    const inner = wordMatches(target, word.replace(/^non-?/, ''), ctx);
     return inner === null ? null : !inner;
   }
   if (COLOR_CODES[word]) return colorsOf(target).includes(COLOR_CODES[word]);
@@ -45,6 +81,8 @@ function wordMatches(target: any, word: string): boolean | null {
   if (word === 'untapped') return target?.tapped !== true;
   if (word === 'token') return target?.isToken === true || target?.card?.isToken === true;
   if (word === 'permanent') return true;
+  if (word === 'modified') return isModifiedPermanent(target, ctx);
+  if (word === 'commander') return isCommanderPermanentForAura(target, ctx);
   const typeLine = getExecutorTypeLineLower(target);
   if (!/^[a-z][a-z'-]*$/.test(word)) return null;
   const singular = word.endsWith('s') && !word.endsWith('ss') && word !== 'plains' ? word.slice(0, -1) : word;
@@ -52,7 +90,7 @@ function wordMatches(target: any, word: string): boolean | null {
 }
 
 /** Whether an Aura's enchant ability allows the target permanent; true when the wording is not understood. */
-export function auraEnchantAllows(aura: any, target: any): boolean {
+export function auraEnchantAllows(aura: any, target: any, ctx?: AuraEnchantContext): boolean {
   const restriction = enchantRestriction(aura);
   if (!restriction) return true;
   const ctl = restriction.match(CONTROLLER_SUFFIX);
@@ -69,7 +107,7 @@ export function auraEnchantAllows(aura: any, target: any): boolean {
     // Only the words before a qualifier clause ("creature with power 2 or less") are checked.
     const words = alt.split(/\s+(?:with|that|without|of)\b/)[0].split(/\s+/).filter((w) => w && w !== 'a' && w !== 'an');
     for (const word of words) {
-      const matched = wordMatches(target, word);
+      const matched = wordMatches(target, word, ctx);
       if (matched === false) return false;
     }
     return true;
@@ -96,7 +134,7 @@ function protectedFrom(target: any, attachment: any): boolean {
 }
 
 /** CR 701.3b: false when the attachment can't legally be attached to the target permanent. */
-export function canPermanentLegallyAttachTo(attachment: any, target: any): boolean {
+export function canPermanentLegallyAttachTo(attachment: any, target: any, ctx?: AuraEnchantContext): boolean {
   if (!attachment || !target) return false;
   const attachmentId = String(attachment?.id ?? '').trim();
   if (attachmentId && attachmentId === String(target?.id ?? '').trim()) return false;
@@ -108,7 +146,7 @@ export function canPermanentLegallyAttachTo(attachment: any, target: any): boole
   const isFortification = /\bfortification\b/.test(attachmentTypes);
   if (!isAura && !isEquipment && !isFortification) return true;
   if (protectedFrom(target, attachment)) return false;
-  if (isAura) return auraEnchantAllows(attachment, target);
+  if (isAura) return auraEnchantAllows(attachment, target, ctx);
   if (isEquipment) {
     if (isExecutorCreature(attachment) && !/\breconfigure\b/.test(oracleTextLower(attachment))) return false;
     return isExecutorCreature(target);

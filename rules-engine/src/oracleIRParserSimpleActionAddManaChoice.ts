@@ -35,7 +35,7 @@ export function tryParseSimpleActionAddManaChoiceClauses(args: SimpleActionClaus
     }
 
     const addAnyColorMana = clause.match(
-      new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+(?:an\\s+additional\\s+)?(?:a|an|1|one)\\s+mana\\s+of\\s+any\\s+(?:one\\s+)?color\\s*$`, 'i')
+      new RegExp(`^${PLAYER_SUBJECT_PREFIX}adds?\\s+(?:an\\s+additional\\s+)?(?:a|an|1|one)\\s+mana\\s+of\\s+any\\s+(?:one\\s+)?color(?:\\s+(?:they|that\\s+player)\\s+chooses?)?\\s*$`, 'i')
     );
     if (addAnyColorMana) {
       return withMeta({

@@ -446,7 +446,7 @@ describe('Mindbreak Trap stack targeting', () => {
         oracle_text: mindbreakOracle,
       },
     };
-    expect(shouldFizzleStackSpellForMissingTargets(state, item, 'p1')).toBe(false);
+    expect(shouldFizzleStackSpellForMissingTargets(state, item, item.card, 'p1')).toBe(false);
   });
 });
 

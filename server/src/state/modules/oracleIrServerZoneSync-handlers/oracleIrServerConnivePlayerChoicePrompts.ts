@@ -24,6 +24,9 @@ import {
 } from '../../../../../rules-engine/src/oracleIRExecutorPlayerStepHandlers.js';
 import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
+import { buildGenericPlayerChoicePrompt } from './oracleIrServerGenericPlayerChoicePrompts.js';
+import { queueChooseCardNamePromptsFromOracleIRResult } from './oracleIrServerChooseCardNamePrompts.js';
+import { queueUnlessActionCostPromptsFromOracleIRResult } from './oracleIrServerUnlessActionCostPrompts.js';
 import {
   attachOracleIrResumeMetadata,
   findSkippedOracleStep,
@@ -333,6 +336,8 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
   const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
   const sourceId = String(params.sourceId || '').trim() || undefined;
   const queuedKeys = new Set<string>();
+  queueChooseCardNamePromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
+  queueUnlessActionCostPromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
 
   for (const gap of result.automationGaps || []) {
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
@@ -429,6 +434,11 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
     const prompt = buildPlayerChoicePrompt(
       step,
       { controller: params.controller, sourceName, sourceId },
+    ) || buildGenericPlayerChoicePrompt(
+      state,
+      step,
+      { controller: params.controller, sourceName, sourceId },
+      result.pendingContinuationSteps,
     );
     if (!prompt) continue;
 

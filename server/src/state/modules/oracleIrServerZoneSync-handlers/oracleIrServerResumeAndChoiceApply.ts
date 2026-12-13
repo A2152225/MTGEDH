@@ -898,6 +898,12 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       lifeRedistributionByPlayerId[normalizedId] = Math.max(0, Math.floor(amount));
     }
     selectorContext = { lifeRedistributionByPlayerId };
+  } else if (step?.oracleIrChosenPlayerChoice === true) {
+    // "Choose a player": the chosen player is "that player" (bound as targetPlayerId below).
+    if (!selectionIds[0]) return null;
+    selectorContext = { chosenPlayerId: String(selectionIds[0]).trim() };
+    // maybeResumeOracleIRStepsAfterResolution reads oracleIrTargetPlayerId for the remaining steps.
+    step.oracleIrTargetPlayerId = String(selectionIds[0]).trim();
   } else if (firstStep?.kind === 'player_choice' || playerChoiceKind) {
     const choiceId = selectionIds[0] || '';
     if (!choiceId) {
@@ -911,6 +917,12 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
         return null;
       }
       selectorContext = { chosenOddEven: normalized };
+    } else if (playerChoiceKind === 'chosen_card_type') {
+      selectorContext = { chosenCardType: choiceId.toLowerCase() };
+    } else if (playerChoiceKind === 'chosen_keyword') {
+      selectorContext = { chosenKeyword: choiceId.toLowerCase() };
+    } else if (playerChoiceKind === 'chosen_basic_land_type') {
+      selectorContext = { chosenBasicLandType: choiceId.toLowerCase() };
     } else if (playerChoiceKind === 'card_type' || (firstStep as any)?.choice === 'card_type') {
       selectorContext = { chosenCreatureType: choiceId };
     } else if (selectionIds.length > 0) {
@@ -936,9 +948,11 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     sourceId: String(step?.oracleIrSourceId || step?.sourceId || '').trim() || undefined,
     sourceName: String(step?.oracleIrSourceName || step?.sourceName || '').trim() || undefined,
     steps: choiceSteps,
-    ...(String(step?.oracleIrTargetPlayerId || '').trim()
-      ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
-      : {}),
+    ...(step?.oracleIrChosenPlayerChoice === true && selectionIds[0]
+      ? { targetPlayerId: String(selectionIds[0]).trim() as PlayerID }
+      : String(step?.oracleIrTargetPlayerId || '').trim()
+        ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
+        : {}),
     ...(chosenObjectIds ? { chosenObjectIds } : {}),
     ...(Object.keys(mergedSelectorContext).length > 0 ? { selectorContext: mergedSelectorContext } : {}),
     ...(Number.isFinite(Number(step?.oracleIrXValue)) ? { xValue: Number(step.oracleIrXValue) } : {}),

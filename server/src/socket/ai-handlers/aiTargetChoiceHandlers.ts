@@ -41,6 +41,8 @@ import { getPermanentCombatStats } from "./aiPermanentCombatStats.js";
 import { aiCostOptionsAwayFromLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
 import { classifyAuraPolarity, isAuraLikeSourceText } from "./aiAuraPolarity.js";
 import { cardForDamageChoiceScoring, ownCreatureDamageTargetScore, selfDamageIsWorthTaking } from "./aiDamageTargetPolicy.js";
+import { chooseAIChosenDamageSource } from "../../state/modules/oracleIrServerChosenSourcePrompt.js";
+import { matchSacrificeRequirementSlots } from "../interaction-handlers/sacrificeCostRequirementList.js";
 
 function getPermanentForTarget(game: any, target: TargetRef): any | null {
   if (target.kind !== 'permanent') return null;
@@ -627,6 +629,15 @@ export function chooseAITargetSelectionsForChoiceStep(
       const others = without(attachedId);
       if (others.length >= minTargets) validTargets = others;
     }
+    // A sacrifice cost with several requirements: offer one permanent per requirement.
+    if (Array.isArray(step?.sacrificeRequirementList) && step.sacrificeRequirementList.length > 0) {
+      const options = validTargets.map((option: any) => battlefield.find((entry: any) => String(entry?.id || '') === String(option?.id || ''))).filter(Boolean);
+      const slots = matchSacrificeRequirementSlots(options, { requirements: step.sacrificeRequirementList }, sourceId);
+      if (slots.every(Boolean)) {
+        const keep = new Set(slots);
+        validTargets = validTargets.filter((option: any) => keep.has(String(option?.id || '')));
+      }
+    }
   }
   const harmfulPlayerText = `${step?.abilityText || ''} ${step?.activatedAbilityText || ''} ${step?.description || ''}`;
   if (
@@ -726,6 +737,8 @@ export function chooseAITargetSelectionsForChoiceStep(
     try {
       const parsed = JSON.parse(choiceJson);
       const choiceSteps = Array.isArray(parsed) ? parsed : [];
+      const chosenSource = chooseAIChosenDamageSource(game, playerId, choiceSteps, validTargets);
+      if (chosenSource) return chosenSource;
       const sacrificeStep = choiceSteps.find((entry: any) => String(entry?.kind || '') === 'sacrifice');
       if (sacrificeStep) {
         const battlefield = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];

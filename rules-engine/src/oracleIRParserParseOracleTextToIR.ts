@@ -17,6 +17,7 @@ import {
 } from './oracleIRParserAbilityMerges';
 import { parseAbilityToIRAbility as parseAbilityToIRAbilityFromModule } from './oracleIRParserAbilityToIR';
 import { foldUnlessPaysMayPayOrFollowups, foldUnlessPaysTheyDoFollowups } from './oracleIRParserPostprocessUnlessPaysMayPayOrFollowups';
+import { foldOptionalCostIfYouDontAbilities } from './oracleIRParserPostprocessOptionalCostIfYouDont';
 import { expandChaosZoneTemplateAbilities } from './oracleIRParserChaosZoneTemplates';
 import { mergeRevealTopShareTypeMayCastAbilities } from './oracleIRParserRevealTopShareTypeMayCast';
 import {
@@ -241,6 +242,8 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   const normalizedOracleText = normalizeOracleText(oracleText);
   const needsGameplayPreNormalize = /\b(?:you may cast either half|that door unlocks on the battlefield)\b/i.test(normalizedOracleText)
     || /\(as a siege enters\b/i.test(normalizedOracleText)
+    // Role token reminder: its lines describe the Aura token, not effects of this spell.
+    || /\(if you control another role on it\b/i.test(normalizedOracleText)
     || /\([^)]*(?:this creature|this card|it's an artifact|it's an enchantment|it's an creature)\b[^)]*\)/i.test(normalizedOracleText)
     // Populate / keyword reminders bleed a fake create_token step if left in parens.
     || /\b(?:populate|proliferate|investigate|surveil|scry|connive)\b(?:\s+(?:\d+|x))?[\s.]*\(/i.test(normalizedOracleText);
@@ -307,6 +310,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = expandSimpleConditionalUnknownAbilities(abilities);
   abilities = foldUnlessPaysMayPayOrFollowups(abilities);
   abilities = foldUnlessPaysTheyDoFollowups(abilities);
+  abilities = foldOptionalCostIfYouDontAbilities(abilities);
   abilities = mergeKinshipRevealConditionalAbilities(abilities);
   abilities = expandCopySpellUnknownAbilities(abilities);
   abilities = mergeDanglingCopySpellAbilities(abilities);

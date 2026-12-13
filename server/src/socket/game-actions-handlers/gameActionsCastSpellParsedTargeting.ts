@@ -34,6 +34,8 @@ export function shouldPreferParsedTargetReqs(
   if (!targetReqs?.needsTargets) return false;
   if (targetReqs.groupedTargets) return true;
   if (targetReqs.perOpponent === true) return true;
+  // Adjective qualifiers ("that's black or red", nonbasic, enchanted) that the categorize SpellSpec drops.
+  if (targetReqs.targetQualifiers) return true;
   return Array.isArray(targetReqs.targetTypes)
     && targetReqs.targetTypes.some((targetType) => String(targetType || '').toLowerCase().startsWith('graveyard_'));
 }

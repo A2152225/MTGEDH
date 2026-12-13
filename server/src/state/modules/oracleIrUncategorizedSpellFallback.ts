@@ -21,6 +21,7 @@ import {
 } from './oracleIrStepWiring.js';
 import { isOracleIrExecutionHandled } from './oracleIrSpellExecution.js';
 import { debug, debugWarn } from '../../utils/debug.js';
+import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
 import { applyInstantSorceryGraveyardConditionalTokenRider } from './stackResolveSpellPostCategorizeRidersUtils.js';
 
 function isOptionalStep(step: OracleEffectStep): boolean {
@@ -290,6 +291,7 @@ export function applyOracleIRUncategorizedSpellFallback(
     };
     const resolvedExecutionCtx = {
       ...executionCtx,
+      ...(sourceObjectType !== 'ability' ? castAlternateCostContextFromStackItem(sourceItem) : {}),
       controllerId: caster,
       sourceName: spellName,
       sourceId: sourcePermanentId || sourceId,

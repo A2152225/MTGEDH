@@ -12,6 +12,7 @@ import { evaluateBattlefieldObjectCondition } from './oracleIRExecutorBattlefiel
 import { parseSimplePermanentTypeFromText } from './oracleIRExecutorBattlefieldParser';
 import { collectSacrificeChoiceBoundIds } from './oracleIRExecutorBattlefieldSacrificeChoiceBoundIds';
 import { sacrificeStepResult } from './oracleIRExecutorBattlefieldSacrificeStepResult';
+import { snapshotBattlefieldRemoval } from './oracleIRSnapshotFactory';
 import { planSacrificeChoices } from './oracleIRSacrificeChoiceSlots';
 import { createResolutionInputs } from './oracleIRResolutionSlots';
 import { isNamedSelfSacrificeReference } from './oracleIRExecutorBattlefieldStackExileHelpers';
@@ -154,6 +155,26 @@ export function evaluateUnlessSacrificesStep(
   };
 }
 
+// Special-case handlers return only the new state. Record what actually left the battlefield, frozen
+// before the removal, so "for each artifact sacrificed this way" and "that many" read the committed sacrifice.
+function withCommittedSacrificeSubjects(
+  ctx: OracleIRExecutionContext,
+  before: GameState,
+  result: BattlefieldStepHandlerResult,
+): BattlefieldStepHandlerResult {
+  const applied = result as any;
+  if (!applied?.applied || !applied.state || Array.isArray(applied.committedSubjects) || applied.skipLedgerFlush) return result;
+  const remaining = new Set(((applied.state.battlefield || []) as any[]).map((perm) => String(perm?.id || '').trim()));
+  const removed = ((before.battlefield || []) as BattlefieldPermanent[])
+    .filter((perm) => !remaining.has(String((perm as any)?.id || '').trim()));
+  if (removed.length === 0) return result;
+  return {
+    ...applied,
+    committedSubjects: snapshotBattlefieldRemoval(ctx, before, removed, 'sacrifice'),
+    ...(Array.isArray(applied.lastSacrificedPermanents) ? {} : { lastSacrificedPermanents: removed }),
+  };
+}
+
 // B39: Tajuru Preserver / Sigarda: opponents' effects can't make a protected player sacrifice.
 export function applySacrificeStep(
   state: GameState,
@@ -169,7 +190,7 @@ function applySacrificeStepUnprotected(
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
   const special = trySpecialSacrificeStep(state, step, ctx);
-  if (special) return special;
+  if (special) return withCommittedSacrificeSubjects(ctx, state, special);
 
   const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
   const enchantedSacrificeMatch = String(step.raw || '').match(

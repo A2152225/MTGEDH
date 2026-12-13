@@ -1,4 +1,5 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import {
   inferOracleIrTargetBinding,
@@ -183,6 +184,7 @@ function buildSpellIrContext(
         ? { wasBargained: (params.sourceItem as any).wasBargained as boolean }
         : {}),
       ...ratherThanPayCostContext(params),
+      ...castAlternateCostContextFromStackItem(params.sourceItem, params.effectiveCard || params.card),
       ...(params.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
       ...exiledCostCardsContext(params),
       ...oracleIrTargetBindingToBaseContext(targetBinding),

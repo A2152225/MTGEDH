@@ -9,6 +9,7 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
+import { exileSourceAndTopLibraryCardsFaceDown } from './oracleIRExecutorExileDiedSourceIt';
 import {
   collectBoundIds,
   exileBattlefieldPermanents,
@@ -32,55 +33,10 @@ export function tryApplyExilePileCounterAndTargetedStep(
 ): SpecialTargetStepResult | null {
   const raw = normalizeRaw(step);
   const target = normalizeTargetText(step);
-  if (/exile it and the top card of your library in a face-down pile/.test(raw)) {
-    const controllerId = String(ctx.controllerId || 'p1').trim() as PlayerID;
-    const sourceResult = exileSourceWithCounter(state, ctx, 'face_down');
-    let workingState = sourceResult.state;
-    const player = (workingState.players || []).find((entry: any) => String(entry?.id || '').trim() === controllerId) as any;
-    const library = Array.isArray(player?.library) ? [...player.library] : [];
-    const topCard =
-      library.length > 0
-        ? {
-            ...library[0],
-            id: String(library[0]?.id || 'exiled-top-1').trim(),
-            zone: 'exile',
-            faceDown: true,
-          }
-        : null;
-    if (topCard) {
-      workingState = {
-        ...(workingState as any),
-        players: (workingState.players || []).map((entry: any) =>
-          String(entry?.id || '').trim() === controllerId
-            ? {
-                ...entry,
-                library: library.slice(1),
-                exile: [...(Array.isArray(entry?.exile) ? entry.exile : []), topCard],
-              }
-            : entry
-        ) as any,
-      } as GameState;
-    }
-    const lastMovedCards = [
-      ...(Array.isArray(sourceResult.lastMovedCards) ? sourceResult.lastMovedCards : []),
-      ...(topCard ? [topCard] : []),
-    ];
-    return {
-      applied: true,
-      state: workingState,
-      log: [
-        ...(Array.isArray(sourceResult.log) ? sourceResult.log : []),
-        ...(topCard ? ['Exiled top library card face down'] : []),
-      ],
-      ...(lastMovedCards.length > 0
-        ? { lastMovedCards, lastExiledCards: lastMovedCards, lastExiledCardCount: lastMovedCards.length }
-        : {}),
-    };
-  }
-
-  if (/exile it and the top six cards of your library in a face-down pile/.test(raw)) {
-    const next = millToExile(state, String(ctx.controllerId || 'p1').trim() as PlayerID, 6, true);
-    return exileSourceWithCounter(next, ctx, 'face_down');
+  const sourceAndTopPile = raw.match(/exile it and the top (card|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:cards )?of your library in a face-down pile/);
+  if (sourceAndTopPile) {
+    const words: Record<string, number> = { card: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    return exileSourceAndTopLibraryCardsFaceDown(state, ctx, words[sourceAndTopPile[1]] ?? (Number(sourceAndTopPile[1]) || 0)) as SpecialTargetStepResult;
   }
 
   if (/face-down pile/.test(raw) || /face down pile/.test(raw)) {

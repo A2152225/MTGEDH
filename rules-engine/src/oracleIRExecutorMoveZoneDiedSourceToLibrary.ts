@@ -2,6 +2,8 @@
 // which has already left the battlefield for a graveyard ("When this creature dies, shuffle it into
 // its owner's library" / "put it on top of / on the bottom of / fifth from the top of its owner's
 // library", "return it to its owner's hand"). CR 400.3: the card goes to its OWNER's zone.
+// Also "him"/"her" (The Spot: "put him on the bottom of his owner's library") and "your library" when the
+// controller owns the card (Enigma Sphinx: "put it into your library third from the top").
 // Public entry symbol: tryApplyMoveZoneDiedSourceItToLibraryOrHand.
 
 import type { GameState, PlayerID } from '../../shared/src';
@@ -26,7 +28,7 @@ function nthFromTopDepth(step: Extract<OracleEffectStep, { kind: 'move_zone' }>)
   return match ? ORDINALS[match[1]] ?? null : null;
 }
 
-function otherCardIsBound(ctx: OracleIRExecutionContext, sourceId: string): boolean {
+export function sourceItHasOtherBoundCard(ctx: OracleIRExecutionContext, sourceId: string): boolean {
   const ids = [
     ...(Array.isArray((ctx as any).chosenObjectIds) ? (ctx as any).chosenObjectIds : []),
     (ctx as any).targetPermanentId,
@@ -44,12 +46,13 @@ export function tryApplyMoveZoneDiedSourceItToLibraryOrHand(
 ): MoveZoneStepHandlerResult | undefined {
   if (step.to !== 'library' && step.to !== 'hand') return undefined;
   const whatText = String((step.what as any)?.text || (step.what as any)?.raw || '').trim().toLowerCase();
-  if (whatText !== 'it') return undefined;
+  if (!/^(?:it|him|her)$/.test(whatText)) return undefined;
   const toRaw = String((step as any).toRaw || '').toLowerCase();
-  // Only the owner's zone wording; "your library" / "your hand" is a different instruction.
-  if (!/\b(?:its|their) owner(?:'s|s'|\u2019s)\b/.test(toRaw)) return undefined;
+  // The owner's zone, or "your library" / "your hand" when the controller is that owner (checked below).
+  const ownerWording = /\b(?:its|their|his|her) owner(?:'s|s'|\u2019s)\b/.test(toRaw);
+  if (!ownerWording && !/\byour (?:library|hand)\b/.test(toRaw)) return undefined;
   const sourceId = String(ctx.sourceId || '').trim();
-  if (!sourceId || otherCardIsBound(ctx, sourceId)) return undefined;
+  if (!sourceId || sourceItHasOtherBoundCard(ctx, sourceId)) return undefined;
   // Still on the battlefield: the ordinary battlefield path owns it.
   if (((state.battlefield || []) as any[]).some((perm: any) =>
     String(perm?.id || '').trim() === sourceId || String(perm?.card?.id || '').trim() === sourceId)) {
@@ -57,6 +60,7 @@ export function tryApplyMoveZoneDiedSourceItToLibraryOrHand(
   }
   const location = findBoundSourceCardZoneLocation(state, sourceId, undefined, ['graveyard']);
   if (!location || location.zone !== 'graveyard') return undefined;
+  if (!ownerWording && String(location.playerId) !== String(ctx.controllerId || '').trim()) return undefined;
 
   const ownerId = location.playerId as PlayerID;
   const zones = (state as any).zones && typeof (state as any).zones === 'object' ? (state as any).zones : undefined;

@@ -41,6 +41,7 @@ import {
   resolveOneOfThemCandidateCardIds,
 } from './oracleIRExecutorMoveZoneContextualCardResolvers';
 import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders';
+import { shuffleLibrariesAfterShuffleIntoMove } from './oracleIRExecutorMoveZoneShuffleAfterLibraryMove';
 
 /** "that player's graveyard" is the owner of the card just put onto the battlefield. */
 function graveyardOwnerForThatPlayer(
@@ -281,7 +282,7 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
       };
     }
 
-    return finalizeAppliedResult(result);
+    return finalizeAppliedResult(shuffleLibrariesAfterShuffleIntoMove(result, step, [targetObjectId]));
   }
 
   if (sourceCardZone) {
@@ -357,7 +358,7 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
       };
     }
 
-    return finalizeAppliedResult(result);
+    return finalizeAppliedResult(shuffleLibrariesAfterShuffleIntoMove(result, step, [sourceCardZone.cardId]));
   }
 
   if (parsedTargetPlayerGy) {

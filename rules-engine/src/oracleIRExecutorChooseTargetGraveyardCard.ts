@@ -9,10 +9,10 @@ function isPermanentCardType(typeLine: string): boolean {
   return ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'].some((type) => typeLine.includes(type));
 }
 
-function graveyardOf(state: any, playerId: string): any[] {
+function graveyardOf(state: any, playerId: string, zone: 'graveyard' | 'exile' = 'graveyard'): any[] {
   const player = ((state?.players || []) as any[]).find((entry) => String(entry?.id || '') === playerId);
-  const fromPlayer = Array.isArray(player?.graveyard) ? player.graveyard : [];
-  const fromZones = Array.isArray(state?.zones?.[playerId]?.graveyard) ? state.zones[playerId].graveyard : [];
+  const fromPlayer = Array.isArray(player?.[zone]) ? player[zone] : [];
+  const fromZones = Array.isArray(state?.zones?.[playerId]?.[zone]) ? state.zones[playerId][zone] : [];
   if (fromPlayer.length === 0) return fromZones;
   if (fromZones.length === 0) return fromPlayer;
   const seen = new Set(fromPlayer.map((card: any) => String(card?.id || '').trim()));
@@ -41,15 +41,17 @@ export function pickBoundGraveyardCardTargetIds(
   boundIds: readonly string[],
 ): string[] | null {
   const text = String(targetText || '').toLowerCase();
-  if (!/\bcards?\b[^.]*\bgraveyards?\b/.test(text)) return null;
-  const yoursOnly = /\byour graveyard\b/.test(text);
+  // "choose target face-up exiled card" (Riftsweeper) / "target card in exile": the same binding over exile.
+  const zone: 'graveyard' | 'exile' = /\bexiled cards?\b|\bcards?\b[^.]*\b(?:in|from) exile\b/.test(text) ? 'exile' : 'graveyard';
+  if (zone === 'graveyard' && !/\bcards?\b[^.]*\bgraveyards?\b/.test(text)) return null;
+  const yoursOnly = zone === 'graveyard' && /\byour graveyard\b/.test(text);
   const typeMatch = text.match(/\btarget\s+([a-z]+)\s+cards?\b/);
   const requiredType = typeMatch && typeMatch[1] !== 'a' ? typeMatch[1] : '';
   const owners = yoursOnly && controllerId ? [controllerId] : playerIds(state);
   const legal: string[] = [];
   for (const id of boundIds) {
     for (const ownerId of owners) {
-      const card = graveyardOf(state, ownerId).find((entry: any) => String(entry?.id || '').trim() === id);
+      const card = graveyardOf(state, ownerId, zone).find((entry: any) => String(entry?.id || '').trim() === id);
       if (!card) continue;
       const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
       if (!cardMatchesRequiredType(typeLine, requiredType)) continue;

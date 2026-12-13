@@ -252,13 +252,16 @@ export function tryEvaluateConditionalKicked(
   }
 
   {
-    const youDoNotControlMatch = normalizedRaw.match(/^you (?:don't|do not) control (?:a|an|one or more)\s+(.+)$/i);
+    // "another" / "any other" leaves out the source itself ("unless you control another Pirate").
+    const youDoNotControlMatch = normalizedRaw.match(/^you (?:don't|do not) control (a|an|one or more|another|any other)\s+(.+)$/i);
     if (youDoNotControlMatch) {
-      const descriptor = String(youDoNotControlMatch[1] || '').trim();
+      const descriptor = String(youDoNotControlMatch[2] || '').trim();
+      const excludeId = /^(?:another|any other)$/i.test(String(youDoNotControlMatch[1] || '')) ? String((ctx as any)?.sourceId || '').trim() : '';
       const battlefield = getProcessedBattlefield(nextState) as any[];
       return !battlefield.some(
         (perm: any) =>
           String(perm?.controller || '').trim() === controllerId &&
+          (!excludeId || String(perm?.id || '').trim() !== excludeId) &&
           battlefieldObjectMatchesDescriptor(perm, descriptor)
       );
     }

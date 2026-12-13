@@ -13,6 +13,7 @@ import { getStackItems } from './stackOperations';
 import { tryApplySeatDirectionNonlandControlRotation } from './oracleIRExecutorLoyaltyDirectionGainControl';
 import { allocateTimestamp } from './permanentTimestamps';
 import { readCharacteristicNumber } from './oracleIRExecutorBattlefieldCharacteristicNumber';
+import { tryApplyMassGainControlStep } from './oracleIRExecutorMassGainControl';
 
 type StepApplyResult = {
   readonly applied: true;
@@ -722,6 +723,10 @@ export function applyGainControlStep(
       reason: 'impossible_action',
     };
   }
+
+  // "Gain control of all nonland permanents" / "... of them" after a mass step: every matching permanent.
+  const massControl = tryApplyMassGainControlStep(state, step, ctx, applyGainControlStep);
+  if (massControl) return massControl;
 
   // "This permanent/creature" is the source, never a bound creature target.
   // Humble Defector's only target is an opponent player.

@@ -43,6 +43,7 @@ import {
 } from './oracleIRExecutorPlayerStepHandlers';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
 import { pickBoundGraveyardCardTargetIds } from './oracleIRExecutorChooseTargetGraveyardCard';
+import { parseChosenTypeOrKeywordChoice } from './oracleIRExecutorChosenCardTypeText';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -319,6 +320,29 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
             break;
           }
 
+          // "Choose a permanent type" / "Choose hexproof or indestructible" answered by the server: later steps
+          // were rewritten with the answer (oracleIRExecutorChosenCardTypeText).
+          const typeOrKeywordChoice = parseChosenTypeOrKeywordChoice(step.raw);
+          const chosenTypeOrKeyword = typeOrKeywordChoice?.kind === 'card_type'
+            ? String((currentCtx.selectorContext as any)?.chosenCardType || '').trim()
+            : typeOrKeywordChoice?.kind === 'keyword'
+              ? String((currentCtx.selectorContext as any)?.chosenKeyword || '').trim()
+              : '';
+          if (chosenTypeOrKeyword) {
+            setLastStepOutcome(step, 'applied');
+            log.push(`Chose ${chosenTypeOrKeyword}`);
+            appliedSteps.push(step);
+            break;
+          }
+          // "Choose a player" answered by the server: "that player" reads targetPlayerId (Spectral Searchlight).
+          const chosenPlayerId = String((currentCtx.selectorContext as any)?.chosenPlayerId || '').trim();
+          if (chosenPlayerId && /^choose (?:a|an|another|one) (?:player|opponent)\.?$/i.test(String(step.raw || '').trim())) {
+            currentCtx = { ...currentCtx, targetPlayerId: chosenPlayerId as any };
+            setLastStepOutcome(step, 'applied');
+            log.push(`Chose player ${chosenPlayerId}`);
+            appliedSteps.push(step);
+            break;
+          }
           const chosenObjectIds = Array.isArray(currentCtx.selectorContext?.chosenObjectIds)
             ? currentCtx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
             : [];

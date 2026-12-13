@@ -223,6 +223,26 @@ export function readSelectedModeIdsForBinding(
   return normalizeChoiceResponseSelections(response);
 }
 
+// A "sacrifice ..." target_selection only names what the sacrifice step consumes. Once that step has
+// sacrificed the selected permanents, the selection must not replace the chosen objects later clauses
+// refer to ("choose target artifact card in your graveyard. You may sacrifice an artifact. If you do,
+// return the chosen card to the battlefield").
+function isSpentSacrificeSelection(
+  runtime: EffectProgramRuntime<GameState>,
+  step: { readonly choiceRequest?: { readonly payload?: unknown } },
+  selections: readonly string[]
+): boolean {
+  if (String((step.choiceRequest?.payload as any)?.oracleStepKind || '') !== 'sacrifice') return false;
+  const sacrificed = runtime.bindings[LAST_SACRIFICED_PERMANENTS_BINDING];
+  if (!Array.isArray(sacrificed) || sacrificed.length === 0 || selections.length === 0) return false;
+  const ids = new Set(
+    sacrificed
+      .flatMap((perm: any) => [String(perm?.id || '').trim(), String(perm?.card?.id || '').trim()])
+      .filter(Boolean)
+  );
+  return selections.every((id) => ids.has(String(id || '').trim()));
+}
+
 export function deriveOracleIRContextFromEffectProgramBindings(
   runtime: EffectProgramRuntime<GameState>
 ): DerivedOracleIRContextBindings | undefined {
@@ -254,6 +274,9 @@ export function deriveOracleIRContextFromEffectProgramBindings(
     }
 
     const selections = normalizeChoiceResponseSelections(response);
+    if (choiceType === ChoiceEventType.TARGET_SELECTION && isSpentSacrificeSelection(runtime, step, selections)) {
+      continue;
+    }
     if (choiceType === 'graveyard_selection') {
       selectorContext.chosenObjectIds = selections;
       selectorContext.graveyardUpToChoiceAnswered = true;

@@ -16,6 +16,7 @@ import { getHookFailureCounts, getHookFailures } from '../../../shared/src/hookF
 import { getRecentLogLines } from '../../src/utils/recentLogBuffer.js';
 import { seedSweepBoard, SWEEP_P1, SWEEP_P2, type SweepCard } from './sweepBoard.js';
 import { answerSweepStep } from './sweepResponder.js';
+import { isSeededStackItem } from './sweepStackTargetSpecs.js';
 import { takeSweepSnapshot, type SweepSnapshot } from './sweepSnapshot.js';
 
 export type SweepEmitted = { room?: string; event: string; payload: any };
@@ -187,6 +188,12 @@ function stackSignature(game: any): string {
   return stack.map((item: any) => String(item?.id ?? '?')).join('|');
 }
 
+/** True once nothing but sweep-seeded stack items is left: the swept card's spell, triggers and copies all resolved. */
+function onlySeededOnStack(game: any): boolean {
+  const stack = Array.isArray(game?.state?.stack) ? game.state.stack : [];
+  return stack.every((item: any) => isSeededStackItem(item));
+}
+
 export type SweepSettle = {
   castPrompts: string[];
   resolvePrompts: string[];
@@ -229,7 +236,8 @@ export async function settleSweepTable(table: SweepTable, maxIterations = 120): 
       if (path === 'human' && !result.notes.includes(`human_fallback:${String(step.type)}`)) result.notes.push(`human_fallback:${String(step.type)}`);
       continue;
     }
-    if (stackSignature(table.game) === '') return result;
+    // Seeded "target spell / ability" objects stay below the swept card's own items and are never resolved.
+    if (onlySeededOnStack(table.game)) return result;
     if (!result.preResolve) result.preResolve = takeSweepSnapshot(table.game);
     const signature = stackSignature(table.game);
     const holder = String(table.game.state?.priority || SWEEP_P1);

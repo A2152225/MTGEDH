@@ -22,7 +22,8 @@ import { debug, debugError } from "../utils/debug.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "./util.js";
 import { continueCastFromGraveyardAbility } from "./interaction.js";
 import { attachActivationCostDiscardedCards } from "../state/modules/activationCostDiscardedCardEvidence.js";
-import { paySelfSourceActivationCost } from "./interaction-handlers/activationSelfSourceCost.js";
+import { payDeferredStepActivationCosts, paySelfSourceActivationCost } from "./interaction-handlers/activationSelfSourceCost.js";
+import { residualSelfCostLeftover } from "./interaction-handlers/activationResidualSelfCosts.js";
 import { applyStepActivationX, readActivationStepXValue, stripExtendedDiscardCostClauses } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
 import {
   battlefieldAbilityStackReplayEvidence,
@@ -291,7 +292,9 @@ export async function tryResumeDiscardActivationCosts(
         .replace(/\bsacrifice\s+(?:~|this\b)[^,]*/gi, (m: string) => (stepAny?.deferredSelfSourceCost === 'sacrifice' ? ' ' : m))
         .replace(/[\s,]+/g, ' ')
         .trim();
-      if (remainingNonManaCostText.length > 0) {
+      // Counter removals from the source carried on the discard step (Axiom Engraver).
+      const carriesCounterRemovals = Array.isArray(stepAny?.deferredCounterRemovals) && stepAny.deferredCounterRemovals.length > 0;
+      if ((carriesCounterRemovals ? residualSelfCostLeftover(remainingNonManaCostText) : remainingNonManaCostText).length > 0) {
         emitToPlayer(io, controllerId, 'error', {
           code: 'UNSUPPORTED_COST',
           message: `Unsupported activation cost (${remainingNonManaCostText}).`,
@@ -407,6 +410,7 @@ export async function tryResumeDiscardActivationCosts(
               exiledCardIdsFromHandForCost: exiledCardIdsFromHandForCost.length > 0 ? exiledCardIdsFromHandForCost : undefined,
               lifePaidForCost: lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
               deferredSelfSourceCost: stepAny?.deferredSelfSourceCost === 'sacrifice' ? 'sacrifice' : undefined,
+              ...(carriesCounterRemovals ? { deferredCounterRemovals: stepAny.deferredCounterRemovals.map((entry: any) => ({ ...entry })) } : {}),
             }
           : {
               type: ResolutionStepType.TARGET_SELECTION,
@@ -432,6 +436,7 @@ export async function tryResumeDiscardActivationCosts(
               exiledCardIdsFromHandForCost: exiledCardIdsFromHandForCost.length > 0 ? exiledCardIdsFromHandForCost : undefined,
               lifePaidForCost: lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
               deferredSelfSourceCost: stepAny?.deferredSelfSourceCost === 'sacrifice' ? 'sacrifice' : undefined,
+              ...(carriesCounterRemovals ? { deferredCounterRemovals: stepAny.deferredCounterRemovals.map((entry: any) => ({ ...entry })) } : {}),
             }) as any);
 
         try {
@@ -459,6 +464,18 @@ export async function tryResumeDiscardActivationCosts(
         return true;
       }
 
+      // Deferred counter removals from the source (no targets to choose first).
+      let removedCountersForCost: any[] | undefined;
+      if (carriesCounterRemovals) {
+        const holder: Record<string, any> = { deferredCounterRemovals: stepAny.deferredCounterRemovals };
+        const counterError = payDeferredStepActivationCosts(game, gameId, controllerId, permanentId, holder, cardName);
+        if (counterError) {
+          emitToPlayer(io, controllerId, 'error', counterError);
+          return true;
+        }
+        removedCountersForCost = holder.removedCountersForCost;
+      }
+
       // Deferred "Sacrifice this" from the discard cost (no targets to choose first).
       let selfSacrificeSnapshot: Record<string, any> | undefined;
       if (stepAny?.deferredSelfSourceCost === 'sacrifice') {
@@ -480,6 +497,7 @@ export async function tryResumeDiscardActivationCosts(
         description: abilityText,
         ...(readActivationStepXValue(stepAny) !== undefined ? { xValue: readActivationStepXValue(stepAny) } : null),
         ...(selfSacrificeSnapshot ? { sacrificedPermanents: [permanentId], lastSacrificedPermanents: [selfSacrificeSnapshot], sourceLastKnown: selfSacrificeSnapshot } : null),
+        ...(removedCountersForCost?.length ? { removedCountersForCost } : null),
       } as any;
       // The effect may ask about the card discarded as a cost ("If the discarded card was ...").
       attachActivationCostDiscardedCards(game.state, stackItem, controllerId, discardedCardIdsForCost);
@@ -502,6 +520,7 @@ export async function tryResumeDiscardActivationCosts(
             lifePaidForCost: lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
             sacrificedPermanents: selfSacrificeSnapshot ? [permanentId] : undefined,
             lastSacrificedPermanents: selfSacrificeSnapshot ? [selfSacrificeSnapshot] : undefined,
+            removedCountersForCost: removedCountersForCost?.length ? removedCountersForCost : undefined,
           });
         } catch {
           // ignore persistence failures

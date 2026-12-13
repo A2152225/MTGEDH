@@ -16,6 +16,7 @@ import { broadcastGame, getEffectivePower, getEffectiveToughness } from "../util
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
 import { queueCostStepAfterAbilityTargets } from "./activationCostStepAfterTargets.js";
 import { normalizeCreatureTypeWord } from "../../../../shared/src/creatureTypes.js";
+import { tapOtherCostTypeAlternatives } from "./activationTapOtherCostTypes.js";
 
 export async function tryHandleActivateCostPromptTapBlight(
   ctx: ActivateBattlefieldAbilityContext,
@@ -110,7 +111,8 @@ export async function tryHandleActivateCostPromptTapBlight(
           }
         }
 
-        const mustBeOther = Boolean(tapOtherMatch[1]);
+        // "... you control other than this creature" (Impelled Giant) excludes the source like "another".
+        const mustBeOther = Boolean(tapOtherMatch[1]) || /\byou\s+control\s+other\s+than\s+(?:this|~)\b/i.test(costLower);
         const rawCount = String(tapOtherMatch[2] || '').trim();
         // "Tap X untapped tokens you control" (Hazel of the Rootbloom): X is how many the player taps.
         const isVariableTapX = rawCount.toLowerCase() === 'x';
@@ -229,7 +231,7 @@ export async function tryHandleActivateCostPromptTapBlight(
           .replace(/\{[^}]+\}/g, ' ')
           .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
           .replace(
-            /\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\b/gi,
+            /\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?(?:\s+other\s+than\s+(?:this|~)(?:\s+[a-z]+)?)?\b/gi,
             ' '
           )
           .replace(/[\s,]+/g, ' ')
@@ -244,6 +246,8 @@ export async function tryHandleActivateCostPromptTapBlight(
         }
 
         // Derive a simple type filter for TAP_UNTAP_TARGET.
+        // "artifact or creature", "legendary permanent", "red creature": one types entry per alternative.
+        const tapOtherAlternatives = tapOtherCostTypeAlternatives(baseTypePhrase);
         const ignored = new Set(['legendary', 'snow', 'basic', 'nonbasic']);
         const words = baseTypePhrase
           .toLowerCase()
@@ -279,7 +283,11 @@ export async function tryHandleActivateCostPromptTapBlight(
           typesFilter.push(...subtypesFilter);
         }
 
-        const requireAllTypes = typesFilter.length > 1;
+        if (tapOtherAlternatives) {
+          typesFilter.splice(0, typesFilter.length, ...tapOtherAlternatives);
+          subtypesFilter.length = 0;
+        }
+        const requireAllTypes = tapOtherAlternatives ? false : typesFilter.length > 1;
 
         if (typesFilter.length < 1 && subtypesFilter.length < 1) {
           socket.emit('error', {

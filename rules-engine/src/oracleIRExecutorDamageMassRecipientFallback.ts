@@ -90,6 +90,37 @@ function resolveRecipientPart(
   return null;
 }
 
+/**
+ * "target player and each creature that player controls" / "target player and each creature and planeswalker they
+ * control" (Chandra, Flame's Fury; Chandra, Bold Pyromancer): the chosen player plus their permanents of the listed
+ * card types.
+ */
+function resolveTargetPlayerAndTheirPermanents(
+  state: GameState,
+  targetText: string,
+  ctx: OracleIRExecutionContext
+): Recipients | null {
+  const match = targetText
+    .replace(/\u2019/g, "'")
+    .toLowerCase()
+    .match(/^target (?:player|opponent) and each ([a-z]+(?:(?:,| and| or)+ (?:each )?[a-z]+)*) (?:that player|they) controls?$/);
+  if (!match) return null;
+  const typeWords = String(match[1]).split(/,|\band\b|\bor\b|\beach\b/).map((w) => w.trim()).filter(Boolean);
+  const known = new Set(['creature', 'planeswalker', 'artifact', 'enchantment', 'land', 'battle', 'permanent']);
+  if (typeWords.length === 0 || typeWords.some((w) => !known.has(w))) return null;
+  const playerId = String(ctx.targetPlayerId || (ctx.selectorContext as any)?.targetPlayerId || '').trim();
+  if (!playerId || !playerIdSet(state).has(playerId)) return null;
+  const permanentIds = ((state.battlefield || []) as any[])
+    .filter((perm) => String(perm?.controller || '').trim() === playerId)
+    .filter((perm) => {
+      const typeLine = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
+      return typeWords.some((w) => w === 'permanent' || new RegExp('\\b' + w + '\\b').test(typeLine));
+    })
+    .map((perm) => String(perm?.id || '').trim())
+    .filter(Boolean);
+  return { playerIds: [playerId], permanentIds };
+}
+
 export function tryApplyForEachPlayerAndTheirCreaturesDamage(args: {
   readonly state: GameState;
   readonly step: DealDamageStep;
@@ -165,11 +196,13 @@ export function tryApplyMassDamageRecipients(args: {
   const { state, step, ctx, applyBoundTarget } = args;
   if ((step.target as any)?.kind !== 'raw') return null;
   let targetText = String((step.target as any).text || '').replace(/\s+/g, ' ').trim();
-  if (!targetText || /\btarget\b/i.test(targetText)) return null;
+  if (!targetText) return null;
+  const targetPlayerAndTheirs = resolveTargetPlayerAndTheirPermanents(state, targetText, ctx);
+  if (!targetPlayerAndTheirs && /\btarget\b/i.test(targetText)) return null;
 
   let lifeGain = 0;
   const gainMatch = targetText.match(/^(.*?)\s+and you gain (\d+) life$/i);
-  if (gainMatch) {
+  if (gainMatch && !targetPlayerAndTheirs) {
     lifeGain = Number(gainMatch[2]);
     targetText = String(gainMatch[1]).trim();
   }
@@ -181,9 +214,9 @@ export function tryApplyMassDamageRecipients(args: {
     .filter(Boolean);
   if (parts.length === 0) return null;
 
-  const playerIds: string[] = [];
-  const permanentIds: string[] = [];
-  for (const part of parts) {
+  const playerIds: string[] = [...(targetPlayerAndTheirs?.playerIds || [])];
+  const permanentIds: string[] = [...(targetPlayerAndTheirs?.permanentIds || [])];
+  for (const part of targetPlayerAndTheirs ? [] : parts) {
     const recipients = resolveRecipientPart(state, part, ctx);
     if (!recipients) return null;
     playerIds.push(...recipients.playerIds);

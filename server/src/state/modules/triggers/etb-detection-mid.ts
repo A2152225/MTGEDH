@@ -75,7 +75,8 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
       }
     }
 
-    const ifYouDoContinuationMatch = remainder.match(/^[.?!]\s*(if\s+you\s+do,\s+[^.?!]+(?:[.?!]|$))/i);
+    // A quoted granted ability is part of the sentence (Thief of Existence, Indoctrination Attendant).
+    const ifYouDoContinuationMatch = remainder.match(/^[.?!]\s*(if\s+you\s+do,\s+(?:[^.?!"\u201c]|["\u201c][^"\u201d]*["\u201d])+(?:[.?!]|$))/i);
     if (ifYouDoContinuationMatch) {
       const continuation = String(ifYouDoContinuationMatch[1] || '').trim().replace(/[.?!]\s*$/, '');
       // The extracted effect already ends with this sentence, including its period.

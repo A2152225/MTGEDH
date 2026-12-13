@@ -270,7 +270,15 @@ export function applyScheduleDelayedBattlefieldActionStep(
     return contextual.plural ? matches : matches.slice(0, 1);
   };
 
-  if (namedSelfReference || parsed?.mode === 'self') {
+  // "Sacrifice it" after "target creature ..." means that target, not this source (Fatal Frenzy).
+  const pronounTarget = /^it$/i.test(String((step.object as any)?.text || '').trim())
+    ? contextualTargetIds
+      .map(id => battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === id))
+      .find((perm): perm is BattlefieldPermanent => Boolean(perm) && String((perm as any).id) !== sourceId && players.includes((perm as any).controller))
+    : undefined;
+  if (pronounTarget) {
+    toSchedule.push(pronounTarget);
+  } else if (namedSelfReference || parsed?.mode === 'self') {
     const selfPermanent = sourceId
       ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === sourceId)
       : undefined;

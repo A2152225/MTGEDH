@@ -80,6 +80,9 @@ function findSnapshotById(snapshots: readonly any[], id: string): any | null {
     if (normalizeId((snapshot as any)?.id) === normalizedId) return snapshot;
     // Countered spells are remembered by the stack id, while the moved card keeps its card id.
     if (normalizeId((snapshot as any)?.counteredStackItemId) === normalizedId) return snapshot;
+    // A permanent that left the battlefield is remembered by its card id; its snapshot keeps the permanent id
+    // (CR 608.2h last known information: "destroy target land. Its controller searches ...").
+    if (normalizeId((snapshot as any)?.permanentId) === normalizedId || normalizeId((snapshot as any)?.sourcePermanentId) === normalizedId) return snapshot;
   }
   return null;
 }
@@ -221,6 +224,26 @@ export function resolveReferencedObjectPlayerIds(
 
   const boundPlayerId = normalizeId(ctx.selectorContext?.targetPlayerId) || normalizeId(ctx.targetPlayerId);
   if (boundPlayerId && allPlayerIds.has(boundPlayerId)) return [boundPlayerId as PlayerID];
+
+  // No chosen, targeted or moved object: "its" refers to the source itself ("When this creature dies, ... its
+  // owner draws", Oft-Nabbed Goat). A card that left the battlefield is found in its owner's zone.
+  const sourceLki = (ctx as any).sourceLastKnownPermanent;
+  const fromSourceLki = sourceLki && typeof sourceLki === 'object' ? getPlayerIdFromObject(sourceLki, role) : '';
+  if (fromSourceLki && allPlayerIds.has(fromSourceLki)) return [fromSourceLki as PlayerID];
+  const sourceId = normalizeId((ctx as any).sourceId);
+  if (sourceId) {
+    const permanent = (state.battlefield || []).find((entry: any) => normalizeId(entry?.id) === sourceId) as any;
+    const fromPermanent = permanent ? getPlayerIdFromObject(permanent, role) : '';
+    if (fromPermanent && allPlayerIds.has(fromPermanent)) return [fromPermanent as PlayerID];
+    for (const player of state.players || []) {
+      const playerId = normalizeId((player as any)?.id);
+      if (!playerId) continue;
+      for (const zone of ['graveyard', 'exile', 'hand', 'library'] as const) {
+        const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
+        if (cards.some((card: any) => normalizeId(card?.id) === sourceId)) return [playerId as PlayerID];
+      }
+    }
+  }
 
   return [];
 }

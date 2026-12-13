@@ -85,7 +85,7 @@ export function stampMissingTargetMetadataAfterOptionalAccept(
   if (hasAnyChosenTarget(item)) return false;
 
   const effectText = String(item.effect || item.description || options.description || '').trim();
-  if (!effectText || !/\btarget\b/i.test(effectText)) return false;
+  if (!effectText || !/\btargets?\b/i.test(effectText)) return false;
   if (isModalChooseModesEffectText(effectText)) return false;
 
   const metadata = inferTriggeredAbilityTargetMetadata(effectText, {

@@ -42,6 +42,8 @@ export function normalizeAdditionalCostTypeFilter(raw: string | null | undefined
   let filter = String(raw || '').toLowerCase().trim();
   if (!filter) return '';
   filter = filter.replace(/\s+or\s+pay\s+(\{[^}]+\}|\d+\s+life).*$/i, '').trim();
+  // "sacrifice a creature or sacrifice a modified creature" (Lethal Throwdown): either option pays the cost.
+  filter = filter.replace(/\bor\s+sacrifice\s+(?:a|an|one)\s+/gi, 'or ').trim();
   filter = filter.replace(/\s+(?:permanent|permanents|card|cards)\.?$/i, '').trim();
   return filter;
 }
@@ -75,6 +77,8 @@ function typeWords(typeLine: string | null | undefined): string[] {
 function tokenMatchesTypes(token: string, types: string[]): boolean {
   const normalized = String(token || '').toLowerCase().trim();
   if (!normalized) return true;
+  // "Sacrifice a permanent" (Angelic Purge): the bare noun is left once there is no type word before it.
+  if (/^(?:permanent|permanents|card|cards)$/.test(normalized)) return true;
   if (/^non-/.test(normalized) && normalized.length > 4) {
     return !types.includes(normalized.slice(4));
   }

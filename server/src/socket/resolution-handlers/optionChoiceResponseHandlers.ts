@@ -43,6 +43,7 @@ import { broadcastGame } from '../util.js';
 import { tryHandleBreathstealerPayOrDiscard } from "./breathstealerPayOrDiscardHandler.js";
 import { tryHandleSpellAdditionalCostOrPayChoice } from "../game-actions-handlers/spellAdditionalCostOrPayChoice.js";
 import { tryHandleReflexiveTapThenTargetChoice } from "./reflexiveTapThenTargetSelectionHandlers.js";
+import { tryHandleUnlessActionCostChoice } from "./unlessActionCostChoiceHandler.js";
 
 /** OPTION_CHOICE: dispatch the chosen prompt flag to the specialized handler. */
 /**
@@ -175,6 +176,9 @@ export async function handleOptionChoiceResponse(
     await handleMayAbilityResponse(io, game, gameId, step, response);
     return;
   }
+
+  // ===== SACRIFICE IT UNLESS YOU <ACTION COST> (return / discard / sacrifice / tap / exile) =====
+  if (await tryHandleUnlessActionCostChoice(io, game, gameId, step, response)) return;
 
   // ===== SACRIFICE UNLESS YOU PAY (legacy raw step compatibility) =====
   if (stepData?.sacrificeUnlessPayChoice === true) {

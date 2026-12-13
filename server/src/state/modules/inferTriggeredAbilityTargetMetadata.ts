@@ -131,8 +131,12 @@ export function effectTextHasInGraveyardTarget(effectText: string): boolean {
  */
 export function effectTextWithoutReflexiveFollowup(effectText: string): string {
   const text = String(effectText || '');
-  const cut = text.search(/\b(?:when|if) you (?:do(?: so)?|discard\b[\s\S]{0,240}?\bthis way)\b/i);
-  return cut >= 0 ? text.slice(0, cut).trim() : text;
+  // "If you do, ... target ..." is not reflexive: its targets are chosen as the trigger goes on the stack
+  // (CR 603.3d; Squealing Devil). Only "when you do" and "... discard ... this way" follow-ups wait.
+  const cut = text.search(/\bwhen you do(?: so)?\b|\b(?:when|if) you discard\b[\s\S]{0,240}?\bthis way\b/i);
+  const kept = cut >= 0 ? text.slice(0, cut).trim() : text;
+  // A target inside a granted quoted ability belongs to that ability, not this one (Thief of Existence).
+  return kept.replace(/"[^"]*"/g, '""');
 }
 
 export function inferTriggeredAbilityTargetMetadata(effectText: string, context?: DynamicManaValueContext): {
@@ -201,7 +205,7 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
     targetFilterMaxManaValue = manaValueConstraint.targetFilterMaxManaValue;
 
     if (!Array.isArray(targetFilterExcludeTypes) || targetFilterExcludeTypes.length === 0) {
-      const nonSubtypeCreatureMatch = lower.match(/target\s+non-([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*)\s+creature\b/);
+      const nonSubtypeCreatureMatch = lower.match(/target\s+non-([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*?)\s+creature\b/);
       if (nonSubtypeCreatureMatch) {
         targetFilterTypes = ['creature'];
         targetFilterExcludeTypes = String(nonSubtypeCreatureMatch[1] || '')
@@ -292,7 +296,7 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       } else if (lower.includes('target battle card')) {
         targetFilterTypes = ['battle'];
       } else {
-        const nonSubtypeCreatureMatch = lower.match(/target\s+non-([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*)\s+creature\s+card/);
+        const nonSubtypeCreatureMatch = lower.match(/target\s+non-([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*?)\s+creature\s+card/);
         if (nonSubtypeCreatureMatch) {
           targetFilterTypes = ['creature'];
           targetFilterExcludeTypes = String(nonSubtypeCreatureMatch[1] || '')
@@ -405,6 +409,8 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
     else if (lower.includes('target nonland')) targetType = 'nonland permanent';
     else if (lower.includes('target noncreature')) targetType = 'noncreature permanent';
     else if (lower.includes('any target')) targetType = 'any';
+    // "divided as you choose among one, two, or three targets" (Gang of Devils): untyped counted targets are any targets.
+    else if (/\b(?:one or two|one, two, or three|one or more|any number of|up to (?:one|two|three|four|five|\d+)|two|three|four|five|x|\d+) (?:other )?targets\b/.test(lower)) targetType = 'any';
   }
 
   // Non-GY "up to N target" / "N target" counts (GY branch already sets these when applicable).

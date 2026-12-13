@@ -1,3 +1,4 @@
+import { resolveAnaphoricExilePermissionIds } from './oracleIRExecutorExilePermissionAnaphora';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -769,7 +770,8 @@ export function applyGrantExilePermissionStep(
   const sourceRef = String(ctx.sourceId || ctx.sourceName || '').trim();
   const sourceId = String(ctx.sourceId || '').trim();
   const selectorText = String((step.what as any)?.text || (step.what as any)?.raw || '').trim().toLowerCase();
-  const selfSelector = /^(?:this card|this spell|this permanent|this creature|it)$/.test(selectorText);
+  const anaphoricIds = resolveAnaphoricExilePermissionIds(selectorText, ctx, state);
+  const selfSelector = !anaphoricIds && /^(?:this card|this spell|this permanent|this creature|it)$/.test(selectorText);
 
   if (grantedPlayers.length === 0 || (step.linkedToSource && !sourceRef)) {
     return {
@@ -797,6 +799,8 @@ export function applyGrantExilePermissionStep(
         if (!matchesGrantedExileSelector(card, step.what)) return card;
       } else if (selfSelector) {
         if (!sourceId || cardId !== sourceId) return card;
+      } else if (anaphoricIds) {
+        if (!anaphoricIds.has(cardId)) return card;
       } else if (!matchesGrantedExileSelector(card, step.what)) {
         return card;
       }

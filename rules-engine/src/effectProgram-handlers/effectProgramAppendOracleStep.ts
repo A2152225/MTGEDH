@@ -19,6 +19,7 @@ import {
 } from './effectProgramGraveyardUpToReturnChoice.js';
 import { appendVillainousPerTargetModeSteps } from '../effectProgramAppendVillainousPerTargetMode';
 import { shouldSkipResolvedTargetInstruction } from '../effectProgramSkipResolvedTargetInstruction';
+import { appendConditionalElseBranch, conditionalElseSteps } from './effectProgramConditionalElse.js';
 import type {
   BuildEffectProgramFromOracleIRInput,
   EffectProgram,
@@ -109,6 +110,9 @@ function appendOracleStepToEffectProgram(args: {
     const condition = normalizeInterveningIfCondition(oracleStep.condition);
     const afterConditionalStepId = args.skipTargetStepId || `${baseId}:after-conditional`;
     const innerSteps = oracleStep.steps;
+    const elseSteps = condition ? conditionalElseSteps(oracleStep) : [];
+    const elseEntryId = elseSteps.length > 0 ? getFirstLoweredOracleStepId(baseId + ':else-0', elseSteps[0], steps) : undefined;
+    const thenExitId = elseEntryId ? baseId + ':then-done' : afterConditionalStepId;
 
     if (condition) {
       steps.push({
@@ -119,11 +123,12 @@ function appendOracleStepToEffectProgram(args: {
           && { thisWayAntecedentStepIndex: oracleStep.thisWayAntecedentStepIndex }),
         raw: oracleStep.raw,
         condition,
-        onFalse: { action: 'skip_to_step', stepId: afterConditionalStepId },
+        onFalse: { action: 'skip_to_step', stepId: elseEntryId || afterConditionalStepId },
         onUnknown: 'block',
       });
     }
 
+    const thenEntryId = innerSteps[0] ? getFirstLoweredOracleStepId(baseId + ':then-0', innerSteps[0], steps) : '';
     innerSteps.forEach((innerStep, innerIndex) => {
       const nextInnerStep = innerSteps[innerIndex + 1];
       const innerBaseId = `${baseId}:then-${innerIndex}`;
@@ -136,9 +141,19 @@ function appendOracleStepToEffectProgram(args: {
         baseId: innerBaseId,
         skipTargetStepId: nextInnerStep
           ? getFirstLoweredOracleStepId(`${baseId}:then-${innerIndex + 1}`, nextInnerStep, steps)
-          : afterConditionalStepId,
+          : thenExitId,
       });
     });
+    if (elseEntryId) {
+      appendConditionalElseBranch({
+        steps, oracleStep, elseSteps, clause, baseId, afterConditionalStepId, thenEntryId,
+        firstLoweredId: (id, step) => getFirstLoweredOracleStepId(id, step, steps),
+        append: (step, id, branchIndex, skipTargetStepId) => appendOracleStepToEffectProgram({
+          input, steps, oracleStep: step, clauseIndex, baseId: id, skipTargetStepId,
+          branchPath: [...(args.branchPath ?? []), branchIndex],
+        }),
+      });
+    }
 
     if (!args.skipTargetStepId) {
       steps.push({

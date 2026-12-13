@@ -34,5 +34,13 @@ export function normalizeSelfNameInActivationCost(costText: string, cardName: st
     const re = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(name)}(?![A-Za-z0-9])`, 'gi');
     out = out.replace(re, (_m, lead: string) => `${lead}~`);
   }
+  // "Remove three study counters from ~ and sacrifice it" (Grimoire of the Dead): "it" is the source.
+  out = out.replace(/\band\s+sacrifice\s+it\b/gi, ', Sacrifice ~');
+  // Shortened names (CR 201.5): "Remove six +1/+1 counters from Karlov" (Karlov of the Ghost Council), "from Rasputin".
+  const first = String(cardName || '').split('//')[0].trim().split(/[\s,]+/)[0] || '';
+  if (/^[A-Z][a-z'-]{2,}$/.test(first) && first !== String(cardName || '').trim() && !/^(?:The|And|For)$/.test(first)) {
+    const re = new RegExp(`(\\b(?:from|sacrifice|exile)\\s+)${escapeRegExp(first)}(?![A-Za-z0-9])`, 'gi');
+    out = out.replace(re, (_m, lead: string) => `${lead}~`);
+  }
   return out;
 }

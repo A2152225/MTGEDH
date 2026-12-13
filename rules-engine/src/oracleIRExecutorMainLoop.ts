@@ -1,6 +1,7 @@
 import type { GameState, PlayerID, BattlefieldPermanent, OracleAutomationGap } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import { isPerPlayerOptionalOracleStep } from './oracleIRPerPlayerOptional';
+import { isExplicitEmptyAntecedentFollowup } from './oracleIRExecutorExplicitEmptyAntecedent';
 import { collectReplayMutationsFromAppliedStep, mergeReplayMutations, type OracleIRReplayMutation } from './oracleIRReplayMutations';
 import { collectDepartureReplayMutations } from './oracleIRReplayBattlefieldDepartures';
 import { snapshotZonesBeforeStep, type ZonesBeforeStep } from './oracleIRReplayZoneDepartures';
@@ -41,6 +42,7 @@ import { clearPerformedPlayerChoiceGaps } from './oracleIRPerformedChoiceGapClea
 import { isAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
 import { withWhereClauseFromRaw } from './oracleIRExecutorWhereClauseFromRaw';
 import { appliedOutcome, prepareOutcomeStep } from './oracleIROutcomeQuantity';
+import { isStandingPermissionGrantStep } from './oracleIRExecutorStandingPermissionGrant';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -262,6 +264,15 @@ export function applyOracleIRStepsToGameStateImpl(
       readonly persist?: boolean;
     } = {}
   ): void => {
+    // G6: "them"/"those" after a step that legitimately found nothing does nothing.
+    if (reasonCode === 'no_deterministic_target' && isExplicitEmptyAntecedentFollowup(step, steps[familyStepIndex - baseStepIndex - 1], {
+      state: nextState, ctx: currentCtx, lastStepApplied: lastStepOutcome?.kind === 'applied', lastStepKind: lastStepOutcome?.stepKind,
+      isConditionFalse: (s) => falseConditionalMarkers.has(s) || nestedConditionFalseSteps.has(s), movedBattlefieldIds: lastMovedBattlefieldPermanentIds,
+    })) {
+      falseConditionalMarkers.add(step);
+      log.push(`No-op (antecedent found nothing): ${message}`);
+      return;
+    }
     setLastStepOutcome(step, inferSkippedStepOutcome(reasonCode, skipOptions));
     skippedSteps.push(step);
     if (skipOptions.pending) {
@@ -658,6 +669,7 @@ export function applyOracleIRStepsToGameStateImpl(
       && !optionalLookLibraryStep
       && !optionalAnyNumberDiscardStep
       && !optionalAnyNumberTapStep
+      && !isStandingPermissionGrantStep(step)
     ) {
       if (options.declineOptionalSteps) {
         log.push(`Declined optional step: ${(step as any).raw ?? step.kind}`);

@@ -201,6 +201,8 @@ export function applyTapOrUntapStep(
     applied: true,
     state: applyTapOrUntapToBattlefield(state, targetIds, choice),
     log: [`${choice === 'tap' ? 'Tapped' : 'Untapped'} ${targetIds.length} permanent(s)`],
+    // "Untap two target creatures. Each of them gets +1/+1" (Hope and Glory): the targets are the antecedent.
+    ...(/\btarget\b/i.test(targetText) ? { lastAntecedentBattlefieldPermanentIds: targetIds } : {}),
     ...(choice === 'tap'
       ? {
           lastTappedMatchingPermanentCount: targetIds.length,

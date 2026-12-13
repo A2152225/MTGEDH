@@ -42,6 +42,7 @@ import { readReplicateCount } from './replicateCastUtils.js';
 import { queueSpellCopiedTriggers } from './triggers/spell-copied.js';
 import { queueStackPutTriggers } from './triggers/stack-put.js';
 import { debug, debugWarn } from '../../utils/debug.js';
+import { takeCopyNextSpellGaps } from './oracleIrServerCopyNextSpellSync.js';
 
 function isAbilityCopyStep(
   step: Extract<OracleEffectStep, { kind: 'copy_spell' }>,
@@ -607,6 +608,15 @@ export function queueCopySpellStackPushFromOracleIRResult(
       gap.reasonCode === 'server_stack_copy_required'
       && String(gap.stepKind || '') === 'copy_spell',
   );
+  // "Copy the next ... spell you cast this turn": register next-cast copies; nothing on the stack is copied now.
+  for (const gap of takeCopyNextSpellGaps(ctx, state, result, gaps, params)) {
+    gaps.splice(gaps.indexOf(gap), 1);
+    forgetFulfilledServerStackCopyGap(state, gap);
+    if (gaps.length === 0) {
+      forgetReturnedStackSpellSnapshots();
+      return true;
+    }
+  }
   if (gaps.length === 0) {
     forgetReturnedStackSpellSnapshots();
     return false;

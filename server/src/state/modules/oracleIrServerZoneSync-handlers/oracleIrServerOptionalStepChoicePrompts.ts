@@ -26,6 +26,7 @@ import {
 } from '../oracleIrServerPromptResumeUtils.js';
 import { queueMoveZoneChoicePromptsFromOracleIRResult } from './oracleIrServerCopyPermanentMoveZonePrompts.js';
 import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
+import { queueExilePermissionCastPrompt } from './oracleIrServerExilePermissionCastPrompts.js';
 import {
   collectGrantGraveyardPermissionModifyMetadata,
   resolveGrantGraveyardCastChoiceCard,
@@ -136,6 +137,10 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
       } as any, result, params) as any);
       continue;
     }
+    if (stepKind === 'grant_exile_permission') {
+      queueExilePermissionCastPrompt(ctx, state, result, gap, { ...params, sourceName, sourceId }, queuedKeys);
+      continue;
+    }
     if (
       stepKind !== 'move_zone'
       && stepKind !== 'grant_graveyard_permission'
@@ -179,15 +184,17 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
         queuedKeys.add(queueKey);
         const cardId = String(graveyardCard?.id || '').trim();
         const cardName = String(graveyardCard?.name || 'that card').trim() || 'that card';
+        const inOwnGraveyard = (state?.zones?.[params.controller]?.graveyard || []).some((card: any) => String(card?.id || '') === cardId);
+        const graveyardLabel = inOwnGraveyard ? 'your graveyard' : "an opponent's graveyard";
         const permission = String((step as any).permission || 'cast').toLowerCase();
         const modify = collectGrantGraveyardPermissionModifyMetadata(result);
         const isLandCard = /\bland\b/i.test(String(graveyardCard?.type_line || ''));
         const actionLabel = permission === 'play' || isLandCard ? 'Play' : 'Cast';
         const promptDescription = isLandCard
-          ? `${sourceName}: You may play ${cardName} from your graveyard.`
+          ? `${sourceName}: You may play ${cardName} from ${graveyardLabel}.`
           : modify.withoutPayingManaCost
-            ? `${sourceName}: You may cast ${cardName} from your graveyard without paying its mana cost.`
-            : `${sourceName}: You may cast ${cardName} from your graveyard.`;
+            ? `${sourceName}: You may cast ${cardName} from ${graveyardLabel} without paying its mana cost.`
+            : `${sourceName}: You may cast ${cardName} from ${graveyardLabel}.`;
 
         if (permission === 'play' || isLandCard) {
           const queuedStep = ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
@@ -210,6 +217,7 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
             },
             playFromGraveyardWithoutPayingManaCost: modify.withoutPayingManaCost,
             ...(modify.exileAfterResolution ? { playFromGraveyardExileAfterResolution: true } : null),
+            oracleIrAnsweredGapRaws: [String((step as any).raw || '').trim()].filter(Boolean),
             oracleIrControllerId: params.controller,
             oracleIrSourceId: sourceId,
             oracleIrSourceName: sourceName,
@@ -240,6 +248,7 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
             },
             castFromGraveyardWithoutPayingManaCost: modify.withoutPayingManaCost,
             ...(modify.exileAfterResolution ? { castFromGraveyardExileAfterResolution: true } : null),
+            oracleIrAnsweredGapRaws: [String((step as any).raw || '').trim()].filter(Boolean),
             oracleIrControllerId: params.controller,
             oracleIrSourceId: sourceId,
             oracleIrSourceName: sourceName,

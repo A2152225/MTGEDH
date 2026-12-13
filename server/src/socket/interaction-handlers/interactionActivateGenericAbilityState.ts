@@ -23,6 +23,8 @@ export type ActivateGenericAbilityMutationState = {
   pendingCounterRemovals: Array<{ counterType: string; count: number }>;
   /** Source exiled to pay its own activation cost (replayed via exiledSelfForCost). */
   exiledSelfForCost?: string;
+  /** Source returned to its owner's hand to pay its own activation cost (replayed via returnedPermanentsToHandForCost). */
+  returnedSelfToHandForCost?: string;
   /** Energy validated at activation, paid at the commit point (persist or target continuation). */
   pendingEnergyPaymentForCost?: number;
   /** Energy a mana ability already paid. */

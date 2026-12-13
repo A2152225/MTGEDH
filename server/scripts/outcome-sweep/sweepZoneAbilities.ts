@@ -83,8 +83,9 @@ async function sweepZoneAbility(card: SweepCard, entry: ZoneAbility, gameId: str
   if (!entry.event) return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: `zone_ability_not_swept:${entry.abilityId}` });
   const table = openSweepTable(gameId, card);
   try {
+    let seededStack: string[] = [];
     if (entry.line.includes(':') && needsStackTarget(entry.line.slice(entry.line.indexOf(':') + 1))) {
-      seedSituationStack(table.game.state, entry.line);
+      seededStack = seedSituationStack(table.game.state, entry.line);
     }
     const handler = table.handlers[SWEEP_P1][entry.event];
     if (typeof handler !== 'function') return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: `no_socket_handler:${entry.event}` });
@@ -93,6 +94,7 @@ async function sweepZoneAbility(card: SweepCard, entry: ZoneAbility, gameId: str
     const xValue = /\{x\}/.test(entry.line.split(/[:(]/)[0]) ? { xValue: 1 } : {};
     const run = await runAction(table, () => handler({ gameId, cardId: SWEEP_SOURCE_CARD_ID, abilityId: entry.abilityId, ...xValue }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
     const outcome = phase('zone', label, entry.line, run);
+    if (seededStack.length > 0) outcome.notes.push(`stack_seeded:${seededStack.join(',')}`);
     const to = sourceLocation(table);
     if (to !== from) outcome.notes.push(`source:${from}->${to}`);
     const failure = failureVerdict(run);

@@ -384,7 +384,7 @@ export async function handleTapUntapTargetResponse(
     const remainingNonManaCostText = manaCost
       .replace(/\{[^}]+\}/g, ' ')
       .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
-      .replace(/\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\b/gi, ' ')
+      .replace(/\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?(?:\s+other\s+than\s+(?:this|~)(?:\s+[a-z]+)?)?\b/gi, ' ')
       .replace(/[\s,]+/g, ' ')
       .trim();
     if (remainingNonManaCostText.length > 0) {
@@ -582,6 +582,8 @@ export async function handleTapUntapTargetResponse(
       sourceName: cardName,
       description: abilityText,
       activatedAbilityText: String(stepAny?.activatedAbilityText || '').trim() || `${manaCost}: ${abilityText}`,
+      // "the creature tapped this way" (Impelled Giant) reads the permanents tapped to pay the cost.
+      ...(targetIds.length > 0 ? { tappedForCostPermanentIds: targetIds.map((id: any) => String(id)) } : {}),
     } as any;
 
     game.state.stack = game.state.stack || [];
@@ -602,6 +604,7 @@ export async function handleTapUntapTargetResponse(
           abilityText,
           activatedAbilityText: String(stepAny?.activatedAbilityText || '').trim() || `${manaCost}: ${abilityText}`,
           tappedPermanents: tappedPermanentsForCost,
+          tappedForCostPermanentIds: stackItem.tappedForCostPermanentIds,
           lifePaidForCost: Number.isFinite(lifeToPayForCost) && lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
         });
       } catch {

@@ -25,6 +25,7 @@ import type { SpellCastSourceZone } from "./gameActionsCastCostReduction.js";
 import { getPendingCastPaymentFields } from "./gameActionsCommandZoneAndAlternateCastCosts.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
 import { isAuraSpell } from "../auraEnchantKeyword.js";
+import { buildCastAuraHostTargets, getCastAuraEnchantRestriction } from "./castAuraHostTargets.js";
 import {
   buildGroupedSpellTargetMetadata,
   buildSpellTargetListFromRequirements,
@@ -112,19 +113,10 @@ export function tryPromptCastSpellTargetsFromHand(
       let auraTargetType: string | null = null;
       let auraControllerRestriction: 'you_control' | 'opponent_controls' | 'any' = 'any';
       if (isAura) {
-        const enchantMatch = oracleText.match(/enchant\s+([a-z][a-z'-]*)(?:\s+(you control|an opponent controls))?/i);
-        if (enchantMatch) {
-          auraTargetType = enchantMatch[1].toLowerCase();
-          // Check for controller restriction
-          if (enchantMatch[2]) {
-            const restriction = enchantMatch[2].toLowerCase();
-            if (restriction === 'you control') {
-              auraControllerRestriction = 'you_control';
-            } else if (restriction === 'an opponent controls') {
-              auraControllerRestriction = 'opponent_controls';
-            }
-          }
-        }
+        // Whole enchant restriction ("nonblack creature", "creature you control"); see castAuraHostTargets.
+        auraTargetType = getCastAuraEnchantRestriction(oracleText);
+        if (auraTargetType && / you control$/.test(auraTargetType)) auraControllerRestriction = 'you_control';
+        else if (auraTargetType && / an opponent controls$/.test(auraTargetType)) auraControllerRestriction = 'opponent_controls';
       }
       
       // IR-primary: parseTargetRequirements only (no categorize opcode table).
@@ -169,102 +161,9 @@ export function tryPromptCastSpellTargetsFromHand(
         // Build valid targets based on Aura's enchant type
         let validTargets: { id: string; kind: string; name: string; isOpponent?: boolean; controller?: string; imageUrl?: string }[] = [];
         
-        if (auraTargetType === 'player') {
-          // Enchant player - can target any player
-          validTargets = (game.state.players || [])
-            .filter((p: any) => canPlayerBeTargetedByPlayer(p.id, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'player',
-              name: p.name || p.id,
-              isOpponent: p.id !== playerId,
-            }));
-        } else if (auraTargetType === 'opponent') {
-          // Enchant opponent - can only target opponents (Curses typically)
-          validTargets = (game.state.players || [])
-            .filter((p: any) => p.id !== playerId && canPlayerBeTargetedByPlayer(p.id, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'player',
-              name: p.name || p.id,
-              isOpponent: true,
-            }));
-        } else if (auraTargetType === 'creature') {
-          // Enchant creature - target creatures on battlefield
-          // Apply controller restriction if present ("you control" or "an opponent controls")
-          validTargets = (game.state.battlefield || [])
-            .filter((p: any) => {
-              const tl = (p.card?.type_line || '').toLowerCase();
-              if (!tl.includes('creature')) return false;
-              
-              // Apply controller restriction
-              if (auraControllerRestriction === 'you_control' && p.controller !== playerId) return false;
-              if (auraControllerRestriction === 'opponent_controls' && p.controller === playerId) return false;
-              if (!canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID)) return false;
-              
-              return true;
-            })
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-            }));
-        } else if (auraTargetType === 'permanent') {
-          // Enchant permanent - any permanent
-          validTargets = (game.state.battlefield || [])
-            .filter((p: any) => canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-            }));
-        } else if (auraTargetType === 'artifact') {
-          validTargets = (game.state.battlefield || [])
-            .filter((p: any) => (p.card?.type_line || '').toLowerCase().includes('artifact')
-              && canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-            }));
-        } else if (auraTargetType === 'land') {
-          validTargets = (game.state.battlefield || [])
-            .filter((p: any) => (p.card?.type_line || '').toLowerCase().includes('land')
-              && canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-            }));
-        } else if (auraTargetType) {
-          // "Enchant Swamp" / "Enchant Goblin": the word is a type-line subtype, not a card type.
-          validTargets = (game.state.battlefield || [])
-            .filter((p: any) => (p.card?.type_line || '').toLowerCase().includes(auraTargetType as string)
-              && (auraControllerRestriction !== 'you_control' || p.controller === playerId)
-              && (auraControllerRestriction !== 'opponent_controls' || p.controller !== playerId)
-              && canPermanentBeTargetedByPlayer(p, game.state, playerId as PlayerID))
-            .map((p: any) => ({
-              id: p.id,
-              kind: 'permanent',
-              name: p.card?.name || 'Unknown',
-              controller: p.controller,
-              isOpponent: p.controller !== playerId,
-              imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
-            }));
-        }
-        
+        // CR 303.4a: every host the whole enchant ability allows (adjectives, colors, graveyard cards).
+        validTargets = buildCastAuraHostTargets(game, String(playerId), cardInHand, oracleText) ?? [];
+
         // R22: "~ can't be the target of Aura spells" (Bartel Runeaxe).
         validTargets = validTargets.filter((t: any) => t.kind !== 'permanent'
           || !permanentRejectsAuraSpellTargets((game.state.battlefield || []).find((p: any) => p.id === t.id)));
