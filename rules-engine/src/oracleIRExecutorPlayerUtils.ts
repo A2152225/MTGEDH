@@ -67,9 +67,10 @@ function turnsUntilYourNextTurnEnds(state: GameState): number {
     ? state.players.map((player: any) => String(player?.id || '').trim()).filter(Boolean)
     : [];
   const cycle = order.length > 0 ? order : players;
-  // "Until the end of your next turn" waits out every other seat. One- and
-  // two-player states keep the historical turn+1 stamp used by existing fixtures.
-  return cycle.length >= 3 ? cycle.length : 1;
+  // "Until the end of your next turn": from your turn, wait out every other seat
+  // then your next turn (N players ⇒ +N). Two-player was wrongly stamped +1, so
+  // impulse play expired during the opponent's turn before yours (issue #124).
+  return Math.max(1, cycle.length);
 }
 
 export function getPlayableUntilTurnForImpulseDuration(state: GameState, duration: any): number | null {

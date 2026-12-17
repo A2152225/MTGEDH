@@ -47,6 +47,8 @@ import { expandKeywordActionUnknownAbilities } from './oracleIRParserPostprocess
 import { expandChooseLeftOrRightLoyaltyAbilities } from './oracleIRParserLoyaltyDirectionChoice';
 import { rewritePhase4ChoiceFamilyAbilities } from './oracleIRParserPhase4ChoiceFamilyLatePass';
 import { rewriteEachPlayerChooseThenSacrificeRestSteps } from './oracleIRParserEachPlayerChooseSacrificeRest';
+import { rewriteLinkedContinuousGoadSteps } from './oracleIRParserPostprocessLinkedContinuousGoad';
+import { rewriteOpponentMayCastFromHandCopyOrDrawSteps } from './oracleIRParserOpponentMayCastFromHand';
 import { rewriteDiscardHandAndDrawAbilities } from './oracleIRParserDiscardHandAndDrawLatePass';
 import { expandWinIfCastSameNameThisGameAbilities } from './oracleIRParserWinIfCastSameNameThisGame';
 import { stampEnterTransformedOnOracleAbilities } from './oracleIREnterTransformedPattern';
@@ -529,6 +531,14 @@ export function applyParseOracleTextToIRLatePasses(params: {
   abilities = rewritePhase4ChoiceFamilyAbilities(abilities, normalizedOracleText);
   abilities = abilities.map((ability) => {
     const steps = rewriteEachPlayerChooseThenSacrificeRestSteps(ability.steps || []);
+    return steps === ability.steps ? ability : { ...ability, steps: [...steps] };
+  });
+  abilities = abilities.map((ability) => {
+    const steps = rewriteLinkedContinuousGoadSteps(ability.steps || []);
+    return steps === ability.steps ? ability : { ...ability, steps: [...steps] };
+  });
+  abilities = abilities.map((ability) => {
+    const steps = rewriteOpponentMayCastFromHandCopyOrDrawSteps(ability.steps || []);
     return steps === ability.steps ? ability : { ...ability, steps: [...steps] };
   });
   abilities = rewriteDiscardHandAndDrawAbilities(abilities);

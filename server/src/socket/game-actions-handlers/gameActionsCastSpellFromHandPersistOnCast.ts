@@ -43,6 +43,7 @@ import {
   consumeDelayedSpellCopiesForCast,
   getHeroicTriggers,
 } from "./gameActionsSpellCopyHeroicTriggers.js";
+import { maybeApplyPendingOpponentMayCastCopy } from "../resolutionOpponentMayCastFromHandHandlers.js";
 
 export type PersistAndProcessCastSpellFromHandArgs = {
   io: Server;
@@ -629,6 +630,14 @@ export async function persistAndProcessCastSpellFromHand(
           triggeringStackItemId,
           triggeringStackItem,
           delayedSpellCopiesSnapshot,
+        );
+        // Troi family: opponent free-cast from hand → controller copies that spell.
+        maybeApplyPendingOpponentMayCastCopy(
+          gameId,
+          game,
+          playerId,
+          String(cardInHand?.id || cardId || ''),
+          triggeringStackItemId,
         );
       } catch (err) {
         debugWarn(1, '[castSpellFromHand] Failed to process spell-cast triggers:', err);

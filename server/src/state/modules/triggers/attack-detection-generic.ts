@@ -462,10 +462,37 @@ export function appendAttackDetectionGeneric(state: AttackDetectionState): void 
   }
 
   // Vengeful Ancestor: "Whenever a goaded creature attacks, it deals 1 damage to its controller."
+  // Kang, Suspicious Captain: "Whenever one or more goaded creatures attack, put a +1/+1 counter..."
+  const oneOrMoreGoadedAttacksMatch = oracleText.match(
+    /whenever one or more goaded creatures(?: you control)? attack,?\s*([^.]+)/i,
+  );
+  if (
+    oneOrMoreGoadedAttacksMatch
+    && !triggers.some((t) =>
+      t.triggerType === 'one_or_more_goaded_creatures_attack'
+      || t.triggerType === 'goaded_creature_attacks',
+    )
+  ) {
+    const effectText = timingTriggerEffect(oracleText, oneOrMoreGoadedAttacksMatch);
+    triggers.push({
+      permanentId,
+      cardName,
+      controllerId,
+      triggerType: 'one_or_more_goaded_creatures_attack',
+      description: effectText,
+      effect: effectText,
+      mandatory: !effectText.toLowerCase().includes('you may'),
+      batched: true,
+    });
+  }
+
   const goadedCreatureAttacksMatch = oracleText.match(
     /whenever a goaded creature(?: you control)? attacks,?\s*([^.]+)/i,
   );
-  if (goadedCreatureAttacksMatch && !triggers.some((t) => t.triggerType === 'goaded_creature_attacks')) {
+  if (goadedCreatureAttacksMatch && !triggers.some((t) =>
+    t.triggerType === 'goaded_creature_attacks'
+    || t.triggerType === 'one_or_more_goaded_creatures_attack',
+  )) {
     const effectText = timingTriggerEffect(oracleText, goadedCreatureAttacksMatch);
     triggers.push({
       permanentId,
@@ -770,7 +797,11 @@ export function appendAttackDetectionGeneric(state: AttackDetectionState): void 
     !lowerOracle.includes('another creature you control attacks') &&
     !lowerOracle.includes('equipped creature you control attacks') &&
     !lowerOracle.includes('modified creature you control attacks') &&
-    !triggers.some((t) => t.triggerType === 'typed_creature_attacks' || t.triggerType === 'goaded_creature_attacks')
+    !triggers.some((t) =>
+      t.triggerType === 'typed_creature_attacks'
+      || t.triggerType === 'goaded_creature_attacks'
+      || t.triggerType === 'one_or_more_goaded_creatures_attack',
+    )
   ) {
     const effectText = timingTriggerEffect(oracleText, typedCreatureAttacksMatch, 2);
     triggers.push({

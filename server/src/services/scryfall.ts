@@ -106,11 +106,10 @@ function stripSetCollectorNumber(name: string): string {
   
   // Pattern 4: Just (SET) at end without number - e.g., "(C14)"
   result = result.replace(/\s+\([A-Za-z0-9]{2,10}\)$/i, '');
-  
-  // Pattern 5: Trailing collector number only (common in some exports) - e.g., "Sol Ring 276"
-  // Collector numbers are 1-4 digits, optionally followed by a letter (e.g., "236a" for variants)
-  // Only strip if preceded by whitespace to avoid removing numbers from card names
-  result = result.replace(/\s+\d{1,4}[A-Za-z]?$/, '');
+
+  // Do NOT strip a bare trailing number (old Pattern 5). That ate real card names like
+  // "Battle of Wolf 359" / "Area of Effect 1". Collector numbers without a set code are
+  // rare; Patterns 1–3 cover normal Moxfield/Scryfall exports that include (SET).
   
   return result.trim();
 }

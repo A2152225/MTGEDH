@@ -27,6 +27,8 @@ export type ChooseThenSacrificeRestBatch = {
   sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
   keepSlots?: string[];
   keepSlotKind?: 'type' | 'basic_land_type' | 'subtype';
+  /** Promise of Loyalty: named counter placed on each kept permanent. */
+  putCounterOnKept?: string;
   affectedPlayerIds: string[];
   expectedPlayerIds: string[];
   choices: Record<string, string[]>;
@@ -113,6 +115,43 @@ export function clearChooseThenSacrificeRestBatch(state: any, batchId: string): 
   }
 }
 
+/**
+ * Put a named counter on each kept permanent (Promise of Loyalty vow counters).
+ * When the counter is "vow", also stamp vowPromisedTo so attack-you prohibition
+ * remembers the spell's controller after the sorcery leaves the battlefield.
+ */
+export function putCountersOnKeptChooseThenSacrificeRest(
+  ctx: GameContext,
+  args: {
+    putCounterOnKept?: string;
+    affectedPlayerIds: readonly string[];
+    choices: Record<string, readonly string[]>;
+    promisedToPlayerId?: string;
+  },
+): string[] {
+  const counterName = String(args.putCounterOnKept || '').trim();
+  if (!counterName) return [];
+  const promisedTo = String(args.promisedToPlayerId || '').trim();
+  const updatedIds: string[] = [];
+  const battlefield = Array.isArray(ctx.state?.battlefield) ? ctx.state.battlefield : [];
+  for (const playerId of args.affectedPlayerIds) {
+    for (const rawId of args.choices[playerId] || []) {
+      const permanentId = String(rawId || '').trim();
+      if (!permanentId) continue;
+      const permanent = battlefield.find((entry: any) => String(entry?.id || '') === permanentId);
+      if (!permanent) continue;
+      const counters = { ...((permanent as any).counters || {}) };
+      counters[counterName] = (Number(counters[counterName] ?? 0) || 0) + 1;
+      (permanent as any).counters = counters;
+      if (counterName === 'vow' && promisedTo) {
+        (permanent as any).vowPromisedTo = promisedTo;
+      }
+      updatedIds.push(permanentId);
+    }
+  }
+  return updatedIds;
+}
+
 export function sacrificeUnkeptChooseThenSacrificeRest(
   ctx: GameContext,
   args: {
@@ -120,8 +159,16 @@ export function sacrificeUnkeptChooseThenSacrificeRest(
     sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
     affectedPlayerIds: readonly string[];
     choices: Record<string, readonly string[]>;
+    putCounterOnKept?: string;
+    promisedToPlayerId?: string;
   },
 ): string[] {
+  putCountersOnKeptChooseThenSacrificeRest(ctx, {
+    putCounterOnKept: args.putCounterOnKept,
+    affectedPlayerIds: args.affectedPlayerIds,
+    choices: args.choices,
+    promisedToPlayerId: args.promisedToPlayerId,
+  });
   const sacrificedIds: string[] = [];
   for (const playerId of args.affectedPlayerIds) {
     const kept = new Set(

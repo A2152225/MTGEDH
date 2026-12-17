@@ -30,6 +30,7 @@ const ATTACK_WATCHER_TRIGGER_TYPES = new Set([
   'typed_attacks_alone',
   'modified_creature_attacks',
   'goaded_creature_attacks',
+  'one_or_more_goaded_creatures_attack',
   'flying_creature_attacks',
   'haste_creature_attacks',
   'deathtouch_creature_attacks',
@@ -352,6 +353,10 @@ export function planAttackWatcherQueue(
         kind: 'per_attacker',
         attackers: attackingCreatures.filter((attacker) => isGoaded(attacker, currentTurn, battlefield as any[])),
       };
+    case 'one_or_more_goaded_creatures_attack': {
+      const anyGoaded = attackingCreatures.some((attacker) => isGoaded(attacker, currentTurn, battlefield as any[]));
+      return anyGoaded ? { kind: 'once' } : { kind: 'skip' };
+    }
     case 'flying_creature_attacks':
       return {
         kind: 'per_attacker',

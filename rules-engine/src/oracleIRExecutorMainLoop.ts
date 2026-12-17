@@ -83,6 +83,7 @@ const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'secret_each_player_number',
   'may_cast_from_among',
   'may_reveal_hand_then_win_if_own_named_in_zones',
+  'opponent_may_cast_from_hand_copy_or_draw',
   'unless_pays_mana',
   'unless_pays_life',
   'pay_energy',
@@ -818,7 +819,8 @@ export function applyOracleIRStepsToGameStateImpl(
       case 'secret_opponent_choice_damage':
       case 'secret_each_player_number':
       case 'may_cast_from_among':
-      case 'may_reveal_hand_then_win_if_own_named_in_zones': {
+      case 'may_reveal_hand_then_win_if_own_named_in_zones':
+      case 'opponent_may_cast_from_hand_copy_or_draw': {
         tryApplyMainLoopChoiceFamilySteps(loopCtx, step);
         break;
       }

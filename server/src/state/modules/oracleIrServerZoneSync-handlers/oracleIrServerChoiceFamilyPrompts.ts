@@ -28,6 +28,7 @@ import {
   queueSecretOpponentChoiceDamagePrompts,
 } from './oracleIrServerChooseDestroyRestSecretDamagePrompts.js';
 import { queueEachPlayerChooseThenSacrificeRestPrompts } from './oracleIrServerChooseSacrificeRestPrompts.js';
+import { queueOpponentMayCastFromHandCopyOrDrawPrompts } from './oracleIrServerOpponentMayCastFromHandPrompts.js';
 import { queueSecretEachPlayerNumberPrompts } from './oracleIrServerSecretEachPlayerNumberPrompts.js';
 import { queueVentureRingLearnPromptsFromOracleIRResult } from './oracleIrServerVentureRingLearnPrompts.js';
 import { queueBasicLandTypeChoicePromptsFromOracleIRResult } from './oracleIrServerBasicLandTypeChoicePrompts.js';
@@ -75,6 +76,7 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
       && stepKind !== 'secret_each_player_number'
       && stepKind !== 'may_cast_from_among'
       && stepKind !== 'may_reveal_hand_then_win_if_own_named_in_zones'
+      && stepKind !== 'opponent_may_cast_from_hand_copy_or_draw'
     ) {
       continue;
     }
@@ -172,6 +174,20 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
         oracleIrSourceId: sourceId || undefined,
         oracleIrSourceName: sourceName,
       } as any, result, params) as any);
+      continue;
+    }
+
+    if (step.kind === 'opponent_may_cast_from_hand_copy_or_draw') {
+      queueOpponentMayCastFromHandCopyOrDrawPrompts(ctx, {
+        controller: params.controller,
+        card: params.card || { id: sourceId, name: sourceName },
+        effectiveCard: params.effectiveCard || { name: sourceName },
+        item: params.item || { id: sourceId, source: sourceId },
+        gameId,
+        step: step as Extract<OracleEffectStep, { kind: 'opponent_may_cast_from_hand_copy_or_draw' }>,
+        result,
+        irCtx: params.irCtx,
+      });
     }
   }
 }

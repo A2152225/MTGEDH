@@ -198,9 +198,48 @@ export function applyEachPlayerChooseThenSacrificeRestStep(
       options: { classification: 'player_choice' },
     };
   }
+
+  // No choice needed: optionally stamp putCounterOnKept on the sole matching permanent(s).
+  const counterName = String(step.putCounterOnKept || '').trim();
+  if (!counterName) {
+    return {
+      applied: true,
+      state,
+      log: [`No permanents sacrificed; each chooser controls at most ${effectiveKeepCountForSacrificeRest(state, step, ctx)} matching permanents: ${step.raw}`],
+    };
+  }
+
+  const promisedTo = String(ctx.controllerId || '').trim();
+  const battlefield = [...((state.battlefield || []) as any[])];
+  let changed = false;
+  let stamped = 0;
+  for (const playerId of chooserPlayerIdsForSacrificeRest(state, step, ctx)) {
+    const owned = poolPermanentsForPlayer(state, playerId, step);
+    const keepCount = effectiveKeepCountForSacrificeRest(state, step, ctx);
+    const keep = owned.slice(0, Math.max(0, keepCount));
+    for (const permanent of keep) {
+      const id = String((permanent as any)?.id || '').trim();
+      if (!id) continue;
+      const index = battlefield.findIndex((entry) => String(entry?.id || '') === id);
+      if (index < 0) continue;
+      const current = battlefield[index] as any;
+      const counters = { ...(current.counters || {}) };
+      counters[counterName] = (Number(counters[counterName] ?? 0) || 0) + 1;
+      const next: any = { ...current, counters };
+      if (counterName === 'vow' && promisedTo) next.vowPromisedTo = promisedTo;
+      battlefield[index] = next;
+      changed = true;
+      stamped += 1;
+    }
+  }
+
   return {
     applied: true,
-    state,
-    log: [`No permanents sacrificed; each chooser controls at most ${effectiveKeepCountForSacrificeRest(state, step, ctx)} matching permanents: ${step.raw}`],
+    state: changed ? ({ ...(state as any), battlefield } as GameState) : state,
+    log: [
+      stamped > 0
+        ? `Put ${counterName} counter(s) on ${stamped} kept permanent(s); no sacrifices needed: ${step.raw}`
+        : `No permanents sacrificed; each chooser controls at most ${effectiveKeepCountForSacrificeRest(state, step, ctx)} matching permanents: ${step.raw}`,
+    ],
   };
 }

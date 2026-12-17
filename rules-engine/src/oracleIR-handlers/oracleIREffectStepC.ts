@@ -205,6 +205,11 @@ export type OracleEffectStepC =
       readonly keepSlotKind?: 'type' | 'basic_land_type' | 'subtype';
       /** Permanents in this pool that were not kept are sacrificed. */
       readonly sacrificePool?: 'all' | 'nonland' | 'land' | 'creature';
+      /**
+       * Promise of Loyalty family: put this named counter on each kept permanent
+       * (e.g. "puts a vow counter on a creature they control and sacrifices the rest").
+       */
+      readonly putCounterOnKept?: string;
       readonly upTo?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
@@ -264,6 +269,24 @@ export type OracleEffectStepC =
        */
       readonly kind: 'may_reveal_hand_then_win_if_own_named_in_zones';
       readonly zones: readonly ['exile', 'hand', 'graveyard', 'battlefield'];
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      /**
+       * "Target opponent [whose turn it is] may cast a spell from their hand
+       * without paying its mana cost. If they do, you copy that spell. You may
+       * choose new targets for the copy. If they don't, you draw a card."
+       * (Cmdr. Troi family). Server queues a hand free-cast prompt for the
+       * bound opponent; decline draws for the ability controller.
+       */
+      readonly kind: 'opponent_may_cast_from_hand_copy_or_draw';
+      readonly who: OraclePlayerSelector;
+      readonly whoseTurnItIs?: boolean;
+      readonly withoutPayingManaCost?: boolean;
+      readonly allowNewTargets?: boolean;
+      readonly drawIfDeclined: OracleQuantity;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

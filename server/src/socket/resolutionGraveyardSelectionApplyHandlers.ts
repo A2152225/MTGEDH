@@ -52,6 +52,7 @@ import { tryHandleGraveyardSelectionOracleIrChoiceResume } from './resolutionGra
 import { handleGraveyardSelectionBattlefieldAbility } from './resolutionGraveyardSelectionBattlefieldAbility.js';
 import { grantCastFromGraveyard } from '../state/modules/castFromAnyGraveyard.js';
 import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from './interaction-handlers/activationResidualSelfCosts.js';
+import { tryHandleOpponentMayCastFromHandCopyOrDraw } from './resolutionOpponentMayCastFromHandHandlers.js';
 
 export async function handleGraveyardSelectionResponse(
   io: Server,
@@ -63,6 +64,11 @@ export async function handleGraveyardSelectionResponse(
   const stepData = step as any;
   // Opponent-chosen target (Mausoleum Turnkey): the ability's controller still gets the card.
   const pid = (stepData.targetsChosenFor || response.playerId) as any;
+
+  // Troi family: opponent may free-cast from hand → copy or draw (not a GY move).
+  if (await tryHandleOpponentMayCastFromHandCopyOrDraw(io, game, gameId, step, response)) {
+    return;
+  }
 
   // GY-origin move_zone IR prompts (Mirko / Emeria family) resume via choice JSON.
   if (await tryHandleGraveyardSelectionOracleIrChoiceResume(io, game, gameId, step, response)) {

@@ -117,6 +117,7 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'secret_each_player_number',
   'may_cast_from_among',
   'may_reveal_hand_then_win_if_own_named_in_zones',
+  'opponent_may_cast_from_hand_copy_or_draw',
   'grant_static_ability',
   'grant_leave_battlefield_replacement',
   'schedule_delayed_battlefield_action',

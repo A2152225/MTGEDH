@@ -175,6 +175,19 @@ Mainboard
       expect(result).toHaveLength(1);
       expect(result[0].name).toBe('Channel the Suns');
     });
+
+    it('keeps trailing numbers that are part of the card name (Battle of Wolf 359)', () => {
+      // Issue #127: bare collector-number strip turned this into "Battle of Wolf"
+      const result = parseDecklist('1 Battle of Wolf 359');
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({ name: 'Battle of Wolf 359', count: 1 });
+    });
+
+    it('still strips collector numbers when a set code is present', () => {
+      const result = parseDecklist('1 Battle of Wolf 359 (TRC) 57');
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({ name: 'Battle of Wolf 359', count: 1 });
+    });
   });
 
   describe('full Moxfield deck export', () => {

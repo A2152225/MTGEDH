@@ -439,6 +439,85 @@ describe('attack emitter — detector watchers fire for generic attack templates
     expect(whenUngoadedAttacks.some((trigger) => isAttackTrigger(trigger, 'goaded_creature_attacks'))).toBe(false);
   });
 
+  it('queues one-or-more goaded creatures attack once per wave (Kang)', () => {
+    // Oracle: Whenever one or more goaded creatures attack, put a +1/+1 counter on target creature you control.
+    const kang = perm('kang_1', 'p1', {
+      name: 'Kang, Suspicious Captain',
+      type_line: 'Legendary Creature — Klingon Warrior Officer',
+      oracle_text:
+        'When Kang enters, choose target creature an opponent controls. Kang and that creature are goaded for as long as you control Kang.\nWhenever one or more goaded creatures attack, put a +1/+1 counter on target creature you control.',
+    });
+    const goaded = perm('bear_1', 'p2', {
+      name: 'Sample Bear',
+      type_line: 'Creature — Bear',
+      oracle_text: '',
+      power: '2',
+      toughness: '2',
+    }, { attacking: 'p1', goadedBy: ['p1'], goadedUntil: { p1: 9 } });
+    const goaded2 = perm('bear_2', 'p2', {
+      name: 'Sample Ally',
+      type_line: 'Creature — Bear',
+      oracle_text: '',
+      power: '2',
+      toughness: '2',
+    }, { attacking: 'p1', goadedBy: ['p1'], goadedUntil: { p1: 9 } });
+
+    const whenGoadedAttacks = collect([kang, goaded, goaded2], [goaded, goaded2], 'p2', 'p1');
+    const queued = whenGoadedAttacks.filter((trigger) =>
+      isAttackTrigger(trigger, 'one_or_more_goaded_creatures_attack'),
+    );
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.permanentId).toBe(kang.id);
+    expect(queued[0]?.effect).toMatch(/put a \+1\/\+1 counter/i);
+  });
+
+  it('parses Kang ETB linked goad into goadedBy on both creatures', async () => {
+    process.env.ORACLE_IR_TRIGGER_PRIMARY = '1';
+    const { parseOracleTextToIR } = await import('../../rules-engine/src/oracleIRParser.js');
+    const { isGoaded } = await import('../../rules-engine/src/actions/combat.js');
+    const { createInitialGameState } = await import('../src/state/gameState.js');
+    const { executeTriggerEffect } = await import('../src/state/modules/stackExecuteTriggerEffectUtils.js');
+    const ORACLE =
+      'When Kang enters, choose target creature an opponent controls. Kang and that creature are goaded for as long as you control Kang.\nWhenever one or more goaded creatures attack, put a +1/+1 counter on target creature you control.';
+    const ir = parseOracleTextToIR(ORACLE, 'Kang, Suspicious Captain');
+    const etbSteps = ir.abilities[0]?.steps || [];
+    expect(etbSteps.map((s: any) => s.kind)).toEqual(['choose_target_creature', 'goad']);
+
+    const game = createInitialGameState('kang_linked_goad');
+    game.applyEvent!({ type: 'join', playerId: 'p1', name: 'P1' } as any);
+    game.applyEvent!({ type: 'join', playerId: 'p2', name: 'P2' } as any);
+    const state = game.state as any;
+    state.turnNumber = 5;
+    state.battlefield = [
+      {
+        id: 'kang_1',
+        controller: 'p1',
+        owner: 'p1',
+        card: { name: 'Kang, Suspicious Captain', type_line: 'Legendary Creature — Klingon', oracle_text: ORACLE },
+      },
+      {
+        id: 'bear_1',
+        controller: 'p2',
+        owner: 'p2',
+        card: { name: 'Grizzly Bears', type_line: 'Creature — Bear', oracle_text: '' },
+      },
+    ];
+    executeTriggerEffect(game as any, 'p1' as any, 'Kang, Suspicious Captain',
+      'choose target creature an opponent controls. Kang and that creature are goaded for as long as you control Kang.', {
+        type: 'triggered_ability',
+        controller: 'p1',
+        source: 'kang_1',
+        permanentId: 'kang_1',
+        sourceName: 'Kang, Suspicious Captain',
+        id: 'kang_etb',
+        targets: ['bear_1'],
+      });
+    const kang = state.battlefield.find((p: any) => p.id === 'kang_1');
+    const bear = state.battlefield.find((p: any) => p.id === 'bear_1');
+    expect(isGoaded(kang, 5, state.battlefield)).toBe(true);
+    expect(isGoaded(bear, 5, state.battlefield)).toBe(true);
+  });
+
   it('queues flying-creature watchers for any attacking flyer, not just yours', () => {
     const well = perm('well_1', 'p1', {
       name: 'Gravity Well',

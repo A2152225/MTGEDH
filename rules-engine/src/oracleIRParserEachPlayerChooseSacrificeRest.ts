@@ -19,6 +19,11 @@ const FULL_SENTENCE = new RegExp(
   `^(${CHOOSER})\\s+chooses\\s+(up to\\s+)?(${COUNT_WORD})\\s+(.+?)\\s+they\\s+control(?:\\s*,)?\\s+(?:then|and)\\s+sacrifices?\\s+the\\s+rest\\.?$`,
   'i',
 );
+/** Promise of Loyalty: "Each player puts a vow counter on a creature they control and sacrifices the rest." */
+const PUT_COUNTER_AND_SACRIFICE_REST = new RegExp(
+  `^(${CHOOSER})\\s+puts?\\s+(?:an?\\s+)?([\\w/+-]+)\\s+counters?\\s+on\\s+(?:an?\\s+)?(creature|permanent|artifact|enchantment|land|planeswalker)s?\\s+they\\s+control(?:\\s*,)?\\s+(?:then|and)\\s+sacrifices?\\s+the\\s+rest\\.?$`,
+  'i',
+);
 const SACRIFICE_REST = /^then\s+sacrifices?\s+the\s+rest\.?$/i;
 const TYPE_LIST = String.raw`(?:an?\s+[a-z]+)(?:\s*,\s*an?\s+[a-z]+)*(?:\s*,?\s+and\s+an?\s+[a-z]+)?`;
 const ONE_OF_EACH_PERMANENTS = new RegExp(
@@ -244,6 +249,25 @@ function stepFromMatch(
   };
 }
 
+function stepFromPutCounterMatch(
+  match: RegExpMatchArray,
+  raw: string,
+): Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }> | null {
+  const choosers = parseChoosers(String(match[1] || ''));
+  const counterName = String(match[2] || '').trim().toLowerCase();
+  const typeWord = String(match[3] || '').trim().toLowerCase();
+  if (!choosers || !counterName || !KEEP_TYPE_WORDS.has(typeWord)) return null;
+  return {
+    kind: 'each_player_choose_then_sacrifice_rest',
+    choosers,
+    keepTypes: [typeWord],
+    keepCount: 1,
+    putCounterOnKept: counterName,
+    sacrificePool: typeWord === 'creature' ? 'creature' : 'all',
+    raw,
+  };
+}
+
 export function rewriteEachPlayerChooseThenSacrificeRestSteps(
   steps: readonly OracleEffectStep[],
 ): readonly OracleEffectStep[] {
@@ -288,6 +312,28 @@ export function rewriteEachPlayerChooseThenSacrificeRestSteps(
       const parsed = fewestStep(String(fewestFull[2] || ''), String(step.raw || raw));
       if (parsed) {
         next.push(parsed);
+        changed = true;
+        continue;
+      }
+    }
+
+    const putCounterFull = raw.match(PUT_COUNTER_AND_SACRIFICE_REST);
+    if (
+      putCounterFull
+      && (step.kind === 'grant_static_ability' || step.kind === 'unknown' || step.kind === 'sacrifice')
+    ) {
+      const parsed = stepFromPutCounterMatch(putCounterFull, String(step.raw || raw));
+      if (parsed) {
+        next.push(parsed);
+        // Promise of Loyalty second sentence is enforced via vowPromisedTo on the counter.
+        const following = steps[index + 1];
+        const followingRaw = following ? normalizeClause(following.raw) : '';
+        if (
+          following
+          && /can'?t attack you(?: or planeswalkers? you control)? for as long as it has a \w+ counter/i.test(followingRaw)
+        ) {
+          index += 1;
+        }
         changed = true;
         continue;
       }

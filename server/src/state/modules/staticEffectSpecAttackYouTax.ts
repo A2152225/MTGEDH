@@ -213,6 +213,13 @@ export function collectAttackYouProhibitionForAttacker(
     if (!lacksAll) continue;
     return String(effect.source || 'an effect');
   }
+
+  // Promise of Loyalty: vow counter remembers the spell's controller.
+  const vowCount = Number((attacker as any)?.counters?.vow ?? 0);
+  const vowPromisedTo = String((attacker as any)?.vowPromisedTo || '').trim();
+  if (Number.isFinite(vowCount) && vowCount > 0 && vowPromisedTo && vowPromisedTo === controller) {
+    return 'a vow counter';
+  }
   return null;
 }
 

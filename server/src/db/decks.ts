@@ -381,9 +381,9 @@ function stripSetCollectorNumber(name: string): string {
   
   // Pattern 4: Just (SET) at end
   result = result.replace(/\s+\([A-Za-z0-9]{2,10}\)$/i, '');
-  
-  // Pattern 5: Trailing collector number only (1-4 digits, optionally followed by letter)
-  result = result.replace(/\s+\d{1,4}[A-Za-z]?$/, '');
+
+  // Do NOT strip a bare trailing number — that corrupted names like "Battle of Wolf 359".
+  // Collector numbers without a set code are rare; Patterns 1–3 cover normal exports.
   
   return result.trim();
 }

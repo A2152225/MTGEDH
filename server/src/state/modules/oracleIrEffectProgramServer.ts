@@ -97,6 +97,8 @@ const OPTIONAL_NO_CHOICE_KINDS = new Set<string>([
   'tap_matching_permanents',
   // Mill-from-among may-cast queues GRAVEYARD_SELECTION (Summons of Saruman family).
   'may_cast_from_among',
+  // Opponent free-cast from hand → copy or draw (Troi) queues hand selection.
+  'opponent_may_cast_from_hand_copy_or_draw',
 ]);
 
 const SEQUENTIAL_CHOICE_KINDS = new Set<string>([

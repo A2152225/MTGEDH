@@ -12,6 +12,7 @@ import { applyEachPlayerChooseThenDestroyRestStep } from './oracleIRExecutorEach
 import { applyEachPlayerChooseThenSacrificeRestStep } from './oracleIRExecutorEachPlayerChooseSacrificeRest';
 import { applyMayCastFromAmongStep } from './oracleIRExecutorMayCastFromAmong';
 import { applyMayRevealHandWinIfOwnNamedStep } from './oracleIRExecutorMayRevealHandWinIfOwnNamed';
+import { applyOpponentMayCastFromHandCopyOrDrawStep } from './oracleIRExecutorOpponentMayCastFromHand';
 import type { MainLoopStepFamilyCtx } from './oracleIRExecutorMainLoopStepTypes';
 import { applySecretEachPlayerNumberStep } from './oracleIRExecutorSecretEachPlayerNumber';
 import { applySecretOpponentChoiceDamageStep } from './oracleIRExecutorSecretOpponentChoiceDamage';
@@ -48,6 +49,11 @@ export function tryApplyMainLoopChoiceFamilySteps(
     }
     case 'may_reveal_hand_then_win_if_own_named_in_zones': {
       const result = applyMayRevealHandWinIfOwnNamedStep(ctx.nextState, step, ctx.currentCtx);
+      ctx.applyHandledStepResult(step, result);
+      return true;
+    }
+    case 'opponent_may_cast_from_hand_copy_or_draw': {
+      const result = applyOpponentMayCastFromHandCopyOrDrawStep(ctx.nextState, step, ctx.currentCtx);
       ctx.applyHandledStepResult(step, result);
       return true;
     }

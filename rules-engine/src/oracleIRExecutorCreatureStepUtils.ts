@@ -258,8 +258,13 @@ export function resolveGoadTargetCreatureIds(
 ): string[] {
   const battlefield = getProcessedBattlefield(state).filter(permanent => isExecutorCreature(permanent));
 
+  const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+    ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)
+    : [];
+
   // "Goad each creature that had a … counter put on it this way" follows the
   // counters just placed (Spectacular Showdown, including its overloaded "each").
+  // Also: "this permanent and that creature" (Kang) — source + chosen target.
   if (target.kind === 'raw') {
     const thisWayRaw = normalizeOracleText(target.text);
     if (/\bhad a .+ counters? put on (?:it|them) this way\b/i.test(thisWayRaw)) {
@@ -273,11 +278,24 @@ export function resolveGoadTargetCreatureIds(
         .map((permanent) => String((permanent as any)?.id || '').trim())
         .filter(Boolean);
     }
+    if (/^(?:this permanent|this creature) and that creature$/i.test(thisWayRaw)) {
+      const ids: string[] = [];
+      const sourceId = String(ctx.sourceId || ctx.sourcePermanentId || '').trim();
+      if (sourceId) ids.push(sourceId);
+      for (const id of chosenIds) {
+        if (id && !ids.includes(id)) ids.push(id);
+      }
+      const targetCreatureId = String(ctx.targetCreatureId || ctx.targetPermanentId || '').trim();
+      if (targetCreatureId && !ids.includes(targetCreatureId)) ids.push(targetCreatureId);
+      if (ids.length === 0) return [];
+      const idSet = new Set(ids);
+      return battlefield
+        .filter((permanent) => idSet.has(String((permanent as any)?.id || '').trim()))
+        .map((permanent) => String((permanent as any)?.id || '').trim())
+        .filter(Boolean);
+    }
   }
 
-  const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
-    ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)
-    : [];
   if (chosenIds.length > 0) {
     const chosenSet = new Set(chosenIds);
     return battlefield

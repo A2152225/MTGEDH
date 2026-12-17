@@ -110,6 +110,8 @@ export function isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(
   if (isControllerMayPutLandFromHandOracleStep(step)) return true;
   // Mill-from-among free-cast queues GRAVEYARD_SELECTION, not generic Yes/No.
   if (String(step.kind || '') === 'may_cast_from_among') return true;
+  // Opponent free-cast from hand → copy or draw (Troi) queues hand selection, not Yes/No.
+  if (String(step.kind || '') === 'opponent_may_cast_from_hand_copy_or_draw') return true;
   // "Copy it. You may cast the copy": the copy is made unconditionally and the cast-from-exile
   // prompt (cast / decline, copy ceases to exist) is the may; a Yes/No before it would also gate
   // the mandatory steps of the same clause (Narset, Enlightened Exile).

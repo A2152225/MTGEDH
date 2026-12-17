@@ -175,6 +175,7 @@ export function queueEachPlayerChooseThenSacrificeRestPrompts(
     ...(step.sacrificePool ? { sacrificePool: step.sacrificePool } : {}),
     ...(step.keepSlots?.length ? { keepSlots: [...step.keepSlots] } : {}),
     ...(step.keepSlotKind ? { keepSlotKind: step.keepSlotKind } : {}),
+    ...(step.putCounterOnKept ? { putCounterOnKept: String(step.putCounterOnKept) } : {}),
     affectedPlayerIds,
     expectedPlayerIds,
     choices,

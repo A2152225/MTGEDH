@@ -129,6 +129,8 @@ export async function handleChooseThenSacrificeRestTargetSelection(
     sacrificePool: updated!.sacrificePool,
     affectedPlayerIds: updated!.affectedPlayerIds,
     choices: updated!.choices,
+    putCounterOnKept: updated!.putCounterOnKept,
+    promisedToPlayerId: updated!.controller,
   });
   clearChooseThenSacrificeRestAnsweredGaps(game.state, { sourceId, sourceName });
   const resumeStepsJson = String(updated?.resumeStepsJson || stepAny.oracleIrResumeStepsJson || '').trim();

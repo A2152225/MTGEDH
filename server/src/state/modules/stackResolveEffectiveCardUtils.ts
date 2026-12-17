@@ -1,5 +1,6 @@
 import { debug } from '../../utils/debug.js';
 import { getOverloadedText } from '../../../../rules-engine/src/keywordAbilities/overload.js';
+import { hydrateCardOracleInPlace } from './cardOracleHydration.js';
 
 function wasCastWithOverload(stackItem: any, card: any): boolean {
   const values = [
@@ -26,8 +27,25 @@ export function resolveStackItemEffectiveCard(
   stackItem: any,
   card: any,
 ): { effectiveCard: any; effectiveTypeLine?: string } {
+  // Issue #122: thin stack stubs (oracle present, type_line missing) were treated as
+  // non-permanents and resolved to the graveyard. Hydrate before the permanent check.
+  if (card && typeof card === 'object') {
+    try {
+      hydrateCardOracleInPlace(card);
+    } catch {
+      /* best-effort lookup */
+    }
+  }
+  if (stackItem?.card && stackItem.card !== card && typeof stackItem.card === 'object') {
+    try {
+      hydrateCardOracleInPlace(stackItem.card);
+    } catch {
+      /* best-effort lookup */
+    }
+  }
+
   const castAsAdventure = stackItem?.castAsAdventure;
-  let effectiveTypeLine = card?.type_line;
+  let effectiveTypeLine = card?.type_line || stackItem?.card?.type_line;
   let effectiveCard = card;
 
   if (card && (card as any).layout === 'adventure' && Array.isArray((card as any).card_faces)) {

@@ -184,6 +184,48 @@ describe('Worf precon attack issues', () => {
     expect(state.playableFromExile?.p1?.lib_a).toBe(14);
   });
 
+  it('keeps 2-player Battlefront impulse playable through your next turn (issue #124)', () => {
+    const gameId = 'worf_battlefront_two_player';
+    const game = createInitialGameState(gameId);
+    const ids = ['p1', 'p2'] as PlayerID[];
+    (game as any).gameId = gameId;
+    for (const id of ids) game.applyEvent!({ type: 'join', playerId: id, name: id } as any);
+    const state = game.state as any;
+    state.turnNumber = 10;
+    state.turnPlayer = 'p1';
+    state.turnOrder = [...ids];
+    state.attackedPlayersThisTurnByPlayer = { p1: ['p2'] };
+    const library = [
+      { id: 'lib_a', name: "Ambassador K'Ehleyr", type_line: 'Legendary Creature — Klingon Human', mana_cost: '{2}{R}{W}', zone: 'library' },
+    ];
+    state.zones = state.zones || {};
+    state.zones.p1 = { ...(state.zones.p1 || {}), library: library.map((card) => ({ ...card })), exile: [] };
+    const p1Player = state.players.find((player: any) => player.id === 'p1');
+    p1Player.library = library.map((card) => ({ ...card }));
+    game.libraries.set('p1' as PlayerID, library.map((card) => ({ ...card })));
+    state.battlefield = [{
+      id: 'worf_1',
+      controller: 'p1',
+      owner: 'p1',
+      card: { name: 'Worf, Defiant Commander', type_line: 'Legendary Creature — Klingon Warrior', oracle_text: WORF_ORACLE },
+    }];
+
+    executeTriggerEffect(game as any, 'p1' as PlayerID, 'Worf, Defiant Commander', WORF_EFFECT, {
+      type: 'triggered_ability',
+      controller: 'p1',
+      source: 'worf_1',
+      permanentId: 'worf_1',
+      sourceName: 'Worf, Defiant Commander',
+      mandatory: true,
+      id: 'worf_trigger_2p',
+    });
+
+    const exile = state.zones.p1.exile as any[];
+    // Turn 10 (you) → 11 (opp) → 12 (your next turn ends). Must not expire at 11.
+    expect(exile[0]?.playableUntilTurn).toBe(12);
+    expect(state.playableFromExile?.p1?.lib_a).toBe(12);
+  });
+
   it('does not offer Combat Celebrant exert unless that creature is actually attacking', () => {
     const card = {
       name: 'Combat Celebrant',
