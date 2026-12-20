@@ -296,8 +296,22 @@ export function queueMoveZoneChoicePromptsFromOracleIRResult(
   const sourceId = String(params.sourceId || '').trim() || undefined;
   const queuedKeys = new Set<string>();
 
+  const lookedCards = [
+    ...((Array.isArray((result as any).lastLookedCards) ? (result as any).lastLookedCards : []) as any[]),
+    ...((Array.isArray(result.lastMovedCards) ? result.lastMovedCards : []) as any[]),
+    ...((Array.isArray(params.irCtx.lastLookedCards) ? params.irCtx.lastLookedCards : []) as any[]),
+    ...((Array.isArray(params.irCtx.lastMovedCards) ? params.irCtx.lastMovedCards : []) as any[]),
+  ];
+  const selectionCtx = lookedCards.length > 0
+    ? {
+        ...params.irCtx,
+        lastMovedCards: lookedCards,
+        lastLookedCards: lookedCards,
+      }
+    : params.irCtx;
+
   for (const step of collectMoveZoneChoiceSteps(result)) {
-    const built = buildMoveZoneSelectionOptions(state, step, params.irCtx);
+    const built = buildMoveZoneSelectionOptions(state, step, selectionCtx);
     if (!built) continue;
 
     const queueKey = `move_zone:${String((step as any).raw || '')}:${String((step.what as any)?.text || '')}`;
@@ -307,11 +321,17 @@ export function queueMoveZoneChoicePromptsFromOracleIRResult(
     const promptBuilder = built.searchZone === 'graveyard'
       ? buildMoveZoneGraveyardSelectionPrompt
       : buildMoveZoneLibrarySearchPrompt;
-    const prompt = promptBuilder(step, built, {
-      controller: params.controller,
-      sourceName,
-      sourceId,
-    });
+    const lookedManifest = /^manifest one of those cards$/i.test(String((step as any).raw || '').trim())
+      || /^one of those cards$/i.test(String((step.what as any)?.text || '').trim());
+    const prompt = {
+      ...promptBuilder(step, built, {
+        controller: params.controller,
+        sourceName,
+        sourceId,
+      }),
+      ...(lookedManifest ? { remainderDestination: 'none', destinationFaceDown: true } : {}),
+      ...(lookedCards.length > 0 ? { oracleIrLastMovedCardsJson: JSON.stringify(lookedCards) } : {}),
+    };
     ResolutionQueueManager.addStep(
       gameId,
       attachOracleIrResumeMetadata(prompt, result, params) as any,
@@ -405,6 +425,16 @@ export function queueMoveZoneDestinationChoicePromptsFromOracleIRResult(
       oracleIrPriorChosenObjectIdsJson: JSON.stringify(Array.from(new Set(priorChosenObjectIds))),
       ...(targetPermanentId ? { oracleIrTargetPermanentId: targetPermanentId } : {}),
       ...(targetSpellId ? { oracleIrTargetSpellId: targetSpellId } : {}),
+      ...((Array.isArray(result.lastMovedCards) && result.lastMovedCards.length > 0)
+        || (Array.isArray(params.irCtx.lastMovedCards) && params.irCtx.lastMovedCards.length > 0)
+        ? {
+            oracleIrLastMovedCardsJson: JSON.stringify(
+              (Array.isArray(result.lastMovedCards) && result.lastMovedCards.length > 0)
+                ? result.lastMovedCards
+                : params.irCtx.lastMovedCards,
+            ),
+          }
+        : {}),
       oracleIrControllerId: params.controller,
       oracleIrSourceId: sourceId,
       oracleIrSourceName: sourceName,

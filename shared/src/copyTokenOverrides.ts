@@ -5,6 +5,8 @@ export type CopyTokenOverrides = {
   readonly toughness?: number;
   readonly colors?: readonly string[];
   readonly addCardTypes?: readonly string[];
+  /** When set, the copy's card types become exactly these (Shelob Food copies). */
+  readonly replaceCardTypes?: readonly string[];
   readonly addSubtypes?: readonly string[];
   /** When set, the copy's subtypes become exactly these (e.g. Croaking Counterpart's Frog). */
   readonly replaceSubtypes?: readonly string[];
@@ -112,7 +114,9 @@ function applyTypeLineOverrides(typeLine: string, overrides: CopyTokenOverrides)
   const supertypes = overrides.removeLegendary
     ? split.supertypes.filter((type) => type.toLowerCase() !== 'legendary')
     : [...split.supertypes];
-  const cardTypes = dedupeStrings([...split.cardTypes, ...(overrides.addCardTypes || [])]);
+  const cardTypes = overrides.replaceCardTypes && overrides.replaceCardTypes.length > 0
+    ? dedupeStrings([...overrides.replaceCardTypes])
+    : dedupeStrings([...split.cardTypes, ...(overrides.addCardTypes || [])]);
   const subtypes = overrides.replaceSubtypes && overrides.replaceSubtypes.length > 0
     ? dedupeStrings([...overrides.replaceSubtypes])
     : dedupeStrings([...split.subtypes, ...(overrides.addSubtypes || [])]);
@@ -304,6 +308,8 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
     /\bit'?s?\s+a\s+([a-z][a-z ]*)\s+in addition to its other types\b/,
   );
   const addArtifact = /\bit'?s?\s+an?\s+artifact\b/i.test(normalized);
+  const foodCopyLosesOtherTypes = /\bit'?s a food artifact\b/i.test(normalized)
+    && /\bloses all other card types\b/i.test(String(exceptionText || ''));
 
   let power: number | undefined;
   let toughness: number | undefined;
@@ -367,6 +373,7 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
     || (addSubtypes && addSubtypes.length > 0)
     || (replaceSubtypes && replaceSubtypes.length > 0)
     || addArtifact
+    || foodCopyLosesOtherTypes
   ) {
     return {
       ...(removeLegendary ? { removeLegendary: true } : {}),
@@ -377,7 +384,9 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
       ...(toughness != null ? { toughness } : {}),
       ...(addSubtypes && addSubtypes.length > 0 ? { addSubtypes } : {}),
       ...(replaceSubtypes && replaceSubtypes.length > 0 ? { replaceSubtypes } : {}),
-      ...(addArtifact ? { addCardTypes: ['Artifact'] } : {}),
+      ...(foodCopyLosesOtherTypes
+        ? { replaceCardTypes: ['Artifact'], replaceSubtypes: ['Food'] }
+        : addArtifact ? { addCardTypes: ['Artifact'] } : {}),
     };
   }
 
@@ -420,6 +429,7 @@ export function applyCopyTokenOverrides(
     (overrides.addCardTypes && overrides.addCardTypes.length > 0)
     || (overrides.addSubtypes && overrides.addSubtypes.length > 0)
     || (overrides.replaceSubtypes && overrides.replaceSubtypes.length > 0)
+    || (overrides.replaceCardTypes && overrides.replaceCardTypes.length > 0)
     || overrides.removeLegendary
   ) {
     const nextTypeLine = applyTypeLineOverrides(String(card.type_line || 'Creature'), overrides);

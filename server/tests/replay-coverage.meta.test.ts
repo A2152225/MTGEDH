@@ -208,6 +208,14 @@ const REPLAY_GUARDED_EVENT_TYPES = new Set([
   'tomorrowLookPutDrawResolve',
   'transformAttachToPlayerResolve',
   'transformChooseOpponentResolve',
+  'grantSkipNextCombat',
+  'grantSkipNextTurn',
+  'grantSkipNextUntap',
+  'grantExtraTurn',
+  'oracleIrActionLikeBatchChoiceResolve',
+  'setPlayerHasLost',
+  'setDayNight',
+  'createEmblem',
 ]);
 
 const REPLAY_GUARD_EXEMPTIONS: Record<string, string> = {
@@ -262,6 +270,7 @@ const PROMPT_RESPONSE_CLEANUP_EVENT_TYPES = [
   'choosePlayerForTwoPileSplitChoiceResolve',
   'chooseThenSacrificeRestBatchResolve',
   'chooseThenSacrificeRestChoiceResolve',
+  'oracleIrActionLikeBatchChoiceResolve',
   'clashResolve',
   'colorChoice',
   'commanderZoneChoice',

@@ -22,11 +22,19 @@ import {
   persistCounterDiffsFromOracleIR,
   persistDamageShieldDiff,
   persistLifeDiffsFromOracleIR,
+  persistManaPoolDiffsFromOracleIR,
   persistPlayerCounterDiffsFromOracleIR,
   snapshotDamageShields,
   snapshotPlayerCounterTotals,
   snapshotPlayerLifeTotals,
+  snapshotPlayerManaPools,
+  type PlayerManaPoolSnapshot,
 } from './effectProgramReplayMutationPersistence.js';
+import {
+  persistDelayedTriggerDiffsFromOracleIR,
+  snapshotDelayedTriggerIds,
+} from '../modules/oracleIrDelayedTriggerReplayPersistence.js';
+import { persistThisTurnDamageBecomesFromOracleIR } from '../modules/thisTurnDamageBecomesReplayPersistence.js';
 
 export interface EffectProgramReplayBaseline {
   readonly counters: Map<string, Record<string, number>>;
@@ -34,6 +42,8 @@ export interface EffectProgramReplayBaseline {
   readonly damageShields: string;
   readonly life: Map<string, number>;
   readonly playerCounters: Map<string, Record<string, number>>;
+  readonly mana: Map<string, PlayerManaPoolSnapshot>;
+  readonly delayedTriggerIds: Set<string>;
 }
 
 export function snapshotEffectProgramReplayBaseline(state: any): EffectProgramReplayBaseline {
@@ -43,6 +53,8 @@ export function snapshotEffectProgramReplayBaseline(state: any): EffectProgramRe
     damageShields: snapshotDamageShields(state || {}),
     life: snapshotPlayerLifeTotals(state || {}),
     playerCounters: snapshotPlayerCounterTotals(state || {}),
+    mana: snapshotPlayerManaPools(state || {}),
+    delayedTriggerIds: snapshotDelayedTriggerIds(state || {}),
   };
 }
 
@@ -77,4 +89,18 @@ export function persistEffectProgramStateDiffs(
     mutationBridge,
   );
   persistPlayerCounterDiffsFromOracleIR(ctx, baseline.playerCounters, state, mutationBridge);
+  persistManaPoolDiffsFromOracleIR(ctx, baseline.mana, state, mutationBridge);
+  persistDelayedTriggerDiffsFromOracleIR(ctx, baseline.delayedTriggerIds, state, mutationBridge);
+  persistThisTurnDamageBecomesFromOracleIR(
+    ctx,
+    {
+      appliedSteps: events.flatMap((event) => {
+        const typed = event as Partial<OracleIRCommandExecutionEvent> | null;
+        if (!typed || typed.type !== 'oracle_ir_execution' || !typed.execution) return [];
+        return [...(typed.execution.appliedSteps || [])];
+      }),
+    },
+    state,
+    mutationBridge,
+  );
 }

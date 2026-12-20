@@ -27,13 +27,14 @@ const PUT_COUNTER_AND_SACRIFICE_REST = new RegExp(
 const SACRIFICE_REST = /^then\s+sacrifices?\s+the\s+rest\.?$/i;
 const TYPE_LIST = String.raw`(?:an?\s+[a-z]+)(?:\s*,\s*an?\s+[a-z]+)*(?:\s*,?\s+and\s+an?\s+[a-z]+)?`;
 const ONE_OF_EACH_PERMANENTS = new RegExp(
-  `^each player chooses from among the permanents they control (${TYPE_LIST})\\.?$`,
+  `^(each player|each opponent) chooses from among the permanents they control (${TYPE_LIST})\\.?$`,
   'i',
 );
 const ONE_OF_EACH_NONLAND = new RegExp(
-  `^each player chooses (${TYPE_LIST}) from among the nonland permanents they control\\.?$`,
+  `^(each player|each opponent) chooses (${TYPE_LIST}) from among the nonland permanents they control\\.?$`,
   'i',
 );
+const EACH_PERMANENT_TYPE = /^(each player|each opponent) chooses a permanent they control of each permanent type\.?$/i;
 const BASIC_LAND_EACH = /^each player chooses from the lands they control a land of each basic land type\.?$/i;
 const PARTY_CREATURES = /^each player chooses a party from among creatures they control\.?$/i;
 const YOU_CHOOSE_INSTEAD = /^if \{b\}\{r\} was spent to cast this spell, you choose the permanents for each player instead\.?$/i;
@@ -145,10 +146,11 @@ function slotSacrificeStep(
   keepSlotKind: 'type' | 'basic_land_type' | 'subtype',
   sacrificePool: 'all' | 'nonland' | 'land' | 'creature',
   raw: string,
+  choosers: OraclePlayerSelector = { kind: 'each_player' },
 ): Extract<OracleEffectStep, { kind: 'each_player_choose_then_sacrifice_rest' }> {
   return {
     kind: 'each_player_choose_then_sacrifice_rest',
-    choosers: { kind: 'each_player' },
+    choosers,
     keepTypes: [...slots],
     keepCount: slots.length,
     keepSlots: [...slots],
@@ -165,13 +167,26 @@ function parseSlotSacrifice(
   const text = String(clause || '').trim();
   const permanents = text.match(ONE_OF_EACH_PERMANENTS);
   if (permanents) {
-    const slots = parseArticleTypeList(String(permanents[1] || ''));
-    return slots ? slotSacrificeStep(slots, 'type', 'all', raw) : null;
+    const slots = parseArticleTypeList(String(permanents[2] || ''));
+    const choosers = parseChoosers(String(permanents[1] || '')) || { kind: 'each_player' as const };
+    return slots ? slotSacrificeStep(slots, 'type', 'all', raw, choosers) : null;
   }
   const nonland = text.match(ONE_OF_EACH_NONLAND);
   if (nonland) {
-    const slots = parseArticleTypeList(String(nonland[1] || ''));
-    return slots ? slotSacrificeStep(slots, 'type', 'nonland', raw) : null;
+    const slots = parseArticleTypeList(String(nonland[2] || ''));
+    const choosers = parseChoosers(String(nonland[1] || '')) || { kind: 'each_player' as const };
+    return slots ? slotSacrificeStep(slots, 'type', 'nonland', raw, choosers) : null;
+  }
+  const eachType = text.match(EACH_PERMANENT_TYPE);
+  if (eachType) {
+    const choosers = parseChoosers(String(eachType[1] || '')) || { kind: 'each_player' as const };
+    return slotSacrificeStep(
+      ['artifact', 'creature', 'enchantment', 'land', 'planeswalker'],
+      'type',
+      'all',
+      raw,
+      choosers,
+    );
   }
   if (BASIC_LAND_EACH.test(text)) return slotSacrificeStep(BASIC_LAND_SLOTS, 'basic_land_type', 'land', raw);
   if (PARTY_CREATURES.test(text)) return slotSacrificeStep(PARTY_SLOTS, 'subtype', 'creature', raw);
@@ -350,6 +365,22 @@ export function rewriteEachPlayerChooseThenSacrificeRestSteps(
         changed = true;
         continue;
       }
+    }
+
+    if (
+      /^each player who controls six or more lands chooses five lands they control and sacrifices the rest\.?$/i.test(raw)
+      && (step.kind === 'grant_static_ability' || step.kind === 'unknown' || step.kind === 'sacrifice')
+    ) {
+      next.push({
+        kind: 'each_player_choose_then_sacrifice_rest',
+        choosers: { kind: 'each_player' },
+        keepTypes: ['land'],
+        keepCount: 5,
+        sacrificePool: 'land',
+        raw: String(step.raw || raw),
+      });
+      changed = true;
+      continue;
     }
 
     const following = steps[index + 1];

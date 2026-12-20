@@ -46336,7 +46336,12 @@ This creature has protection from each of the exiled card's card types. (Artifac
       makeState({
         phase: 'main' as any,
         step: 'main1' as any,
-        stack: [{ id: 'spell-on-stack', type: 'spell' }] as any,
+        stack: [{
+          id: 'spell-on-stack',
+          type: 'spell',
+          controller: 'p1',
+          card: { id: 'bolt-1', name: 'Lightning Bolt' },
+        }] as any,
       }),
       steps,
       {
@@ -46349,6 +46354,7 @@ This creature has protection from each of the exiled card's card types. (Artifac
     expect((result.state as any).stack).toEqual([]);
     expect((result.state as any).step).toBe('CLEANUP');
     expect((result.state as any).turnEndingEffect).toBeTruthy();
+    expect(((result.state as any).players[0].exile || []).map((card: any) => card.id)).toContain('bolt-1');
   });
 
   it('queues an additional combat phase when resolving World at War-style text', () => {

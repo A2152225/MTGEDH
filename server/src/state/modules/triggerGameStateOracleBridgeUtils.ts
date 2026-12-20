@@ -7,6 +7,7 @@ import { tryResolveThassasOracleWin } from './game-state-effects.js';
 import { queueInitiativeVentureTrigger, resolveVentureProgress } from './triggerVentureUtils.js';
 import { queueParsedKeywordAction } from './triggerEmissionFamilyUtils.js';
 import { queueDieRollResultTriggers } from './triggers/eventSpecificLegacyTriggers.js';
+import { isRoomPermanent, queueRoomUnlockDoorTriggers } from './triggers/room.js';
 
 function normalizeEffectText(text: string): string {
   return String(text || '').replace(/\u2019/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
@@ -58,6 +59,28 @@ export function bridgeGameStateOracleEffectsAfterOracleIR(
       if (!state.winCondition) {
         state.winCondition = `${params.sourceName}: you win the game`;
       }
+    }
+  }
+
+  if (/\bunlock a locked door\b/.test(desc) && kinds.has('grant_static_ability')) {
+    const battlefield = Array.isArray(state.battlefield) ? state.battlefield : [];
+    const targetIds = [
+      ...(Array.isArray(params.triggerItem?.targets) ? params.triggerItem.targets : []),
+      params.triggerItem?.targetPermanentId,
+      params.triggerItem?.targetId,
+    ].map((id: unknown) => String(id || '').trim()).filter(Boolean);
+    const unlockedRooms = battlefield.filter((permanent: any) => {
+      if (!isRoomPermanent(permanent) || permanent?.justUnlockedDoor !== true) return false;
+      const id = String(permanent?.id || '').trim();
+      if (targetIds.length > 0 && !targetIds.includes(id)) return false;
+      return String(permanent?.controller || '') === String(params.controller || '');
+    });
+    for (const room of unlockedRooms) {
+      delete room.justUnlockedDoor;
+      const alreadyQueued = (Array.isArray(state.stack) ? state.stack : []).some((item: any) =>
+        item?.triggerType === 'unlock_door' && String(item?.permanentId || item?.source || '') === String(room.id || ''),
+      );
+      if (!alreadyQueued) queueRoomUnlockDoorTriggers(ctx, room, params.controller);
     }
   }
 

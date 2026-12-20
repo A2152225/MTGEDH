@@ -437,7 +437,12 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
     ) || buildGenericPlayerChoicePrompt(
       state,
       step,
-      { controller: params.controller, sourceName, sourceId },
+      {
+        controller: params.controller,
+        sourceName,
+        sourceId,
+        targetPermanentId: String(params.irCtx?.targetPermanentId || params.irCtx?.selectorContext?.targetPermanentId || '').trim() || undefined,
+      },
       result.pendingContinuationSteps,
     );
     if (!prompt) continue;

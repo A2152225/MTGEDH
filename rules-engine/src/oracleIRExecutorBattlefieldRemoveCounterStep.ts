@@ -358,7 +358,10 @@ export function applyRemoveCounterStep(
   if (battlefieldTarget && !allowMultipleDeterministicTargets) {
     const currentCount = Number(battlefieldTarget?.counters?.[counterName] ?? 0);
     const normalizedCount = Number.isFinite(currentCount) ? currentCount : 0;
-    const removedCount = removeAllCounters ? normalizedCount : amountValue || 0;
+    const leaveOne = /\ball but one\b/i.test(String(step.raw || ''));
+    const removedCount = removeAllCounters
+      ? (leaveOne ? Math.max(0, normalizedCount - 1) : normalizedCount)
+      : amountValue || 0;
     if (!removeAllCounters && normalizedCount < (amountValue || 0)) {
       return {
         applied: false,

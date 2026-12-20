@@ -377,8 +377,43 @@ export function parseMoveZoneAllFromTargetPlayersExile(what: {
   return { cardType: parsed };
 }
 
+function parseEachPlayersGraveyardTypeText(typeText: string):
+  | Pick<MoveZoneSingleTargetCriteria, 'cardType' | 'colorsAnyOf' | 'creatureTypesAnyOf' | 'typeLineTermsAnyOf'>
+  | null {
+  const normalized = String(typeText || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return null;
+  if (/^instant and sorcery$/i.test(normalized) || /^instant or sorcery$/i.test(normalized)) {
+    return { cardType: 'instant_or_sorcery' };
+  }
+  const colorCreature = normalized.match(
+    /^((?:white|blue|black|red|green)(?:\s+(?:and(?:\s+all)?|or(?:\s+all)?|,)\s+(?:white|blue|black|red|green))+)\s+creatures?$/i,
+  );
+  if (colorCreature) {
+    const colorsAnyOf = String(colorCreature[1] || '')
+      .split(/\s+(?:and(?:\s+all)?|or(?:\s+all)?|,)\s+/i)
+      .map((color) => normalizeCardColor(color))
+      .filter((color): color is string => Boolean(color));
+    if (colorsAnyOf.length > 0) return { cardType: 'creature', colorsAnyOf };
+  }
+  const listParts = normalized
+    .replace(/\s*,\s*and\s+/gi, ',')
+    .split(/\s*,\s*|\s+and\s+/i)
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+  const typeWords = new Set(['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'instant', 'sorcery', 'battle']);
+  if (listParts.length >= 2 && listParts.every((part) => typeWords.has(part))) {
+    return { cardType: 'permanent', typeLineTermsAnyOf: listParts };
+  }
+  const creatureSubtype = parseCreatureSubtypeWord(normalized);
+  if (creatureSubtype) {
+    return { cardType: 'creature', creatureTypesAnyOf: [creatureSubtype] };
+  }
+  const parsed = parseCompoundCardTypeFromText(normalized) || parseSimpleCardTypeFromText(normalized);
+  return parsed ? { cardType: parsed } : null;
+}
+
 export function parseMoveZoneAllFromEachPlayersGraveyard(what: { readonly kind: string; readonly text?: string; readonly raw?: string }):
-  | Pick<MoveZoneSingleTargetCriteria, 'cardType' | 'colorsAnyOf' | 'creatureTypesAnyOf' | 'putIntoGraveyardThisTurn' | 'putIntoGraveyardFromLibraryThisTurn'>
+  | Pick<MoveZoneSingleTargetCriteria, 'cardType' | 'colorsAnyOf' | 'creatureTypesAnyOf' | 'typeLineTermsAnyOf' | 'putIntoGraveyardThisTurn' | 'putIntoGraveyardFromLibraryThisTurn' | 'requiredNamed'>
   | null {
   if (what.kind !== 'raw') return null;
   const raw = String((what as any).text || '').trim();
@@ -391,7 +426,7 @@ export function parseMoveZoneAllFromEachPlayersGraveyard(what: { readonly kind: 
   if (!lower.startsWith('all ')) return null;
 
   const fromEachPlayersGy =
-    /\bfrom each player's graveyard\b/i.test(lower) || /\bfrom each players' graveyard\b/i.test(lower);
+    /\b(?:from|in) each player's graveyard\b/i.test(lower) || /\b(?:from|in) each players' graveyard\b/i.test(lower);
   const fromAllGys = /\bfrom all graveyards\b/i.test(lower) || /\bin all graveyards\b/i.test(lower);
   if (!fromEachPlayersGy && !fromAllGys) return null;
 
@@ -406,36 +441,33 @@ export function parseMoveZoneAllFromEachPlayersGraveyard(what: { readonly kind: 
     if (colorsAnyOf.length > 0) return { cardType: 'any', colorsAnyOf };
   }
 
-  if (/^all\s+cards?\s+from\s+(?:each\s+player's\s+graveyard|each\s+players'\s+graveyard|all\s+graveyards)$/i.test(lower)) {
+  if (/^all\s+cards?\s+(?:from|in)\s+(?:each\s+player's\s+graveyard|each\s+players'\s+graveyard|all\s+graveyards)$/i.test(lower)) {
     return { cardType: 'any', ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
+  }
+
+  const namedMatch = cleaned.match(
+    /^all\s+cards?\s+named\s+(.+?)\s+(?:from|in)\s+(?:each\s+player's\s+graveyard|each\s+players'\s+graveyard|all\s+graveyards)$/i,
+  );
+  if (namedMatch) {
+    const requiredNamed = String(namedMatch[1] || '').trim();
+    if (requiredNamed) return { cardType: 'any', requiredNamed, ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
   }
 
   const inAllGysMatch = cleaned.match(/^all\s+(.+?)\s+cards?\s+in\s+all\s+graveyards$/i);
   if (inAllGysMatch) {
-    const typeText = String(inAllGysMatch[1] || '').trim();
-    const parsed = parseCompoundCardTypeFromText(typeText) || parseSimpleCardTypeFromText(typeText);
+    const parsed = parseEachPlayersGraveyardTypeText(String(inAllGysMatch[1] || '').trim());
     if (!parsed) return null;
-    return { cardType: parsed, ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
+    return { ...parsed, ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
   }
 
   const m = cleaned.match(
-    /^all\s+(.+?)\s+cards?\s+from\s+(?:each\s+player's\s+graveyard|each\s+players'\s+graveyard|all\s+graveyards)$/i
+    /^all\s+(.+?)\s+cards?\s+(?:from|in)\s+(?:each\s+player's\s+graveyard|each\s+players'\s+graveyard|all\s+graveyards)$/i
   );
   if (!m) return null;
 
-  const typeText = String(m[1] || '').trim();
-  if (!typeText) return null;
-  const creatureSubtype = parseCreatureSubtypeWord(typeText);
-  if (creatureSubtype) {
-    return {
-      cardType: 'creature',
-      creatureTypesAnyOf: [creatureSubtype],
-      ...graveyardThisTurnCriteriaFromQualifier(withTurn),
-    };
-  }
-  const parsed = parseCompoundCardTypeFromText(typeText) || parseSimpleCardTypeFromText(typeText);
+  const parsed = parseEachPlayersGraveyardTypeText(String(m[1] || '').trim());
   if (!parsed) return null;
-  return { cardType: parsed, ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
+  return { ...parsed, ...graveyardThisTurnCriteriaFromQualifier(withTurn) };
 }
 
 export function parseMoveZoneMassBattlefieldCreatureBounce(what: {
@@ -621,6 +653,8 @@ export function parseMoveZoneCountTypedCards(what: {
 }): { readonly count: number; readonly cardType: SimpleCardType } | null {
   if (what.kind !== 'raw') return null;
   const raw = String((what as any).text || '').trim().toLowerCase().replace(/[.\s]+$/g, '');
+  // "one of those cards" is a looked/revealed referent, not a typed hand put.
+  if (/\b(?:those|them)\b/.test(raw)) return null;
   const match = raw.match(/^(two|\d+|[a-z]+) (.+?) cards?$/);
   if (!match) return null;
   const count = parseSmallNumberWord(String(match[1] || '').trim());

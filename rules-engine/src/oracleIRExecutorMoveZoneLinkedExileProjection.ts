@@ -217,7 +217,9 @@ export function tryApplyMoveZoneLinkedExileBulkStep(params: {
       options: { persist: false },
     };
   }
-  if (step.to !== 'hand' && step.to !== 'graveyard' && step.to !== 'battlefield') {
+  const libraryBottom =
+    step.to === 'library' && (step.libraryPlacement === 'bottom' || /bottom/i.test(String(step.toRaw || step.raw || '')));
+  if (step.to !== 'hand' && step.to !== 'graveyard' && step.to !== 'battlefield' && !libraryBottom) {
     return {
       applied: false,
       message: `Skipped move zone (unsupported destination): ${step.raw}`,
@@ -265,7 +267,7 @@ export function tryApplyMoveZoneLinkedExileBulkStep(params: {
       match.playerId,
       match.cardId,
       'any',
-      step.to === 'battlefield' ? 'battlefield' : step.to,
+      step.to === 'battlefield' ? 'battlefield' : libraryBottom || step.to === 'library' ? 'library_bottom' : step.to,
       step.to === 'battlefield' ? battlefieldControllerId : undefined,
       entersTapped,
       step.entersFaceDown,

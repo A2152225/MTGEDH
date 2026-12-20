@@ -98,9 +98,14 @@ export function queuePermanentAsEntersBattlefieldChoiceSteps(
 
       if (requirement.kind === 'creature_type') {
         if (newPermanent.chosenCreatureType) continue;
+        const opponentChooser = requirement.chosenByOpponent === true
+          ? ((Array.isArray(state.players) ? state.players : []) as any[])
+            .map((player) => String(player?.id || '').trim())
+            .find((playerId) => playerId && playerId !== String(controller) && !(state.players || []).find((p: any) => String(p?.id || '') === playerId)?.hasLost)
+          : undefined;
         queueResolveTopOfStackPrompt(ctx, {
           type: ResolutionStepType.CREATURE_TYPE_CHOICE,
-          playerId: controller,
+          playerId: opponentChooser || controller,
           description: requirement.reason || `Choose a creature type for ${effectiveCard.name}`,
           mandatory: requirement.mandatory,
           sourceId: newPermId,

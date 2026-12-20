@@ -487,5 +487,15 @@ export function resolveLifeReferenceAmount(
     return lost === null ? 0 : lost;
   }
 
+  if (/^the amount of life you gained this turn$/i.test(normalized)) {
+    const gained = tryEvaluateModifyPtWhereTurnStats({
+      state,
+      controllerId,
+      raw: 'x is the amount of life you gained this turn',
+      ctx,
+    });
+    return gained === null ? 0 : gained;
+  }
+
   return null;
 }

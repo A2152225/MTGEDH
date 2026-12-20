@@ -17,6 +17,7 @@ import {
 } from './oracleIRExecutorPlayerUtils';
 import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
+import { readBoundCreaturePower } from './oracleIRExecutorZoneObjectLookup';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
 import { resolveThisWayAntecedentStepIndex } from './oracleIRThisWayBinding';
 import {
@@ -150,6 +151,30 @@ export function resolveAddCounterAmount(
     if (creatureCount !== null) return creatureCount;
   }
 
+  if (
+    /\bcreature cards milled this way\b/i.test(String(step.raw || ''))
+    || /\bfor each creature card milled this way\b/i.test(String(step.raw || ''))
+    || /creature cards milled this way/i.test(String((step.amount as { raw?: string } | undefined)?.raw || ''))
+  ) {
+    const milled = [
+      ...(Array.isArray((runtime as { lastMilledCards?: readonly unknown[] } | undefined)?.lastMilledCards)
+        ? ((runtime as { lastMilledCards?: readonly unknown[] }).lastMilledCards as unknown[])
+        : []),
+      ...(Array.isArray(ctx?.lastMilledCards) ? ctx.lastMilledCards : []),
+    ];
+    const seen = new Set<string>();
+    let creatureCount = 0;
+    for (const card of milled) {
+      const id = String((card as { id?: string })?.id || '').trim();
+      if (id) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      if (getCardTypeLineLower(card).includes('creature')) creatureCount += 1;
+    }
+    return creatureCount;
+  }
+
   if (step.amount.kind === 'greatest_power_among_other_creatures_you_control') {
     const sourceId = String(ctx?.sourceId || '').trim();
     const controllerId = String(ctx?.controllerId || '').trim();
@@ -236,6 +261,16 @@ export function resolveAddCounterAmount(
 
   if (step.amount.kind === 'reference_amount') {
     const referenceRaw = String(step.amount.raw || '').toLowerCase();
+    if (/that creature's power/.test(referenceRaw)) {
+      const boundPower = ctx ? readBoundCreaturePower(state, ctx) : null;
+      if (boundPower !== null) return boundPower;
+    }
+    if (referenceRaw === 'twice that many') {
+      const runtimeAmount = Number((runtime as { lastReferenceAmount?: number } | undefined)?.lastReferenceAmount);
+      const ctxAmount = Number((ctx as { lastReferenceAmount?: number } | undefined)?.lastReferenceAmount ?? ctx?.referenceAmount);
+      const amount = Number.isFinite(runtimeAmount) ? runtimeAmount : ctxAmount;
+      if (Number.isFinite(amount)) return Math.max(0, Math.floor(amount * 2));
+    }
     if (/creature cards? exiled this way/.test(referenceRaw)) {
       const creatureCount = resolveExiledCreatureCountThisWay(ctx, step, runtime);
       if (creatureCount !== null) return creatureCount;

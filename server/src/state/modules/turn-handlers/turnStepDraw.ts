@@ -9,6 +9,7 @@
 
 import type { GameContext } from "../../context.js";
 import { getDrawStepTriggers } from "../triggered-abilities.js";
+import { fireDrawStepDelayedUnlessPayTriggers } from "../oracleIrDrawStepDelayedUnlessPay.js";
 
 /**
  * Draw-step beginning triggers from nextStep() when entering DRAW (Rule 504.1).
@@ -19,6 +20,7 @@ export function runTurnStepDraw(
   turnPlayer: string,
   pushTriggersToStack: (triggers: any[], triggerType: string, idPrefix: string) => void,
 ): void {
+          fireDrawStepDelayedUnlessPayTriggers(ctx, turnPlayer);
           const drawTriggers = getDrawStepTriggers(ctx, turnPlayer);
           pushTriggersToStack(drawTriggers, 'draw_step', 'draw');
 }

@@ -85,9 +85,11 @@ export function pushOtherCreatureAndOpponentPolaritySpecs(
   source: StaticEffectSpecSource,
   oracle: string,
 ): void {
-  const otherCreaturesMatch = oracle.match(
-    /other creatures you control get\s+([+-]?\d+\s*\/\s*[+-]?\d+)([^.]*)/i,
-  );
+  const otherCreaturesMatch = /during your turn,?\s*other creatures you control get/i.test(oracle)
+    ? null
+    : oracle.match(
+      /other creatures you control get\s+([+-]?\d+\s*\/\s*[+-]?\d+)([^.]*)/i,
+    );
   if (otherCreaturesMatch) {
     const buff = parseBuffSegment(otherCreaturesMatch[1]);
     if (buff) {

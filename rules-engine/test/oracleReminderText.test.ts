@@ -33,6 +33,13 @@ describe('oracleReminderText', () => {
     expect(stripped).toContain('{T}: Add {C}');
   });
 
+  it('strips end-the-turn reminder parentheticals', () => {
+    const sundial =
+      '{1}, {T}: End the turn. Activate only during your turn. (Exile all spells and abilities from the stack. Discard down to your maximum hand size. Damage wears off, and "this turn" and "until end of turn" effects end.)';
+    expect(normalizeOracleForParsing(sundial).toLowerCase()).toContain('end the turn');
+    expect(normalizeOracleForParsing(sundial).toLowerCase()).not.toContain('exile all spells and abilities');
+  });
+
   it('strips flying reminder parentheticals but keeps gameplay parens', () => {
     const withReminder = 'Flying (This creature can\'t be blocked except by creatures with flying.)';
     expect(stripReminderParentheticals(withReminder).toLowerCase()).toBe('flying');

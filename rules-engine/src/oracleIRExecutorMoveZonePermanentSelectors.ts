@@ -13,6 +13,7 @@ import { cardHasCreatureType, isValidCreatureType } from '../../shared/src/creat
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
+import { getMarkedDamage } from '../../shared/src/markedDamage.js';
 import type { MoveZoneRuntime } from './oracleIRExecutorMoveZoneStepTypes';
 import {
   buildNameReferenceAliases,
@@ -65,7 +66,7 @@ export function handCardSharesCreatureTypeWithEachPermanent(handCard: any, perma
 }
 
 export function permanentDealtDamageThisTurn(perm: any): boolean {
-  return (perm as any)?.dealtDamageThisTurn === true;
+  return (perm as any)?.dealtDamageThisTurn === true || getMarkedDamage(perm) > 0;
 }
 
 export function getPermanentToughnessValue(perm: any): number | null {

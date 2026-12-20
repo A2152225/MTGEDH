@@ -84,6 +84,21 @@ export function isStartingWithYouEachPlayerMayPutFromHandOracleStep(step: Oracle
   return /^starting with you, each player may put /i.test(raw);
 }
 
+export function isEachPlayerMaySacrificeOracleStep(step: OracleEffectStep): boolean {
+  if (step.kind !== 'sacrifice') return false;
+  if ((step as { optional?: boolean }).optional !== true) return false;
+  const raw = normalizePerPlayerOptionalText(String(step.raw || ''));
+  return /^(?:each player|each opponent|each other player) may sacrifice\b/i.test(raw);
+}
+
+export function isEachPlayerMayPutFromHandOracleStep(step: OracleEffectStep): boolean {
+  if (step.kind !== 'move_zone') return false;
+  if ((step as { optional?: boolean }).optional !== true) return false;
+  if (step.to !== 'battlefield') return false;
+  const raw = normalizePerPlayerOptionalText(String(step.raw || ''));
+  return /^(?:starting with you, )?(?:each player|each opponent|each other player) may put .+(?:\bfrom (?:their|your) hand onto the battlefield|\bonto the battlefield from (?:their|your) hand)/i.test(raw);
+}
+
 /** Optional IR steps that must defer to server per-player prompts instead of auto-applying. */
 export function isPerPlayerOptionalOracleStep(step: OracleEffectStep): boolean {
   if ((step as { optional?: boolean }).optional !== true) return false;
@@ -92,7 +107,36 @@ export function isPerPlayerOptionalOracleStep(step: OracleEffectStep): boolean {
     || isEachPlayerMayPutLandFromHandOracleStep(step)
     || isBothPlayersMayPutPermanentFromHandOracleStep(step)
     || isStartingWithYouEachPlayerMayPutFromHandOracleStep(step)
+    || isEachPlayerMayPutFromHandOracleStep(step)
+    || isEachPlayerMaySacrificeOracleStep(step)
   );
+}
+
+/** Repeat-until wrappers stay on the resume list so the next iteration can re-prompt. */
+export function appendRepeatUntilContinuation(
+  step: OracleEffectStep,
+  rest: readonly OracleEffectStep[],
+): OracleEffectStep[] {
+  const raw = String(step.raw || '');
+  if (/repeat the following process x times/i.test(raw) || /repeat the following process for each blight counter on it/i.test(raw)) {
+    const remaining = Number((step as { remainingRepeats?: number }).remainingRepeats);
+    if (!Number.isFinite(remaining) || remaining <= 1) return [...rest];
+    return [{ ...(step as object), remainingRepeats: remaining - 1 } as unknown as OracleEffectStep, ...rest];
+  }
+  if (/repeat this process until/i.test(raw)) return [step, ...rest];
+  if (/you may repeat this process/i.test(raw)) return [step, ...rest];
+  return [...rest];
+}
+
+/** Resume with bound chosenObjectIds must apply, not re-queue the same per-player prompt. */
+export function shouldDeferPerPlayerOptionalOracleStep(
+  step: OracleEffectStep,
+  ctx: { interactivePlayerChoices?: boolean; deferOptionalPerPlayerChoices?: boolean; selectorContext?: { chosenObjectIds?: unknown } },
+): boolean {
+  if ((step as { optional?: boolean }).optional !== true) return false;
+  if (ctx.interactivePlayerChoices !== true || ctx.deferOptionalPerPlayerChoices !== true) return false;
+  if (!isPerPlayerOptionalOracleStep(step)) return false;
+  return !Array.isArray(ctx.selectorContext?.chosenObjectIds);
 }
 
 /**

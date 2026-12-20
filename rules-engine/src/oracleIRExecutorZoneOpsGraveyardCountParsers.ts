@@ -19,6 +19,10 @@ import {
   parseMoveZoneSingleTargetCriteria,
   type MoveZoneSingleTargetCriteria,
 } from './oracleIRExecutorZoneOpsSingleTargetCriteria';
+import {
+  graveyardThisTurnCriteriaFromQualifier,
+  stripPutIntoGraveyardThisTurnQualifier,
+} from './oracleIRExecutorZoneOpsSingleTargetMatchers';
 
 /** Map shorthand owner zones ("an opponent's graveyard") to bound-target phrasing the parsers already understand. */
 export function normalizeBoundPlayerZoneSelectorText(text: string): string {
@@ -42,11 +46,15 @@ export function parseMoveZoneAllFromYourGraveyard(what: { readonly kind: string;
   const raw = String((what as any).text || '').trim();
   if (!raw) return null;
 
-  const cleaned = raw
-    .replace(/[.\s]+$/g, '')
-    .replace(/\s+until\s+this\b.*$/i, '')
-    .trim();
+  const withTurn = stripPutIntoGraveyardThisTurnQualifier(
+    raw
+      .replace(/[.\s]+$/g, '')
+      .replace(/\s+until\s+this\b.*$/i, '')
+      .trim(),
+  );
+  const cleaned = withTurn.selectorText;
   const lower = cleaned.toLowerCase().replace(/\s+/g, ' ');
+  const turnFlags = graveyardThisTurnCriteriaFromQualifier(withTurn);
 
   const eachFromGyMatch = cleaned.match(/^each\s+(.+)\s+from\s+your\s+graveyard$/i);
   if (eachFromGyMatch) {
@@ -54,38 +62,38 @@ export function parseMoveZoneAllFromYourGraveyard(what: { readonly kind: string;
       .trim()
       .replace(/[.\s]+$/g, '');
     if (!descriptor) return null;
-    if (/^cards?$/i.test(descriptor)) return { cardType: 'any' };
+    if (/^cards?$/i.test(descriptor)) return { cardType: 'any', ...turnFlags };
     const parsedCriteria =
       parseMoveZoneSingleTargetCriteria(descriptor) ||
       parseMoveZoneSingleTargetCriteria(descriptor.replace(/\s+cards?$/i, '')) ||
       parseMoveZoneSingleTargetCriteria(`${descriptor.replace(/\s+cards?$/i, '')} cards`);
-    if (parsedCriteria) return parsedCriteria;
+    if (parsedCriteria) return { ...parsedCriteria, ...turnFlags };
     const typeText = descriptor.replace(/\s+cards?$/i, '').trim();
     const creatureSubtype = parseCreatureSubtypeWord(typeText);
     if (creatureSubtype) {
-      return { cardType: 'creature', creatureTypesAnyOf: [creatureSubtype] };
+      return { cardType: 'creature', creatureTypesAnyOf: [creatureSubtype], ...turnFlags };
     }
     const parsed = parseSimpleCardTypeFromText(typeText);
     if (!parsed) return null;
-    return { cardType: parsed };
+    return { cardType: parsed, ...turnFlags };
   }
 
   if (!lower.startsWith('all ')) return null;
   if (!/\bfrom your graveyard\b/i.test(lower)) return null;
   if (/^all\s+instant\s+and\s+sorcery\s+cards?\s+from\s+your\s+graveyard$/i.test(lower)) {
-    return { cardType: 'instant_or_sorcery' };
+    return { cardType: 'instant_or_sorcery', ...turnFlags };
   }
 
   if (/^all artifact and enchantment cards from your graveyard$/i.test(lower)) {
-    return { cardType: 'artifact_or_enchantment' };
+    return { cardType: 'artifact_or_enchantment', ...turnFlags };
   }
 
   if (/^all artifact, enchantment, and planeswalker cards from your graveyard$/i.test(lower)) {
-    return { cardType: 'permanent', typeLineTermsAnyOf: ['artifact', 'enchantment', 'planeswalker'] };
+    return { cardType: 'permanent', typeLineTermsAnyOf: ['artifact', 'enchantment', 'planeswalker'], ...turnFlags };
   }
 
   if (/^all mount and vehicle cards from your graveyard$/i.test(lower)) {
-    return { cardType: 'permanent', typeLineTermsAnyOf: ['mount', 'vehicle'] };
+    return { cardType: 'permanent', typeLineTermsAnyOf: ['mount', 'vehicle'], ...turnFlags };
   }
 
   const allCreaturePlaneswalkerMvMatch = lower.match(
@@ -96,6 +104,7 @@ export function parseMoveZoneAllFromYourGraveyard(what: { readonly kind: string;
     return {
       cardType: 'creature_or_planeswalker',
       manaValueLte: token === 'x' ? -1 : Number.parseInt(token, 10),
+      ...turnFlags,
     };
   }
 
@@ -112,22 +121,22 @@ export function parseMoveZoneAllFromYourGraveyard(what: { readonly kind: string;
     .trim()
     .replace(/[.\s]+$/g, '');
   if (!descriptor) return null;
-  if (/^cards?$/i.test(descriptor)) return { cardType: 'any' };
+  if (/^cards?$/i.test(descriptor)) return { cardType: 'any', ...turnFlags };
 
   const parsedCriteria =
     parseMoveZoneSingleTargetCriteria(descriptor) ||
     parseMoveZoneSingleTargetCriteria(descriptor.replace(/\s+cards?$/i, '')) ||
     parseMoveZoneSingleTargetCriteria(`${descriptor.replace(/\s+cards?$/i, '')} cards`);
-  if (parsedCriteria) return parsedCriteria;
+  if (parsedCriteria) return { ...parsedCriteria, ...turnFlags };
 
   const typeText = descriptor.replace(/\s+cards?$/i, '').trim();
   const creatureSubtype = parseCreatureSubtypeWord(typeText);
   if (creatureSubtype) {
-    return { cardType: 'creature', creatureTypesAnyOf: [creatureSubtype] };
+    return { cardType: 'creature', creatureTypesAnyOf: [creatureSubtype], ...turnFlags };
   }
   const parsed = parseSimpleCardTypeFromText(typeText);
   if (!parsed) return null;
-  return { cardType: parsed };
+  return { cardType: parsed, ...turnFlags };
 }
 
 export function stripMoveZoneSelectorPrefix(raw: string): string {

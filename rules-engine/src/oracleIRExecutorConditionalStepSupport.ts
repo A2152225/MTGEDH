@@ -30,6 +30,8 @@ import {
   tryEvaluateConditionalCastHistoryClause,
 } from './oracleIRExecutorConditionalStepCastHistoryClauses.js';
 import { tryEvaluateConditionalReferentPredicateClause } from './oracleIRExecutorConditionalStepReferentPredicateClauses.js';
+import { tryEvaluateSourceCounterThreshold } from './oracleIRExecutorSourceCounterThreshold.js';
+import { tryEvaluateDiscardedThisTurnCondition } from './oracleIRExecutorDiscardedThisTurnCondition.js';
 
 export function evaluateOracleStepUnlessCondition(
   unlessCondition: ConditionalCondition,
@@ -212,6 +214,16 @@ function evaluateConditionalWrapperConditionCore(
       evaluateRecursive: evaluateConditionalWrapperCondition,
     });
     if (youHaveGraveyard !== undefined) return youHaveGraveyard;
+  }
+
+  {
+    const sourceCounters = tryEvaluateSourceCounterThreshold(normalizedRaw, nextState, ctx);
+    if (sourceCounters !== undefined) return sourceCounters;
+  }
+
+  {
+    const discarded = tryEvaluateDiscardedThisTurnCondition(normalizedRaw, nextState, controllerId);
+    if (discarded !== undefined) return discarded;
   }
 
   // Route remaining if/as_long_as clauses through the shared extended evaluator

@@ -133,7 +133,7 @@ export function buildOracleIRExecutionContext(
       ? hint.unlessDiscardsChoice
       : undefined;
   const hintUnlessSacrificesChoice =
-    hint?.unlessSacrificesChoice === 'sacrifice' || hint?.unlessSacrificesChoice === 'decline'
+    hint?.unlessSacrificesChoice === 'sacrifice' || hint?.unlessSacrificesChoice === 'discard' || hint?.unlessSacrificesChoice === 'decline'
       ? hint.unlessSacrificesChoice
       : undefined;
   const hintSpellCastCountThisTurn = Number(hint?.spellCastCountThisTurn);
@@ -171,7 +171,7 @@ export function buildOracleIRExecutionContext(
       ? baseSel.unlessDiscardsChoice
       : undefined;
   const baseUnlessSacrificesChoice =
-    baseSel?.unlessSacrificesChoice === 'sacrifice' || baseSel?.unlessSacrificesChoice === 'decline'
+    baseSel?.unlessSacrificesChoice === 'sacrifice' || baseSel?.unlessSacrificesChoice === 'discard' || baseSel?.unlessSacrificesChoice === 'decline'
       ? baseSel.unlessSacrificesChoice
       : undefined;
   const hintMoveZoneDestination =

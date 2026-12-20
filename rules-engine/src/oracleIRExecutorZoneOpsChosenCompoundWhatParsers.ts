@@ -120,6 +120,14 @@ export function parseMoveZoneSingleCardFromEachPlayersGraveyard(what: {
       parseCompoundCardTypeFromText(typeText);
     if (parsed) return { cardType: parsed, ...turnFlags };
   }
+  const mvMatch = cleaned.match(
+    /^an?\s+(.+?)\s+card with mana value (\d+) or less from each player's graveyard$/i,
+  );
+  if (mvMatch) {
+    const parsed = parseSimpleCardTypeFromText(String(mvMatch[1] || '').trim());
+    if (!parsed) return null;
+    return { cardType: parsed, manaValueLte: Number.parseInt(String(mvMatch[2] || ''), 10), ...turnFlags };
+  }
   const match = cleaned.match(/^an?\s+(.+?)\s+card from each player's graveyard$/i);
   if (!match) return null;
   const parsed = parseSimpleCardTypeFromText(String(match[1] || '').trim());
@@ -485,6 +493,51 @@ export function putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield(
   return { state: nextState, log };
 }
 
+export function putOneMatchingCardFromEachPlayersGraveyardOntoBattlefield(
+  state: GameState,
+  _controllerId: PlayerID,
+  criteria: MoveZoneSingleTargetCriteria,
+  preferredIds: readonly string[] = [],
+  entersTapped?: boolean,
+  entersFaceDown?: boolean,
+  withCounters?: Record<string, number>,
+  entersTransformed?: boolean,
+): { readonly state: GameState; readonly log: readonly string[] } {
+  let nextState = state;
+  const log: string[] = [];
+  const currentTurn = getCurrentTurnNumber(state);
+  for (const player of state.players || []) {
+    const playerId = String((player as any)?.id || '').trim() as PlayerID;
+    if (!playerId) continue;
+    let cardId = resolveFirstMatchingCardIdFromPlayerGraveyard(nextState, playerId, [criteria], preferredIds);
+    if (!cardId) {
+      const graveyard = Array.isArray((nextState.players.find((entry) => entry.id === playerId) as any)?.graveyard)
+        ? ((nextState.players.find((entry) => entry.id === playerId) as any).graveyard as any[])
+        : [];
+      const first = graveyard.find((card: any) =>
+        cardMatchesMoveZoneSingleTargetCriteria(card, criteria, undefined, currentTurn),
+      );
+      cardId = String(first?.id || '').trim();
+    }
+    if (!cardId) continue;
+    const result = moveTargetedCardFromGraveyard(
+      nextState,
+      playerId,
+      cardId,
+      criteria,
+      'battlefield',
+      playerId,
+      entersTapped,
+      entersFaceDown,
+      withCounters,
+    );
+    if (result.kind !== 'applied') continue;
+    nextState = result.state;
+    log.push(...(result.log || []));
+  }
+  return { state: nextState, log };
+}
+
 export function putAllMatchingCriteriaFromGraveyardOntoBattlefield(
   state: GameState,
   playerId: PlayerID,
@@ -690,7 +743,8 @@ export function parseMoveZoneThisCreatureAndCombatantsToLibraryTop(what: {
 }): boolean {
   if (what.kind !== 'raw') return false;
   const raw = String((what as any).text || '').trim().toLowerCase().replace(/[.\s]+$/g, '');
-  return raw === 'this creature and each creature blocking or blocked by it';
+  return raw === 'this creature and each creature blocking or blocked by it'
+    || raw === "this creature and each creature it's blocking";
 }
 
 export function parseMoveZoneEachAttackingCreature(what: {

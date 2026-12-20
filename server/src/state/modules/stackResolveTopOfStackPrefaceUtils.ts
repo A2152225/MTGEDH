@@ -1,6 +1,7 @@
 import type { GameContext } from '../context.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import { applyExplicitDayNightChangeFromText } from './day-night.js';
+import { isOracleIrSpellPrimaryEnabled, isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { queueParsedKeywordAction } from './triggerEmissionFamilyUtils.js';
 import { hasWouldEnterDiscardLandReplacement, queueWouldEnterDiscardLandChoiceForStackItem } from './land-would-enter-replacement.js';
 import { popStackItem } from './stackPushUtils.js';
@@ -58,9 +59,15 @@ export function tryPrepareResolveTopOfStackContext(ctx: GameContext): ResolveTop
   }
 
   try {
-    const resolvedText = `${String((item as any)?.description || '')}\n${String((effectiveCard as any)?.oracle_text || '')}`;
-    if (applyExplicitDayNightChangeFromText(state as any, resolvedText)) {
-      queueParsedKeywordAction(ctx, String(controller), 'day_night');
+    const itemType = String((item as any)?.type || '').trim();
+    const irOwnsDayNight = itemType === 'triggered_ability' || itemType === 'activated_ability'
+      ? isOracleIrTriggerPrimaryEnabled()
+      : isOracleIrSpellPrimaryEnabled();
+    if (!irOwnsDayNight) {
+      const resolvedText = `${String((item as any)?.description || '')}\n${String((effectiveCard as any)?.oracle_text || '')}`;
+      if (applyExplicitDayNightChangeFromText(state as any, resolvedText)) {
+        queueParsedKeywordAction(ctx, String(controller), 'day_night');
+      }
     }
   } catch {}
 

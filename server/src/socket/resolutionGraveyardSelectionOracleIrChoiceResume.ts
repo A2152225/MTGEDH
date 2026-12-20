@@ -15,6 +15,7 @@ import {
 import type { ResolutionStep, ResolutionStepResponse } from '../state/resolution/index.js';
 import { debug } from '../utils/debug.js';
 import { broadcastGame } from './util.js';
+import { tryHandleActionLikeBatchChoice } from './resolution-handlers/actionLikeBatchChoiceHandlers.js';
 
 /**
  * @returns true when oracleIrChoiceStepJson was present and IR consumed the response
@@ -28,6 +29,9 @@ export async function tryHandleGraveyardSelectionOracleIrChoiceResume(
   response: ResolutionStepResponse,
 ): Promise<boolean> {
   const stepData = step as any;
+  if (await tryHandleActionLikeBatchChoice(io, game, gameId, step, response)) {
+    return true;
+  }
   if (!String(stepData?.oracleIrChoiceStepJson || '').trim()) {
     return false;
   }

@@ -67,6 +67,8 @@ const ORACLE_IR_MUTATION_TAIL_EVENT_TYPES = new Set([
   'executeEffect',
   'adjustLife',
   'adjustPlayerCounters',
+  'addManaToPool',
+  'removeManaFromPool',
   'mill',
   'drawCards',
   'discardEffect',
@@ -81,6 +83,14 @@ const ORACLE_IR_MUTATION_TAIL_EVENT_TYPES = new Set([
   'planeswalk',
   'setSchemeInMotion',
   'abandonScheme',
+  'grantSkipNextTurn',
+  'grantSkipNextCombat',
+  'grantSkipNextUntap',
+  'grantExtraTurn',
+  'oracleIrActionLikeBatchChoiceResolve',
+  'setPlayerHasLost',
+  'setDayNight',
+  'createEmblem',
 ]);
 
 const PROMPT_ONLY_TAIL_EVENT_TYPES = new Set([

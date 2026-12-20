@@ -290,7 +290,7 @@ export function commitLookSelectRestZoneChanges(args: {
   playerId: PlayerID;
   rest: readonly any[];
   destination: 'hand' | 'graveyard' | 'library_top' | 'exile';
-  restDestination: 'graveyard' | 'library';
+  restDestination: 'graveyard' | 'library' | 'hand';
   restToTop?: boolean;
   restRandomOrder?: boolean;
   restLibraryPlacement?: 'top' | 'bottom';
@@ -316,13 +316,13 @@ export function commitLookSelectRestZoneChanges(args: {
   let workingState = args.state;
   let ledgerRecordedViaBridge = false;
 
-  if (args.restDestination === 'graveyard') {
+  if (args.restDestination === 'graveyard' || args.restDestination === 'hand') {
     const result = commitCardZoneChanges({
       state: workingState,
       playerId: args.playerId,
       cards: rest,
       sourceZone: 'library',
-      intendedDestination: 'graveyard',
+      intendedDestination: args.restDestination,
       stepIndex: args.stepIndex,
       stepKind: args.stepKind,
       cause: args.cause || 'oracle_ir:look_select_top_rest',

@@ -28,6 +28,7 @@ import {
   pushOtherCreatureAndOpponentPolaritySpecs,
   pushPlayerHexproofAndConditionalGrantSpecs,
 } from './staticEffectSpec-handlers/staticEffectSpecOracleParsingAsLongAsAndPolarity.js';
+import { pushDuringYourTurnAnthemSpecs } from './staticEffectSpec-handlers/staticEffectSpecDuringYourTurnAnthems.js';
 import { pushManaAbilityGrantSpecs } from './staticEffectSpec-handlers/staticEffectSpecOracleParsingManaAbilityGrants.js';
 import { pushTapUntapAbilityGrantSpecs } from './staticEffectSpec-handlers/staticEffectSpecOracleParsingTapUntapAbilityGrants.js';
 import { pushMustBeBlockedSpecs } from './staticEffectSpec-handlers/staticEffectSpecOracleParsingMustBeBlocked.js';
@@ -447,6 +448,7 @@ function parseStaticEffectSpecsFromOraclePermanentCore(
       && !legendaryMatch
       && !legendaryHaveMatch
       && !nonlegendaryMatch
+      && !/during (?:your turn|turns other than yours),?\s*creatures you control get/i.test(oracle)
       ? oracle.match(/(?:^|[.\n;:,]\s*)creatures you control get ([+-]\d+\s*\/\s*[+-]\d+)([^.]*)/i)
       : null;
     if (anthemMatch) {
@@ -476,6 +478,7 @@ function parseStaticEffectSpecsFromOraclePermanentCore(
   pushQuotedNumericAndBasePTLordSpecs(specs, source, oracle);
   pushBorrowedActivatedSelfSpecs(specs, source, oracle);
   pushOtherCreatureAndOpponentPolaritySpecs(specs, source, oracle);
+  pushDuringYourTurnAnthemSpecs(specs, source, oracle);
   pushAbilityGrantSpecs(specs, source, perm, oracle);
   pushTapUntapAbilityGrantSpecs(specs, source, oracle);
   pushPlayerHexproofAndConditionalGrantSpecs(specs, source, oracle);

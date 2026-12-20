@@ -39,6 +39,8 @@ export enum DelayedTriggerTiming {
   YOUR_NEXT_UPKEEP = 'your_next_upkeep',
   /** End of combat */
   END_OF_COMBAT = 'end_of_combat',
+  /** Beginning of a referenced player's next draw step */
+  THEIR_NEXT_DRAW_STEP = 'their_next_draw_step',
   /** Beginning of the next cleanup step */
   NEXT_CLEANUP = 'next_cleanup',
   /** Beginning of next combat */
@@ -180,6 +182,7 @@ export function checkDelayedTriggers(
       | 'combat_end'
       | 'combat_begin'
       | 'cleanup'
+      | 'draw_step'
       | 'permanent_left'
       | 'dies'
       | 'dies_or_exiled'
@@ -258,6 +261,13 @@ export function checkDelayedTriggers(
       case DelayedTriggerTiming.END_OF_COMBAT:
         if (currentEvent.type === 'combat_end') {
           shouldFire = true;
+        }
+        break;
+
+      case DelayedTriggerTiming.THEIR_NEXT_DRAW_STEP:
+        if (currentEvent.type === 'draw_step') {
+          const watched = String(trigger.eventDataSnapshot?.targetPlayerId || trigger.targets?.[0] || trigger.controllerId || '');
+          shouldFire = !watched || currentEvent.activePlayerId === watched;
         }
         break;
 

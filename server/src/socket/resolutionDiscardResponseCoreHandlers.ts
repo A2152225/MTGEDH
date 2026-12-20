@@ -19,6 +19,7 @@ import { isLibraryOfLengEffectDiscardStep, maybeQueueLibraryOfLengDiscardChoices
 import { materializeReflexiveSourceText } from "../state/modules/reflexive-triggers.js";
 import { anyDiscardedCardMatchesTypeFilter } from "../state/modules/reflexiveDiscardTypeFilter.js";
 import { resolveOracleIrAnyPlayerMayPaymentSelectionFromResolution, maybeResumeOracleIRStepsAfterResolution } from "../state/modules/oracleIrServerZoneSync.js";
+import { carryOracleIrDiscardThisWayOntoPendingPrompts } from "../state/modules/oracleIrDiscardThisWayCarry.js";
 import { maybeResumeDeferredOracleIrStackSpellOnGame } from "../state/modules/oracleIrDeferredStackFinalize.js";
 import { uid } from "../state/utils.js";
 import { debug, debugWarn } from "../utils/debug.js";
@@ -742,6 +743,9 @@ export async function handleDiscardResponse(
 
   // Cleanup-step integration: after the discard is applied, advance through the
   // normal cleanup/turn transition logic (clears damage, ends EOT effects, Sundial pause).
+  if (!isDiscardCostActivation && !isExileFromHandCostActivation && !isGraveyardCastDiscardActivation && !isCleanupDiscard) {
+    carryOracleIrDiscardThisWayOntoPendingPrompts(gameId, step, String(pid), movedCards);
+  }
   if (String((step as any)?.oracleIrResumeStepsJson || '').trim()) {
     const ctx = ((game as any).ctx || game) as any;
     ctx.gameId = gameId;

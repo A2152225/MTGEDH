@@ -66,10 +66,12 @@ export function tryApplyMoveZoneEarlyGuardSteps(
     return { applied: true, state: nextState, log: log.length > 0 ? log : [`Exiled card(s) from graveyard for prevented damage`] };
   }
 
+  const putFromHandChoiceBound = Array.isArray((ctx as any)?.selectorContext?.chosenObjectIds);
   if (
     step.optional === true
     && ctx.interactivePlayerChoices === true
     && isPerPlayerOptionalOracleStep(step)
+    && !putFromHandChoiceBound
   ) {
     return {
       applied: false,

@@ -25,6 +25,9 @@ export function shouldSkipResolvedTargetInstruction(
   if (!CAST_TIME_TARGET_CHOICE_KINDS.has(kind)) return false;
   const raw = String((step as any)?.raw || '');
   if (!/\btarget\b/i.test(raw)) return false;
+  // Resolution-time "for each opponent, choose up to one target creature" is not
+  // a cast-time targeting instruction (Mega Flare).
+  if (/\bfor each opponent\b/i.test(raw) && /\bchoose\b/i.test(raw)) return false;
   if (/\bup to\b/i.test(raw)) return true;
   return Array.isArray(input?.chosenObjectIds) && input!.chosenObjectIds!.length > 0;
 }

@@ -41,6 +41,7 @@ export type MoveZoneSingleTargetCriteria = {
   readonly noAbilities?: boolean;
   readonly requiredCounter?: string;
   readonly putIntoGraveyardThisTurn?: boolean;
+  readonly putIntoGraveyardFromBattlefieldThisTurn?: boolean;
   readonly manaValueParity?: 'even' | 'odd';
   readonly manaValueLteReferenceDamage?: boolean;
   readonly manaValueLteReferenceManaValue?: boolean;

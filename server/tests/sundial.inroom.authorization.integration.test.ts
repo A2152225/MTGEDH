@@ -229,9 +229,11 @@ describe('sundialActivate in-room authorization (integration)', () => {
       { id: 'perm1', controller: p1, tapped: false, card: { name: 'Sundial of the Infinite' } },
     ];
 
-    let nextTurnCalled = false;
-    (game as any).nextTurn = () => {
-      nextTurnCalled = true;
+    let nextStepCalled = false;
+    const originalNextStep = (game as any).nextStep?.bind(game);
+    (game as any).nextStep = () => {
+      nextStepCalled = true;
+      if (typeof originalNextStep === 'function') originalNextStep();
     };
     (game as any).exileStack = () => 0;
 
@@ -246,7 +248,7 @@ describe('sundialActivate in-room authorization (integration)', () => {
 
     const err = emitted.find(e => e.event === 'error');
     expect(err).toBeUndefined();
-    expect(nextTurnCalled).toBe(true);
+    expect(nextStepCalled).toBe(true);
 
     const pool = (game.state as any).manaPool?.[p1];
     expect(pool?.colorless).toBe(0);

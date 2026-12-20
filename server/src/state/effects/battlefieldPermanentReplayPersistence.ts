@@ -3,7 +3,7 @@ import type { GameContext } from '../context.js';
 import { appendEvent } from '../../db/index.js';
 import { debugWarn } from '../../utils/debug.js';
 
-/** Fields captured for undo/replay when Oracle IR mutates existing permanents. */
+/** Fields captured for undo/replay when Oracle IR mutates battlefield permanents. */
 export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'controller',
   // Oracle IR writes all three damage aliases together, plus source attribution.
@@ -12,9 +12,11 @@ export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'damage',
   'damageSourceIds',
   'markedDamageBySource',
+  'keywords',
   'isSuspected',
   'harnessed',
   'tapped',
+  'doesntUntapNextTurn',
   'exerted',
   'phasedOut',
   'phasedOutBy',
@@ -52,6 +54,10 @@ export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'attachedTo',
   'isAura',
   'enchantTarget',
+  // Room door unlock from IR "unlock a locked door" (Ghostly Keybearer).
+  'doorLocked',
+  'unlockedDoors',
+  'unlockedDoorCount',
 ] as const;
 
 /** Default fields for Critical undo/replay gap #2 (temp P/T / until-EOT abilities). */
@@ -189,10 +195,13 @@ export function diffBattlefieldPermanentReplayPatches(
   >();
 
   for (const permanentId of permanentIds) {
-    // A permanent that left (or has not entered yet) is a zone change, not a
-    // field patch. Diffing it against {} nulls controller and leaves the
-    // object on the battlefield, so destroyed creatures stay targetable.
-    if (!before.has(permanentId) || !after.has(permanentId)) continue;
+    // A permanent that left is a zone change, not a field patch. Diffing it
+    // against {} nulls controller and leaves the object on the battlefield, so
+    // destroyed creatures stay targetable.
+    if (!after.has(permanentId)) continue;
+    // A permanent that entered this pass is rebuilt from its card on replay.
+    // Later same-pass changes (Storm of Souls 1/1 Spirit flying) are a patch
+    // against {}, applied after the zone-move event.
     const beforePatch = before.get(permanentId) || {};
     const afterPatch = after.get(permanentId) || {};
 
@@ -225,9 +234,21 @@ export function applyBattlefieldPermanentReplayPatch(permanent: any, patch: Batt
     permanent[field] = clonePatchValue(value);
   }
 
-  // Type-line readers use the card object; a 'becomes' override writes both, so replay does too.
-  if (typeof (patch as any).type_line === 'string' && permanent.card && typeof permanent.card === 'object') {
-    permanent.card = { ...permanent.card, type_line: (patch as any).type_line };
+  // Type-line, printed-stat, and keyword readers use the card object; a
+  // 'becomes' override writes both, so replay does too.
+  if (permanent.card && typeof permanent.card === 'object') {
+    const cardPatch: Record<string, unknown> = {};
+    if (typeof (patch as any).type_line === 'string') cardPatch.type_line = (patch as any).type_line;
+    if ((patch as any).power !== undefined && (patch as any).power !== null) {
+      cardPatch.power = String((patch as any).power);
+    }
+    if ((patch as any).toughness !== undefined && (patch as any).toughness !== null) {
+      cardPatch.toughness = String((patch as any).toughness);
+    }
+    if (Array.isArray((patch as any).keywords)) cardPatch.keywords = clonePatchValue((patch as any).keywords);
+    if (Object.keys(cardPatch).length > 0) {
+      permanent.card = { ...permanent.card, ...cardPatch };
+    }
   }
 
   delete permanent.effectivePower;

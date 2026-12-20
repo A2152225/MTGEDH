@@ -172,6 +172,8 @@ import {
   syncNextSpellCostReductionFromOracleIRResult,
 } from './oracleIrServerZoneSync-handlers/oracleIrServerPendingContinuationAndCostReduction.js';
 import { queueUnlessPayChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerUnlessPayChoicePrompts.js';
+import { tryHandleUnlessSacrificeBatchChoice } from './oracleIrServerZoneSync-handlers/oracleIrServerUnlessSacrificeChoiceApply.js';
+import { resumeOracleIRRepeatProcessFromResolution } from './oracleIrServerZoneSync-handlers/oracleIrServerRepeatProcessChoicePrompts.js';
 import {
   poolKeyToManaSymbol,
   buildChosenManaFromDistribution,
@@ -220,12 +222,12 @@ import { applyOracleIRStepsOnServer } from './oracleIrServerZoneSync-handlers/or
 import { bindQueueSacrificeChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerApplyDeps.js';
 import {
   extractOracleIrSelectionIds,
-  maybeApplyOracleIrChoiceStepFromResolution,
   resumeOracleIRRemainingStepsFromResolution,
   resumeOracleIRStepWithChoiceFromResolution,
   resumeOracleIRUnlessDiscardsFromResolution,
   resumeOracleIRUnlessPayFromResolution,
 } from './oracleIrServerZoneSync-handlers/oracleIrServerResumeAndChoiceApply.js';
+import { maybeApplyOracleIrChoiceStepFromResolution } from './oracleIrServerZoneSync-handlers/oracleIrServerMaybeApplyChoiceStep.js';
 import {
   parseAnyPlayerMayPaymentJson,
   resumeAnyPlayerMayAfterChoice,
@@ -280,7 +282,9 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
     && stepData.oracleIrOptionalPayManaChoice !== true
     && stepData.oracleIrOptionalMayChoice !== true
     && stepData.oracleIrUnlessDiscardsChoice !== true
+    && stepData.oracleIrUnlessSacrificesChoice !== true
     && stepData.oracleIrAnyPlayerMayChoice !== true
+    && stepData.oracleIrRepeatProcessChoice !== true
   ) {
     return false;
   }
@@ -331,6 +335,11 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
         // best-effort
       }
     }
+  }
+
+  if (stepData.oracleIrUnlessSacrificesChoice === true) {
+    tryHandleUnlessSacrificeBatchChoice(ctx, stepData, choiceId);
+    return true;
   }
 
   if (stepData.oracleIrAnyPlayerMayChoice === true) {
@@ -415,6 +424,21 @@ export function resolveOracleIrOptionalPaymentPromptFromResolution(
           unlessPaysManaAmount: String(choiceManaAmount || stepData.optionalPaymentManaCost || '').trim() || undefined,
         });
       }
+    } else if (stepData.oracleIrRepeatProcessChoice === true) {
+      let choiceSteps: OracleEffectStep[] = [];
+      try {
+        const parsed = JSON.parse(String(stepData.oracleIrChoiceStepJson || '[]'));
+        choiceSteps = Array.isArray(parsed) ? parsed as OracleEffectStep[] : [];
+      } catch {
+        choiceSteps = [];
+      }
+      resumeOracleIRRepeatProcessFromResolution(ctx, {
+        controller: String(stepData.oracleIrControllerId || playerId).trim() as PlayerID,
+        sourceId: String(stepData.oracleIrSourceId || stepData.sourceId || '').trim() || undefined,
+        sourceName: String(stepData.oracleIrSourceName || stepData.sourceName || '').trim() || undefined,
+        steps: choiceSteps,
+        choice: 'repeat',
+      });
     } else if (stepData.oracleIrOptionalMayChoice === true) {
       let choiceSteps: OracleEffectStep[] = [];
       try {
@@ -671,6 +695,9 @@ export function maybeResumeOracleIRStepsAfterResolution(
         ? { targetPlayerId: String(step.oracleIrTargetPlayerId).trim() as PlayerID }
         : {}),
       targetSpellId: String(step?.oracleIrTargetSpellId || step?.copyTriggeredAbilityTriggeringStackItemId || '').trim() || undefined,
+      ...(String(step?.oracleIrTargetPermanentId || '').trim()
+        ? { targetPermanentId: String(step.oracleIrTargetPermanentId).trim() }
+        : {}),
       ...(antecedentIds.length > 0
         ? { chosenObjectIds: antecedentIds }
         : resumeContext.chosenObjectIds ? { chosenObjectIds: resumeContext.chosenObjectIds } : {}),

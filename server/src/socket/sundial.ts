@@ -136,11 +136,17 @@ export default function registerSundialHandlers(io: Server, socket: Socket) {
         debugWarn(2, "sundialActivate: exileStack threw", err);
       }
 
-      // End the turn
+      // End the turn: skip to cleanup so discard, damage wear-off, and EOT expiry run.
       try {
-        game.nextTurn();
+        (game.state as any).phase = "ending";
+        (game.state as any).step = GameStep.CLEANUP;
+        if (typeof (game as any).nextStep === "function") {
+          (game as any).nextStep();
+        } else {
+          game.nextTurn();
+        }
       } catch (err) {
-        debugWarn(1, "sundialActivate: nextTurn failed", err);
+        debugWarn(1, "sundialActivate: cleanup after end-the-turn failed", err);
       }
 
       // Persist the activation

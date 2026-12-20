@@ -333,8 +333,17 @@ export function tryEvaluateConditionalReferentPredicateClause(params: ClausePara
   if (copula) {
     const descriptor = parseConditionDescriptor(copula[3]!);
     if (!descriptor) return undefined;
-    // "if it's a land card" refers to a revealed / milled card that "it" can't name reliably; keep the gap.
-    if (copula[1] === 'it' && /\bcards?\b/.test(copula[3]!)) return undefined;
+    // "if it's a land card" refers to the last revealed, exiled, or moved card.
+    if (copula[1] === 'it' && /\bcards?\b/.test(copula[3]!)) {
+      const revealedOrMoved = lastOf((ctx as any).lastRevealedCards)
+        ?? lastOf((ctx as any).lastExiledCards)
+        ?? lastOf(params.lastMovedCards)
+        ?? lastOf((ctx as any).lastMovedCards);
+      if (!revealedOrMoved) return undefined;
+      const verdict = objectMatchesConditionDescriptor(revealedOrMoved, descriptor.words, sourceId);
+      if (verdict === null) return undefined;
+      return copula[2] ? !verdict : verdict;
+    }
     const subject = resolveSubject(copula[1]!, params) ?? resolveDepartedSourceCard(copula[1]!, descriptor.words, params);
     if (!subject || departedStatusUnknown(subject, descriptor.words, nextState)) return undefined;
     const verdict = objectMatchesConditionDescriptor(subject, descriptor.words, sourceId);

@@ -19,7 +19,10 @@ type ReflexiveStepLike = { kind?: string; timing?: string; raw?: string; effect?
 export function isReflexiveSacrificedCreatureDamageText(text: string): boolean {
   const normalized = String(text || '');
   return /\bwhen you do(?: so)?\b/i.test(normalized)
-    && /\bdeals?\b[^.]*\bdamage\b[^.]*\bsacrificed (?:creature|permanent)'?s? power\b/i.test(normalized);
+    && (
+      /\bdeals?\b[^.]*\bdamage\b[^.]*\bsacrificed (?:creature|permanent)'?s? power\b/i.test(normalized)
+      || /\bdeals?\b[^.]*\bdamage equal to that creature's power\b/i.test(normalized)
+    );
 }
 
 export function queueOracleIrReflexiveSacrificeDamageFollowups(

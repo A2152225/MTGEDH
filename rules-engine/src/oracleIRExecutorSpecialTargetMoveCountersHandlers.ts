@@ -53,7 +53,8 @@ export function trySpecialMoveCountersStep(
 
   // Daghatar / Bioshift: "move <a|N|any number of> <kind> counter(s) from target creature onto
   // <a second|another> target creature [with the same controller]" -> first bound target gives.
-  const twoTargetMove = raw.match(/move (a|an|one|two|three|\d+|any number of|all) (\S+) counters? from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3( with the same controller)?/i);
+  const twoTargetMove = raw.match(/move (a|an|one|two|three|\d+|any number of|all) (\S+) counters? from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3( with the same controller)?/i)
+    || raw.match(/move (all) (counters?) from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3( with the same controller)?/i);
   if (twoTargetMove) {
     const boundIds = collectBoundIds(ctx);
     const fromId = boundIds[0] || String(ctx.targetCreatureId || '').trim();
@@ -69,11 +70,32 @@ export function trySpecialMoveCountersStep(
     if (twoTargetMove[4] && String(from?.controller || '') !== String(to?.controller || '')) {
       return { applied: true, state, log: ['Counter move targets no longer share a controller'] };
     }
-    const counterName = String(step.counter || twoTargetMove[2]).trim();
+    const rawCounterName = String(step.counter || twoTargetMove[2]).trim();
+    const moveAllKinds = /^(?:all)$/i.test(String(twoTargetMove[1] || '')) && /^(?:counters?)$/i.test(rawCounterName);
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
     const amountWord = twoTargetMove[1].toLowerCase();
     const chosen = Number((ctx as any)?.chosenNumber ?? (ctx as any)?.selectorContext?.chosenNumber);
     const fromCounters = { ...((from.counters || {}) as Record<string, number>) };
+    const toCounters = { ...((to.counters || {}) as Record<string, number>) };
+    if (moveAllKinds) {
+      let moved = 0;
+      for (const [counterName, rawCount] of Object.entries(fromCounters)) {
+        const available = Math.max(0, Number(rawCount) || 0);
+        if (available <= 0) continue;
+        delete fromCounters[counterName];
+        toCounters[counterName] = (Number(toCounters[counterName] ?? 0) || 0) + available;
+        moved += available;
+      }
+      if (moved <= 0) return { applied: true, state, log: ['No counters to move'] };
+      battlefield[fromIndex] = { ...from, counters: fromCounters };
+      battlefield[toIndex] = { ...to, counters: toCounters };
+      return {
+        applied: true,
+        state: { ...(state as any), battlefield } as GameState,
+        log: [`Moved ${moved} counter(s) between targets`],
+      };
+    }
+    const counterName = rawCounterName;
     const available = Math.max(0, Number(fromCounters[counterName] ?? 0) || 0);
     const requested = /^(?:any number of|all)$/.test(amountWord)
       ? (amountWord === 'all' || !Number.isFinite(chosen) ? available : chosen)
@@ -82,7 +104,6 @@ export function trySpecialMoveCountersStep(
     if (moveCount <= 0) return { applied: true, state, log: [`No ${counterName} counter to move`] };
     fromCounters[counterName] = available - moveCount;
     if (fromCounters[counterName] <= 0) delete fromCounters[counterName];
-    const toCounters = { ...((to.counters || {}) as Record<string, number>) };
     toCounters[counterName] = (Number(toCounters[counterName] ?? 0) || 0) + moveCount;
     battlefield[fromIndex] = { ...from, counters: fromCounters };
     battlefield[toIndex] = { ...to, counters: toCounters };

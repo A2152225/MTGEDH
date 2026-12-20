@@ -8,6 +8,8 @@
  * - "each opponent who didn't ... this way" / "each player who sacrificed a Plains this way"
  *   (bound by selectorContext.playersWhoDidThisWay)
  * - trailing "and you gain N life"
+ * - Chandra's Fury: chosen player or planeswalker, then 1 to each creature that controller controls
+ * - Firespout: nonflyers if red was spent, flyers if green was spent
  * Public entry: tryApplyMassDamageRecipients. Damage per recipient is delegated to the caller's
  * applyBoundTarget so prevention, replacement, and lifelink stay in one place.
  */
@@ -21,7 +23,11 @@ import type {
 } from './oracleIRExecutorDamageExtendedTargetFallback';
 import { resolveCreatureTargetIds } from './oracleIRExecutorCreatureStepUtils';
 import { resolveMassBattlefieldSelector } from './oracleIRExecutorMassBattlefieldSelectorResolver';
-import { adjustLife, resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { adjustLife, countControlledLands, resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { permanentDealtDamageThisTurn } from './oracleIRExecutorMoveZonePermanentSelectors';
+import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
+import { getContextSourceObject } from './oracleIRExecutorContextRefUtils';
+import { getAmountOfSpecificManaSymbolSpent } from './oracleIRExecutorManaUtils';
 
 type DealDamageStep = Extract<OracleEffectStep, { kind: 'deal_damage' }>;
 
@@ -50,6 +56,15 @@ function resolveRecipientPart(
     const controllerId = String(ctx.controllerId || '').trim();
     return { playerIds: [...playerIdSet(state)].filter((id) => id !== controllerId), permanentIds: [] };
   }
+  if (text === 'each player whose coin comes up tails') {
+    const flips = (ctx as any).lastCoinFlipsByPlayer || (state as any).lastCoinFlipsByPlayer || {};
+    return {
+      playerIds: resolvePlayers(state, { kind: 'each_player' }, ctx)
+        .map((id) => String(id))
+        .filter((playerId) => String(flips[playerId] || '').toLowerCase() === 'tails'),
+      permanentIds: [],
+    };
+  }
   // Disorder: "each player who controls a white creature"
   const whoControls = text.match(/^each player who controls (?:an?|one or more) (.+)$/);
   if (whoControls) {
@@ -75,6 +90,14 @@ function resolveRecipientPart(
     const permanentIds = ((state.battlefield || []) as any[])
       .filter((perm) => /\bbattle\b/.test(String(perm?.type_line || perm?.card?.type_line || '').toLowerCase()))
       .filter((perm) => opponentSet.has(String(perm?.protectorId || perm?.protector || perm?.defendingPlayerId || '').trim()))
+      .map((perm) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    return { playerIds: [], permanentIds };
+  }
+
+  if (text === 'each creature dealt damage this turn' || text === 'each creature that was dealt damage this turn') {
+    const permanentIds = ((state.battlefield || []) as any[])
+      .filter((perm) => isExecutorCreature(perm) && permanentDealtDamageThisTurn(perm))
       .map((perm) => String(perm?.id || '').trim())
       .filter(Boolean);
     return { playerIds: [], permanentIds };
@@ -186,6 +209,155 @@ export function tryApplyForEachPlayerAndTheirCreaturesDamage(args: {
   };
 }
 
+function boundDamageCtx(ctx: OracleIRExecutionContext, id: string, isPlayer: boolean): OracleIRExecutionContext {
+  return {
+    ...ctx,
+    selectorContext: {
+      ...(ctx.selectorContext || {}),
+      chosenObjectIds: undefined,
+      targetPlayerId: isPlayer ? id : undefined,
+      targetPermanentId: isPlayer ? undefined : id,
+    },
+    targetPlayerId: isPlayer ? id : undefined,
+    targetPermanentId: isPlayer ? undefined : id,
+  } as OracleIRExecutionContext;
+}
+
+function applySplitDamage(
+  args: {
+    readonly state: GameState;
+    readonly step: DealDamageStep;
+    readonly ctx: OracleIRExecutionContext;
+    readonly applyBoundTarget: ApplyBoundDamageTarget;
+  },
+  hits: readonly { readonly id: string; readonly isPlayer: boolean; readonly amount: number }[],
+): DamageTargetFallbackResult {
+  let workingState = args.state;
+  const log: string[] = [];
+  const damagedIds: string[] = [];
+  let total = 0;
+  let excess = 0;
+  for (const hit of hits) {
+    if (!hit.id || hit.amount <= 0) continue;
+    const result = args.applyBoundTarget(
+      workingState,
+      {
+        ...args.step,
+        target: { kind: 'raw', text: 'any target' },
+        amount: { kind: 'number', value: hit.amount },
+      } as DealDamageStep,
+      boundDamageCtx(args.ctx, hit.id, hit.isPlayer),
+    );
+    if (!result.applied || !result.state) continue;
+    workingState = result.state;
+    log.push(...(result.log || []));
+    total += Number(result.count) || 0;
+    excess += Number(result.excessDamageDealtThisWay) || 0;
+    damagedIds.push(...(result.lastDamagedBattlefieldPermanentIds || []));
+  }
+  return {
+    applied: true,
+    state: workingState,
+    log,
+    count: total,
+    excessDamageDealtThisWay: excess,
+    ...(damagedIds.length > 0 ? { lastDamagedBattlefieldPermanentIds: damagedIds } : {}),
+  };
+}
+
+/** Chandra's Fury: 4 to the chosen player or planeswalker, then 1 to each creature that player controls. */
+function tryApplyTargetThenTheirCreaturesSplitDamage(
+  args: {
+    readonly state: GameState;
+    readonly step: DealDamageStep;
+    readonly ctx: OracleIRExecutionContext;
+    readonly amount: number | null;
+    readonly applyBoundTarget: ApplyBoundDamageTarget;
+  },
+  targetText: string,
+): DamageTargetFallbackResult | null {
+  const match = targetText.toLowerCase().match(
+    /^target player or planeswalker and (\d+) damage to each creature that player or that planeswalker's controller controls$/,
+  );
+  if (!match || args.amount === null) return null;
+  const splash = Number(match[1]);
+  const playerId = String(args.ctx.targetPlayerId || (args.ctx.selectorContext as any)?.targetPlayerId || '').trim();
+  const permanentId = String(args.ctx.targetPermanentId || (args.ctx.selectorContext as any)?.targetPermanentId || '').trim();
+  const walker = permanentId
+    ? ((args.state.battlefield || []) as any[]).find((perm) => String(perm?.id || '') === permanentId)
+    : null;
+  const walkerIsPlaneswalker = walker && /\bplaneswalker\b/i.test(String(walker?.card?.type_line || walker?.type_line || ''));
+  const controllerId = walkerIsPlaneswalker
+    ? String(walker.controller || '').trim()
+    : playerId;
+  if (!controllerId) return null;
+  const hits: { id: string; isPlayer: boolean; amount: number }[] = [];
+  if (walkerIsPlaneswalker) hits.push({ id: permanentId, isPlayer: false, amount: args.amount });
+  else if (playerIdSet(args.state).has(playerId)) hits.push({ id: playerId, isPlayer: true, amount: args.amount });
+  else return null;
+  for (const perm of (args.state.battlefield || []) as any[]) {
+    if (!isExecutorCreature(perm)) continue;
+    if (String(perm?.controller || '').trim() !== controllerId) continue;
+    hits.push({ id: String(perm.id || '').trim(), isPlayer: false, amount: splash });
+  }
+  return applySplitDamage(args, hits);
+}
+
+function permanentHasFlying(perm: any): boolean {
+  const lists = [perm?.keywords, perm?.card?.keywords, perm?.grantedKeywords];
+  if (lists.some((list) => Array.isArray(list) && list.some((entry: unknown) => String(entry || '').toLowerCase() === 'flying'))) {
+    return true;
+  }
+  return /\bflying\b/i.test(String(perm?.oracle_text || perm?.card?.oracle_text || ''));
+}
+
+function colorWasSpent(state: GameState, ctx: OracleIRExecutionContext, symbol: string): boolean {
+  const colors = Array.isArray(ctx.sourceManaColorsSpent) ? ctx.sourceManaColorsSpent : [];
+  const letter = symbol.toUpperCase();
+  if (colors.some((entry) => String(entry || '').toUpperCase().includes(letter) || String(entry || '').toLowerCase() === ({ R: 'red', G: 'green' } as Record<string, string>)[letter])) {
+    return true;
+  }
+  const source = getContextSourceObject(ctx, (idRaw) => {
+    const stack = Array.isArray((state as any).stack) ? (state as any).stack : [];
+    return stack.find((item: any) => String(item?.id || '') === idRaw || String(item?.card?.id || '') === idRaw) || null;
+  });
+  const spent = getAmountOfSpecificManaSymbolSpent(source, letter);
+  return spent !== null && spent > 0;
+}
+
+/** Firespout: 3 to nonflyers if red was spent, and 3 to flyers if green was spent. */
+function tryApplyManaSpentFlyingSplitDamage(
+  args: {
+    readonly state: GameState;
+    readonly step: DealDamageStep;
+    readonly ctx: OracleIRExecutionContext;
+    readonly amount: number | null;
+    readonly applyBoundTarget: ApplyBoundDamageTarget;
+  },
+  targetText: string,
+): DamageTargetFallbackResult | null {
+  const match = targetText.toLowerCase().match(
+    /^each creature without flying if \{([wubrg])\} was spent to cast this spell and (\d+) damage to each creature with flying if \{([wubrg])\} was spent to cast this spell$/,
+  );
+  if (!match) return null;
+  const groundAmount = args.amount ?? 0;
+  const flyAmount = Number(match[2]);
+  const hits: { id: string; isPlayer: boolean; amount: number }[] = [];
+  const hitGround = colorWasSpent(args.state, args.ctx, match[1]);
+  const hitFlyers = colorWasSpent(args.state, args.ctx, match[3]);
+  for (const perm of (args.state.battlefield || []) as any[]) {
+    if (!isExecutorCreature(perm)) continue;
+    const id = String(perm?.id || '').trim();
+    if (!id) continue;
+    if (permanentHasFlying(perm)) {
+      if (hitFlyers) hits.push({ id, isPlayer: false, amount: flyAmount });
+    } else if (hitGround) {
+      hits.push({ id, isPlayer: false, amount: groundAmount });
+    }
+  }
+  return applySplitDamage(args, hits);
+}
+
 export function tryApplyMassDamageRecipients(args: {
   readonly state: GameState;
   readonly step: DealDamageStep;
@@ -197,8 +369,62 @@ export function tryApplyMassDamageRecipients(args: {
   if ((step.target as any)?.kind !== 'raw') return null;
   let targetText = String((step.target as any).text || '').replace(/\s+/g, ' ').trim();
   if (!targetText) return null;
+  const chandra = tryApplyTargetThenTheirCreaturesSplitDamage(args, targetText);
+  if (chandra) return chandra;
+  const firespout = tryApplyManaSpentFlyingSplitDamage(args, targetText);
+  if (firespout) return firespout;
   const targetPlayerAndTheirs = resolveTargetPlayerAndTheirPermanents(state, targetText, ctx);
   if (!targetPlayerAndTheirs && /\btarget\b/i.test(targetText)) return null;
+
+  // Spiteful Repossession: each opponent with more lands takes damage equal to the difference.
+  if (/^each opponent who controls more lands than you$/i.test(targetText)) {
+    const controllerId = String(ctx.controllerId || '').trim();
+    const yourLands = countControlledLands(state, controllerId);
+    const opponents = resolvePlayers(state, { kind: 'each_opponent' }, ctx).map((id) => String(id));
+    let workingState = state;
+    const log: string[] = [];
+    let total = 0;
+    let excess = 0;
+    for (const opponentId of opponents) {
+      const difference = countControlledLands(state, opponentId) - yourLands;
+      if (difference <= 0) continue;
+      const boundCtx = {
+        ...ctx,
+        selectorContext: {
+          ...(ctx.selectorContext || {}),
+          chosenObjectIds: undefined,
+          targetPlayerId: opponentId,
+          targetPermanentId: undefined,
+        },
+        targetPlayerId: opponentId,
+        targetPermanentId: undefined,
+      } as OracleIRExecutionContext;
+      const result = applyBoundTarget(
+        workingState,
+        {
+          ...step,
+          target: { kind: 'raw', text: 'any target' },
+          amount: { kind: 'number', value: difference },
+        } as DealDamageStep,
+        boundCtx,
+      );
+      if (!result.applied || !result.state) continue;
+      workingState = result.state;
+      log.push(...(result.log || []));
+      total += Number(result.count) || 0;
+      excess += Number(result.excessDamageDealtThisWay) || 0;
+    }
+    if (opponents.length > 0 && total === 0 && log.length === 0) {
+      log.push(`No opponents control more lands than you: ${step.raw}`);
+    }
+    return {
+      applied: true,
+      state: workingState,
+      log,
+      count: total,
+      excessDamageDealtThisWay: excess,
+    };
+  }
 
   let lifeGain = 0;
   const gainMatch = targetText.match(/^(.*?)\s+and you gain (\d+) life$/i);

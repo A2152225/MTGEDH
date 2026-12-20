@@ -164,6 +164,39 @@ describe('battlefield permanent replay persistence', () => {
     });
   });
 
+  it('patches characteristics of a permanent that entered during the IR pass', () => {
+    const before = snapshotBattlefieldPermanentReplayPatches({ battlefield: [] });
+    const after = snapshotBattlefieldPermanentReplayPatches({
+      battlefield: [{
+        id: 'storm_bear',
+        controller: 'p1',
+        power: 1,
+        toughness: 1,
+        basePower: 1,
+        baseToughness: 1,
+        type_line: 'Creature — Bear Spirit',
+        grantedTypes: ['Spirit'],
+        subtypes: ['Spirit'],
+        keywords: ['flying'],
+      }],
+    });
+
+    expect(diffBattlefieldPermanentReplayPatches(before, after)).toEqual([{
+      permanentId: 'storm_bear',
+      patch: {
+        controller: 'p1',
+        power: 1,
+        toughness: 1,
+        basePower: 1,
+        baseToughness: 1,
+        type_line: 'Creature — Bear Spirit',
+        grantedTypes: ['Spirit'],
+        subtypes: ['Spirit'],
+        keywords: ['flying'],
+      },
+    }]);
+  });
+
   it('does not turn a permanent that left the battlefield into a null controller patch', () => {
     const before = snapshotBattlefieldPermanentReplayPatches({
       battlefield: [

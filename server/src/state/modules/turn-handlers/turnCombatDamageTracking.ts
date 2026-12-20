@@ -3,7 +3,7 @@
 // Cluster moved: syncLifeAndCheckDefeat, trackCommanderDamage,
 // trackCreatureDamageToPlayer, didCreatureDealDamageToPlayer,
 // getCreaturesThatDealtDamageToPlayer.
-// Public entry symbols: those five functions.
+// Public entry symbols: those five functions, plus trackNamedCombatDamageThisGame.
 // Leaf must not import turn.ts or turn-handlers/index.ts.
 
 import type { GameContext } from "../../context.js";
@@ -184,6 +184,28 @@ export function trackCreatureDamageToPlayer(
   };
   
   debug(2, `${ts()} [trackCreatureDamageToPlayer] ${creatureName} (${creaturePermanentId}) dealt ${damageAmount} damage to ${damagedPlayerId}`);
+}
+
+/**
+ * Game-long combat damage by creature name, used by "dealt combat damage this game
+ * by a creature named …" (Gollum, Obsessed Stalker). Combat replay rebuilds this
+ * because dealCombatDamage re-runs.
+ */
+export function trackNamedCombatDamageThisGame(
+  ctx: GameContext,
+  creatureName: string,
+  damagedPlayerId: string,
+  damageAmount: number,
+): void {
+  if (damageAmount <= 0) return;
+  const name = String(creatureName || '').trim();
+  const playerId = String(damagedPlayerId || '').trim();
+  if (!name || !playerId) return;
+  const state = (ctx as any).state;
+  if (!state) return;
+  const ledger = (state.combatDamageThisGameByName = state.combatDamageThisGameByName || {});
+  const byPlayer = (ledger[name] = ledger[name] || {});
+  byPlayer[playerId] = Number(byPlayer[playerId] || 0) + damageAmount;
 }
 
 /**

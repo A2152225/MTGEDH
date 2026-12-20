@@ -272,7 +272,13 @@ export function resolveTriggerTargetBinding(
     }
   }
   if (!targetPermanentId) {
-    const dyingId = String(triggerItem?.dyingCreature?.id || triggerItem?.value?.dyingPermanentId || '').trim();
+    const dyingId = String(
+      triggerItem?.dyingCreature?.id
+      || triggerItem?.dyingPermanentId
+      || triggerItem?.lastKnownPermanent?.id
+      || triggerItem?.value?.dyingPermanentId
+      || '',
+    ).trim();
     if (dyingId) targetPermanentId = dyingId;
   }
 

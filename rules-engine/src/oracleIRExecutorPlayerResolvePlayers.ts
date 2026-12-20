@@ -56,6 +56,175 @@ function resolvePlayersFromRawSelectorText(
   if (normalized === "the exiled card's owner" || normalized === 'the exiled cards owner') {
     return resolvePlayers(state, { kind: 'owner_of_source' }, ctx);
   }
+  if (/^each opponent with no cards in (?:their |his or her )?hand$/.test(normalized)) {
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((playerId) => {
+      const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === String(playerId));
+      const hand = Array.isArray((player as any)?.hand) ? (player as any).hand : [];
+      return hand.length === 0;
+    });
+  }
+  const exactLife = normalized.match(/^each player with exactly (\d+) life$/);
+  if (exactLife) {
+    const life = Number.parseInt(String(exactLife[1] || ''), 10);
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => {
+      const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === String(playerId));
+      return Number((player as any)?.life) === life;
+    });
+  }
+  if (normalized === 'each player who controls a creature with power 4 or greater') {
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) =>
+      ((state.battlefield || []) as any[]).some((perm) => {
+        if (String(perm?.controller || '').trim() !== String(playerId)) return false;
+        const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+        if (!typeLine.includes('creature')) return false;
+        const power = Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
+        return Number.isFinite(power) && power >= 4;
+      }),
+    );
+  }
+  if (normalized === 'each player who controls a multicolored creature') {
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) =>
+      ((state.battlefield || []) as any[]).some((perm) => {
+        if (String(perm?.controller || '').trim() !== String(playerId)) return false;
+        const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+        if (!typeLine.includes('creature')) return false;
+        const colors = Array.isArray(perm?.colors) ? perm.colors : Array.isArray(perm?.card?.colors) ? perm.card.colors : [];
+        return colors.length > 1;
+      }),
+    );
+  }
+  if (normalized === "each player who controls a permanent named bonder's ornament") {
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) =>
+      ((state.battlefield || []) as any[]).some((perm) =>
+        String(perm?.controller || '').trim() === String(playerId)
+        && String(perm?.name || perm?.card?.name || '').trim().toLowerCase() === "bonder's ornament",
+      ),
+    );
+  }
+  if (normalized === "each opponent who doesn't control a legendary creature or planeswalker") {
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((playerId) =>
+      !((state.battlefield || []) as any[]).some((perm) => {
+        if (String(perm?.controller || '').trim() !== String(playerId)) return false;
+        const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+        return /\blegendary\b/.test(typeLine) && (/\bcreature\b/.test(typeLine) || /\bplaneswalker\b/.test(typeLine));
+      }),
+    );
+  }
+  if (normalized === "each of its controller's opponents") {
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx);
+  }
+  if (normalized === 'each player who sacrificed a creature this way') {
+    const sacrificed = [
+      ...(Array.isArray((ctx as any).lastSacrificedPermanents) ? (ctx as any).lastSacrificedPermanents : []),
+    ];
+    const ids = new Set(
+      sacrificed
+        .map((perm: any) => String(perm?.controller || perm?.controllerId || perm?.owner || '').trim())
+        .filter(Boolean),
+    );
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => ids.has(String(playerId)));
+  }
+  if (normalized === "each opponent who can't") {
+    const sacrificed = [
+      ...(Array.isArray((ctx as any).lastSacrificedPermanents) ? (ctx as any).lastSacrificedPermanents : []),
+    ];
+    const ids = new Set(
+      sacrificed
+        .map((perm: any) => String(perm?.controller || perm?.controllerId || perm?.owner || '').trim())
+        .filter(Boolean),
+    );
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((playerId) => !ids.has(String(playerId)));
+  }
+  if (normalized === "each player who doesn't") {
+    const discarded = [
+      ...(Array.isArray((ctx as any).lastDiscardedCards) ? (ctx as any).lastDiscardedCards : []),
+    ];
+    const ids = new Set(
+      discarded
+        .map((card: any) => String(card?.ownerId || card?.owner || card?.controller || '').trim())
+        .filter(Boolean),
+    );
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => !ids.has(String(playerId)));
+  }
+  if (normalized === 'each player who does') {
+    const moved = [
+      ...(Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : []),
+    ];
+    const ids = new Set(
+      moved
+        .map((card: any) => String(card?.ownerId || card?.owner || card?.controller || '').trim())
+        .filter(Boolean),
+    );
+    if (ids.size === 0) return resolvePlayers(state, { kind: 'each_player' }, ctx);
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => ids.has(String(playerId)));
+  }
+  if (normalized === 'each opponent who lost life this turn') {
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((playerId) => {
+      const lost = (state as any).lifeLostThisTurn?.[playerId] ?? (state as any).playersLostLifeThisTurn?.[playerId];
+      return Number(lost || 0) > 0 || Boolean((state as any).players?.find((player: any) => String(player?.id || '') === String(playerId))?.lostLifeThisTurn);
+    });
+  }
+  if (normalized === 'each player who controls the most lands') {
+    return resolvePlayers(state, { kind: 'each_player_who_controls_the_most', filter: 'lands' }, ctx);
+  }
+  if (normalized === 'each player who tapped a land for mana this turn') {
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) =>
+      ((state.battlefield || []) as any[]).some((perm) =>
+        String(perm?.controller || '') === String(playerId)
+        && /\bland\b/i.test(String(perm?.card?.type_line || perm?.type_line || ''))
+        && Boolean(perm?.tapped),
+      ),
+    );
+  }
+  if (normalized === 'each player whose coin comes up tails') {
+    const flips = (ctx as any).lastCoinFlipsByPlayer || (state as any).lastCoinFlipsByPlayer || {};
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) =>
+      String(flips[playerId] || '').toLowerCase() === 'tails',
+    );
+  }
+  if (normalized === 'each player with the highest number') {
+    const numbers = (ctx as any).lastChosenNumbersByPlayer || (state as any).lastChosenNumbersByPlayer || {};
+    const values = resolvePlayers(state, { kind: 'each_player' }, ctx)
+      .map((playerId) => Number(numbers[playerId]))
+      .filter((value) => Number.isFinite(value));
+    if (values.length === 0) return [];
+    const highest = Math.max(...values);
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => Number(numbers[playerId]) === highest);
+  }
+  if (normalized === 'each player who sacrificed a permanent this way') {
+    const sacrificed = [
+      ...(Array.isArray((ctx as any).lastSacrificedPermanents) ? (ctx as any).lastSacrificedPermanents : []),
+    ];
+    const ids = new Set(
+      sacrificed
+        .map((perm: any) => String(perm?.controller || perm?.controllerId || perm?.owner || '').trim())
+        .filter(Boolean),
+    );
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => ids.has(String(playerId)));
+  }
+  if (normalized === 'each player who discarded a card this way') {
+    const discarded = [
+      ...(Array.isArray((ctx as any).lastDiscardedCards) ? (ctx as any).lastDiscardedCards : []),
+    ];
+    const ids = new Set(
+      discarded
+        .map((card: any) => String(card?.ownerId || card?.owner || card?.controller || '').trim())
+        .filter(Boolean),
+    );
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => ids.has(String(playerId)));
+  }
+  if (normalized === 'each player this creature attacked this turn') {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const attacked = new Set(
+      ((state as any).attackedThisTurnPlayerIdsBySource?.[sourceId]
+        || (state as any).combat?.attackedPlayerIdsByAttacker?.[sourceId]
+        || [])
+        .map((id: unknown) => String(id || '').trim())
+        .filter(Boolean),
+    );
+    if (attacked.size === 0) return [];
+    return resolvePlayers(state, { kind: 'each_player' }, ctx).filter((playerId) => attacked.has(String(playerId)));
+  }
 
   return resolvePlayersFromDamageTarget(state, { kind: 'raw', text: rawText }, ctx);
 }
@@ -277,6 +446,7 @@ export function resolvePlayers(
       for (const permanent of (state.battlefield || []) as any[]) {
         const typeLine = String(permanent?.type_line || permanent?.typeLine || '').toLowerCase();
         if (filter.includes('creature') && !typeLine.includes('creature')) continue;
+        if (filter.includes('land') && !/\bland\b/.test(typeLine) && !/\bland\b/.test(String(permanent?.card?.type_line || '').toLowerCase())) continue;
         const owner = normalizeId(permanent?.controller || permanent?.controllerId);
         if (!owner || !allPlayerIds.has(owner)) continue;
         counts.set(owner, (counts.get(owner) || 0) + 1);
@@ -430,6 +600,9 @@ export function resolvePlayersFromDamageTarget(
   }
   if (isThoseOpponentsSelector(t)) return resolvePlayers(state, { kind: 'each_of_those_opponents' }, ctx);
   if (t === 'each player') return resolvePlayers(state, { kind: 'each_player' }, ctx);
+  if (t === 'each player whose coin comes up tails') {
+    return resolvePlayersFromRawSelectorText(state, t, ctx);
+  }
   if (t === 'each of your opponents' || t === 'each of the opponents') return resolvePlayers(state, { kind: 'each_opponent' }, ctx);
   if (t === 'each opponent') return resolvePlayers(state, { kind: 'each_opponent' }, ctx);
   if (t === 'each other opponent' || t === 'each of your other opponents' || t === 'all other opponents') {
@@ -453,6 +626,27 @@ export function resolvePlayersFromDamageTarget(
     return resolvePlayers(state, { kind: 'each_opponent' }, ctx);
   }
   if (t === 'all your opponents') return resolvePlayers(state, { kind: 'each_opponent' }, ctx);
+
+  const combatDamageThisGame = t.match(
+    /^each opponent dealt combat damage this game by a creature named (.+)$/,
+  );
+  if (combatDamageThisGame) {
+    const named = String(combatDamageThisGame[1] || '').trim().toLowerCase();
+    const ledger = (state as { combatDamageThisGameByName?: Record<string, Record<string, unknown>> }).combatDamageThisGameByName || {};
+    const damaged = new Set<string>();
+    for (const [creatureName, players] of Object.entries(ledger)) {
+      if (creatureName.trim().toLowerCase() !== named && named !== 'this permanent' && named !== 'this creature') continue;
+      if (named === 'this permanent' || named === 'this creature') {
+        const sourceName = String(ctx.sourceName || '').trim().toLowerCase();
+        if (sourceName && creatureName.trim().toLowerCase() !== sourceName) continue;
+      }
+      if (!players || typeof players !== 'object') continue;
+      for (const [playerId, hit] of Object.entries(players)) {
+        if (hit) damaged.add(String(playerId));
+      }
+    }
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((id) => damaged.has(String(id)));
+  }
 
   return [];
 }

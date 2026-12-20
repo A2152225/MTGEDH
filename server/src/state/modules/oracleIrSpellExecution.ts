@@ -1,5 +1,6 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
 import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
+import { effectiveCleaveSpellOracleText } from '../../../../rules-engine/src/oracleIRParserCleaveOracleText.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import {
   inferOracleIrTargetBinding,
@@ -26,6 +27,7 @@ import {
   buildShadowProbeContext,
   hydrateOracleIRPlayerZonesFromContext,
 } from './oracleIrServerZoneSync.js';
+import { cancelStaleTriggerOrderStepsAfterStackExile } from './stackExileResolutionCleanup.js';
 import {
   probeOracleEffectProgramShadow,
   requiresSpellEffectProgramOrchestration,
@@ -329,7 +331,11 @@ export function tryResolveSpellViaOracleIR(
     effectiveCard: params.effectiveCard,
     sourceItem: params.sourceItem,
   });
-  const steps = collectSpellSteps(params.oracleText, params.spellName, cardKeys);
+  const cleaveOracleText = effectiveCleaveSpellOracleText(
+    params.oracleText,
+    String((params.sourceItem as any)?.alternateCostId || (params.card as any)?.alternateCostId || '').trim(),
+  );
+  const steps = collectSpellSteps(cleaveOracleText, params.spellName, cardKeys);
   if (steps.length === 0) {
     return { handled: false, applied: 0, shadowWouldHandle: false };
   }
@@ -404,6 +410,7 @@ export function tryResolveSpellViaOracleIR(
         return { handled: true, applied: 0, shadowWouldHandle: false };
       }
       applyOracleIrSpellStructuralSupplements(ctx, params);
+      cancelStaleTriggerOrderStepsAfterStackExile(ctx);
       return {
         handled: true,
         applied: effectProgramResult.completed ? 1 : 0,
@@ -447,6 +454,7 @@ export function tryResolveSpellViaOracleIR(
     const applied = result.appliedSteps.length;
 
     applyOracleIrSpellStructuralSupplements(ctx, params);
+    cancelStaleTriggerOrderStepsAfterStackExile(ctx);
 
     if (handled) {
       debug(

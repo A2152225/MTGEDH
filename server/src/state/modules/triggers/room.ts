@@ -149,7 +149,7 @@ function resolveRoomTargetPermanentId(
   return null;
 }
 
-function queueRoomUnlockDoorTriggers(
+export function queueRoomUnlockDoorTriggers(
   ctx: GameContext,
   permanent: any,
   controller: PlayerID,

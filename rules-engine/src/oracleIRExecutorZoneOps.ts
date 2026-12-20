@@ -178,6 +178,7 @@ export type {
 export {
   exileOneMatchingCardFromEachPlayersGraveyard,
   putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield,
+  putOneMatchingCardFromEachPlayersGraveyardOntoBattlefield,
   moveUnplayedExileCardsToGraveyard,
   parseMoveZoneAllAurasAttachedToTargetPermanentYouOwn,
   parseMoveZoneAnyNumberCardsTotalMvXFromYourGraveyard,

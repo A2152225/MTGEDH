@@ -43,6 +43,8 @@ import { queueSpellCopiedTriggers } from './triggers/spell-copied.js';
 import { queueStackPutTriggers } from './triggers/stack-put.js';
 import { debug, debugWarn } from '../../utils/debug.js';
 import { takeCopyNextSpellGaps } from './oracleIrServerCopyNextSpellSync.js';
+import { listOtherPermanentOrPlayerCopyTargets } from '../../../../rules-engine/src/oracleIRExecutorCopySpellPermanentOrPlayerTargets.js';
+import { isOtherGolemCopyCouldTargetReference, listOtherGolemCopyTargets } from '../../../../rules-engine/src/oracleIRExecutorCopySpellGolemTargets.js';
 
 function isAbilityCopyStep(
   step: Extract<OracleEffectStep, { kind: 'copy_spell' }>,
@@ -707,6 +709,32 @@ export function queueCopySpellStackPushFromOracleIRResult(
     if (copyControllers.length === 0) continue;
 
     let pushedCopyCount = 0;
+    const distinctCopyTargets = /each copy targets a different/i.test(String(copyStep.raw || ''));
+    const originalTargetIds = new Set<string>(
+      (Array.isArray(targetStackItem?.targets) ? targetStackItem.targets : [])
+        .map((target: unknown) => {
+          if (target && typeof target === 'object' && !Array.isArray(target)) {
+            return String((target as { id?: string }).id || '').trim();
+          }
+          return String(target || '').trim();
+        })
+        .filter(Boolean),
+    );
+    const unusedDistinctTargets = distinctCopyTargets
+      ? (isOtherGolemCopyCouldTargetReference(String(copyStep.raw || ''))
+        || isOtherGolemCopyCouldTargetReference(String(copyStep.copies?.kind === 'reference_amount' ? copyStep.copies.raw || '' : ''))
+        ? listOtherGolemCopyTargets(state, originalTargetIds)
+        : listOtherPermanentOrPlayerCopyTargets(
+          state,
+          params.controller,
+          originalTargetIds,
+          Array.isArray(targetStackItem?.copyRetargetValidTargets)
+            ? targetStackItem.copyRetargetValidTargets
+            : (Array.isArray((retargetMetadata as any).copyRetargetValidTargets)
+              ? (retargetMetadata as any).copyRetargetValidTargets
+              : []),
+        ))
+      : [];
     for (const copyController of copyControllers) {
       const copyControllerId = copyController as PlayerID;
       if (controllerHasLeftTheGame(state, copyControllerId)) continue;
@@ -723,6 +751,12 @@ export function queueCopySpellStackPushFromOracleIRResult(
           };
         if (!abilityCopy && copySpellIsEachOtherPlayer(copyStep)) {
           copiedItem = withoutInheritedSpellModeChoices(copiedItem);
+        }
+        if (distinctCopyTargets) {
+          const nextTargetId = unusedDistinctTargets.shift();
+          if (nextTargetId) {
+            copiedItem = { ...copiedItem, targets: [nextTargetId] };
+          }
         }
         appendCopiedSpellToServerStack(state, copiedItem, ctx);
         pushedCopyCount += 1;
@@ -759,7 +793,7 @@ export function queueCopySpellStackPushFromOracleIRResult(
           if (retargeted.state && retargeted.state !== state) {
             Object.assign(state, retargeted.state);
           }
-        } else if (copyStep.allowNewTargets) {
+        } else if (copyStep.allowNewTargets && !distinctCopyTargets) {
           if (abilityCopy) {
             queueAbilityCopyRetargetPrompt(ctx, sourceName, copyControllerId, copiedItem);
           } else {

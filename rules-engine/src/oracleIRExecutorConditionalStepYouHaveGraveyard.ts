@@ -549,7 +549,8 @@ export function tryEvaluateConditionalYouHaveGraveyard(
   if (
     normalizedRaw === "it's on the battlefield" ||
     normalizedRaw === 'it is on the battlefield' ||
-    normalizedRaw === 'this permanent is on the battlefield'
+    normalizedRaw === 'this permanent is on the battlefield' ||
+    normalizedRaw === 'this creature is on the battlefield'
   ) {
     if (sourceRef) return true;
     const sourceName = String(ctx.sourceName || '').trim().toLowerCase();

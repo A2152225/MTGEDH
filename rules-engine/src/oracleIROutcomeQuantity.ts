@@ -47,9 +47,14 @@ export function appliedOutcome(
 function scalarReference(step: Consumer, ctx: OracleIRExecutionContext): ScalarReference | undefined {
   const amount = step.amount;
   if (amount?.kind !== 'reference_amount' && amount?.kind !== 'x') return;
-  const text = amount.kind === 'reference_amount' ? amount.raw : ('whereX' in step ? step.whereX?.raw : '');
+  const text = amount.kind === 'reference_amount'
+    ? amount.raw
+    : ('whereX' in step && step.whereX?.raw ? step.whereX.raw : step.raw);
   const clause = String(text ?? '').toLowerCase().trim().replace(/^x is /, '').replace(/[.]$/, '');
-  const match = /^(twice )?(?:the )?(?:amount of )?(damage dealt|life (you )?(lost|gained)) this way$/.exec(clause);
+  const equalToThisWay = clause.match(/\bequal to ((?:twice )?(?:the )?(?:amount of )?(?:damage dealt|life (?:you )?(?:lost|gained)) this way)$/);
+  const match = /^(twice )?(?:the )?(?:amount of )?(damage dealt|life (you )?(lost|gained)) this way$/.exec(
+    equalToThisWay ? String(equalToThisWay[1] || '') : clause,
+  );
   if (!match) return;
   const kind = match[4] === 'lost' ? 'lose_life' : match[4] === 'gained' ? 'gain_life' : 'deal_damage';
   const index = committedProducerIndex(ctx, kind, step.thisWayAntecedentStepIndex);

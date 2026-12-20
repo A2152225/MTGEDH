@@ -132,6 +132,7 @@ export function tryComputeRequestCastSpellTargets(
         xValue: chosenXValue,
         gameState: game.state,
         controllerId: String(playerId),
+        alternateCostId: options?.forcedAlternateCostId,
       })
       : null;
     const spellSpec = parsedTargeting?.spellSpec ?? null;
@@ -267,7 +268,7 @@ export function tryComputeRequestCastSpellTargets(
 
     if (needsTargets) {
       const multiTargetClauses = !isAura
-        ? buildSpellTargetSelectionClauses(game, String(playerId), cardName, oracleText, chosenXValue)
+        ? buildSpellTargetSelectionClauses(game, String(playerId), cardName, oracleText, chosenXValue, options?.forcedAlternateCostId)
         : [];
       let validTargetList: { id: string; kind: string; name: string; isOpponent?: boolean; controller?: string; imageUrl?: string }[] = [];
 

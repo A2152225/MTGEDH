@@ -73,6 +73,23 @@ describe('round 67 effect resolution', () => {
     expect(ready.stack.some((item) => item.isCopy)).toBe(false);
   });
 
+  it('does not swallow a quest-counter trigger that continues past the counter', () => {
+    const state = {
+      battlefield: [{ id: 'quest', controller: 'p1', card: { name: 'Vengeance Mission' }, counters: { quest: 5 } }],
+      stack: [],
+    };
+    const game = ctxWith(state, 'round67-quest-followup');
+    const handled = tryResolveRound67QueuedEffect(
+      game,
+      'p1' as any,
+      'Vengeance Mission',
+      'put a quest counter on this enchantment. Target opponent loses 1 life. That player loses 2 life instead if there are seven or more quest counters on this enchantment.',
+      { id: 'trig', permanentId: 'quest', sourceId: 'quest' },
+    );
+    expect(handled).toBe(false);
+    expect(state.battlefield[0].counters.quest).toBe(5);
+  });
+
   it('picks the unique highest mana value and treats a tie as no change', () => {
     expect(uniqueGreatestManaValuePlayer([
       { playerId: 'p1', manaValue: 1 },

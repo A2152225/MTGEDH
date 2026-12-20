@@ -629,8 +629,8 @@ export function parseResidualPerpetualAndSecretChoiceGuardsThree(
     return staticMetadata('this permanent', raw);
   }
 
-  if (/^unlock a locked door of up to one target room you control$/i.test(raw)) {
-    return staticMetadata('you', raw);
+  if (/^unlock a locked door of (?:up to one )?target room you control$/i.test(raw)) {
+    return staticMetadata('target Room you control', raw);
   }
 
   if (/^the ring tempts you$/i.test(raw)) {

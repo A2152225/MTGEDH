@@ -129,9 +129,13 @@ export function mergeSplitChooseModeParsedAbilities(parsed: OracleTextParseResul
     const headerHasInlineBullet =
       chooseHeaderMatch !== null &&
       currentText.slice((chooseHeaderMatch.index ?? 0) + chooseHeaderMatch[0].length).search(/[\u2022•]/) >= 0;
+    const triggeredChooseHeader =
+      chooseHeaderMatch !== null &&
+      /^(?:when|whenever|at the beginning|at end)\b/i.test(currentText);
     if (
       !isPWorthHeader &&
       !headerHasInlineBullet &&
+      !triggeredChooseHeader &&
       !/^choose\s+(?:one\s+or\s+both|one\s+or\s+more|one|two|three|four|up\s+to\s+\w+|any\s+number)/i.test(currentText)
     ) {
       merged.push(current);

@@ -48,6 +48,33 @@ export function resolveStackItemEffectiveCard(
   let effectiveTypeLine = card?.type_line || stackItem?.card?.type_line;
   let effectiveCard = card;
 
+  if (card && (card as any).layout === 'modal_dfc' && Array.isArray((card as any).card_faces)) {
+    const faces = (card as any).card_faces;
+    const chosenFace = Number(
+      (stackItem as any)?.faceIndex
+      ?? (card as any).faceIndex
+      ?? (card as any).selectedMDFCFace
+      ?? 0,
+    );
+    const faceIndex = chosenFace === 1 && faces[1] ? 1 : 0;
+    const face = faces[faceIndex];
+    if (face) {
+      effectiveTypeLine = face.type_line || effectiveTypeLine;
+      effectiveCard = {
+        ...card,
+        type_line: face.type_line || card.type_line,
+        oracle_text: face.oracle_text || card.oracle_text,
+        mana_cost: face.mana_cost || card.mana_cost,
+        power: face.power,
+        toughness: face.toughness,
+        loyalty: face.loyalty,
+        name: face.name || card.name,
+        faceIndex,
+        selectedMDFCFace: faceIndex,
+      };
+    }
+  }
+
   if (card && (card as any).layout === 'adventure' && Array.isArray((card as any).card_faces)) {
     const faces = (card as any).card_faces;
     let faceIndex = 0;

@@ -136,8 +136,7 @@ function applyShieldsToDamage(
   targetLabel: string,
 ): number {
   const damage = Math.max(0, Number(amount) || 0);
-  const effects = Array.isArray(state?.damagePreventionEffects) ? state.damagePreventionEffects : [];
-  if (damage <= 0 || effects.length === 0) return damage;
+  if (damage <= 0) return damage;
   const prevention = previewPreventedDamage(state, damage, sourceId, recipient as any);
   if (!(prevention.prevented > 0)) return damage;
   if (prevention.state) {

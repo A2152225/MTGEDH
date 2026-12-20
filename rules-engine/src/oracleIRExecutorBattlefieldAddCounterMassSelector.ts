@@ -74,7 +74,7 @@ export function resolveAddCounterUpToNTargets(
   const match = String(targetText || '')
     .trim()
     .toLowerCase()
-    .match(/^(?:each of )?up to (one|two|three|four|five|\d+) target (?:[a-z -]+ )?(?:creatures?|permanents?|planeswalkers?)(?: you control)?$/);
+    .match(/^(?:each of )?up to (one|two|three|four|five|\d+) target (?:[a-z0-9'+\/ -]+ )?(?:creatures?|permanents?|planeswalkers?)(?: you control| that player controls)?(?: without an? [a-z0-9'+\/ -]+ counter on it)?$/);
   if (!match) return null;
   const limit = UP_TO_WORDS[match[1]] ?? Number(match[1]);
   const chosen = new Set(

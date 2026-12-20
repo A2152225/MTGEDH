@@ -81,9 +81,11 @@ export function applyOpponentMayCastFromHandCopyOrDrawStep(
       reason: 'player_choice_required',
       options: {
         classification: 'player_choice',
-        opponentId,
-        declineOnly: true,
-        drawIfDeclined: drawAmount,
+        metadata: {
+          opponentId,
+          declineOnly: true,
+          drawIfDeclined: drawAmount,
+        },
       },
     };
   }
@@ -94,8 +96,10 @@ export function applyOpponentMayCastFromHandCopyOrDrawStep(
     reason: 'player_choice_required',
     options: {
       classification: 'player_choice',
-      opponentId,
-      eligibleCount: eligible.length,
+      metadata: {
+        opponentId,
+        eligibleCount: eligible.length,
+      },
     },
   };
 }

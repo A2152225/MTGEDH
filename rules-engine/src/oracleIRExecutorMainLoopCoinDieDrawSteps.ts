@@ -16,7 +16,10 @@ import { shouldForceFirstFlipHeadsAndWin, markCoinFlipEventThisTurn } from './ba
 import { performDieRoll, performMultipleDieRolls } from './dieRoll';
 import { applyRollDieOracleStep } from './oracleIRExecutorRollDieStep';
 import { applyRegenerateStep } from './oracleIRExecutorBattlefieldStepHandlers';
-import { opponentsHaveCantWinEffect, playerHasCantLoseEffect } from './winEffectCards';
+import { opponentsHaveCantWinEffect } from './winEffectCards';
+import { applyLoseGameStep } from './oracleIRExecutorLoseGameStep';
+import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
 import {
   applyAssembleStep,
   applyBecomeMonarchStep,
@@ -34,7 +37,6 @@ import {
   applyVentureIntoDungeonStep,
 } from './oracleIRExecutorPlayerStepHandlers';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
-import { isPlayerStillInGame } from './oracleIRExecutorMainLoopCounterSpellStep';
 import type {
   MainLoopApplyHandledFn,
   MainLoopApplyModifyPtFn,
@@ -252,6 +254,13 @@ export function tryApplyMainLoopCoinDieDrawSteps(
 
   switch (step.kind) {
       case 'flip_coin': {
+        const leftoverFlip = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
+        if (leftoverFlip?.applied && leftoverFlip.state) {
+          nextState = leftoverFlip.state;
+          log.push(...(leftoverFlip.log || []));
+          appliedSteps.push(step);
+          break;
+        }
         const players = resolvePlayers(nextState, step.who, currentCtx);
         if (players.length === 0) {
           recordSkippedStep(
@@ -293,9 +302,8 @@ export function tryApplyMainLoopCoinDieDrawSteps(
           if (forceHeadsWin) markCoinFlipEventThisTurn(nextState, playerId);
           const generateOneFlip = (): 'heads' | 'tails' | undefined => {
             if (forceHeadsWin) return 'heads';
-            if (typeof lastWon === 'boolean') {
-              return lastWon ? call : (call === 'heads' ? 'tails' : 'heads');
-            }
+            // Each listed player flips independently (Mana Clash). A prior win/loss
+            // is recorded on ctx for "if you win the flip" clauses, not reused as this result.
             if (currentCtx.interactivePlayerChoices === true) {
               const pending = resolveCoinFlipWithIgnoreOne(nextState, playerId, {
                 call,
@@ -364,6 +372,8 @@ export function tryApplyMainLoopCoinDieDrawSteps(
           };
           stateAny.lastCoinFlip = flipRecord;
           stateAny.lastCoinFlipByPlayer[playerId] = flipRecord;
+          stateAny.lastCoinFlipsByPlayer = stateAny.lastCoinFlipsByPlayer || {};
+          stateAny.lastCoinFlipsByPlayer[playerId] = result;
           if (winCount > 0) {
             const pending = Array.isArray(stateAny.pendingCoinFlipWins) ? stateAny.pendingCoinFlipWins : [];
             for (let winIndex = 0; winIndex < winCount; winIndex += 1) pending.push(playerId);
@@ -415,6 +425,14 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         break;
       }
       case 'roll_die': {
+        const laterRoll = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx);
+        if (laterRoll?.applied && laterRoll.state) {
+          nextState = laterRoll.state;
+          log.push(...(laterRoll.log || []));
+          setLastStepOutcome(step, 'applied');
+          appliedSteps.push(step);
+          break;
+        }
         const rollDieApplied = applyRollDieOracleStep(nextState, step, controllerId, currentCtx);
         nextState = rollDieApplied.state;
         log.push(...rollDieApplied.log);
@@ -509,7 +527,7 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         break;
       }
       case 'draw': {
-        const result = applyDrawStep(nextState, step, currentCtx, {
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyDrawStep(nextState, step, currentCtx, {
           lastRevealedCardCount,
           lastDiscardedCardCount,
           lastGreatestDiscardedCardCount,
@@ -583,59 +601,8 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         break;
       }
       case 'lose_game': {
-        if (!controllerId) {
-          recordSkippedStep(
-            step,
-            `Skipped lose game (controller unavailable): ${step.raw}`,
-            'invalid_controller',
-            {
-              classification: 'invalid_input',
-            }
-          );
-          break;
-        }
-
-        const cantLose = playerHasCantLoseEffect(
-          controllerId as any,
-          (nextState.battlefield || []) as any,
-          nextState.players as any,
-          ((nextState as any).winLossEffects || []) as any
-        );
-        if (cantLose.hasCantLose) {
-          recordSkippedStep(
-            step,
-            `Skipped lose game (blocked by ${cantLose.source}): ${step.raw}`,
-            'impossible_action',
-            {
-              classification: 'invalid_input',
-            }
-          );
-          break;
-        }
-
-        const nextPlayers = nextState.players.map((player) =>
-          player.id === controllerId ? ({ ...player, hasLost: true } as typeof player) : player
-        );
-        nextState = {
-          ...nextState,
-          players: nextPlayers,
-        } as GameState;
-
-        log.push(`${controllerId} loses the game`);
-
-        const remainingPlayers = nextPlayers.filter(isPlayerStillInGame);
-        if (remainingPlayers.length === 1) {
-          nextState = {
-            ...nextState,
-            winner: remainingPlayers[0].id,
-            status: 'finished' as any,
-            winReason: `${controllerId} lost the game` as any,
-          } as GameState;
-          log.push(`${remainingPlayers[0].id} wins the game`);
-        }
-
-        setLastStepOutcome(step, 'applied');
-        appliedSteps.push(step);
+        const result = applyLoseGameStep(nextState, step, currentCtx);
+        applyHandledStepResult(step, result);
         break;
       }
       case 'clash': {

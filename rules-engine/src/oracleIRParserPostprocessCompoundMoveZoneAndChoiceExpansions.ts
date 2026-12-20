@@ -17,7 +17,6 @@
  */
 import type { OracleEffectStep, OracleIRAbility } from './oracleIR';
 import { counterRecordFromAddCounterStep } from './oracleIRParserPostprocessBattlefieldEntryCounterAndDrawLife';
-import { isDestroyReminderFragment } from './oracleIRParserPostprocessLifeDestroyLibrarySearchSteps';
 import { splitConjoinedMoveZoneFollowup } from './oracleIRParserPostprocessMoveZoneFollowupUpgrades';
 import { normalizeCounterName } from './oracleIRParserSacrificeHelpers';
 import { normalizeOracleText, parseObjectSelector } from './oracleIRParserUtils';
@@ -138,15 +137,29 @@ export function pruneEquipmentBleedSteps(abilities: readonly OracleIRAbility[]):
 function isIndestructibleDestroyReminderStep(step: OracleEffectStep): boolean {
   if (step.kind !== 'destroy') return false;
   const normalizedRaw = normalizeOracleText(String(step.raw || '')).trim().toLowerCase();
-  return isDestroyReminderFragment(normalizedRaw)
-    || normalizeOracleText(String((step.target as any)?.text || '')).trim().toLowerCase() === 'them';
+  // Bare "destroy it" / "destroy them" are real effects (Death Pits of Rath, Blight).
+  // Only reminder sentences that say destroy does not destroy the object are pruned.
+  return /don'?t destroy/.test(normalizedRaw)
+    || /effects that say ["']destroy["']/.test(normalizedRaw);
 }
 
 export function pruneIndestructibleDestroyReminderSteps(
   abilities: readonly OracleIRAbility[],
 ): OracleIRAbility[] {
   return abilities.map((ability) => {
-    const filteredSteps = ability.steps.filter((step) => !isIndestructibleDestroyReminderStep(step));
+    const abilityText = normalizeOracleText(String(
+      (ability as { text?: unknown; effectText?: unknown }).text
+      || (ability as { effectText?: unknown }).effectText
+      || '',
+    )).toLowerCase();
+    const reminderAbility = /don'?t destroy/.test(abilityText)
+      || /effects that say ["']destroy["']/.test(abilityText);
+    const filteredSteps = ability.steps.filter((step) => {
+      if (isIndestructibleDestroyReminderStep(step)) return false;
+      if (!reminderAbility || step.kind !== 'destroy') return true;
+      const raw = normalizeOracleText(String(step.raw || '')).trim().toLowerCase();
+      return raw !== 'destroy it' && raw !== 'destroy them';
+    });
     return filteredSteps.length === ability.steps.length ? ability : { ...ability, steps: filteredSteps };
   });
 }

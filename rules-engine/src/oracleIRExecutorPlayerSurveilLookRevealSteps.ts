@@ -301,7 +301,7 @@ export function applyLookTopStep(
     state,
     log,
     ...(players.length === 1 ? { lastTopLibraryOwnerId: players[0] } : {}),
-    ...(lastMovedCards.length > 0 ? { lastMovedCards } : {}),
+    ...(lastMovedCards.length > 0 ? { lastMovedCards, lastLookedCards: lastMovedCards } : {}),
   }, ledgerRecordedViaBridge);
 }
 

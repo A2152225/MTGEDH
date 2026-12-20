@@ -81,7 +81,9 @@ export function dequeuePendingNextEndStepZoneChangeTriggers(ctx: GameContext): a
 
     for (const entry of pendingSac) {
       const fireAt = Number(entry?.fireAtTurnNumber ?? 0) || 0;
-      if (fireAt === currentTurn) {
+      // "The next end step" is the next end step that actually happens. Ending the
+      // turn before that step skips it; the delayed trigger still fires later.
+      if (fireAt <= currentTurn) {
         addToGroup(entry, 'sacrifice');
       } else {
         remainingSac.push(entry);
@@ -90,7 +92,7 @@ export function dequeuePendingNextEndStepZoneChangeTriggers(ctx: GameContext): a
 
     for (const entry of pendingExile) {
       const fireAt = Number(entry?.fireAtTurnNumber ?? 0) || 0;
-      if (fireAt === currentTurn) {
+      if (fireAt <= currentTurn) {
         addToGroup(entry, 'exile');
       } else {
         remainingExile.push(entry);
@@ -99,7 +101,7 @@ export function dequeuePendingNextEndStepZoneChangeTriggers(ctx: GameContext): a
 
     for (const entry of pendingReturnHand) {
       const fireAt = Number(entry?.fireAtTurnNumber ?? 0) || 0;
-      if (fireAt === currentTurn) {
+      if (fireAt <= currentTurn) {
         addToGroup(entry, 'return_hand');
       } else {
         remainingReturnHand.push(entry);

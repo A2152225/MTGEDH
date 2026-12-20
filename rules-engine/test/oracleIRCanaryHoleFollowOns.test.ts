@@ -130,7 +130,7 @@ describe('generic canary-hole follow-ons', () => {
     const ir = parseOracleTextToIR('It becomes night.', 'Unnatural Moonrise');
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
     expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
-    expect(steps.some((step) => step.kind === 'grant_static_ability')).toBe(true);
+    expect(steps.some((step) => step.kind === 'set_day_night' && (step as { to?: string }).to === 'night')).toBe(true);
   });
 
   it('parses when you next cast this turn as a delayed trigger', () => {
@@ -229,5 +229,157 @@ describe('generic canary-hole follow-ons', () => {
         text: 'up to two creature cards from among the revealed cards',
       }),
     ).toEqual({ maxCount: 2, cardType: 'creature' });
+  });
+
+  it('folds Shower of Coals threshold instead-damage onto those targets', () => {
+    const ir = parseOracleTextToIR(
+      'Shower of Coals deals 2 damage to each of up to three targets.\nThreshold — Shower of Coals deals 4 damage to each of those permanents and/or players instead if there are seven or more cards in your graveyard.',
+      'Shower of Coals',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({
+      kind: 'conditional',
+      condition: { raw: 'there are seven or more cards in your graveyard' },
+    });
+    expect((steps[0] as { steps?: Array<{ amount?: { value?: number } }> }).steps?.[0]?.amount).toMatchObject({ value: 4 });
+    expect((steps[0] as { elseSteps?: Array<{ amount?: { value?: number } }> }).elseSteps?.[0]?.amount).toMatchObject({ value: 2 });
+  });
+
+  it('folds Sundering Stroke seven-red instead-damage onto the divided spell', () => {
+    const ir = parseOracleTextToIR(
+      'Sundering Stroke deals 7 damage divided as you choose among one, two, or three targets. If at least seven red mana was spent to cast this spell, instead Sundering Stroke deals 7 damage to each of those permanents and/or players.',
+      'Sundering Stroke',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    expect(steps.some((step) => step.kind === 'conditional')).toBe(true);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+  });
+
+  it('asks Mega Flare to choose up to one creature each opponent controls', () => {
+    const ir = parseOracleTextToIR(
+      'Kicker {3}{R}{R}\nIf this spell was kicked, create a 6/6 red Dragon creature token with flying.\nFor each opponent, choose up to one target creature that player controls. Mega Flare deals damage equal to the greatest power among creatures you control to each of the chosen creatures.',
+      'Mega Flare',
+    );
+    const steps = ir.abilities.filter((ability) => ability.type === 'spell').flatMap((ability) => ability.steps || []);
+    expect(steps.map((step) => step.kind)).toEqual(['conditional', 'choose_target_creature', 'deal_damage']);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+  });
+
+  it('binds Spiteful Repossession Treasures to damage dealt this way', () => {
+    const ir = parseOracleTextToIR(
+      'Spiteful Repossession deals damage to each opponent who controls more lands than you equal to the difference. Then create a number of Treasure tokens equal to the damage dealt this way.',
+      'Spiteful Repossession',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(steps.some((step) => step.kind === 'deal_damage')).toBe(true);
+    expect(steps.some((step) => step.kind === 'create_token')).toBe(true);
+  });
+
+  it('folds Bolg excess-damage amass onto the when-you-do trigger', () => {
+    const ir = parseOracleTextToIR(
+      "When Bolg enters, you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage.",
+      'Bolg of the North',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const delayed = steps.find((step) => step.kind === 'schedule_delayed_trigger') as { effect?: string; steps?: Array<{ kind?: string; amount?: { subject?: string } }> } | undefined;
+    expect(String(delayed?.effect || '')).toMatch(/amass Goblins X/i);
+    expect(delayed?.steps?.some((step) => step.kind === 'deal_damage' && step.amount?.subject === 'the_sacrificed_creature')).toBe(true);
+    expect(delayed?.steps?.some((step) => step.kind === 'conditional')).toBe(true);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+  });
+
+  it('parses Cone of Cold freeze and enter-tapped d20 bands', () => {
+    const ir = parseOracleTextToIR(
+      "Roll a d20.\n1—9 | Tap all creatures your opponents control.\n10—19 | Tap all creatures your opponents control. Those creatures don't untap during their controllers' next untap steps.\n20 | Tap all creatures your opponents control. Those creatures don't untap during their controllers' next untap steps. Until your next turn, creatures your opponents control enter tapped.",
+      'Cone of Cold',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const table = steps.find((step) => step.kind === 'die_roll_results') as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
+    const nested = (table?.results || []).flatMap((band) => band.steps || []);
+    expect(nested.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(nested.some((step) => step.kind === 'skip_next_untap')).toBe(true);
+    expect(nested.some((step) => step.kind === 'grant_static_ability')).toBe(true);
+  });
+
+  it('parses Power of Persuasion library-choice d20 band', () => {
+    const ir = parseOracleTextToIR(
+      "Choose target creature an opponent controls, then roll a d20.\n1—9 | Return it to its owner's hand.\n10—19 | Its owner puts it on their choice of the top or bottom of their library.\n20 | Gain control of it until the end of your next turn.",
+      'Power of Persuasion',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const table = steps.find((step) => step.kind === 'die_roll_results') as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
+    const nested = (table?.results || []).flatMap((band) => band.steps || []);
+    expect(nested.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(nested.filter((step) => step.kind === 'move_zone').length).toBeGreaterThanOrEqual(2);
+    expect(nested.some((step) => step.kind === 'gain_control')).toBe(true);
+  });
+
+  it('lowers Equal Treatment this-turn damage replacement and still draws', () => {
+    const ir = parseOracleTextToIR(
+      'If any source would deal 1 or more damage to a permanent or player this turn, it deals 2 damage to that permanent or player instead.\nDraw a card.',
+      'Equal Treatment',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(steps.some((step) => step.kind === 'grant_static_ability')).toBe(true);
+    expect(steps.some((step) => step.kind === 'draw')).toBe(true);
+  });
+
+  it('folds Vengeance Mission instead life onto the quest-counter threshold', () => {
+    const ir = parseOracleTextToIR(
+      'Whenever a creature dies, put a quest counter on this enchantment. Target opponent loses 1 life. That player loses 2 life instead if there are seven or more quest counters on this enchantment.',
+      'Vengeance Mission',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(steps.some((step) => step.kind === 'add_counter')).toBe(true);
+    expect(steps.some((step) => step.kind === 'conditional')).toBe(true);
+  });
+
+  it('binds Gollum life loss to opponents dealt combat damage this game', () => {
+    const ir = parseOracleTextToIR(
+      'At the beginning of your end step, each opponent dealt combat damage this game by a creature named Gollum, Obsessed Stalker loses life equal to the amount of life you gained this turn.',
+      'Gollum, Obsessed Stalker',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const lose = steps.find((step) => step.kind === 'lose_life') as { who?: { kind?: string }; amount?: { kind?: string } } | undefined;
+    expect(lose?.who?.kind).toBe('raw');
+    expect(lose?.amount?.kind).toBe('reference_amount');
+  });
+
+  it('keeps Olinda odor grants without leftover quoted life-loss dumps', () => {
+    const ir = parseOracleTextToIR(
+      'Whenever Olinda enters or attacks, for each opponent, put an odor counter on up to one target creature that player controls without an odor counter on it. Each of those creatures has "At the beginning of your upkeep, you lose 2 life" for as long as it has an odor counter on it.',
+      'Olinda the Oblivious',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const grant = steps.find((step) => step.kind === 'grant_static_ability') as { steps?: Array<{ amount?: { kind?: string } }> } | undefined;
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(grant?.steps?.every((step) => step.amount?.kind !== 'unknown')).toBe(true);
+  });
+
+  it('keeps Shelob Food copies without leftover quoted life-gain dumps', () => {
+    const ir = parseOracleTextToIR(
+      'Whenever another creature dealt damage this turn by a Spider you controlled dies, create a token that\'s a copy of that creature, except it\'s a Food artifact with "{2}, {T}, Sacrifice this token: You gain 3 life," and it loses all other card types.',
+      'Shelob, Child of Ungoliant',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const token = steps.find((step) => step.kind === 'create_token') as { steps?: unknown[] } | undefined;
+    expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
+    expect(token?.steps).toBeUndefined();
+  });
+
+  it('rebuilds Typhoid Mary random-or-choose modes', () => {
+    const ir = parseOracleTextToIR(
+      'Whenever Typhoid Mary attacks, choose one at random. If you discarded a card this turn, you choose one instead.\n• Mary — Create a Treasure token.\n• Typhoid Mary — Draw a card.\n• Bloody Mary — Each opponent loses 2 life and you gain 2 life.',
+      'Typhoid Mary, Fractured',
+    );
+    const steps = ir.abilities.flatMap((ability) => ability.steps || []);
+    const wrapper = steps.find((step) => step.kind === 'conditional') as { steps?: Array<{ modes?: unknown[] }>; elseSteps?: Array<{ atRandom?: boolean; modes?: unknown[] }> } | undefined;
+    expect(wrapper?.steps?.[0]?.modes).toHaveLength(3);
+    expect(wrapper?.elseSteps?.[0]?.atRandom).toBe(true);
+    expect(wrapper?.elseSteps?.[0]?.modes).toHaveLength(3);
   });
 });

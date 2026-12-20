@@ -4,7 +4,7 @@ import { ensureGame } from '../src/socket/util.js';
 import { initializePriorityResolutionHandler } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
-import { maybeApplyOracleIrChoiceStepFromResolution } from '../src/state/modules/oracleIrServerZoneSync-handlers/oracleIrServerResumeAndChoiceApply.js';
+import { maybeApplyOracleIrChoiceStepFromResolution } from '../src/state/modules/oracleIrServerZoneSync-handlers/oracleIrServerMaybeApplyChoiceStep.js';
 import '../src/state/modules/priority.js';
 
 // "When this creature dies, learn." (Eyetwitch, Dream Strix): learn is a choice (CR 701.48a: reveal a Lesson from

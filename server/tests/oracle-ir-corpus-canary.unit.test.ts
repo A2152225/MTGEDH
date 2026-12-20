@@ -71,7 +71,7 @@ describe('oracle IR corpus canary', () => {
       "Haste This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.) Destroy target nonbasic land.",
       'Creature — Minotaur Sorcerer // Sorcery',
     );
-    expect(concatenated.hole).toBe('parse_unknown');
+    expect(concatenated.hole).not.toBe('parse_unknown');
 
     const items = assessCard({
       name: 'Maelstrom Artisan // Rocket Volley',
@@ -234,6 +234,91 @@ describe('oracle IR corpus canary', () => {
     ).toEqual([]);
   });
 
+  it('covers typed counter spells whose audit stack target must match the qualifier', () => {
+    const names = [
+      'Deny the Divine',
+      'Hurl into History',
+      'Essence Scatter',
+      "Hisoka's Defiance",
+      'Frazzle',
+      'Launch Mishap',
+      'Nullify',
+      'Highly Illogical',
+      'Ceremonious Rejection',
+      'Precise Redaction',
+      'Neutralizing Blast',
+    ] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
+  });
+
+  it('covers each-player may-put-from-hand spells', () => {
+    const names = ['Show and Tell', 'Hypergenesis'] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
+  });
+
+  it('covers unless-sacrifice punishers, per-target damage, and Fate Transfer', () => {
+    const names = [
+      'Torment of Hailfire',
+      'Starseer Mentor',
+      'Thornplate Intimidator',
+      'Torment of Scarabs',
+      'Forbidden Ritual',
+      'Remorseless Punishment',
+      'Bellowing Mauler',
+      'Cone of Flame',
+      'Serpentine Spike',
+      'Fate Transfer',
+    ] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
+  });
+
+  it('covers remaining punishers, delayed unless-pay, Mana Clash, and cleave', () => {
+    const names = [
+      'Rottenmouth Viper',
+      'Glass Asp',
+      'Nafs Asp',
+      'Mana Clash',
+      'Winged Portent',
+      "Alchemist's Retrieval",
+      'Wash Away',
+      'Vampire Lacerator',
+      'Soul Charmer',
+      'Feed the Clan',
+      'Mind Bomb',
+      'Forbidden Ritual',
+      'Archfiend of Spite',
+    ] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
+  });
+
   it('covers two-target, bolster, and library top-or-bottom as choices or applies', () => {
     const names = [
       "Curtains' Call",
@@ -253,5 +338,56 @@ describe('oracle IR corpus canary', () => {
       silentSkips,
       silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
     ).toEqual([]);
+  });
+
+  it('covers remaining copy, mana-value counter, sacrifice, and amount canary holes', () => {
+    const names = [
+      'Protean Thaumaturge',
+      'Artisan of Forms',
+      'Cryptoplasm',
+      'Crystalline Resonance',
+      'Disdainful Stroke',
+      'Minor Misstep',
+      'Tectonic Break',
+      'Simplify',
+      'Feral Ghoul',
+      'Spry and Mighty',
+      'Bellowing Saddlebrute',
+      'Combustion Technique',
+      'Triumphant Chomp',
+      'Mathemagics',
+      'Profane Transfusion',
+    ] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.filter((item) => item.hole === 'parse_unknown')).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
+  });
+
+  it('covers graveyard-return and damage-selector canary holes', () => {
+    const names = [
+      'Desecrator Hag',
+      'Moira, Urborg Haunt',
+      'Karai, Future of the Foot',
+      'Angel of Flight Alabaster',
+      'Storm of Souls',
+      'Inflame',
+      'Lava Storm',
+      'Grim Contest',
+    ] as const;
+    const items = assessNamedCards(names);
+    expect([...new Set(items.map((item) => item.name))].sort()).toEqual([...names].sort());
+    const silentSkips = ownedUnexecutedItems(items);
+    expect(
+      silentSkips,
+      silentSkips.map((item) => `${item.name} [${item.hole}] ${item.effect}`).join('\n'),
+    ).toEqual([]);
+    expect(items.filter((item) => item.hole === 'parse_unknown')).toEqual([]);
+    expect(items.every((item) => item.hole === 'covered')).toBe(true);
   });
 });

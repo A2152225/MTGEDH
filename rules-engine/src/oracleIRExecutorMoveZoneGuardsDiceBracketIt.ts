@@ -39,6 +39,7 @@ import {
   trySkipCommanderLibraryChoice,
 } from './oracleIRExecutorWarpWorldInteractive';
 import { parseMoveZoneHandAndOwnedPermanents } from './oracleIRParserShuffleHandAndOwnedPermanents';
+import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 
 export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const { state, step, ctx, runtime, nextState, log, controllerId, effectiveWithCounters, battlefieldEntryOverrides, finalizeAppliedResult, attachmentResolution, boundTargetObjectId, sourceCardZone, contextualBoundCardZone, whatText, parsedDiceBracketIt } = args;
@@ -82,6 +83,60 @@ export function tryApplyMoveZoneGuardsFromDiceBracketIt(args: MoveZoneGuardArgs)
         ...(Array.isArray(result.movedCards) ? { movedCards: result.movedCards } : {}),
       });
     }
+  }
+
+  const tuckAllCreatures =
+    step.to === 'library'
+    && /^all creatures$/i.test(String(whatText || '').trim())
+    && (
+      /bottom of their owners'? libraries/i.test(String(step.toRaw || ''))
+      || /bottom of their owners'? libraries/i.test(String(step.raw || ''))
+      || getLibraryPlacement(step) === 'bottom'
+    );
+  const tuckAllEnchantments =
+    step.to === 'library'
+    && /^all enchantments$/i.test(String(whatText || '').trim())
+    && (
+      /top of their owners'? libraries/i.test(String(step.toRaw || ''))
+      || /top of their owners'? libraries/i.test(String(step.raw || ''))
+      || getLibraryPlacement(step) === 'top'
+    );
+  if (tuckAllCreatures) {
+    const creatureIds = ((nextState.battlefield || []) as any[])
+      .filter((perm) => hasExecutorClass(perm, 'creature'))
+      .map((perm) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    if (creatureIds.length === 0) {
+      return finalizeAppliedResult({
+        state: nextState,
+        log: [`No creatures to put on the bottom of libraries: ${step.raw}`],
+      });
+    }
+    const result = moveBattlefieldPermanentsByIdToOwnersLibraries(nextState, creatureIds, 'bottom');
+    return finalizeAppliedResult({
+      state: result.state,
+      log: result.log.length > 0 ? result.log : [`Put all creatures on the bottom of their owners' libraries: ${step.raw}`],
+      ...(Array.isArray(result.movedCards) ? { movedCards: result.movedCards } : {}),
+    });
+  }
+
+  if (tuckAllEnchantments) {
+    const enchantmentIds = ((nextState.battlefield || []) as any[])
+      .filter((perm) => hasExecutorClass(perm, 'enchantment'))
+      .map((perm) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    if (enchantmentIds.length === 0) {
+      return finalizeAppliedResult({
+        state: nextState,
+        log: [`No enchantments to put on the top of libraries: ${step.raw}`],
+      });
+    }
+    const result = moveBattlefieldPermanentsByIdToOwnersLibraries(nextState, enchantmentIds, 'top');
+    return finalizeAppliedResult({
+      state: result.state,
+      log: result.log.length > 0 ? result.log : [`Put all enchantments on the top of their owners' libraries: ${step.raw}`],
+      ...(Array.isArray(result.movedCards) ? { movedCards: result.movedCards } : {}),
+    });
   }
 
   const parsedHandAndOwned = parseMoveZoneHandAndOwnedPermanents(step.what as any);

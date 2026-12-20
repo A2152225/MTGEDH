@@ -55,6 +55,7 @@ import { grantAirbendPermissionToExiledCards } from './oracleIRExecutorBattlefie
 import { normalizeAnimatePermanentTargetText } from './oracleIRExecutorBattlefieldAnimateTargetText';
 import { annotateBattlefieldExilesWithSource } from './oracleIRExecutorBattlefieldAnnotateExiles';
 import { resolveAddCounterAmount } from './oracleIRExecutorBattlefieldAddCounterAmount';
+import { resolveAddCounterBecameCreatureThisWayTargets } from './oracleIRExecutorBattlefieldAddCounterThisWayTargets';
 import {
   applyAddCounterMassSelectorCompanion,
   isEntersWithAdditionalCounterReplacementText,
@@ -562,6 +563,13 @@ export function applyAddCounterStep(
   }
 
   const amountValue = resolveAddCounterAmount(state, step, ctx, runtime);
+  if (amountValue === 0 && /\bfor each\b/i.test(String(step.raw || ''))) {
+    return {
+      applied: true,
+      state,
+      log: [`No counters to add for: ${step.raw}`],
+    };
+  }
   if (amountValue === null || amountValue <= 0) {
     return {
       applied: false,
@@ -684,8 +692,13 @@ export function applyAddCounterStep(
         permanent => String((permanent as any)?.id || '').trim() === fallbackSingleCreatureId
       )
     : [];
+  const becameCreatureThisWayTargets =
+    targets.length === 0 && anotherCreatureTargets.length === 0 && fallbackCreatureTargets.length === 0
+      ? resolveAddCounterBecameCreatureThisWayTargets(state, step, ctx, runtime)
+      : null;
   const massSelectorResolution =
     targets.length === 0 && anotherCreatureTargets.length === 0 && fallbackCreatureTargets.length === 0
+    && !(becameCreatureThisWayTargets && becameCreatureThisWayTargets.length > 0)
     && !shouldPreferMovedCards && !isContextualMovedCardReference(normalizedTarget as any)
       ? resolveAddCounterMassSelector(state, String((normalizedTarget as any)?.text || ''), ctx, runtime)
       : null;
@@ -709,7 +722,9 @@ export function applyAddCounterStep(
         ? anotherCreatureTargets.slice(0, 1)
         : fallbackCreatureTargets.length > 0
           ? fallbackCreatureTargets
-          : upToNTargets ?? massSelectorResolution?.targets ?? [];
+          : becameCreatureThisWayTargets && becameCreatureThisWayTargets.length > 0
+            ? becameCreatureThisWayTargets
+            : upToNTargets ?? massSelectorResolution?.targets ?? [];
 
   if (resolvedTargets.length === 0 && massSelectorResolution) {
     const companionOnly = applyAddCounterMassSelectorCompanion(state, massSelectorResolution, ctx);

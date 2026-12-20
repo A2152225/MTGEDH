@@ -4,6 +4,7 @@
 // Public entry symbol: tryApplyMainLoopExileRestrictionSteps.
 
 import type { OracleEffectStep } from './oracleIR';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
 import {
   applyCantAttackStep,
   applyCantActivateAbilitiesStep,
@@ -143,7 +144,8 @@ export function tryApplyMainLoopExileRestrictionSteps(
 
   switch (step.kind) {
       case 'exile_top': {
-        const result = applyExileTopStep(nextState, step, currentCtx, {
+        const leftoverExile = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
+        const result = leftoverExile ?? applyExileTopStep(nextState, step, currentCtx, {
           lastRevealedCardCount,
           lastDiscardedCardCount,
           lastDiscardedCards,

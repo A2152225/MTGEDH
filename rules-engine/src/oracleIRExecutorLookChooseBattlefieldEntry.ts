@@ -26,6 +26,8 @@ export function putLookChosenCardsOntoBattlefield(args: {
   readonly player: any;
   readonly cards: readonly any[];
   readonly entersTapped?: boolean;
+  readonly entersFaceDown?: boolean;
+  readonly faceDownWardCost?: string;
   readonly entersTransformed?: boolean;
   readonly ctx?: OracleIRExecutionContext;
   readonly stepKind: string;
@@ -50,7 +52,11 @@ export function putLookChosenCardsOntoBattlefield(args: {
       args.state,
       card,
       args.controllerId ?? args.playerId,
-      { entersTapped: Boolean(args.entersTapped), entersTransformed: Boolean(args.entersTransformed) },
+      {
+        entersTapped: Boolean(args.entersTapped),
+        entersFaceDown: Boolean(args.entersFaceDown),
+        entersTransformed: Boolean(args.entersTransformed),
+      },
       args.ctx ? { ctx: args.ctx, stepKind: args.stepKind, cause: 'oracle_ir:look_choose_from_top' } : undefined,
     );
     if ('halted' in resolved) return { state: args.state, halted: true, movedCards: [] };
@@ -60,8 +66,11 @@ export function putLookChosenCardsOntoBattlefield(args: {
         [{ ...card, ownerId: args.playerId, owner: args.playerId }],
         args.playerId,
         args.controllerId ?? args.playerId,
-        resolved.entersTapped, resolved.entersFaceDown, resolved.withCounters, resolved.entersTransformed,
+        resolved.entersTapped, resolved.entersFaceDown || Boolean(args.entersFaceDown), resolved.withCounters, resolved.entersTransformed,
         'library',
+        undefined,
+        undefined,
+        args.faceDownWardCost,
       ),
     );
   }

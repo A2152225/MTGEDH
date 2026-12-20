@@ -4,6 +4,9 @@
 // Public entry symbol: tryApplyMainLoopChoiceKeywordLookSteps.
 
 import type { OracleEffectStep } from './oracleIR';
+import { tryApplyClearTheLandRevealStep, tryApplyPyxisLinkedExileFaceUpStep } from './oracleIRExecutorEachPlayerLibraryResidualSteps';
+import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
 import { resolveSingleCreatureTargetId } from './oracleIRExecutorCreatureStepUtils';
 import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
@@ -350,6 +353,60 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
             .replace(/\u2019/g, "'")
             .trim()
             .toLowerCase();
+          if (/^choose a counter on target permanent or suspended card\.?$/.test(normalizedChoiceRaw)) {
+            const targetId = String(
+              currentCtx.targetPermanentId
+              || currentCtx.selectorContext?.targetPermanentId
+              || currentCtx.targetCreatureId
+              || '',
+            ).trim();
+            const targetPermanent = ((nextState.battlefield || []) as any[])
+              .find((perm) => String(perm?.id || '').trim() === targetId);
+            const counterTypes = Object.entries((targetPermanent?.counters || {}) as Record<string, unknown>)
+              .filter(([, amount]) => Number(amount) > 0)
+              .map(([kind]) => kind);
+            const chosenCounter = chosenObjectIds.find((id) =>
+              id && id !== 'remove' && id !== 'add' && (counterTypes.length === 0 || counterTypes.includes(id)),
+            );
+            if (!chosenCounter) {
+              recordSkippedStep(
+                step,
+                `Skipped player choice (${step.choice}): ${step.raw}`,
+                'player_choice_required',
+                { classification: 'player_choice' },
+              );
+              break;
+            }
+            (nextState as any).oracleIrChosenCounterType = chosenCounter;
+            setLastStepOutcome(step, 'applied');
+            log.push(`Chose ${chosenCounter} counter`);
+            appliedSteps.push(step);
+            break;
+          }
+          if (/^remove that counter or put another of those counters on it\.?$/.test(normalizedChoiceRaw)) {
+            const action = chosenObjectIds.find((id) => id === 'remove' || id === 'add');
+            if (!action) {
+              recordSkippedStep(
+                step,
+                `Skipped player choice (${step.choice}): ${step.raw}`,
+                'player_choice_required',
+                { classification: 'player_choice' },
+              );
+              break;
+            }
+            (nextState as any).oracleIrChosenCounterAction = action;
+            currentCtx = {
+              ...currentCtx,
+              selectorContext: {
+                ...(currentCtx.selectorContext || {}),
+                chosenObjectIds: [action],
+              },
+            };
+            setLastStepOutcome(step, 'applied');
+            log.push(action === 'add' ? 'Chose to put another counter' : 'Chose to remove that counter');
+            appliedSteps.push(step);
+            break;
+          }
           const amongThemChoice = /\bfrom among them\b/.test(normalizedChoiceRaw);
           const contextualCardIds = amongThemChoice
             ? new Set(
@@ -371,13 +428,31 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
             ? ({ two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[String(exactCountMatch[1] || '').toLowerCase()] ??
               Number(exactCountMatch[1])
             : null;
+          const creaturesYouControl = /^choose exactly (?:two|three|four|five|\d+) creatures you control$/i.test(
+            normalizedChoiceRaw,
+          );
+          const controlledCreatureIds = creaturesYouControl
+            ? ((nextState.battlefield || []) as any[])
+                .filter((perm) => String(perm?.controller || '').trim() === String(currentCtx.controllerId || '').trim())
+                .filter((perm) => isExecutorCreature(perm))
+                .map((perm) => String(perm?.id || '').trim())
+                .filter(Boolean)
+            : [];
+          const usableChosenIds = creaturesYouControl
+            ? chosenObjectIds.filter((id) => controlledCreatureIds.includes(id))
+            : chosenObjectIds;
+          const autoChosenIds =
+            creaturesYouControl && requiredCount !== null && usableChosenIds.length < requiredCount
+              && currentCtx.interactivePlayerChoices !== true
+              ? controlledCreatureIds.slice(0, requiredCount)
+              : usableChosenIds;
           if (
             validAmongThemChoice &&
-            chosenObjectIds.length > 0 &&
-            (requiredCount === null || chosenObjectIds.length >= requiredCount)
+            autoChosenIds.length > 0 &&
+            (requiredCount === null || autoChosenIds.length >= requiredCount)
           ) {
             const boundIds =
-              requiredCount === null ? chosenObjectIds : chosenObjectIds.slice(0, Math.max(0, requiredCount));
+              requiredCount === null ? autoChosenIds : autoChosenIds.slice(0, Math.max(0, requiredCount));
             currentCtx = {
               ...currentCtx,
               selectorContext: {
@@ -500,8 +575,10 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         {
           const targetText = String((step.target as any)?.text || step.raw || '').toLowerCase();
           const controllerId = String(currentCtx.controllerId || '').trim();
-          const wantOpponent = /(?:an opponent controls|you don't control|you do not control)/.test(targetText);
-          const wantYours = !wantOpponent && /you control/.test(targetText);
+          const wantsYoursAndOpponent = /target creature you control and target creature an opponent controls/.test(targetText);
+          const wantOpponent = !wantsYoursAndOpponent
+            && /\b(?:an opponent controls|you don't control|you do not control)\b/.test(targetText);
+          const wantYours = !wantOpponent && !wantsYoursAndOpponent && /\byou control\b/.test(targetText);
           const byId = new Map<string, any>();
           for (const permanent of ((nextState as any).battlefield || []) as any[]) {
             const id = String(permanent?.id || '').trim();
@@ -519,8 +596,23 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
           });
           // A single "target creature" with several candidates still bound is ambiguous; let the
           // resolver (which applies the controller pool) pick instead of binding all of them.
-          const singular = !/\btargets\b|\bcreatures\b|\bpermanents\b|\bany number\b|\bup to\b|\b(?:two|three|four|five)\b/.test(targetText);
-          boundIds.splice(0, boundIds.length, ...(singular && legal.length > 1 ? [] : legal));
+          const singular = !wantsYoursAndOpponent
+            && !/\btargets\b|\bcreatures\b|\bpermanents\b|\bany number\b|\bup to\b|\b(?:two|three|four|five)\b/.test(targetText);
+          if (wantsYoursAndOpponent) {
+            const yours = ((nextState as any).battlefield || []).filter((perm: any) =>
+              isExecutorCreature(perm) && String(perm?.controller || '').trim() === controllerId,
+            );
+            const theirs = ((nextState as any).battlefield || []).filter((perm: any) =>
+              isExecutorCreature(perm) && String(perm?.controller || '').trim() && String(perm?.controller || '').trim() !== controllerId,
+            );
+            const boundYours = legal.find((id) => yours.some((perm: any) => String(perm?.id || '') === id))
+              || String(yours[0]?.id || '');
+            const boundTheirs = legal.find((id) => theirs.some((perm: any) => String(perm?.id || '') === id))
+              || String((currentCtx as any).combatOpponentCreatureId || theirs[0]?.id || '');
+            boundIds.splice(0, boundIds.length, ...[boundYours, boundTheirs].filter(Boolean));
+          } else {
+            boundIds.splice(0, boundIds.length, ...(singular && legal.length > 1 ? [] : legal));
+          }
         }
         if (boundIds.length > 0) {
           currentCtx = {
@@ -551,6 +643,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
             'player_choice_required',
             {
               classification: 'player_choice',
+              metadata: { haltForPlayerChoice: true },
             }
           );
           break;
@@ -560,6 +653,12 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
           ...currentCtx,
           targetCreatureId: chosenTargetId,
           targetPermanentId: chosenTargetId,
+          selectorContext: {
+            ...(currentCtx.selectorContext || {}),
+            chosenObjectIds: [chosenTargetId],
+            targetCreatureId: chosenTargetId,
+            targetPermanentId: chosenTargetId,
+          },
         };
         setLastStepOutcome(step, 'applied');
         log.push(`Chose target creature ${chosenTargetId}`);
@@ -572,7 +671,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'proliferate': {
-        const result = applyProliferateStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyProliferateStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -582,7 +681,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'investigate': {
-        const result = applyInvestigateStep(nextState, step, currentCtx);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyInvestigateStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -642,7 +741,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'turn_face_up': {
-        const result = applyTurnFaceUpStep(nextState, step, currentCtx, {
+        const result = tryApplyPyxisLinkedExileFaceUpStep(nextState, step, currentCtx) ?? applyTurnFaceUpStep(nextState, step, currentCtx, {
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
         });
@@ -667,7 +766,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'scry': {
-        const result = applyScryStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyScryStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastScryLookedAtCount = Math.max(0, Number(appliedResult.lastScryLookedAtCount) || 0);
           if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
@@ -707,6 +806,9 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
             lastMovedCards = [...appliedResult.lastMovedCards];
             currentCtx = { ...currentCtx, lastMovedCards };
           }
+          if (Array.isArray((appliedResult as any).lastLookedCards) && (appliedResult as any).lastLookedCards.length > 0) {
+            currentCtx = { ...currentCtx, lastLookedCards: [...(appliedResult as any).lastLookedCards] };
+          }
         });
         break;
       }
@@ -717,7 +819,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         if (Array.isArray(lastMovedCards) && lastMovedCards.length > 0) {
           currentCtx = { ...currentCtx, lastMovedCards };
         }
-        const result = applyRevealTopStep(nextState, step, currentCtx, lastMovedCountByPlayer);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? tryApplyClearTheLandRevealStep(nextState, step, currentCtx) ?? applyRevealTopStep(nextState, step, currentCtx, lastMovedCountByPlayer);
         applyHandledStepResult(step, result, (appliedResult) => {
           if (typeof appliedResult.lastRevealedCardCount === 'number') {
             lastRevealedCardCount = Math.max(0, Number(appliedResult.lastRevealedCardCount) || 0);
@@ -778,7 +880,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'explore': {
-        const result = applyExploreStep(nextState, step, currentCtx);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyExploreStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }

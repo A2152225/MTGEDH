@@ -8,6 +8,8 @@
 import { splitInlineDieRollBandTables } from './oracleIRParserDieRollInlineBandTables'; // B50
 import type { OracleEffectStep, OracleIRAbility, OracleIRResult } from './oracleIR';
 import { applyParseOracleTextToIRLatePasses } from './oracleIRParserParseOracleTextToIRLatePasses';
+import { rebuildRandomChooseModeBulletAbilities } from './oracleIRParserRandomChooseModeBulletRebuild';
+import { normalizeCleaveOracleTextForParsing } from './oracleIRParserCleaveOracleText';
 import { lowerConditionalAmassClauseAbilities } from './oracleIRParserPostprocessConditionalAmassClause';
 import { repairSubjectlessThirdPersonPlayerSteps } from './oracleIRParserPostprocessSubjectlessThirdPersonSteps';
 import {
@@ -246,10 +248,14 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
     || /\(if you control another role on it\b/i.test(normalizedOracleText)
     || /\([^)]*(?:this creature|this card|it's an artifact|it's an enchantment|it's an creature)\b[^)]*\)/i.test(normalizedOracleText)
     // Populate / keyword reminders bleed a fake create_token step if left in parens.
-    || /\b(?:populate|proliferate|investigate|surveil|scry|connive)\b(?:\s+(?:\d+|x))?[\s.]*\(/i.test(normalizedOracleText);
-  const parsingOracleText = needsGameplayPreNormalize
-    ? (normalizeOracleForParsing(normalizedOracleText) || normalizedOracleText)
-    : normalizedOracleText;
+    || /\b(?:populate|proliferate|investigate|surveil|scry|connive)\b(?:\s+(?:\d+|x))?[\s.]*\(/i.test(normalizedOracleText)
+    // End-the-turn reminders ("Exile all spells and abilities from the stack...") are not effects.
+    || /\(exile all spells and abilities\b/i.test(normalizedOracleText);
+  const parsingOracleText = normalizeCleaveOracleTextForParsing(
+    needsGameplayPreNormalize
+      ? (normalizeOracleForParsing(normalizedOracleText) || normalizedOracleText)
+      : normalizedOracleText,
+  );
   const preserveChapterRetargetUnknown = /\b(?:i|ii|iii|iv|v)\s+—\s+until\s+end\s+of\s+turn,\s+whenever\s+you\s+cast\s+an\s+instant\s+or\s+sorcery\s+spell,\s+copy\s+it\.\s+you\s+may\s+choose\s+new\s+targets\s+for\s+the\s+copy\.?\s*$/i.test(parsingOracleText);
   const parsed: OracleTextParseResult = mergeSplitChooseModeParsedAbilities(
     parseOracleText(parsingOracleText, cardName)
@@ -542,6 +548,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   // Leftover "... where X is ..." abilities can appear after earlier sentence-where-X sharing.
   abilities = shareSentenceWhereXDefinitions(abilities);
   abilities = dropBaseDuplicatedByInsteadElse(abilities);
+  abilities = rebuildRandomChooseModeBulletAbilities(abilities);
 
   return {
     normalizedOracleText,

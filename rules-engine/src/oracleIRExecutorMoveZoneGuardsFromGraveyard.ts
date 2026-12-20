@@ -86,7 +86,9 @@ export function tryApplyMoveZoneGuardsFromGraveyardSelectors(args: MoveZoneGuard
       effectiveParsedFromGraveyard.cardType === 'creature_or_planeswalker' ||
       effectiveParsedFromGraveyard.cardType === 'artifact_or_enchantment' ||
       effectiveParsedFromGraveyard.cardType === 'artifact_or_creature' ||
-      effectiveParsedFromGraveyard.cardType === 'instant_or_sorcery';
+      effectiveParsedFromGraveyard.cardType === 'instant_or_sorcery' ||
+      Boolean(effectiveParsedFromGraveyard.putIntoGraveyardThisTurn) ||
+      Boolean(effectiveParsedFromGraveyard.putIntoGraveyardFromLibraryThisTurn);
 
     if (step.to === 'hand') {
       const result = returnAllMatchingCriteriaFromGraveyardToHand(

@@ -406,6 +406,20 @@ export function applyDiscardStep(
         };
       }
       if (ctx.interactivePlayerChoices) {
+        if (players.length !== 1) {
+          return {
+            applied: false,
+            message: `Skipped discard (requires any-number card choice): ${step.raw}`,
+            reason: 'player_choice_required',
+            options: {
+              classification: 'player_choice',
+              metadata: { minCards: 0, maxCards: Math.max(...players.map((playerId) => {
+                const player = state.players.find(p => p.id === playerId) as any;
+                return Array.isArray(player?.hand) ? player.hand.length : 0;
+              }), 0) },
+            },
+          };
+        }
         const built = buildDiscardSelectionOptions(state, step, ctx);
         if (!built || built.options.length === 0) {
           return {

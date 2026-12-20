@@ -27,7 +27,7 @@ import {
   getDurablePlayableFromExilePermissionForCard,
 } from "../durable-permissions.js";
 import { resolveDurablePermissionForCastReplay } from "../castIntent.js";
-import { nextTurn } from "../turn";
+import { nextStep, nextTurn } from "../turn";
 import {
   normalizeChosenTargetRefs,
   resolveReplayCardForPermissionUse,
@@ -461,7 +461,9 @@ export function applyStackCoreEvents(ctx: GameContext, e: GameEvent): boolean {
           }
 
           exileEntireStack(ctx as any, playerId as any);
-          nextTurn(ctx as any);
+          (ctx.state as any).phase = "ending";
+          (ctx.state as any).step = "CLEANUP";
+          nextStep(ctx as any);
           ctx.bumpSeq();
         } catch (err) {
           debugWarn(1, 'applyEvent(sundialActivated): failed', err);

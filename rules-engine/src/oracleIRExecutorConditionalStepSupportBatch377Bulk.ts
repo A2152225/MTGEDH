@@ -242,7 +242,19 @@ export function evaluateBatch377BulkConditionalClause(params: Batch377BulkParams
     const spent = Number((ctx as any)?.colorlessManaSpentToCast ?? (ctx as any)?.manaSpentToCast?.C ?? NaN);
     if (Number.isFinite(spent)) return spent === 0;
     const flag = (ctx as any)?.colorlessManaWasNotSpentToCast;
-    return typeof flag === 'boolean' ? flag : null;
+    if (typeof flag === 'boolean') return flag;
+    const colors = (ctx as any)?.sourceManaColorsSpent
+      ?? (ctx as any)?.resolutionInputs?.paid?.colors;
+    if (Array.isArray(colors)) {
+      const spentC = colors.some((entry: unknown) => {
+        if (Array.isArray(entry)) return String(entry[0] || '').trim().toUpperCase() === 'C' && Number(entry[1] || 0) > 0;
+        const token = String(entry || '').trim().toUpperCase();
+        return token === 'C' || token === '{C}' || token.startsWith('C,');
+      });
+      return !spentC;
+    }
+    if (Number((ctx as any)?.sourceManaSpentTotal) === 0) return true;
+    return null;
   }
 
   if (normalizedRaw === 'exactly three colors of mana were spent to activate this ability') {

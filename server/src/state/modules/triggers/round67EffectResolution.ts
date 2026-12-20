@@ -311,6 +311,10 @@ export function tryResolveRound67QueuedEffect(
   }
 
   if (/^put a quest counter on this (?:enchantment|permanent)\b/i.test(text)) {
+    const rest = text.replace(/^put a quest counter on this (?:enchantment|permanent)\.?\s*/i, '').trim();
+    if (rest && !/^(?:then )?if it has four or more quest counters on it, you may copy that ability/i.test(rest)) {
+      return false;
+    }
     const permanentId = String(triggerItem?.permanentId || triggerItem?.source || '');
     if (permanentId) {
       updateCounters(ctx, permanentId, { quest: 1 }, { deferRunSBA: true });

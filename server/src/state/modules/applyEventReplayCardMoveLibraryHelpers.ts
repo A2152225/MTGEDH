@@ -628,6 +628,13 @@ export function writePlayerLibrary(ctx: any, playerId: string, library: any[]): 
   };
   zoneState.library = lib;
   zoneState.libraryCount = lib.length;
+  const player = Array.isArray(state.players)
+    ? state.players.find((entry: any) => entry && String(entry.id || '') === pid)
+    : null;
+  if (player) {
+    player.library = lib;
+    player.libraryCount = lib.length;
+  }
 }
 
 /**

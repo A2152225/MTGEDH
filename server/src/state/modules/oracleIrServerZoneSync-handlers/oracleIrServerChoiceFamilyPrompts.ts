@@ -30,6 +30,8 @@ import {
 import { queueEachPlayerChooseThenSacrificeRestPrompts } from './oracleIrServerChooseSacrificeRestPrompts.js';
 import { queueOpponentMayCastFromHandCopyOrDrawPrompts } from './oracleIrServerOpponentMayCastFromHandPrompts.js';
 import { queueSecretEachPlayerNumberPrompts } from './oracleIrServerSecretEachPlayerNumberPrompts.js';
+import { queueTargetedPlayerActionPromptsFromOracleIRResult } from './oracleIrServerTargetedPlayerActionPrompts.js';
+import { queueActionLikeResidualPromptsFromOracleIRResult } from './oracleIrServerActionLikeResidualPrompts.js';
 import { queueVentureRingLearnPromptsFromOracleIRResult } from './oracleIrServerVentureRingLearnPrompts.js';
 import { queueBasicLandTypeChoicePromptsFromOracleIRResult } from './oracleIrServerBasicLandTypeChoicePrompts.js';
 
@@ -64,6 +66,8 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
   const sourceId = String(params.sourceId || '').trim();
   queueVentureRingLearnPromptsFromOracleIRResult(ctx, _state, result, params);
   queueBasicLandTypeChoicePromptsFromOracleIRResult(ctx, result, params);
+  queueTargetedPlayerActionPromptsFromOracleIRResult(ctx, _state, result, params);
+  queueActionLikeResidualPromptsFromOracleIRResult(ctx, _state, result, params);
   const queuedKinds = new Set<string>();
 
   for (const gap of result.automationGaps || []) {

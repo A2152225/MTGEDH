@@ -15,6 +15,8 @@ import { createEmptyManaPool, type ManaCost } from './types/mana';
 import { parseManaSymbols } from './types/numbers';
 import { resolveCommanderCastsFromCommandZoneThisGame } from './oracleIRExecutorCommanderCastCount';
 import { resolveAntecedentMovedCards } from './oracleIRLedgerCardAccess';
+import { resolveOtherPermanentOrPlayerCopyCouldTargetCount } from './oracleIRExecutorCopySpellPermanentOrPlayerTargets';
+import { resolveOtherGolemCopyCouldTargetCount } from './oracleIRExecutorCopySpellGolemTargets';
 
 function normalizeCopyTargetText(target: OracleObjectSelector | undefined): string {
   return target?.kind === 'raw'
@@ -643,6 +645,26 @@ export function resolveCopySpellCount(
     const otherCreaturesCount = resolveOtherCreaturesCopyCouldTargetCount(state, controllerId, step, ctx);
     if (otherCreaturesCount !== undefined) {
       return otherCreaturesCount;
+    }
+    const otherPermanentOrPlayerCount = resolveOtherPermanentOrPlayerCopyCouldTargetCount(
+      state,
+      controllerId,
+      step,
+      ctx,
+      resolveCopiedTargetSpellStackItem,
+    );
+    if (otherPermanentOrPlayerCount !== undefined) {
+      return otherPermanentOrPlayerCount;
+    }
+    const otherGolemCount = resolveOtherGolemCopyCouldTargetCount(
+      state,
+      controllerId,
+      step,
+      ctx,
+      resolveCopiedTargetSpellStackItem,
+    );
+    if (otherGolemCount !== undefined) {
+      return otherGolemCount;
     }
     return 1;
   }

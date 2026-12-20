@@ -238,7 +238,8 @@ function collectForcedAttackEntries(game: any, playerId: PlayerID): ForcedAttack
       (permanentHasMustAttackRequirement(perm, battlefield)
         || batch107CreatureMustAttackIfAble(perm, game && game.state)
         || batch108CreatureMustAttackIfAble(perm, game && game.state)
-        || (getContinuousGrantedAbilitiesForPermanent(perm, game && game.state) || []).some((ability: any) => String(ability).includes('attacks each combat if able'))) &&
+        || (getContinuousGrantedAbilitiesForPermanent(perm, game && game.state) || []).some((ability: any) => /attacks(?: each combat)? if able/i.test(String(ability)))
+        || (Array.isArray((perm as any).grantedAbilities) ? (perm as any).grantedAbilities : []).some((ability: any) => /attacks(?: each combat)? if able/i.test(String(ability)))) &&
       hasLegalMustAttackDefender(perm, playerId, players, game?.state)
     ) {
       entries.push({ perm, kind: 'mustAttack' });

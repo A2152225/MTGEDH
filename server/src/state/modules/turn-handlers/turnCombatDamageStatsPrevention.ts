@@ -12,6 +12,7 @@ import { getCurrentPowerToughness } from "../currentPowerToughness.js";
 import { debug } from "../../../utils/debug.js";
 import { absorbDamagePrevented, applyCombatKeywordSideEffects } from "../../../keywordSituation/keywordAbilityGapRules.js";
 import { copyEncodedCipherSpells } from "../keywordPrintedResolution.js";
+import { applyStaticDamagePrevention } from "../../../../../rules-engine/src/oracleIRDamagePrevention.js";
 
 /** Small helper to prepend ISO timestamp to debug logs */
 function ts() {
@@ -119,13 +120,32 @@ export function applyCombatDamagePreventionEffects(
     return finish(absorb, Math.max(0, initialAmount - absorb));
   }
 
-  const effects = Array.isArray(state?.damagePreventionEffects) ? state.damagePreventionEffects : [];
-  if (effects.length === 0) return finish(0, initialAmount);
-
   const targetRef = options?.targetPlayerId || options?.targetPermanentId || '';
   if (!canDamageBePrevented(ctx, sourceCard, targetRef)) {
     return finish(0, initialAmount);
   }
+
+  const staticPrevention = applyStaticDamagePrevention(
+    state,
+    initialAmount,
+    sourceId,
+    String(options?.targetPlayerId || '').trim(),
+    String(options?.targetPermanentId || '').trim(),
+  );
+  const afterStatic = Math.max(0, Number(staticPrevention.remaining) || 0);
+  const staticPrevented = Math.max(0, initialAmount - afterStatic);
+  if (staticPrevented > 0) {
+    recordDamageReplacementMessages(
+      state,
+      staticPrevention.log.length > 0 ? [...staticPrevention.log] : [`prevented ${staticPrevented} combat damage`],
+      initialAmount,
+      afterStatic,
+    );
+  }
+  if (afterStatic <= 0) return finish(staticPrevented, 0);
+
+  const effects = Array.isArray(state?.damagePreventionEffects) ? state.damagePreventionEffects : [];
+  if (effects.length === 0) return finish(staticPrevented, afterStatic);
 
   const currentTurn = getCurrentTurnNumberForEffects(state);
   const normalizedSourceId = String(sourceId || '').trim();
@@ -161,8 +181,8 @@ export function applyCombatDamagePreventionEffects(
     const remainingAmount = Number(effect?.remainingAmount);
     const hasFiniteShield = Number.isFinite(remainingAmount);
     const prevented = hasCap
-      ? Math.max(0, initialAmount - Math.min(initialAmount, Math.max(0, capTo)))
-      : hasFiniteShield ? Math.min(initialAmount, Math.max(0, remainingAmount)) : initialAmount;
+      ? Math.max(0, afterStatic - Math.min(afterStatic, Math.max(0, capTo)))
+      : hasFiniteShield ? Math.min(afterStatic, Math.max(0, remainingAmount)) : afterStatic;
     if (!hasCap && prevented <= 0) continue;
 
     if (effect?.consumeOnUse === true) {
@@ -178,7 +198,7 @@ export function applyCombatDamagePreventionEffects(
     debug(2, `${ts()} [dealCombatDamage] Prevented ${prevented} combat damage from ${normalizedSourceId || sourceCard?.name || 'source'}`);
     if (prevented > 0) {
       const by = String(effect?.sourceName || effect?.source || '').trim();
-      recordDamageReplacementMessages(state, [`${by ? `${by}: ` : ''}prevented ${prevented} combat damage from ${sourceCard?.name || 'source'}`], initialAmount, Math.max(0, initialAmount - prevented));
+      recordDamageReplacementMessages(state, [`${by ? `${by}: ` : ''}prevented ${prevented} combat damage from ${sourceCard?.name || 'source'}`], afterStatic, Math.max(0, afterStatic - prevented));
       const sourcePermanent = (Array.isArray(state?.battlefield) ? state.battlefield : []).find(
         (perm: any) => String(perm?.id || '').trim() === normalizedSourceId,
       );
@@ -188,8 +208,8 @@ export function applyCombatDamagePreventionEffects(
         damageSourceControllerId: String(sourcePermanent?.controller || sourceCard?.controller || '').trim() || undefined,
       });
     }
-    return finish(prevented, Math.max(0, initialAmount - prevented));
+    return finish(staticPrevented + prevented, Math.max(0, afterStatic - prevented));
   }
 
-  return finish(0, initialAmount);
+  return finish(staticPrevented, afterStatic);
 }

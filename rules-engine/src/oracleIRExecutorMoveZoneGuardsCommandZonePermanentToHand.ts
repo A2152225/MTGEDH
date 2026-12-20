@@ -773,11 +773,19 @@ export function tryApplyMoveZoneGuardsFromCommandZonePermanentToHand(args: MoveZ
       };
     }
 
+    const gyMatchOptions = {
+      colorsAnyOf: parsedEachPlayersGy.colorsAnyOf,
+      typeLineTermsAnyOf: parsedEachPlayersGy.typeLineTermsAnyOf,
+      creatureTypesAnyOf: parsedEachPlayersGy.creatureTypesAnyOf,
+      putIntoGraveyardThisTurn: parsedEachPlayersGy.putIntoGraveyardThisTurn,
+      requiredNamed: parsedEachPlayersGy.requiredNamed,
+      currentTurn: Number((nextState as any)?.turnNumber ?? (nextState as any)?.turn ?? (ctx as any)?.currentTurn ?? 3),
+    };
     const combinedMoved: any[] = [];
     for (const player of (nextState.players || []) as any[]) {
       const result =
         step.to === 'hand'
-          ? returnAllMatchingFromGraveyardToHand(nextState, player.id, parsedEachPlayersGy.cardType)
+          ? returnAllMatchingFromGraveyardToHand(nextState, player.id, parsedEachPlayersGy.cardType, gyMatchOptions)
           : step.to === 'battlefield'
             ? step.battlefieldController?.kind === 'you'
               ? putAllMatchingFromGraveyardOntoBattlefieldWithController(
@@ -785,18 +793,20 @@ export function tryApplyMoveZoneGuardsFromCommandZonePermanentToHand(args: MoveZ
                   player.id,
                   controllerId,
                   parsedEachPlayersGy.cardType,
-                  step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed
+                  step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed,
+                  gyMatchOptions,
                 )
               : putAllMatchingFromGraveyardOntoBattlefield(
                   nextState,
                   player.id,
                   parsedEachPlayersGy.cardType,
-                  step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed
+                  step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed,
+                  gyMatchOptions,
                 )
             : exileAllMatchingFromGraveyard(nextState, player.id, parsedEachPlayersGy.cardType, {
                 colorsAnyOf: parsedEachPlayersGy.colorsAnyOf,
                 putIntoGraveyardThisTurn: parsedEachPlayersGy.putIntoGraveyardThisTurn,
-                currentTurn: Number((nextState as any)?.turn ?? (ctx as any)?.currentTurn ?? 3),
+                currentTurn: gyMatchOptions.currentTurn,
               });
       nextState = result.state;
       log.push(...result.log);

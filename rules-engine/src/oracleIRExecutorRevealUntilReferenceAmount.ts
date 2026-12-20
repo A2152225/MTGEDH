@@ -14,8 +14,48 @@ import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { cardMatchesHistoric } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 import { evaluateModifyPtWhereX } from './oracleIRExecutorModifyPtWhereEvaluator';
 
-function cardMatchesRevealUntilCriterion(card: any, criterion: string): boolean {
+const REVEAL_UNTIL_CARD_TYPES = [
+  'artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery',
+] as const;
+
+function cardTypeTokens(card: any): string[] {
+  const typeLine = getCardTypeLineLower(card);
+  return REVEAL_UNTIL_CARD_TYPES.filter((typeName) => typeLine.includes(typeName));
+}
+
+function referencedRevealUntilCard(ctx?: OracleIRExecutionContext): any | undefined {
+  const pool = [
+    ...(Array.isArray(ctx?.lastExiledCards) ? ctx.lastExiledCards : []),
+    ...(Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : []),
+  ];
+  return pool.find(Boolean);
+}
+
+function cardMatchesRevealUntilCriterion(
+  card: any,
+  criterion: string,
+  ctx?: OracleIRExecutionContext,
+): boolean {
   const normalized = normalizeOracleText(criterion).replace(/^an?\s+/i, '').trim();
+  if (/,|\bor\b/.test(normalized)) {
+    const parts = normalized
+      .split(/\s*,\s*(?:or\s+)?|\s+or\s+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 1) {
+      return parts.some((part) => cardMatchesRevealUntilCriterion(card, part, ctx));
+    }
+  }
+  if (/doctor'?s companion/.test(normalized)) {
+    const oracle = String(card?.oracle_text || card?.card?.oracle_text || '');
+    return /doctor'?s companion/i.test(oracle);
+  }
+  if (/shares a card type with it/.test(normalized)) {
+    const referenced = referencedRevealUntilCard(ctx);
+    if (!referenced) return false;
+    const wanted = new Set(cardTypeTokens(referenced));
+    return cardTypeTokens(card).some((typeName) => wanted.has(typeName));
+  }
   const typeLine = getCardTypeLineLower(card);
   if (!typeLine) return false;
   if (/^historic(?: permanent)?(?: card)?$/i.test(normalized)) {
@@ -44,7 +84,7 @@ function cardMatchesRevealUntilCriterion(card: any, criterion: string): boolean 
       .map((s) => s.trim())
       .filter(Boolean);
     if (alternatives.length > 1) {
-      return alternatives.some((alt) => cardMatchesRevealUntilCriterion(card, `${alt} card`));
+      return alternatives.some((alt) => cardMatchesRevealUntilCriterion(card, `${alt} card`, ctx));
     }
     const typeName = normalized.slice(0, -' card'.length).trim();
     return typeName ? typeLine.includes(typeName) : false;
@@ -243,6 +283,17 @@ export function resolveRevealUntilReferenceAmountForPlayer(
       cardMatchesRevealUntilCriterion(card, criterion));
   }
 
+  const untilX = raw.match(/^until (?:you|they|that player|he or she) reveals? X (.+)$/i);
+  if (untilX) {
+    const xValue = Number(ctx?.xValue);
+    const targetCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : 0;
+    const criterion = String(untilX[1] || '').trim().replace(/cards$/i, 'card');
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player || targetCount <= 0) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    return revealUntilMatchingCount(library, targetCount, (card) => cardMatchesRevealUntilCriterion(card, criterion));
+  }
+
   const untilCount = raw.match(/^until (?:you|they|that player|he or she) reveals? (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (.+)$/i);
   if (untilCount) {
     const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -253,6 +304,44 @@ export function resolveRevealUntilReferenceAmountForPlayer(
     if (!player || !Number.isFinite(targetCount) || targetCount <= 0) return null;
     const library = readPlayerZoneCards(state, playerId, player, 'library');
     return revealUntilMatchingCount(library, targetCount, (card) => cardMatchesRevealUntilCriterion(card, criterion));
+  }
+
+  if (/until they reveal a card with mana value equal to 1 plus the exiled spell mana value$/i.test(raw)) {
+    const exiled = [
+      ...(Array.isArray(ctx?.lastExiledCards) ? ctx.lastExiledCards : []),
+      ...(Array.isArray(ctx?.lastMovedCards) ? ctx.lastMovedCards : []),
+    ] as any[];
+    const spellMv = Number(exiled[0]?.manaValue ?? exiled[0]?.cmc ?? exiled[0]?.card?.cmc ?? 0);
+    const need = (Number.isFinite(spellMv) ? spellMv : 0) + 1;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const revealedCards: any[] = [];
+    for (let i = 0; i < library.length; i += 1) {
+      const card = library[i];
+      revealedCards.push(card);
+      const mv = Number(card?.manaValue ?? card?.cmc ?? card?.card?.cmc ?? 0);
+      if (mv === need) return { count: i + 1, cards: revealedCards };
+    }
+    return revealedCards.length > 0 ? { count: revealedCards.length, cards: revealedCards } : null;
+  }
+
+  if (/until they reveal an artifact card or x cards$/i.test(raw)) {
+    const xValue = Number(ctx?.xValue);
+    const cap = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : 0;
+    const player = state.players.find((p) => p.id === playerId) as any;
+    if (!player) return null;
+    const library = readPlayerZoneCards(state, playerId, player, 'library');
+    const revealedCards: any[] = [];
+    for (let i = 0; i < library.length; i += 1) {
+      const card = library[i];
+      revealedCards.push(card);
+      const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+      if (typeLine.includes('artifact') || (cap > 0 && revealedCards.length >= cap)) {
+        return { count: i + 1, cards: revealedCards };
+      }
+    }
+    return revealedCards.length > 0 ? { count: revealedCards.length, cards: revealedCards } : null;
   }
 
   const untilMatch = raw.match(/^until (?:you|they|that player|he or she) reveals? an? (.+)$/i);
@@ -267,7 +356,7 @@ export function resolveRevealUntilReferenceAmountForPlayer(
   for (let i = 0; i < library.length; i += 1) {
     const card = library[i];
     revealedCards.push(card);
-    if (cardMatchesRevealUntilCriterion(card, criterion)) {
+    if (cardMatchesRevealUntilCriterion(card, criterion, ctx)) {
       return { count: i + 1, cards: revealedCards };
     }
   }

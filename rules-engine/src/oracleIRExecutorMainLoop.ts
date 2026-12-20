@@ -1,6 +1,6 @@
 import type { GameState, PlayerID, BattlefieldPermanent, OracleAutomationGap } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
-import { isPerPlayerOptionalOracleStep } from './oracleIRPerPlayerOptional';
+import { shouldDeferPerPlayerOptionalOracleStep, appendRepeatUntilContinuation } from './oracleIRPerPlayerOptional';
 import { isExplicitEmptyAntecedentFollowup } from './oracleIRExecutorExplicitEmptyAntecedent';
 import { collectReplayMutationsFromAppliedStep, mergeReplayMutations, type OracleIRReplayMutation } from './oracleIRReplayMutations';
 import { collectDepartureReplayMutations } from './oracleIRReplayBattlefieldDepartures';
@@ -43,6 +43,7 @@ import { isAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelecti
 import { withWhereClauseFromRaw } from './oracleIRExecutorWhereClauseFromRaw';
 import { appliedOutcome, prepareOutcomeStep } from './oracleIROutcomeQuantity';
 import { isStandingPermissionGrantStep } from './oracleIRExecutorStandingPermissionGrant';
+import { targetedPlayerActionHasAnswer } from './oracleIRExecutorTargetedPlayerAction';
 
 const HALT_ON_PLAYER_CHOICE_STEP_KINDS = new Set<string>([
   'add_mana',
@@ -610,11 +611,7 @@ export function applyOracleIRStepsToGameStateImpl(
       String((step as any).duration || '') === 'during_resolution' &&
       currentCtx.interactivePlayerChoices === true &&
       currentCtx.deferOptionalGrantGraveyardChoices === true;
-    const optionalPerPlayerChoiceStep =
-      isOptional &&
-      currentCtx.interactivePlayerChoices === true &&
-      currentCtx.deferOptionalPerPlayerChoices === true &&
-      isPerPlayerOptionalOracleStep(step);
+    const optionalPerPlayerChoiceStep = shouldDeferPerPlayerOptionalOracleStep(step, currentCtx);
     if (optionalGrantGraveyardDuringResolutionStep) {
       recordSkippedStep(
         step,
@@ -637,7 +634,8 @@ export function applyOracleIRStepsToGameStateImpl(
           classification: 'player_choice',
         }
       );
-      continue;
+      pendingContinuationSteps = [...steps.slice(relativeIndex + 1)] as OracleEffectStep[];
+      break;
     }
     if (
       matchOptionalHandOrBattlefieldInsteadChoice({
@@ -671,6 +669,7 @@ export function applyOracleIRStepsToGameStateImpl(
       && !optionalAnyNumberDiscardStep
       && !optionalAnyNumberTapStep
       && !isStandingPermissionGrantStep(step)
+      && !(step.kind === 'targeted_player_action' && targetedPlayerActionHasAnswer(currentCtx))
     ) {
       if (options.declineOptionalSteps) {
         log.push(`Declined optional step: ${(step as any).raw ?? step.kind}`);
@@ -820,7 +819,8 @@ export function applyOracleIRStepsToGameStateImpl(
       case 'secret_each_player_number':
       case 'may_cast_from_among':
       case 'may_reveal_hand_then_win_if_own_named_in_zones':
-      case 'opponent_may_cast_from_hand_copy_or_draw': {
+      case 'opponent_may_cast_from_hand_copy_or_draw':
+      case 'targeted_player_action': {
         tryApplyMainLoopChoiceFamilySteps(loopCtx, step);
         break;
       }
@@ -893,10 +893,10 @@ export function applyOracleIRStepsToGameStateImpl(
     }
 
     if (haltedForPlayerChoice) {
-      // A nested halt (conditional body) already holds its own continuation; append ours after it.
+      // Nested halt already holds its continuation; append ours after it.
       pendingContinuationSteps = [
         ...(pendingContinuationSteps ?? []),
-        ...steps.slice(relativeIndex + 1),
+        ...appendRepeatUntilContinuation(step, steps.slice(relativeIndex + 1)),
       ] as OracleEffectStep[];
       break;
     }

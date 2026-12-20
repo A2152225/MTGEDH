@@ -14,7 +14,9 @@ import type { OracleIRExecutionResult } from '../../../../../rules-engine/src/or
 import { reportHookFailure } from '../../../../../shared/src/hookFailureReporter.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { listLocalCardNamesForChoiceSyncIfReady, parseCardNameChoiceCriteriaFromOracleText } from '../../../services/localCardLookup.js';
-import { findSkippedOracleStep, isOracleIrPlayerChoiceGap } from '../oracleIrServerPromptResumeUtils.js';
+import { attachOracleIrResumeMetadata, findSkippedOracleStep, isOracleIrPlayerChoiceGap } from '../oracleIrServerPromptResumeUtils.js';
+import { resolvePlayers } from '../../../../../rules-engine/src/oracleIRExecutorPlayerResolvePlayers.js';
+import type { OracleIRExecutionContext } from '../../../../../rules-engine/src/oracleIRExecutor.js';
 
 function hasQueuedNameChoice(gameId: string, permanentId: string): boolean {
   const steps = ((ResolutionQueueManager.getQueue(gameId) as any)?.steps || []) as any[];
@@ -29,14 +31,15 @@ export function queueChooseCardNamePromptsFromOracleIRResult(
   result: OracleIRExecutionResult,
   params: { controller: PlayerID; sourceName: string; sourceId?: string },
 ): void {
-  if ((result.pendingContinuationSteps || []).length > 0) return;
   for (const gap of result.automationGaps || []) {
     if (!isOracleIrPlayerChoiceGap(gap) || String(gap.stepKind || '') !== 'choose_card_name') continue;
-    const step = findSkippedOracleStep(result, gap) as { kind?: string; raw?: string } | undefined;
+    const step = findSkippedOracleStep(result, gap) as { kind?: string; raw?: string; who?: any } | undefined;
     if (!step || step.kind !== 'choose_card_name') continue;
+    const targetedWho = Boolean(step.who && step.who.kind && step.who.kind !== 'you');
+    const resumeLater = (result.pendingContinuationSteps || []).length > 0;
     const permanentId = String(params.sourceId || gap.sourceId || '').trim();
     const permanent = ((state?.battlefield || []) as any[]).find((perm) => String(perm?.id || '') === permanentId);
-    if (!permanent || permanent.chosenCardName || hasQueuedNameChoice(gameId, permanentId)) continue;
+    if (!targetedWho && !resumeLater && (!permanent || permanent.chosenCardName || hasQueuedNameChoice(gameId, permanentId))) continue;
     const raw = String(step.raw || '').trim();
     const criteria = parseCardNameChoiceCriteriaFromOracleText(raw);
     let candidateNames: string[] | undefined;
@@ -45,10 +48,13 @@ export function queueChooseCardNamePromptsFromOracleIRResult(
     } catch (error) {
       reportHookFailure('oracleIr.chooseCardNamePrompt.candidates', error, { source: 'oracleIrServerChooseCardNamePrompts', cardName: params.sourceName });
     }
+    const chooser = targetedWho
+      ? (resolvePlayers(state, step.who, { controllerId: params.controller } as OracleIRExecutionContext)[0] || params.controller)
+      : params.controller;
     const label = criteria.restrictionText === 'card' ? 'card name' : criteria.restrictionText + ' name';
-    ResolutionQueueManager.addStep(gameId, {
+    ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
       type: ResolutionStepType.CARD_NAME_CHOICE,
-      playerId: params.controller,
+      playerId: chooser,
       description: params.sourceName + ': ' + raw,
       mandatory: true,
       sourceId: permanentId,
@@ -60,6 +66,11 @@ export function queueChooseCardNamePromptsFromOracleIRResult(
       oracleIrAnsweredGapRaws: [raw].filter(Boolean),
       oracleIrSourceId: permanentId,
       oracleIrSourceName: params.sourceName,
-    } as any);
+      ...((targetedWho || resumeLater) ? {
+        oracleIrChoiceStepJson: JSON.stringify([step]),
+        oracleIrControllerId: params.controller,
+        oracleIrChooseCardNameResume: true,
+      } : {}),
+    } as any, result, { controller: params.controller, sourceName: params.sourceName, sourceId: params.sourceId }) as any);
   }
 }

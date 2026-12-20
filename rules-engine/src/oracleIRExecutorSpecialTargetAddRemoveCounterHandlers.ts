@@ -231,6 +231,66 @@ function removeCounterFromPermanents(
   };
 }
 
+function tryClockspinningAddOrRemoveCounter(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'remove_counter' }>,
+  ctx: OracleIRExecutionContext,
+): SpecialTargetStepResult | null {
+  const raw = normalizeRaw(step);
+  if (!/remove that counter from that permanent or card or put another of those counters on it/.test(raw)) {
+    return null;
+  }
+  const action = String(
+    (state as any)?.oracleIrChosenCounterAction
+    || (Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext!.chosenObjectIds.find((id) => id === 'remove' || id === 'add')
+      : '')
+    || '',
+  ).trim().toLowerCase();
+  if (action !== 'remove' && action !== 'add') {
+    return {
+      applied: false,
+      message: `Skipped remove counter (choose add or remove): ${step.raw}`,
+      reason: 'player_choice_required',
+      options: { classification: 'player_choice' },
+    };
+  }
+  const targetId = String(
+    ctx.targetPermanentId
+    || ctx.selectorContext?.targetPermanentId
+    || ctx.targetCreatureId
+    || '',
+  ).trim();
+  const battlefield = [...((state.battlefield || []) as any[])];
+  const index = battlefield.findIndex((perm) => String(perm?.id || '').trim() === targetId);
+  if (index < 0) {
+    return { applied: true, state, log: [`No permanent for Clockspinning counter change`] };
+  }
+  const permanent = { ...battlefield[index], counters: { ...((battlefield[index]?.counters || {}) as Record<string, number>) } };
+  const counterTypes = Object.entries(permanent.counters)
+    .filter(([, amount]) => Number(amount) > 0)
+    .map(([kind]) => kind);
+  const chosenCounter = String(
+    (state as any)?.oracleIrChosenCounterType
+    || (Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext!.chosenObjectIds.find((id) => counterTypes.includes(String(id)))
+      : '')
+    || (counterTypes.length === 1 ? counterTypes[0] : '')
+    || '',
+  ).trim();
+  if (!chosenCounter) {
+    return { applied: true, state, log: [`No chosen counter to change`] };
+  }
+  const current = Number(permanent.counters[chosenCounter] || 0) || 0;
+  permanent.counters[chosenCounter] = action === 'add' ? current + 1 : Math.max(0, current - 1);
+  battlefield[index] = permanent;
+  return {
+    applied: true,
+    state: { ...(state as any), battlefield } as GameState,
+    log: [`${action === 'add' ? 'Added' : 'Removed'} a ${chosenCounter} counter`],
+  };
+}
+
 export function trySpecialRemoveCounterStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'remove_counter' }>,
@@ -242,6 +302,9 @@ export function trySpecialRemoveCounterStep(
   if (batch388) return batch388;
   const batch389 = tryBatch389RemoveCounterStep(state, step, ctx);
   if (batch389) return batch389;
+
+  const clockspinning = tryClockspinningAddOrRemoveCounter(state, step, ctx);
+  if (clockspinning) return clockspinning;
 
   const raw = normalizeRaw(step);
   const target = normalizeClause(String((step.target as any)?.text || ''));

@@ -168,7 +168,8 @@ export function applyCreateEmblemStep(
   step: Extract<OracleEffectStep, { kind: 'create_emblem' }>,
   ctx: OracleIRExecutionContext
 ): PlayerStepHandlerResult {
-  const controllerId = (String(ctx.controllerId || '').trim() || ctx.controllerId) as PlayerID;
+  const whoPlayers = step.who ? resolvePlayers(state, step.who, ctx) : [];
+  const controllerId = (String(whoPlayers[0] || ctx.controllerId || '').trim() || ctx.controllerId) as PlayerID;
   const player = (state.players || []).find(p => p?.id === controllerId) as any;
   if (!player) {
     return {

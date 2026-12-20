@@ -51,6 +51,9 @@ export function resolveVariableAmount(
     if (theirManaValue === 'their total mana value' || theirManaValue === 'the total mana value of those cards') {
       return sumManaValueOfReferencedCards(state, ctx, runtime);
     }
+    if (theirManaValue === 'your starting life total' || theirManaValue === 'starting life total') {
+      return Math.max(0, Math.floor(Number((state as any).startingLife ?? 40)));
+    }
   }
 
   const numericAmount = quantityToNumber(amount, ctx);
@@ -210,6 +213,12 @@ export function resolveVariableAmount(
     if (amount.subject === 'it' || amount.subject === 'this_creature' || amount.subject === 'this_permanent' || amount.subject === 'source') {
       const lastKnownAmount = readSourceLastKnownStat(state, ctx, amount.stat);
       if (lastKnownAmount !== null) return lastKnownAmount;
+      const sourceId = String(ctx.sourceId || '').trim();
+      const liveSource = sourceId
+        ? ((state.battlefield || []) as any[]).find((permanent) => String(permanent?.id || '').trim() === sourceId)
+        : null;
+      const liveAmount = liveSource ? readObjectStat(liveSource, amount.stat) : null;
+      if (liveAmount !== null) return liveAmount;
     }
 
     if (amount.subject === 'it' || amount.subject === 'that_creature') {

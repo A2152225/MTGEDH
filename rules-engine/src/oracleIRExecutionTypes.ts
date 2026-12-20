@@ -105,7 +105,7 @@ export interface OracleIRSelectorContext {
   /** Bound discard/decline choice for unless-discards wrappers when already known. */
   readonly unlessDiscardsChoice?: 'discard' | 'decline';
   /** Choice for unless-sacrifices wrappers when already known. */
-  readonly unlessSacrificesChoice?: 'sacrifice' | 'decline';
+  readonly unlessSacrificesChoice?: 'sacrifice' | 'discard' | 'decline';
   /** Bound pay/decline for any-player-may tax windows when already known. */
   readonly anyPlayerMayChoice?: 'pay' | 'decline';
   /** Player who is answering / paid the any-player-may window. */
@@ -255,7 +255,7 @@ export interface OracleIRExecutionEventHint {
   /** Explicit discard/decline choice for unless-discards wrappers when already known. */
   readonly unlessDiscardsChoice?: 'discard' | 'decline';
   /** Choice for unless-sacrifices wrappers when already known. */
-  readonly unlessSacrificesChoice?: 'sacrifice' | 'decline';
+  readonly unlessSacrificesChoice?: 'sacrifice' | 'discard' | 'decline';
   /** Explicit choice for "tap or untap" style effects when known. */
   readonly tapOrUntapChoice?: 'tap' | 'untap';
   /** Generic affected players for this event (may include non-opponents). */
@@ -345,6 +345,8 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
   readonly lastExiledCards?: readonly any[];
   /** Internal runtime carry-over for nested follow-up steps that reference cards moved by prior steps. */
   readonly lastMovedCards?: readonly any[];
+  /** Cards looked at from the top of a library ("put the rest of those cards on the bottom"). */
+  readonly lastLookedCards?: readonly any[];
   /** Prior oracle step outcome, carried across Effect Program one-step applies and resumes. */
   readonly lastActionOutcome?: {
     readonly kind: 'applied' | 'choice_required' | 'impossible' | 'unsupported';
@@ -400,7 +402,7 @@ export interface OracleIRExecutionContext extends OracleIRSelectorContext, Oracl
   /** Choice for unless-discards wrappers when already known. */
   readonly unlessDiscardsChoice?: 'discard' | 'decline';
   /** Choice for unless-sacrifices wrappers when already known. */
-  readonly unlessSacrificesChoice?: 'sacrifice' | 'decline';
+  readonly unlessSacrificesChoice?: 'sacrifice' | 'discard' | 'decline';
   /** Normalized reference spell types used by some deterministic unknown-amount loops. */
   readonly referenceSpellTypes?: readonly string[];
   /** Reference spell mana value used by some deterministic unknown-amount loops. */
@@ -583,6 +585,7 @@ export interface OracleIRExecutionResult {
   readonly conditionFalseSteps?: readonly OracleEffectStep[];
   /** Step carry-over for chained selectors (e.g. reveal_top → move_zone "those cards"). */
   readonly lastMovedCards?: readonly any[];
+  readonly lastLookedCards?: readonly any[];
   readonly lastMilledCards?: readonly any[];
   /** Cards exiled during this execution, tagged with `exiledFromZone` when known. */
   readonly lastExiledCards?: readonly any[];

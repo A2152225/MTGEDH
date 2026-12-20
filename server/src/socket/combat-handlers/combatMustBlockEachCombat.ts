@@ -32,9 +32,26 @@ function selfOracle(perm: any): string {
   return text;
 }
 
+function temporaryBlockIfAble(perm: any): boolean {
+  const temps = [
+    ...(Array.isArray(perm?.temporaryEffects) ? perm.temporaryEffects : []),
+    ...(Array.isArray(perm?.temporaryAbilities) ? perm.temporaryAbilities : []),
+    ...(Array.isArray(perm?.grantedAbilities) ? perm.grantedAbilities : []),
+  ];
+  return temps.some((entry: unknown) => {
+    const text = typeof entry === 'string'
+      ? entry
+      : String((entry as { description?: unknown; ability?: unknown })?.description
+        || (entry as { ability?: unknown })?.ability
+        || '');
+    return /blocks this turn if able/i.test(text);
+  });
+}
+
 export function creatureHasMustBlockEachCombat(perm: any, battlefield: readonly any[]): boolean {
   if (!perm) return false;
   if (perm.mustBlockEachCombat === true) return true;
+  if (temporaryBlockIfAble(perm)) return true;
   const granted = Array.isArray(perm.grantedAbilities) ? perm.grantedAbilities : [];
   if (granted.some((a: unknown) => /blocks each combat if able/i.test(String(a || '')))) return true;
   if (SELF_RE.test(selfOracle(perm))) return true;

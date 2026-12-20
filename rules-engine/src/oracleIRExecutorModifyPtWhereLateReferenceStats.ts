@@ -1,6 +1,7 @@
 import type { BattlefieldPermanent, GameState } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getMarkedDamage } from '../../shared/src/markedDamage.js';
+import { tryResolveThosePlayersLifeDifference } from './oracleIRExecutorCanaryHoleAmounts';
 
 type PlayerLike = {
   readonly life?: number;
@@ -106,18 +107,19 @@ export function tryEvaluateModifyPtWhereLateReferenceStats(args: {
       const ids: readonly string[] = Array.isArray(ctx?.selectorContext?.eachOfThoseOpponents)
         ? (ctx?.selectorContext?.eachOfThoseOpponents || []).map(id => String(id || '').trim()).filter(Boolean)
         : [];
-      if (ids.length < 2) return null;
-
-      const lifes: number[] = [];
-      for (const pid of ids.slice(0, 2)) {
-        const player = findPlayerById(pid);
-        if (!player) return null;
-        const life = Number(player?.life ?? player?.lifeTotal ?? 0);
-        if (!Number.isFinite(life)) return null;
-        lifes.push(life);
+      if (ids.length >= 2) {
+        const lifes: number[] = [];
+        for (const pid of ids.slice(0, 2)) {
+          const player = findPlayerById(pid);
+          if (!player) return null;
+          const life = Number(player?.life ?? player?.lifeTotal ?? 0);
+          if (!Number.isFinite(life)) return null;
+          lifes.push(life);
+        }
+        if (lifes.length < 2) return null;
+        return Math.abs(lifes[0] - lifes[1]);
       }
-      if (lifes.length < 2) return null;
-      return Math.abs(lifes[0] - lifes[1]);
+      return tryResolveThosePlayersLifeDifference(state, ctx || ({} as OracleIRExecutionContext));
     }
   }
 

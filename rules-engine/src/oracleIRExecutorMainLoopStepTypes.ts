@@ -266,7 +266,11 @@ export function flushMainLoopFamilyMutableState(
   ctx.lastStepOutcome = from.lastStepOutcome;
   ctx.lastActionOutcome = from.lastActionOutcome;
   ctx.lastConditionalEvaluation = from.lastConditionalEvaluation;
-  ctx.replayMutations = from.replayMutations;
+  // Nested recurse absorbs onto ctx; family locals can still hold the pre-absorb list.
+  // Keep the longer list so flushLets does not drop die-roll / dungeon nested zone moves.
+  const ctxMutations = Array.isArray(ctx.replayMutations) ? ctx.replayMutations : [];
+  const fromMutations = Array.isArray(from.replayMutations) ? from.replayMutations : [];
+  ctx.replayMutations = ctxMutations.length > fromMutations.length ? ctxMutations : fromMutations;
   ctx.anyConditionalProducedSteps = from.anyConditionalProducedSteps;
   ctx.haltedForPlayerChoice = from.haltedForPlayerChoice;
   ctx.pendingContinuationSteps = from.pendingContinuationSteps;

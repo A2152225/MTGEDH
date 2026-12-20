@@ -4,6 +4,8 @@
 // Public entry symbol: tryApplyMainLoopLibraryTurnControlSteps.
 
 import { applyAssimilateAfterGainControl } from './oracleIRExecutorAssimilateGainControl';
+import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
 import type { PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import {
@@ -228,7 +230,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
 
   switch (step.kind) {
       case 'search_library': {
-        const result = applySearchLibraryStep(nextState, step, currentCtx);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applySearchLibraryStep(nextState, step, currentCtx);
         if (applyHandledStepResult(step, result, (appliedResult) => {
           if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
             lastMovedCards = [...appliedResult.lastMovedCards];
@@ -277,7 +279,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
         break;
       }
       case 'end_turn': {
-        const result = applyEndTurnStep(nextState, step);
+        const result = applyEndTurnStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -339,7 +341,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
         break;
       }
       case 'take_extra_turn': {
-        const result = applyTakeExtraTurn(nextState, step, currentCtx);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyTakeExtraTurn(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -393,7 +395,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
         break;
       }
       case 'add_mana': {
-        const result = applyAddManaStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyAddManaStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -550,9 +552,11 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
 
         currentCtx = {
           ...currentCtx,
+          chosenColor: normalizedChosenMana.replace(/[{}]/g, ''),
           selectorContext: {
             ...(currentCtx.selectorContext || {}),
             chosenMana: normalizedChosenMana,
+            chosenColor: normalizedChosenMana.replace(/[{}]/g, ''),
           },
         };
         setLastStepOutcome(step, 'applied');
@@ -576,6 +580,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
               metadata: {
                 minValue,
                 maxValue,
+                haltForPlayerChoice: true,
               },
             },
           );
@@ -660,6 +665,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
             'player_choice_required',
             {
               classification: 'player_choice',
+              metadata: { haltForPlayerChoice: true },
             }
           );
           break;

@@ -18,6 +18,7 @@ import {
 import {
   cardHasAnyColors,
   cardMatchesType,
+  cardTypeLineIncludesTerm,
 } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 import type { SimpleCardType } from './oracleIRExecutorZoneOpsCardTypeMatchers';
 import { cardHasFlashbackAbility } from './oracleIRExecutorZoneOpsKeywordAbilityPredicates';
@@ -31,6 +32,51 @@ import { getCardTypeLineLower } from './oracleIRExecutorZoneOpsThisWayParsers';
 import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 
 const stripImpulsePermissionMarkers = stripPlayableFromExileTags;
+
+export type MassGraveyardMatchOptions = {
+  readonly colorsAnyOf?: readonly string[];
+  readonly typeLineTermsAnyOf?: readonly string[];
+  readonly creatureTypesAnyOf?: readonly string[];
+  readonly putIntoGraveyardThisTurn?: boolean;
+  readonly currentTurn?: number;
+  readonly requiredNamed?: string;
+};
+
+function cardMatchesMassGraveyardMove(
+  card: any,
+  cardType: SimpleCardType,
+  options?: MassGraveyardMatchOptions,
+): boolean {
+  if (options?.typeLineTermsAnyOf?.length) {
+    if (!options.typeLineTermsAnyOf.some((term) => cardTypeLineIncludesTerm(card, term))) return false;
+  } else if (!cardMatchesType(card, cardType)) {
+    return false;
+  }
+  if (options?.creatureTypesAnyOf?.length) {
+    const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+    if (!options.creatureTypesAnyOf.some((term) => typeLine.includes(String(term || '').toLowerCase()))) {
+      return false;
+    }
+  }
+  if (options?.colorsAnyOf?.length && !cardHasAnyColors(card, options.colorsAnyOf)) return false;
+  if (options?.requiredNamed) {
+    const requiredName = normalizeCardNameForCriteria(options.requiredNamed);
+    const cardName = normalizeCardNameForCriteria(String(card?.name || card?.card?.name || ''));
+    if (!requiredName || !cardName || requiredName !== cardName) return false;
+  }
+  if (options?.putIntoGraveyardThisTurn) {
+    const putIntoGraveyardTurn = Number((card as any)?.putIntoGraveyardTurn);
+    const currentTurn = Number(options.currentTurn);
+    if (
+      !Number.isFinite(putIntoGraveyardTurn)
+      || !Number.isFinite(currentTurn)
+      || putIntoGraveyardTurn !== currentTurn
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function moveAllMatchingFromExile(
   state: GameState,
@@ -134,7 +180,8 @@ export function putAllMatchingFromExileOntoBattlefieldWithController(
 export function returnAllMatchingFromGraveyardToHand(
   state: GameState,
   playerId: PlayerID,
-  cardType: SimpleCardType
+  cardType: SimpleCardType,
+  options?: MassGraveyardMatchOptions,
 ): { state: GameState; log: string[] } {
   const player = state.players.find(p => p.id === playerId) as any;
   if (!player) return { state, log: [] };
@@ -146,7 +193,7 @@ export function returnAllMatchingFromGraveyardToHand(
   const moved: any[] = [];
 
   for (const card of graveyard) {
-    if (cardMatchesType(card, cardType)) moved.push(card);
+    if (cardMatchesMassGraveyardMove(card, cardType, options)) moved.push(card);
     else kept.push(card);
   }
 
@@ -355,7 +402,8 @@ export function putAllMatchingFromGraveyardOntoBattlefield(
   entersTapped?: boolean,
   entersFaceDown?: boolean,
   withCounters?: Record<string, number>,
-  entersTransformed?: boolean
+  entersTransformed?: boolean,
+  options?: MassGraveyardMatchOptions,
 ): { state: GameState; log: string[]; movedPermanentIds?: readonly string[] } {
   return putAllMatchingFromGraveyardOntoBattlefieldWithController(
     state,
@@ -364,7 +412,9 @@ export function putAllMatchingFromGraveyardOntoBattlefield(
     cardType,
     entersTapped,
     entersFaceDown,
-    withCounters
+    withCounters,
+    entersTransformed,
+    options,
   );
 }
 
@@ -376,7 +426,8 @@ export function putAllMatchingFromGraveyardOntoBattlefieldWithController(
   entersTapped?: boolean,
   entersFaceDown?: boolean,
   withCounters?: Record<string, number>,
-  entersTransformed?: boolean
+  entersTransformed?: boolean,
+  options?: MassGraveyardMatchOptions,
 ): { state: GameState; log: string[]; movedPermanentIds?: readonly string[] } {
   const player = state.players.find(p => p.id === sourcePlayerId) as any;
   if (!player) return { state, log: [], movedPermanentIds: [] };
@@ -386,7 +437,7 @@ export function putAllMatchingFromGraveyardOntoBattlefieldWithController(
   const moved: any[] = [];
 
   for (const card of graveyard) {
-    if (cardMatchesType(card, cardType)) moved.push(card);
+    if (cardMatchesMassGraveyardMove(card, cardType, options)) moved.push(card);
     else kept.push(card);
   }
 

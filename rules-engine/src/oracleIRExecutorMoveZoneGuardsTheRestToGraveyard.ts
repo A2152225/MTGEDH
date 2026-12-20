@@ -341,7 +341,11 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
   }
 
   if (parsedTheOtherToLibrary) {
-    const contextual = Array.isArray(runtime?.lastMovedCards) ? [...runtime.lastMovedCards] : [];
+    const contextual = Array.isArray(runtime?.lastMovedCards) && runtime.lastMovedCards.length > 0
+      ? [...runtime.lastMovedCards]
+      : Array.isArray(ctx.lastMovedCards) && ctx.lastMovedCards.length > 0
+        ? [...ctx.lastMovedCards]
+        : [];
     const exiledIds = new Set(
       (Array.isArray(runtime?.lastExiledCards) ? runtime.lastExiledCards : [])
         .map((card: any) => String(card?.id || '').trim())
@@ -371,7 +375,14 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
         options: { persist: false },
       };
     }
-    const result = moveContextualCardToDestination(nextState, location, cardId, 'library_bottom', {
+    const suppliedPlacement = String(
+      (ctx as { libraryPlacement?: unknown }).libraryPlacement
+      || ctx.selectorContext?.libraryPlacement
+      || step.libraryPlacement
+      || '',
+    ).trim().toLowerCase();
+    const destination = suppliedPlacement === 'top' ? 'library_top' : 'library_bottom';
+    const result = moveContextualCardToDestination(nextState, location, cardId, destination, {
       controllerId: location.playerId,
       cardType: 'any',
     });
@@ -385,7 +396,7 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
     }
     return buildAppliedResult({
       state: result.state,
-      log: result.log || [`Moved the other to library bottom: ${step.raw}`],
+      log: result.log || [`Moved the other to library ${destination === 'library_top' ? 'top' : 'bottom'}: ${step.raw}`],
     });
   }
 

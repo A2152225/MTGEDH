@@ -639,6 +639,7 @@ export function parseMoveZoneAllExiledWithThisPermanent(what: {
     /^all cards you own exiled with this (?:artifact|enchantment|permanent)$/,
     /^all other cards you own exiled with this (?:enchantment|artifact|permanent|card)$/,
     /^all other permanent cards exiled with this (?:enchantment|artifact|creature|permanent|card)$/,
+    /^all cards they own exiled with it$/,
   ];
   if (!patterns.some(pattern => pattern.test(raw))) return null;
   if (/^each creature card\b/.test(raw)) return { cardType: 'creature' };

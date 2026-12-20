@@ -218,6 +218,21 @@ export function resolveLooseBoundTargetRecipients(
   const controllerId = String(ctx.controllerId || '').trim();
   const bound = collectExplicitBoundTargetIds(ctx).filter((id) => players.includes(id) || byId.has(id));
 
+  // Follow-up damage to the same announced targets: "each of those permanents and/or
+  // players" (Shower of Coals / Sundering Stroke) and "each of the chosen creatures".
+  if (
+    /^(?:each of )?(?:those (?:permanents and\/or players|targets)|the chosen creatures)$/.test(text)
+  ) {
+    const chosen = (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext!.chosenObjectIds! : [])
+      .map((id) => String(id || '').trim())
+      .filter((id) => players.includes(id) || byId.has(id));
+    const ids = chosen.length > 0 ? chosen : bound;
+    return {
+      recipients: ids.map((id) => ({ id, isPlayer: players.includes(id) })),
+      maxTargets: Math.max(ids.length, 1),
+    };
+  }
+
   const countMatch = text.match(/^(?:each of\s+)?(one or two|one, two, or three|one or more|any number of|up to (?:one|two|three)) (?:other )?targets?$/);
   if (countMatch || /^any (?:other )?target$/.test(text)) {
     const phrase = countMatch ? String(countMatch[1]) : 'one';

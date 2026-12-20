@@ -45,7 +45,8 @@ export function buildLookChooseFromTopSelectionOptions(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'look_choose_from_top' }>,
   ctx: OracleIRExecutionContext,
-  runtime?: ModifyPtRuntime
+  runtime?: ModifyPtRuntime,
+  playerIdOverride?: PlayerID,
 ): {
   readonly playerId: PlayerID;
   readonly lookedCount: number;
@@ -61,7 +62,9 @@ export function buildLookChooseFromTopSelectionOptions(
   const amount = resolveLookChooseAmount(state, step, ctx, runtime);
   if (amount === null || amount <= 0) return null;
 
-  const players = resolvePlayers(state, step.who, ctx);
+  const players = playerIdOverride
+    ? [playerIdOverride]
+    : resolvePlayers(state, step.who, ctx);
   if (players.length !== 1) return null;
 
   const playerId = players[0];
@@ -126,6 +129,28 @@ function lookChooseFromTopRequiresPlayerChoice(
   }
 
   if (step.optional === true && ctx.deferOptionalLookChoices !== true) return false;
+
+  const players = resolvePlayers(state, step.who, ctx);
+  if (players.length > 1) {
+    const answered = readLookChooseAnsweredPlayers(state, step, ctx);
+    const chosenIds = new Set(getNormalizedChosenIds(ctx));
+    let waiting = false;
+    let chosenAnswersWaitingPlayer = false;
+    for (const playerId of players) {
+      if (answered.has(String(playerId))) continue;
+      const built = buildLookChooseFromTopSelectionOptions(state, step, ctx, runtime, playerId);
+      if (!built || built.selectableCardIds.length === 0) continue;
+      const chosenForPlayer = built.availableCards.some((card) => chosenIds.has(String(card?.id || '').trim()));
+      if (chosenForPlayer) {
+        chosenAnswersWaitingPlayer = true;
+        continue;
+      }
+      waiting = true;
+    }
+    if (!waiting) return false;
+    return !chosenAnswersWaitingPlayer;
+  }
+
   const built = buildLookChooseFromTopSelectionOptions(state, step, ctx, runtime);
   if (!built) return false;
   if (built.selectableCardIds.length === 0) return false;
@@ -137,6 +162,36 @@ function lookChooseFromTopRequiresPlayerChoice(
 
   if (step.optional === true) return true;
   return built.selectableCardIds.length > built.maxSelections;
+}
+
+function lookChooseAnswerKey(
+  step: Extract<OracleEffectStep, { kind: 'look_choose_from_top' }>,
+  ctx: OracleIRExecutionContext,
+): string {
+  return `${String(ctx.sourceId || ctx.sourceName || '').trim()}:${String(step.raw || '').trim()}`;
+}
+
+function readLookChooseAnsweredPlayers(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'look_choose_from_top' }>,
+  ctx: OracleIRExecutionContext,
+): Set<string> {
+  const bag = (state as any)?.oracleIrLookChooseAnsweredPlayers;
+  const listed = bag && typeof bag === 'object' ? bag[lookChooseAnswerKey(step, ctx)] : null;
+  return new Set((Array.isArray(listed) ? listed : []).map((id: unknown) => String(id || '').trim()).filter(Boolean));
+}
+
+function markLookChoosePlayerAnswered(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'look_choose_from_top' }>,
+  ctx: OracleIRExecutionContext,
+  playerId: string,
+): void {
+  const key = lookChooseAnswerKey(step, ctx);
+  const bag = ((state as any).oracleIrLookChooseAnsweredPlayers ||= {});
+  const listed = new Set((Array.isArray(bag[key]) ? bag[key] : []).map((id: unknown) => String(id || '').trim()).filter(Boolean));
+  listed.add(playerId);
+  bag[key] = [...listed];
 }
 
 export function resolveLookChooseAmount(
@@ -226,7 +281,13 @@ export function applyLookChooseFromTopStep(
     ? { ctx, stepIndex: Number(ctx.currentStepIndex), stepKind: step.kind }
     : undefined;
 
+  const multiPlayerInteractive = ctx.interactivePlayerChoices !== false && players.length > 1;
+  const answeredPlayers = multiPlayerInteractive
+    ? readLookChooseAnsweredPlayers(nextState, step, ctx)
+    : new Set<string>();
+
   for (const playerId of players) {
+    if (multiPlayerInteractive && answeredPlayers.has(String(playerId))) continue;
     const player = nextState.players.find(entry => entry.id === playerId) as any;
     if (!player) {
       return {
@@ -246,6 +307,13 @@ export function applyLookChooseFromTopStep(
     const manaValueLimit = resolveLookChooseManaValueLimit(nextState, playerId, step.selectorText, ctx);
     const nonMatchRest = (step as { nonMatchRest?: string }).nonMatchRest || 'library_bottom';
 
+    if (multiPlayerInteractive) {
+      const built = buildLookChooseFromTopSelectionOptions(nextState, step, ctx, runtime, playerId);
+      const selectable = built?.selectableCardIds || [];
+      const chosenForPlayer = lookedCards.some((card) => chosenIds.has(String(card?.id || '').trim()));
+      if (selectable.length > 0 && !chosenForPlayer) continue;
+    }
+
     if (chosenIds.size > 0) {
       for (const card of lookedCards) {
         const cardId = String(card?.id || '').trim();
@@ -256,12 +324,14 @@ export function applyLookChooseFromTopStep(
       const chosenCardIds = new Set(chosenCards.map(card => String(card?.id || '').trim()).filter(Boolean));
       lookedCards = lookedCards.filter(card => !chosenCardIds.has(String(card?.id || '').trim()));
     } else if (step.optional !== true || ctx.deferOptionalLookChoices !== true) {
-      const chosenIndex = lookedCards.findIndex(
-        card => cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType),
+      const limits = parseLookChooseSelectionLimits(step.selectorText, step.optional === true);
+      const matching = lookedCards.filter((card) =>
+        cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType),
       );
-      if (chosenIndex >= 0) {
-        chosenCards.push(lookedCards.splice(chosenIndex, 1)[0]);
-      }
+      const take = Math.min(Math.max(limits.maxSelections, 0), matching.length);
+      for (let i = 0; i < take; i += 1) chosenCards.push(matching[i]);
+      const autoChosenIds = new Set(chosenCards.map((card) => String(card?.id || '').trim()).filter(Boolean));
+      lookedCards = lookedCards.filter((card) => !autoChosenIds.has(String(card?.id || '').trim()));
     }
 
     const restCards = [...lookedCards];
@@ -283,13 +353,13 @@ export function applyLookChooseFromTopStep(
 
     const bridgeLookChooseRest = (): boolean => {
       if (!canBridgeZone || restCards.length === 0) return false;
-      if (nonMatchRest === 'graveyard') {
+      if (nonMatchRest === 'graveyard' || nonMatchRest === 'hand') {
         const restCommit = commitLookSelectRestZoneChanges({
           state: nextState,
           playerId,
           rest: restCards,
           destination: step.destination === 'exile' ? 'exile' : 'hand',
-          restDestination: 'graveyard',
+          restDestination: nonMatchRest,
           restToTop: false,
           restRandomOrder: false,
           stepIndex: Number(stepIndex),
@@ -303,7 +373,7 @@ export function applyLookChooseFromTopStep(
         if (restCommit.ledgerRecordedViaBridge) {
           ledgerRecordedViaBridge = true;
         }
-        log.push(`${playerId} looks at ${lookedCount} card(s) and puts ${restCards.length} into their graveyard`);
+        log.push(`${playerId} looks at ${lookedCount} card(s) and puts ${restCards.length} into their ${nonMatchRest}`);
         return true;
       }
       const restCommit = commitLookSelectRestZoneChanges({
@@ -335,6 +405,8 @@ export function applyLookChooseFromTopStep(
         controllerId: resolveLookChooseBattlefieldControllerId(step, ctx),
         cards: chosenCards,
         entersTapped: Boolean((step as { entersTapped?: boolean }).entersTapped),
+        entersFaceDown: /\b(?:cloak|face down)\b/i.test(String(step.raw || '')),
+        faceDownWardCost: /\bcloak\b/i.test(String(step.raw || '')) ? '{2}' : undefined,
         ctx: bridgeOptions?.ctx,
         stepKind: step.kind,
       });
@@ -364,6 +436,9 @@ export function applyLookChooseFromTopStep(
         log.push(
           `${playerId} looks at ${lookedCount} card(s), puts ${entered.movedCards.length} onto the battlefield, and puts ${bottomedRest.length} on the bottom of their library in ${step.restOrder === 'any' ? 'any' : 'a random'} order`
         );
+        if (multiPlayerInteractive) {
+          markLookChoosePlayerAnswered(nextState, step, ctx, String(playerId));
+        }
         continue;
       }
     } else if (canBridgeChosen) {
@@ -413,6 +488,9 @@ export function applyLookChooseFromTopStep(
       log.push(
         `${playerId} looks at ${lookedCount} card(s), ${actionText}, and puts ${bottomedRest.length} on the bottom of their library in ${step.restOrder === 'any' ? 'any' : 'a random'} order`
       );
+      if (multiPlayerInteractive) {
+        markLookChoosePlayerAnswered(nextState, step, ctx, String(playerId));
+      }
       continue;
     }
 
@@ -429,6 +507,9 @@ export function applyLookChooseFromTopStep(
       log.push(
         `${playerId} looks at ${lookedCount} card(s), does not find a matching card, and puts ${bottomedRest.length} on the bottom of their library in ${step.restOrder === 'any' ? 'any' : 'a random'} order`
       );
+      if (multiPlayerInteractive) {
+        markLookChoosePlayerAnswered(nextState, step, ctx, String(playerId));
+      }
       continue;
     }
 
@@ -452,14 +533,15 @@ export function applyLookChooseFromTopStep(
     }
     stampLookChooseExileGrantFlags(chosenCards, step, ctx);
 
-    if (restCards.length > 0 && nonMatchRest === 'graveyard') {
-      nextGraveyard.push(...restCards);
+    if (restCards.length > 0 && (nonMatchRest === 'graveyard' || nonMatchRest === 'hand')) {
+      if (nonMatchRest === 'graveyard') nextGraveyard.push(...restCards);
+      else nextHand.push(...restCards);
       movedCards.push(...restCards);
       writePlayerZoneCards(nextState, playerId, player, 'graveyard', nextGraveyard);
       writePlayerZoneCards(nextState, playerId, player, 'library', library.slice(lookedCount));
       writePlayerZoneCards(nextState, playerId, player, 'hand', nextHand);
       writePlayerZoneCards(nextState, playerId, player, 'exile', nextExile);
-      log.push(`${playerId} looks at ${lookedCount} card(s) and puts ${restCards.length} into their graveyard`);
+      log.push(`${playerId} looks at ${lookedCount} card(s) and puts ${restCards.length} into their ${nonMatchRest}`);
       continue;
     }
 
@@ -474,6 +556,27 @@ export function applyLookChooseFromTopStep(
     log.push(
       `${playerId} looks at ${lookedCount} card(s), ${actionText}, and puts ${bottomedRest.length} on the bottom of their library in ${step.restOrder === 'any' ? 'any' : 'a random'} order`
     );
+    if (multiPlayerInteractive) {
+      markLookChoosePlayerAnswered(nextState, step, ctx, String(playerId));
+    }
+  }
+
+  if (multiPlayerInteractive) {
+    const answered = readLookChooseAnsweredPlayers(nextState, step, ctx);
+    const stillWaiting = players.some((playerId) => {
+      if (answered.has(String(playerId))) return false;
+      const built = buildLookChooseFromTopSelectionOptions(nextState, step, ctx, runtime, playerId);
+      return Boolean(built && built.selectableCardIds.length > 0);
+    });
+    if (stillWaiting) {
+      return {
+        applied: false,
+        state: nextState,
+        message: `Skipped look-choose-from-top (requires player choice): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
   }
 
   return withDiscardLedgerFlags({

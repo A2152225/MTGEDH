@@ -34,6 +34,8 @@ export interface AsEntersChoiceRequirement {
   enterTappedIfCopied?: boolean;
   /** Permanent enters under the chosen opponent's control (Xantcha-style replacement). */
   appliesControlChange?: boolean;
+  /** Opponent chooses (Callous Oppressor), not the permanent's controller. */
+  chosenByOpponent?: boolean;
 }
 
 const ALL_COLORS: readonly MagicColorName[] = ['white', 'blue', 'black', 'red', 'green'];
@@ -134,6 +136,7 @@ function collectIrAsEntersChoices(oracleText: string, cardName: string): AsEnter
         const excluded = Array.isArray((step as any).excludedTypes)
           ? ((step as any).excludedTypes as string[]).map((t) => String(t).trim()).filter(Boolean)
           : undefined;
+        const whoKind = String((step as any).who?.kind || '');
         requirements.push({
           kind: 'creature_type',
           mandatory: !optional,
@@ -141,6 +144,9 @@ function collectIrAsEntersChoices(oracleText: string, cardName: string): AsEnter
             ? `Choose a creature type other than ${excluded.join(', ')}`
             : 'Choose a creature type',
           ...(excluded?.length ? { excludedCreatureTypes: excluded } : {}),
+          ...(whoKind === 'target_opponent' || whoKind === 'opponent' || whoKind === 'each_opponent'
+            ? { chosenByOpponent: true }
+            : {}),
         });
         continue;
       }

@@ -2,10 +2,14 @@ import type { PlayerID } from '../../../../shared/src/index.js';
 import type { GameContext } from '../context.js';
 import { uid } from '../utils.js';
 import { debugWarn } from '../../utils/debug.js';
+import { cancelStaleTriggerOrderStepsAfterStackExile } from './stackExileResolutionCleanup.js';
 
 export function exileEntireStack(ctx: GameContext, invokedBy?: PlayerID): number {
   const s = ctx.state;
-  if (!s || !Array.isArray(s.stack) || s.stack.length === 0) return 0;
+  if (!s || !Array.isArray(s.stack) || s.stack.length === 0) {
+    cancelStaleTriggerOrderStepsAfterStackExile(ctx);
+    return 0;
+  }
 
   try {
     const zones = (s.zones = s.zones || {});
@@ -40,6 +44,7 @@ export function exileEntireStack(ctx: GameContext, invokedBy?: PlayerID): number
       }
     }
 
+    cancelStaleTriggerOrderStepsAfterStackExile(ctx);
     ctx.bumpSeq();
     return count;
   } catch (err) {

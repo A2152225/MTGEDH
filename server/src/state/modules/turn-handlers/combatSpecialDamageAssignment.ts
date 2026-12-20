@@ -17,7 +17,7 @@ import { applyCombatDamagePreventionEffects, getCombatCreatureStats } from './tu
 import { applyLifeGainViaProcessLifeChange } from './turnCombatDamageLifeGain.js';
 import { modifyCombatDamageToPermanentAmount } from './turnCombatDamagePermanentApply.js';
 import { queueDamageReceivedTrigger } from './turnCombatDamageReceivedQueue.js';
-import { trackCommanderDamage, trackCreatureDamageToPlayer } from './turnCombatDamageTracking.js';
+import { trackCommanderDamage, trackCreatureDamageToPlayer, trackNamedCombatDamageThisGame } from './turnCombatDamageTracking.js';
 import { resolveCombatDamageToOpponent } from '../game-state-effects.js';
 import { combatDamagePreventedThisTurnLogged } from './turnCombatDamagePreventedThisTurnLog.js';
 import { maybeQueueDefensiveFormationAssignments } from './combatDefensiveFormationAssignment.js';
@@ -258,6 +258,7 @@ function dealShareToPlayer(ctx: GameContext, args: any, defendingPlayerId: strin
   }
   trackCommanderDamage(ctx, attackerController, card, attacker, defendingPlayerId, applied);
   trackCreatureDamageToPlayer(ctx, attacker.id, card.name || 'Unknown Creature', defendingPlayerId, applied);
+  trackNamedCombatDamageThisGame(ctx, card.name || attacker.name || 'Unknown Creature', defendingPlayerId, applied);
 }
 
 function dealShareToCreature(ctx: GameContext, args: any, creature: any, amount: number): void {

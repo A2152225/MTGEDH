@@ -54,8 +54,17 @@ function cardHasColor(card: any, letter: string): boolean {
 }
 
 function cardMatchesLookChooseTerm(card: any, term: string): boolean {
-  const normalizedTerm = String(term || '').trim().toLowerCase();
+  const normalizedTerm = String(term || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^an?\s+/i, '')
+    .replace(/\s+cards?$/i, '')
+    .trim();
   if (!normalizedTerm) return false;
+  if (/doctor'?s companion/.test(normalizedTerm)) {
+    const oracle = String(card?.oracle_text || card?.card?.oracle_text || '');
+    return /doctor'?s companion/i.test(oracle);
+  }
 
   const colorTerm = normalizedTerm.match(/^(white|blue|black|red|green)(?:\s+(creature|artifact|enchantment|instant|sorcery|planeswalker|land|battle))?$/);
   if (colorTerm) {
@@ -111,7 +120,7 @@ export function cardMatchesLookChooseSelector(
 ): boolean {
   const normalizedSelector = normalizeLookChooseManaValueSelector(selectorText);
   if (!normalizedSelector) return false;
-  if (/^(?:(?:one|any) of )?(?:them|those(?: cards?)?)$|^cards?$/i.test(normalizedSelector)) return true;
+  if (/^(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+|any) of )?(?:them|those(?: cards?)?)$|^cards?$/i.test(normalizedSelector)) return true;
 
   const structuredCriteria = parseMoveZoneSingleTargetCriteria(normalizedSelector);
   if (structuredCriteria?.usesChosenCreatureType) {

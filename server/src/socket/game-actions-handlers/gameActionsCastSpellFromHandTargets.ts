@@ -128,6 +128,7 @@ export function tryPromptCastSpellTargetsFromHand(
           xValue,
           gameState: game.state,
           controllerId: String(playerId),
+          alternateCostId,
         })
         : null;
       const spellSpec = parsedTargeting?.spellSpec ?? null;
@@ -136,7 +137,7 @@ export function tryPromptCastSpellTargetsFromHand(
         ? parsedTargeting.preferParsedTargetReqs
         : shouldPreferParsedTargetReqs(targetReqs);
       const multiTargetClauses = !isAura
-        ? buildSpellTargetSelectionClauses(game, String(playerId), String(cardInHand.name || ''), oracleText, xValue)
+        ? buildSpellTargetSelectionClauses(game, String(playerId), String(cardInHand.name || ''), oracleText, xValue, alternateCostId)
         : [];
       const resolvedMinTargets = spellSpec && !preferParsedTargetReqs
         ? resolveTargetCount(spellSpec.minTargets, (spellSpec as any).minTargetsIsX === true, xValue)

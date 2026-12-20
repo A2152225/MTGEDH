@@ -4,6 +4,7 @@ import type { OracleIRExecutionResult } from '../../../../rules-engine/src/oracl
 import type { GameContext } from '../context.js';
 import { KNOWN_PLAYER_COUNTER_NAMES, readPlayerCounterValue } from '../../../../rules-engine/src/oracleIRExecutorPlayerUtils.js';
 import { appendEvent } from '../../db/index.js';
+import { applyDayNightTransforms } from '../modules/day-night.js';
 import { debugWarn } from '../../utils/debug.js';
 import type { EffectProgramOracleIrBridgeConfig } from '../modules/oracleIrEffectProgramBridge.js';
 
@@ -173,6 +174,40 @@ function persistReplayMutation(
         destination: mutation.destination,
         wasSpell: mutation.wasSpell,
         ...(mutation.card ? { card: mutation.card } : {}),
+        ...mutationPayload,
+      });
+      return;
+    case 'grantSkipNextTurn':
+      appendMutationEvent(ctx, 'grantSkipNextTurn', { effect: mutation.effect, ...mutationPayload });
+      return;
+    case 'grantExtraTurn':
+      appendMutationEvent(ctx, 'grantExtraTurn', { effect: mutation.effect, ...mutationPayload });
+      return;
+    case 'grantSkipNextCombat':
+      appendMutationEvent(ctx, 'grantSkipNextCombat', { effect: mutation.effect, ...mutationPayload });
+      return;
+    case 'grantSkipNextUntap':
+      appendMutationEvent(ctx, 'grantSkipNextUntap', { playerIds: [...mutation.playerIds], ...mutationPayload });
+      return;
+    case 'setPlayerHasLost':
+      appendMutationEvent(ctx, 'setPlayerHasLost', {
+        playerId: mutation.playerId,
+        ...(mutation.winner ? { winner: mutation.winner } : {}),
+        ...mutationPayload,
+      });
+      return;
+    case 'setDayNight':
+      applyDayNightTransforms(ctx.state, ctx);
+      appendMutationEvent(ctx, 'setDayNight', {
+        to: mutation.to,
+        ...(mutation.from ? { from: mutation.from } : {}),
+        ...mutationPayload,
+      });
+      return;
+    case 'createEmblem':
+      appendMutationEvent(ctx, 'createEmblem', {
+        playerId: mutation.playerId,
+        emblem: mutation.emblem,
         ...mutationPayload,
       });
       return;
@@ -355,6 +390,152 @@ export function persistPlayerCounterDiffsFromOracleIR(
     }
     if (Object.keys(deltas).length === 0) continue;
     appendMutationEvent(ctx, 'adjustPlayerCounters', { playerId, deltas, ...mutationPayload });
+  }
+}
+
+type RestrictedManaPoolEntry = {
+  readonly type: string;
+  readonly amount: number;
+  readonly restriction: string;
+  readonly restrictedTo: string;
+  readonly sourceId: string;
+  readonly sourceName: string;
+};
+
+export type PlayerManaPoolSnapshot = {
+  readonly unrestricted: Record<string, number>;
+  readonly restricted: readonly RestrictedManaPoolEntry[];
+};
+
+function restrictedManaKey(entry: RestrictedManaPoolEntry): string {
+  return [
+    entry.type,
+    entry.restriction,
+    entry.restrictedTo,
+    entry.sourceId,
+    entry.sourceName,
+  ].join('\u0001');
+}
+
+function readRestrictedManaEntries(pool: any): RestrictedManaPoolEntry[] {
+  if (!Array.isArray(pool?.restricted)) return [];
+  const entries: RestrictedManaPoolEntry[] = [];
+  for (const raw of pool.restricted) {
+    const amount = Number(raw?.amount || 0);
+    const type = String(raw?.type || '').trim();
+    if (!type || !Number.isFinite(amount) || amount <= 0) continue;
+    entries.push({
+      type,
+      amount,
+      restriction: String(raw?.restriction || '').trim(),
+      restrictedTo: String(raw?.restrictedTo || '').trim(),
+      sourceId: String(raw?.sourceId || '').trim(),
+      sourceName: String(raw?.sourceName || '').trim(),
+    });
+  }
+  return entries;
+}
+
+/** Unrestricted color counts plus restricted entries, keyed by player id. */
+export function snapshotPlayerManaPools(state: any): Map<string, PlayerManaPoolSnapshot> {
+  const totals = new Map<string, PlayerManaPoolSnapshot>();
+  const ids = new Set<string>();
+  for (const player of Array.isArray(state?.players) ? state.players : []) {
+    const id = String(player?.id || '').trim();
+    if (id) ids.add(id);
+  }
+  for (const id of Object.keys((state?.manaPool || {}) as Record<string, unknown>)) {
+    if (id) ids.add(id);
+  }
+  for (const id of ids) {
+    const pool = (state?.manaPool || {})[id] || {};
+    const unrestricted: Record<string, number> = {};
+    for (const [color, value] of Object.entries(pool as Record<string, unknown>)) {
+      if (color === 'restricted' || typeof value !== 'number' || !Number.isFinite(value)) continue;
+      unrestricted[color] = value;
+    }
+    totals.set(id, { unrestricted, restricted: readRestrictedManaEntries(pool) });
+  }
+  return totals;
+}
+
+/**
+ * Persist mana-pool changes an IR execution made without its own add/remove mana
+ * event (Dawn's Reflection extra mana, unless-pay spends). Replay does not re-run IR.
+ */
+export function persistManaPoolDiffsFromOracleIR(
+  ctx: GameContext,
+  manaBefore: ReadonlyMap<string, PlayerManaPoolSnapshot>,
+  state: any,
+  bridge?: OracleIrReplayMutationBridge,
+): void {
+  if ((ctx as any).isReplaying) return;
+
+  const mutationPayload = buildReplayMutationPayload(bridge);
+  const after = snapshotPlayerManaPools(state);
+  const playerIds = new Set<string>([...manaBefore.keys(), ...after.keys()]);
+  for (const playerId of playerIds) {
+    const before = manaBefore.get(playerId) || { unrestricted: {}, restricted: [] };
+    const next = after.get(playerId) || { unrestricted: {}, restricted: [] };
+
+    const beforeRestricted = new Map<string, RestrictedManaPoolEntry>();
+    for (const entry of before.restricted) beforeRestricted.set(restrictedManaKey(entry), entry);
+    const afterRestricted = new Map<string, RestrictedManaPoolEntry>();
+    for (const entry of next.restricted) afterRestricted.set(restrictedManaKey(entry), entry);
+    for (const key of new Set([...beforeRestricted.keys(), ...afterRestricted.keys()])) {
+      const prev = beforeRestricted.get(key);
+      const curr = afterRestricted.get(key);
+      const delta = Number(curr?.amount || 0) - Number(prev?.amount || 0);
+      if (delta === 0) continue;
+      const sample = curr || prev;
+      if (!sample) continue;
+      if (delta > 0) {
+        appendMutationEvent(ctx, 'addManaToPool', {
+          playerId,
+          color: sample.type,
+          amount: delta,
+          restriction: sample.restriction || undefined,
+          restrictedTo: sample.restrictedTo || undefined,
+          sourceId: sample.sourceId || undefined,
+          sourceName: sample.sourceName || undefined,
+          ...mutationPayload,
+        });
+      } else {
+        appendMutationEvent(ctx, 'removeManaFromPool', {
+          playerId,
+          color: sample.type,
+          amount: -delta,
+          removedRestrictedMana: {
+            type: sample.type,
+            restriction: sample.restriction,
+            restrictedTo: sample.restrictedTo || undefined,
+            sourceId: sample.sourceId || undefined,
+            sourceName: sample.sourceName || undefined,
+          },
+          ...mutationPayload,
+        });
+      }
+    }
+
+    for (const color of new Set([...Object.keys(before.unrestricted), ...Object.keys(next.unrestricted)])) {
+      const delta = Number(next.unrestricted[color] || 0) - Number(before.unrestricted[color] || 0);
+      if (delta === 0) continue;
+      if (delta > 0) {
+        appendMutationEvent(ctx, 'addManaToPool', {
+          playerId,
+          color,
+          amount: delta,
+          ...mutationPayload,
+        });
+      } else {
+        appendMutationEvent(ctx, 'removeManaFromPool', {
+          playerId,
+          color,
+          amount: -delta,
+          ...mutationPayload,
+        });
+      }
+    }
   }
 }
 

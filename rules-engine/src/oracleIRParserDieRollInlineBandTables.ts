@@ -85,14 +85,26 @@ function parseBandEffect(effect: string, previous: Band | undefined): OracleEffe
   }
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z])/);
   const steps = sentences.flatMap(parseSentence);
-  if (steps.some(st => st.kind === 'unknown') && sentences.length > 1) {
-    // B51: multi-sentence bands (Treasure Chest 20 tutor) -- reuse the full parser's post-passes.
+  if (steps.some(st => st.kind === 'unknown')) {
+    // Reuse the full parser's late passes for leftover band sentences, including
+    // single-sentence dumps ("Its owner puts it...") and mixed static riders
+    // ("Until your next turn, creatures your opponents control enter tapped").
     try {
       const ir: any = parseOracleTextToIR(text, sourceNameHint);
       const full: OracleEffectStep[] = ir?.abilities?.length === 1 ? ir.abilities[0].steps || [] : [];
       const unknowns = (xs: OracleEffectStep[]) => xs.filter(st => st.kind === 'unknown').length;
-      // grant_static_ability here means the full parser misread a one-shot band sentence (Delina's "You may roll again").
-      if (full.length > 0 && unknowns(full) < unknowns(steps) && !full.some(st => st.kind === 'grant_static_ability')) return full;
+      // A fully rewritten band may include a real static rider. Keep the Delina
+      // guard only when the full parse still looks like a misread one-shot.
+      if (
+        full.length > 0
+        && unknowns(full) < unknowns(steps)
+        && (
+          unknowns(full) === 0
+          || !full.some(st => st.kind === 'grant_static_ability')
+        )
+      ) {
+        return full;
+      }
     } catch { /* keep sentence parse */ }
   }
   return steps;

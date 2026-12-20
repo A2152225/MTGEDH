@@ -15,13 +15,76 @@ import { permanentMatchesSelector } from './oracleIRExecutorBattlefieldOps';
 import { createRegenerationShield } from './keywordAbilities/regeneration';
 import { trySpecialRegenerateStep } from './oracleIRExecutorSpecialTargetHandlers';
 
+function eachOfThemBattlefieldTargets(
+  battlefield: readonly BattlefieldPermanent[],
+  ctx: OracleIRExecutionContext,
+): BattlefieldPermanent[] {
+  const ids = [
+    ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
+    ...((Array.isArray((ctx as { lastMovedCards?: readonly unknown[] }).lastMovedCards)
+      ? (ctx as { lastMovedCards: readonly any[] }).lastMovedCards
+      : []) as any[]).map((card) => String(card?.id || '').trim()),
+  ]
+    .map((id) => String(id || '').trim())
+    .filter(Boolean);
+  const wanted = new Set(ids);
+  return battlefield.filter((perm) => wanted.has(String((perm as any)?.id || '').trim()));
+}
+
+function applyStormOfSoulsCharacteristics(
+  permanent: BattlefieldPermanent,
+  addTypes: readonly string[],
+): BattlefieldPermanent {
+  const typeNames = addTypes
+    .map((type) => String(type || '').trim())
+    .filter((type) => type && type !== '1/1' && type.toLowerCase() !== 'flying');
+  let next = typeNames.length > 0 ? appendPermanentTypes(permanent, typeNames) : permanent;
+  const wantsOneOne = addTypes.some((type) => String(type || '').trim() === '1/1');
+  const wantsFlying = addTypes.some((type) => String(type || '').trim().toLowerCase() === 'flying');
+  if (!wantsOneOne && !wantsFlying) return next;
+  const keywords = Array.isArray((next as any).keywords) ? [...(next as any).keywords] : [];
+  if (wantsFlying && !keywords.map((entry: unknown) => String(entry || '').toLowerCase()).includes('flying')) {
+    keywords.push('flying');
+  }
+  return {
+    ...(next as any),
+    ...(wantsOneOne
+      ? { power: 1, toughness: 1, basePower: 1, baseToughness: 1, effectivePower: 1, effectiveToughness: 1 }
+      : {}),
+    ...(wantsFlying ? { keywords } : {}),
+    card: {
+      ...((next as any).card || {}),
+      ...(wantsOneOne ? { power: '1', toughness: '1' } : {}),
+      ...(wantsFlying
+        ? {
+            keywords: Array.from(new Set([
+              ...(((next as any).card?.keywords || []) as unknown[]).map((entry) => String(entry || '')),
+              'flying',
+            ])),
+          }
+        : {}),
+    },
+  } as BattlefieldPermanent;
+}
+
 export function applyAddTypesStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'add_types' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
-  const targets = resolveDirectBattlefieldPermanents((state.battlefield || []) as BattlefieldPermanent[], step.target as any, ctx);
+  const targetText = String((step.target as any)?.text || (step.target as any)?.raw || '').trim().toLowerCase();
+  const battlefieldNow = (state.battlefield || []) as BattlefieldPermanent[];
+  const targets = /^each of them$/i.test(targetText)
+    ? eachOfThemBattlefieldTargets(battlefieldNow, ctx)
+    : resolveDirectBattlefieldPermanents(battlefieldNow, step.target as any, ctx);
   if (targets.length === 0) {
+    if (/^each of them$/i.test(targetText)) {
+      return {
+        applied: true,
+        state,
+        log: [`No moved permanents for ${step.raw}`],
+      };
+    }
     return {
       applied: false,
       message: `Skipped add types (no deterministic target): ${step.raw}`,
@@ -29,7 +92,7 @@ export function applyAddTypesStep(
     };
   }
 
-  const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
+  const battlefield = [...battlefieldNow];
   const wantedIds = new Set(targets.map((perm: any) => String((perm as any)?.id || '').trim()).filter(Boolean));
   let changedCount = 0;
 
@@ -37,7 +100,7 @@ export function applyAddTypesStep(
     const permanent = battlefield[index] as BattlefieldPermanent;
     const permanentId = String((permanent as any)?.id || '').trim();
     if (!wantedIds.has(permanentId)) continue;
-    const nextPermanent = appendPermanentTypes(permanent, step.addTypes);
+    const nextPermanent = applyStormOfSoulsCharacteristics(permanent, step.addTypes);
     if (nextPermanent !== permanent) {
       battlefield[index] = nextPermanent;
       changedCount += 1;

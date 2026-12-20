@@ -35,12 +35,16 @@ export function mergeDestroyCantRegenerateFollowupAbilities(
       const step = ability.steps[index];
       const next = ability.steps[index + 1];
 
+      const nextRaw = normalizeOracleText(String(next?.raw || '')).replace(/^then\b\s*/i, '').trim();
+      const nextIsCantRegenerate = /^(?:it|they|that (?:permanent|creature|artifact|enchantment|land|planeswalker)|those (?:permanents|creatures|artifacts|enchantments|lands|planeswalkers)) can't be regenerated$/i.test(nextRaw);
+      const nextIsResidualGrant = next?.kind === 'grant_static_ability'
+        && /residual/i.test(String((next as { target?: { text?: unknown; raw?: unknown } }).target?.text
+          || (next as { target?: { text?: unknown; raw?: unknown } }).target?.raw
+          || ''));
       if (
         step?.kind === 'destroy' &&
-        next?.kind === 'unknown' &&
-        /^(?:it|they|that (?:permanent|creature|artifact|enchantment|land|planeswalker)|those (?:permanents|creatures|artifacts|enchantments|lands|planeswalkers)) can't be regenerated$/i.test(
-          normalizeOracleText(String(next.raw || '')).replace(/^then\b\s*/i, '').trim()
-        )
+        (next?.kind === 'unknown' || nextIsResidualGrant) &&
+        nextIsCantRegenerate
       ) {
         mergedSteps.push({
           ...step,

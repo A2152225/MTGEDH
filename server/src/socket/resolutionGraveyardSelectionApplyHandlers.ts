@@ -53,6 +53,7 @@ import { handleGraveyardSelectionBattlefieldAbility } from './resolutionGraveyar
 import { grantCastFromGraveyard } from '../state/modules/castFromAnyGraveyard.js';
 import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from './interaction-handlers/activationResidualSelfCosts.js';
 import { tryHandleOpponentMayCastFromHandCopyOrDraw } from './resolutionOpponentMayCastFromHandHandlers.js';
+import { tryHandleTargetedPlayerActionChoice } from './resolutionTargetedPlayerActionHandlers.js';
 
 export async function handleGraveyardSelectionResponse(
   io: Server,
@@ -67,6 +68,9 @@ export async function handleGraveyardSelectionResponse(
 
   // Troi family: opponent may free-cast from hand → copy or draw (not a GY move).
   if (await tryHandleOpponentMayCastFromHandCopyOrDraw(io, game, gameId, step, response)) {
+    return;
+  }
+  if (await tryHandleTargetedPlayerActionChoice(io, game, gameId, step, response)) {
     return;
   }
 

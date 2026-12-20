@@ -18,6 +18,8 @@ import { tryApplyPreventLifeGainThisTurnGrant } from './oracleIRExecutorPreventL
 import { tryApplyUntilEotProtectionOverrideGrant } from './oracleIRExecutorUntilEotProtectionOverride';
 import { tryApplyFreeHandCastsThisTurnGrant } from './oracleIRExecutorFreeHandCastsThisTurn';
 import { tryApplyAdditionalLandsThisTurnGrant } from './oracleIRExecutorAdditionalLandsThisTurn';
+import { tryApplyThisTurnDamageBecomesGrant } from './oracleIRExecutorThisTurnDamageBecomesGrant';
+import { tryApplyUnlockRoomDoorGrant } from './oracleIRExecutorUnlockRoomDoorGrant';
 
 function tryGrantSuspendToMovedCard(
   state: GameState,
@@ -60,8 +62,12 @@ export function applyGrantStaticAbilityStep(
 ): BattlefieldStepHandlerResult {
   const suspendOnMovedCard = tryGrantSuspendToMovedCard(state, step, ctx);
   if (suspendOnMovedCard) return suspendOnMovedCard;
+  const unlockRoomDoor = tryApplyUnlockRoomDoorGrant(state, step, ctx);
+  if (unlockRoomDoor) return unlockRoomDoor;
   const thisTurnLock = tryApplyPreventLifeGainThisTurnGrant(state, step, ctx);
   if (thisTurnLock) return thisTurnLock;
+  const thisTurnDamageBecomes = tryApplyThisTurnDamageBecomesGrant(state, step, ctx);
+  if (thisTurnDamageBecomes) return thisTurnDamageBecomes;
   const additionalLands = tryApplyAdditionalLandsThisTurnGrant(state, step, ctx);
   if (additionalLands) return additionalLands;
   const freeHandCasts = tryApplyFreeHandCastsThisTurnGrant(state, step, ctx);

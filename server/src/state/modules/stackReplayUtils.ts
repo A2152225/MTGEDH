@@ -147,6 +147,9 @@ export function repairReplayCardSourceZones(
 export function isFaceDownBattlefieldPermanentFlags(...candidates: any[]): boolean {
   for (const candidate of candidates) {
     if (!candidate || typeof candidate !== 'object') continue;
+    const arrival = candidate.arrivalPermanent && typeof candidate.arrivalPermanent === 'object'
+      ? candidate.arrivalPermanent
+      : null;
     if (
       candidate.faceDown
       || candidate.isFaceDown
@@ -154,6 +157,12 @@ export function isFaceDownBattlefieldPermanentFlags(...candidates: any[]): boole
       || candidate.cloaked
       || candidate.card?.faceDown
       || candidate.card?.isFaceDown
+      || arrival?.faceDown
+      || arrival?.isFaceDown
+      || arrival?.manifested
+      || arrival?.cloaked
+      || arrival?.card?.faceDown
+      || arrival?.card?.isFaceDown
     ) {
       return true;
     }

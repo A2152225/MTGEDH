@@ -482,14 +482,21 @@ export function consumeNextCombatPhaseSkipEffect(
     : [];
   if (effects.length === 0) return { state };
 
-  const matchIndex = effects.findIndex(effect =>
-    String(effect?.playerId || '').trim() === String(activePlayerId || '').trim() &&
-    (Number(effect?.remainingSkips) || 0) > 0
-  );
+  const turnNumber = Number((state as any).turnNumber || 0) || 0;
+  const matchIndex = effects.findIndex(effect => {
+    if (String(effect?.playerId || '').trim() !== String(activePlayerId || '').trim()) return false;
+    if ((Number(effect?.remainingSkips) || 0) <= 0) return false;
+    if (effect?.thisTurn === true && Number(effect?.grantedOnTurnNumber || 0) !== turnNumber) return false;
+    if (effect?.allCombatPhases === true && turnNumber <= Number(effect?.grantedOnTurnNumber || 0)) return false;
+    return true;
+  });
   if (matchIndex < 0) return { state };
 
   const matched = effects[matchIndex];
-  const remainingSkips = Math.max(0, (Number(matched?.remainingSkips) || 0) - 1);
+  const allCombat = matched?.allCombatPhases === true;
+  const remainingSkips = allCombat
+    ? Math.max(1, Number(matched?.remainingSkips) || 1)
+    : Math.max(0, (Number(matched?.remainingSkips) || 0) - 1);
   const nextEffects =
     remainingSkips > 0
       ? effects.map((effect, index) => (index === matchIndex ? { ...effect, remainingSkips } : effect))

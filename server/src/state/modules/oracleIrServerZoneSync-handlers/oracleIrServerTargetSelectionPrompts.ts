@@ -26,6 +26,10 @@ const TARGETED_STEP_KINDS = new Set([
   'set_life',
   'prevent_damage',
   'deal_damage',
+  'look_permanent',
+  'choose_target_creature',
+  'choose_target_permanent',
+  'choose_targets',
 ]);
 
 const TARGET_GAP_REASONS = new Set([
@@ -49,7 +53,12 @@ function controllerOf(obj: any): string {
 
 function parseTargetNeedle(step: OracleEffectStep): string {
   const target = (step as any).target || {};
-  return String(target.text || target.raw || (step as any).raw || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+  const targetText = String(target.text || target.raw || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+  const raw = String((step as any).raw || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+  // Prefer the bound target phrase, but keep resolution-time "up to" / "for each opponent"
+  // qualifiers that live only on the step raw (Mega Flare).
+  if (targetText && raw && targetText !== raw) return `${targetText} ${raw}`.trim();
+  return targetText || raw;
 }
 
 function isUpTo(needle: string): boolean {
@@ -80,7 +89,8 @@ function collectCreatureOrPermanentOptions(
     if (!id) continue;
     if (another && sourceId && id === sourceId) continue;
     const types = typeLineOf(perm);
-    if (wantType === 'creature' && !/\bcreature\b/.test(types)) continue;
+    if (/\bface-down\b/.test(needle) && !perm?.faceDown) continue;
+    if (wantType === 'creature' && !/\bcreature\b/.test(types) && !perm?.faceDown) continue;
     if (wantType === 'land' && !/\bland\b/.test(types)) continue;
     const ctrl = controllerOf(perm);
     if (youControl && ctrl !== controller) continue;
@@ -158,10 +168,26 @@ function buildTargetPrompt(
   }
 
   if (options.length === 0) return null;
-  const count = requestedCount(needle);
+  const forEachOpponent = /\bfor each opponent\b/.test(needle);
+  const opponentIds = forEachOpponent
+    ? Array.from(new Set(options.map((option) => {
+      const permanent = ((state?.battlefield || []) as any[]).find((perm: any) => String(perm?.id || '') === option.id);
+      return String(permanent?.controller || permanent?.controllerId || '').trim();
+    }).filter((id) => id && id !== String(params.controller))))
+    : [];
+  const count = forEachOpponent ? Math.max(1, opponentIds.length) : requestedCount(needle);
   const optional = isUpTo(needle) || (step as any).optional === true;
   const minTargets = optional ? 0 : Math.min(count, options.length);
   const maxTargets = Math.max(minTargets, Math.min(count, options.length));
+  const targetsPerOpponent = forEachOpponent
+    ? Object.fromEntries(opponentIds.map((opponentId) => [
+      opponentId,
+      options.filter((option) => {
+        const permanent = ((state?.battlefield || []) as any[]).find((perm: any) => String(perm?.id || '') === option.id);
+        return String(permanent?.controller || permanent?.controllerId || '').trim() === opponentId;
+      }),
+    ]))
+    : undefined;
 
   return {
     type: ResolutionStepType.TARGET_SELECTION,
@@ -175,6 +201,12 @@ function buildTargetPrompt(
     minTargets,
     maxTargets,
     targetDescription,
+    ...(forEachOpponent ? {
+      perOpponent: true,
+      targetsPerOpponent,
+      minTargetsPerOpponent: optional ? 0 : 1,
+      maxTargetsPerOpponent: 1,
+    } : {}),
     oracleIrChoiceStepJson: JSON.stringify([step]),
     oracleIrControllerId: params.controller,
     oracleIrSourceId: params.sourceId,

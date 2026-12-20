@@ -499,10 +499,13 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
     const youDo =
       (ctx as any)?.youDoChoice ??
       (ctx.selectorContext as any)?.youDoChoice ??
-      (ctx as any)?.youDo;
+      (ctx as any)?.youDo ??
+      (lastActionOutcome?.kind === 'applied' && lastActionOutcome.stepKind === 'reveal_hand' ? true : undefined);
     if (youDo !== true) return false;
     const guessCorrect = (ctx as { readonly lastGuessCorrect?: boolean }).lastGuessCorrect;
-    return typeof guessCorrect === 'boolean' ? !guessCorrect : false;
+    if (typeof guessCorrect === 'boolean') return !guessCorrect;
+    const guessedWrong = (nextState as { readonly opponentGuessedWrong?: boolean }).opponentGuessedWrong;
+    return typeof guessedWrong === 'boolean' ? guessedWrong : false;
   }
 
   if (normalizedRaw === 'you control that creature' || normalizedRaw === 'you control that permanent') {
@@ -595,7 +598,13 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
     normalizedRaw === "this creature's sneak cost was paid" ||
     normalizedRaw === "this permanent's sneak cost was paid" ||
     normalizedRaw === 'its sneak cost was paid' ||
-    normalizedRaw === 'his sneak cost was paid'
+    normalizedRaw === 'his sneak cost was paid' ||
+    normalizedRaw === 'her sneak cost was paid' ||
+    normalizedRaw === 'his sneak cost was paid this turn' ||
+    normalizedRaw === 'her sneak cost was paid this turn' ||
+    normalizedRaw === 'its sneak cost was paid this turn' ||
+    normalizedRaw === "this creature's sneak cost was paid this turn" ||
+    normalizedRaw === "this permanent's sneak cost was paid this turn"
   ) {
     const battlefield = getProcessedBattlefield(nextState);
     const sourceRef = getContextSourceObject(ctx, (idRaw: string) =>
@@ -605,7 +614,12 @@ export function tryEvaluateConditionalCreaturesDiedThisTurn(
     return Boolean(
       (sourceRef as any)?.sneakCostPaid ??
         (sourceRef as any)?.paidSneakCost ??
-        (sourceRef as any)?.alternateCostKind === 'sneak'
+        (sourceRef as any)?.sneakCostWasPaid ??
+        (sourceRef as any)?.sneakPaid ??
+        (sourceRef as any)?.castWithSneak ??
+        ((sourceRef as any)?.alternateCostKind === 'sneak' || (sourceRef as any)?.alternateCostId === 'sneak'
+          ? true
+          : undefined)
     );
   }
 

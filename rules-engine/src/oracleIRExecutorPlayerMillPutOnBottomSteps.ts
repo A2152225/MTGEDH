@@ -17,7 +17,7 @@ import {
   resolvePlayers,
   resolveUnknownMillUntilAmountForPlayer,
 } from './oracleIRExecutorPlayerUtils';
-import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
+import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import { snapshotObjectAtZone } from './oracleIRSnapshotFactory';
 import type { RuntimeObjectSnapshot } from './oracleIRTransitionTypes';
@@ -60,21 +60,29 @@ export function applyPutOnBottomStep(
       };
     }
 
-    const library = Array.isArray(player.library) ? [...player.library] : [];
+    const library = readPlayerZoneCards(nextState, playerId, player, 'library');
     const handIds = new Set(
-      (Array.isArray(player.hand) ? player.hand : [])
+      readPlayerZoneCards(nextState, playerId, player, 'hand')
         .map((card: any) => String(card?.id || '').trim())
         .filter(Boolean)
     );
     let restCards: any[] = [];
+    const restSelector = whatText === 'the rest'
+      || whatText === 'the rest of the cards'
+      || whatText === 'all cards revealed this way';
 
-    if (whatText === 'the rest' || whatText === 'the rest of the cards') {
-      const movedCards = Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [];
-      const movedIds = new Set(movedCards.map((card: any) => String(card?.id || '').trim()).filter(Boolean));
-      if (movedIds.size > 0) {
+    if (restSelector) {
+      const pool = [
+        ...(Array.isArray(ctx.lastLookedCards) ? ctx.lastLookedCards : []),
+        ...(Array.isArray(ctx.lastRevealedCards) ? ctx.lastRevealedCards : []),
+        ...(Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []),
+        ...(Array.isArray(ctx.lastExiledCards) ? ctx.lastExiledCards : []),
+      ];
+      const poolIds = new Set(pool.map((card: any) => String(card?.id || '').trim()).filter(Boolean));
+      if (poolIds.size > 0) {
         restCards = library.filter((card: any) => {
           const cardId = String(card?.id || '').trim();
-          return movedIds.has(cardId) && !handIds.has(cardId);
+          return poolIds.has(cardId) && !handIds.has(cardId);
         });
       } else {
         restCards = library.slice(0, Math.max(0, library.length - handIds.size));
@@ -87,16 +95,20 @@ export function applyPutOnBottomStep(
       };
     }
 
-    const remainingLibrary = library.filter((card: any) => !restCards.includes(card));
+    const restIds = new Set(restCards.map((card: any) => String(card?.id || '').trim()).filter(Boolean));
+    const remainingLibrary = library.filter((card: any) => !restIds.has(String(card?.id || '').trim()));
     const orderedRest = step.order === 'random' ? shuffleArray(restCards) : restCards;
+    const nextLibrary = [...remainingLibrary, ...orderedRest];
     const updatedPlayers = nextState.players.map(entry => {
       if (entry.id !== playerId) return entry;
       return {
         ...(entry as any),
-        library: [...remainingLibrary, ...orderedRest],
+        library: nextLibrary,
       } as any;
     });
     nextState = { ...nextState, players: updatedPlayers as any };
+    const writtenPlayer = (nextState.players || []).find((entry) => entry.id === playerId);
+    if (writtenPlayer) writePlayerZoneCards(nextState, playerId, writtenPlayer, 'library', nextLibrary);
     log.push(`${playerId} put ${orderedRest.length} card(s) on the bottom of their library`);
   }
 

@@ -381,7 +381,36 @@ function stackItemMatchesCounterTargetKind(
   if (type !== 'spell') return false;
   if (targetKind === 'ability') return false;
   if (step && !stackSpellMatchesCounterAdjectives(stackItem, step)) return false;
+  if (step && !stackSpellMatchesManaValueLimit(stackItem, step)) return false;
   return spellCanBeCountered(state, stackItem, ctx);
+}
+
+function stackSpellManaValue(stackItem: any): number | null {
+  const card = (stackItem as any)?.card || stackItem;
+  const raw =
+    card?.manaValue ??
+    card?.mana_value ??
+    card?.cmc ??
+    stackItem?.manaValue ??
+    stackItem?.mana_value ??
+    stackItem?.cmc;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+function stackSpellMatchesManaValueLimit(
+  stackItem: any,
+  step: Extract<OracleEffectStep, { kind: 'counter_spell' }>,
+): boolean {
+  const text = `${counterSpellStepTargetText(step)} ${String(step.raw || '')}`.toLowerCase();
+  const atMost = text.match(/\bmana value (\d+) or less\b/);
+  const atLeast = text.match(/\bmana value (\d+) or greater\b/);
+  if (!atMost && !atLeast) return true;
+  const manaValue = stackSpellManaValue(stackItem);
+  if (manaValue == null) return false;
+  if (atMost && manaValue > Number(atMost[1])) return false;
+  if (atLeast && manaValue < Number(atLeast[1])) return false;
+  return true;
 }
 
 function readCounterSpellStackItems(state: GameState): any[] {
@@ -441,7 +470,8 @@ export function applyCounterSpellStep(
   const targetKind = inferCounterStackTargetKind(step);
   const combined = counterSpellStepCombinedText(step);
   const eachOpponentStack = /\beach\s+spell and ability your opponents control\b/i.test(combined)
-    || /\bfor each spell and ability your opponents control\b/i.test(combined);
+    || /\bfor each spell and ability your opponents control\b/i.test(combined)
+    || (/\ball spells your opponents control\b/i.test(combined) && /\ball abilities your opponents control\b/i.test(combined));
   const eachSpellYouDontControl = /\beach\s+spell\s+you\s+(?:don't|do\s+not)\s+control\b/i.test(combined);
   const bulkAllOtherSpells = /\ball other spells\b/i.test(combined);
   const bulkAllAbilities = /\bcounter all abilities\b/i.test(combined)
@@ -531,11 +561,11 @@ export function applyCounterSpellStep(
         /^(?:counter\s+)?(?:that spell|it)$/i.test(
           String((step as any)?.target?.text || '').trim(),
         ) || /^(?:instead\s+)?counter that spell(?:\s+instead)?$/i.test(String(step.raw || '').trim());
-      if (thatSpell) {
+      if (thatSpell || directTargetId) {
         return {
           applied: true,
           state,
-          log: [`No ${targetLabel} left on the stack to counter`],
+          log: [`No legal ${targetLabel} left on the stack to counter`],
           lastMovedCards: [],
         };
       }

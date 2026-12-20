@@ -13,6 +13,7 @@ import {
   resolveOracleQuantityForPlayer,
   type ResolveOracleQuantityOptions,
 } from './oracleIRExecutorResolveQuantity';
+import { resolveHandDifferenceDrawAmount } from './oracleIRExecutorPlayerDrawHandDifference';
 import { omitBridgedStepCarryOver } from './oracleIRStepLedgerRuntime';
 import {
   buildDiscardEffectReplayMutationsFromCards,
@@ -95,6 +96,8 @@ export function resolveStepAmountForPlayer(
     const perPlayer = Number(ctx.lastMovedCountByPlayer?.[targetPlayerId]);
     if (Number.isFinite(perPlayer)) return Math.max(0, perPlayer);
   }
+  const handDifference = resolveHandDifferenceDrawAmount(state, amount, targetPlayerId);
+  if (handDifference !== null) return handDifference;
   const resolved = targetPlayerId
     ? resolveOracleQuantityForPlayer(state, controllerId, amount, ctx, targetPlayerId, options)
     : resolveOracleQuantity(state, controllerId, amount, ctx, options);

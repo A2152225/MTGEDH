@@ -128,7 +128,9 @@ export function applyScheduleDelayedTriggerStep(
           ? DelayedTriggerTiming.YOUR_NEXT_UPKEEP
           : step.timing === 'next_end_of_combat'
             ? DelayedTriggerTiming.END_OF_COMBAT
-            : DelayedTriggerTiming.NEXT_END_STEP;
+            : step.timing === 'their_next_draw_step'
+              ? DelayedTriggerTiming.THEIR_NEXT_DRAW_STEP
+              : DelayedTriggerTiming.NEXT_END_STEP;
 
   const delayedTrigger = createDelayedTrigger(
     String(ctx.sourceId || ctx.sourceName || 'oracle-ir'),
@@ -147,9 +149,10 @@ export function applyScheduleDelayedTriggerStep(
         targetPlayerId,
         targetOpponentId,
       },
-      effectData: lastAntecedentBattlefieldPermanentIds.length > 0
-        ? { lastAntecedentBattlefieldPermanentIds }
-        : undefined,
+      effectData: {
+        ...(lastAntecedentBattlefieldPermanentIds.length > 0 ? { lastAntecedentBattlefieldPermanentIds } : {}),
+        ...(Array.isArray(step.steps) && step.steps.length > 0 ? { steps: step.steps } : {}),
+      },
     }
   );
 

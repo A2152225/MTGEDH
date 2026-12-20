@@ -647,5 +647,15 @@ export function collectBatch111DamageAdjustments(
       });
     }
   }
+  for (const stamp of Array.isArray(state?.lastingEffects) ? state.lastingEffects : []) {
+    if (String(stamp?.type || '') !== 'damageBecomesIfAtLeast') continue;
+    effects.push({
+      type: 'cap_if_at_least',
+      value: Number(stamp?.becomes ?? 2),
+      threshold: Number(stamp?.atLeast ?? 1),
+      source: String(stamp?.source || 'This-turn damage replacement'),
+      controllerId: stamp?.controllerId,
+    });
+  }
   return effects;
 }

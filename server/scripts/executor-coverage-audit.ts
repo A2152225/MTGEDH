@@ -427,6 +427,57 @@ export function enrichAuditStateAndContextForCopySteps(
   return { state: nextState, ctx: nextCtx };
 }
 
+function auditCounterSpellFixtureColors(counterQual: string): string[] {
+  if (/\bcolorless\b/.test(counterQual)) return [];
+  if (/\bmulticolou?red\b/.test(counterQual)) return ['W', 'U'];
+  if (/\bnon-?blue\b/.test(counterQual)) return ['R'];
+  const named: Array<[RegExp, string]> = [
+    [/\bwhite\b/, 'W'],
+    [/\bblue\b/, 'U'],
+    [/\bblack\b/, 'B'],
+    [/\bred\b/, 'R'],
+    [/\bgreen\b/, 'G'],
+  ];
+  const found = named.find(([pattern]) => pattern.test(counterQual));
+  if (found) return [found[1]];
+  return ['U'];
+}
+
+function auditCounterSpellFixtureManaCost(colors: readonly string[]): string {
+  if (colors.length === 0) return '{2}';
+  if (colors.length >= 2) return colors.map((color) => `{${color}}`).join('');
+  return `{1}{${colors[0]}}`;
+}
+
+function auditCounterSpellFixtureCard(text: string): {
+  typeLine: string;
+  creature: boolean;
+  colors: string[];
+} {
+  const lower = String(text || '').toLowerCase();
+  const counterQual = String((lower.match(/\bcounter target\b([\s\S]{0,96}?)\bspell\b/) || [])[1] || '');
+  const creature = /\bcreature\b/.test(counterQual) && !/\bnoncreature\b/.test(counterQual);
+  const colors = auditCounterSpellFixtureColors(counterQual);
+  if (creature) return { typeLine: 'Creature — Audit', creature: true, colors };
+  if (/\benchantment\b/.test(counterQual) || /\baura\b/.test(counterQual)) {
+    return { typeLine: /\baura\b/.test(counterQual) ? 'Enchantment — Aura' : 'Enchantment', creature: false, colors };
+  }
+  if (/\bartifact\b/.test(counterQual)) return { typeLine: 'Artifact', creature: false, colors };
+  if (/\bplaneswalker\b/.test(counterQual)) return { typeLine: 'Planeswalker', creature: false, colors };
+  if (/\bspirit\b/.test(counterQual)) return { typeLine: 'Creature — Spirit', creature: true, colors };
+  if (/\barcane\b/.test(counterQual)) return { typeLine: 'Instant — Arcane', creature: false, colors };
+  if (/\bsorcery\b/.test(counterQual) && !/\binstant\b/.test(counterQual)) return { typeLine: 'Sorcery', creature: false, colors };
+  return { typeLine: 'Instant', creature: false, colors };
+}
+
+function auditCounterSpellFixtureManaValue(text: string): number {
+  const atLeast = String(text || '').match(/\bmana value (\d+) or greater\b/);
+  if (atLeast) return Number(atLeast[1]);
+  const atMost = String(text || '').match(/\bmana value (\d+) or less\b/);
+  if (atMost) return Number(atMost[1]);
+  return 2;
+}
+
 export function enrichAuditStateAndContextForTargets(
   steps: readonly OracleEffectStep[],
   state: GameState,
@@ -547,8 +598,8 @@ export function enrichAuditStateAndContextForTargets(
       },
     } as typeof nextCtx;
   }
-  if (/counter target (?:creature )?spell/.test(oracleTextLower)) {
-    const counterTargetsCreatureSpell = /counter target creature spell/.test(oracleTextLower);
+  if (/\bcounter target\b[\s\S]{0,96}\bspell\b/.test(oracleTextLower)) {
+    const counterFixture = auditCounterSpellFixtureCard(oracleTextLower);
     nextState = {
       ...nextState,
       stack: [
@@ -560,11 +611,12 @@ export function enrichAuditStateAndContextForTargets(
           card: {
             id: 'stack-card-1',
             name: 'Counterable Spell',
-            type_line: counterTargetsCreatureSpell ? 'Creature — Audit' : 'Instant',
-            ...(counterTargetsCreatureSpell ? { power: '3', toughness: '3' } : {}),
-            colors: ['U'],
-            cmc: 2,
-            mana_cost: '{1}{U}',
+            type_line: counterFixture.typeLine,
+            ...(counterFixture.creature ? { power: '3', toughness: '3' } : {}),
+            colors: counterFixture.colors,
+            cmc: auditCounterSpellFixtureManaValue(oracleTextLower),
+            manaValue: auditCounterSpellFixtureManaValue(oracleTextLower),
+            mana_cost: auditCounterSpellFixtureManaCost(counterFixture.colors),
           },
         },
         ...(((nextState as any).stack || []) as any[]).filter(
@@ -17072,7 +17124,7 @@ export function enrichAuditStateAndContextForTargets(
       return true;
     }
     if (step.kind === 'player_choice' && /choose exactly two creatures you control/.test(raw)) return true;
-    if (step.kind === 'counter_spell' && /counter target spell/.test(raw)) return true;
+    if (step.kind === 'counter_spell' && /\bcounter target\b/.test(raw) && /\bspell\b/.test(raw)) return true;
     if (step.kind === 'conditional' && /countered this way.*library/.test(raw)) return true;
     if (step.kind === 'move_zone' && /put it on top of its owner/.test(raw)) return true;
     if (step.kind === 'remove_counter' && /remove a -1\/-1 counter from target creature/.test(raw)) return true;
@@ -17086,6 +17138,9 @@ export function enrichAuditStateAndContextForTargets(
   });
   if (needsBatch396GeneralFixtures) {
     const sourceId = String(nextCtx.sourceId || 'bf-source').trim();
+    const counterFixture = auditCounterSpellFixtureCard(
+      steps.map((step) => String(step.raw || '')).join(' '),
+    );
     const needsSpryChosenCreatures = stepsMatchPredicate(steps, (step) =>
       step.kind === 'player_choice' && /choose exactly two creatures you control/.test(String(step.raw || ''))
     );
@@ -17150,12 +17205,14 @@ export function enrichAuditStateAndContextForTargets(
           name: 'Audit Counter Target',
           controller: 'p2',
           owner: 'p2',
-          type_line: 'Instant',
+          type_line: counterFixture.typeLine,
           cmc: 2,
           card: {
             id: 'stack-audit396-lapse-card',
             name: 'Audit Counter Target',
-            type_line: 'Instant',
+            type_line: counterFixture.typeLine,
+            ...(counterFixture.creature ? { power: '3', toughness: '3' } : {}),
+            colors: counterFixture.colors,
             cmc: 2,
             owner: 'p2',
           },

@@ -39,6 +39,8 @@ export {
 // Phase 4 leftover choice families: each-player choose-then-destroy-rest,
 // secret opponent damage matrix, mill-from-among may-cast.
 export { queueChoiceFamilyPromptsFromOracleIRResult } from "./oracleIrServerChoiceFamilyPrompts.js";
+// Action-like residual prompts: each-player may-put, each-opponent may-sacrifice, opponent choices.
+export { queueActionLikeResidualPromptsFromOracleIRResult } from "./oracleIrServerActionLikeResidualPrompts.js";
 // Divine/Prisoner APNAP + secret OPTION_CHOICE queues (extracted from special-case).
 export {
   queueEachPlayerChooseThenDestroyRestPrompts,
@@ -175,17 +177,20 @@ export {
 
 // applyOracleIRStepsOnServer plus the sacrifice trampoline it uses.
 export { applyOracleIRStepsOnServer } from "./oracleIrServerApplyOnServer.js";
+// After-apply replay diffs for counters, patches, life, player counters, mana pool.
+export { persistOracleIrApplyReplayDiffs } from "./oracleIrServerApplyReplayDiffPersist.js";
 export { bindQueueSacrificeChoicePromptsFromOracleIRResult } from "./oracleIrServerApplyDeps.js";
 
 // Sacrifice prompts, unless-pay/discard resume, remaining-step resume, choice apply.
 export {
   extractOracleIrSelectionIds,
-  maybeApplyOracleIrChoiceStepFromResolution,
   resumeOracleIRRemainingStepsFromResolution,
   resumeOracleIRStepWithChoiceFromResolution,
   resumeOracleIRUnlessDiscardsFromResolution,
   resumeOracleIRUnlessPayFromResolution,
 } from "./oracleIrServerResumeAndChoiceApply.js";
+// Choice-step apply from a resolution prompt answer.
+export { maybeApplyOracleIrChoiceStepFromResolution } from "./oracleIrServerMaybeApplyChoiceStep.js";
 
 // Any-player-may payment parse/queue/resume.
 export {

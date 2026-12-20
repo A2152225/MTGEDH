@@ -419,6 +419,13 @@ export function extractModalModesForSpellCast(
         if (step?.kind === 'choose_mode' && /\bfaces a villainous choice\b/i.test(String((step as { raw?: string }).raw || ''))) {
           continue;
         }
+        // "An opponent chooses one" is a resolution choice, not a caster Choose-one.
+        if (step?.kind === 'choose_mode' && (
+          (step as { who?: string }).who === 'an_opponent'
+          || /\ban opponent chooses one\b/i.test(String((step as { raw?: string }).raw || ''))
+        )) {
+          continue;
+        }
         if (step?.kind === 'choose_mode') {
           chooseModeStep = step as typeof chooseModeStep;
           break;
@@ -432,6 +439,9 @@ export function extractModalModesForSpellCast(
       return legacy;
     }
     if (/\bfaces a villainous choice\b/i.test(oracleText) && !legacy) {
+      return undefined;
+    }
+    if (/\ban opponent chooses one\b/i.test(oracleText) && !legacy) {
       return undefined;
     }
 

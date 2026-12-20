@@ -20,17 +20,13 @@ import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager } from '../../resolution/index.js';
 import { debug } from '../../../utils/debug.js';
 import {
-  persistCounterDiffsFromOracleIR,
-  persistDamageShieldDiff,
-  persistLifeDiffsFromOracleIR,
-  persistOracleIrReplayMutationsFromExecution,
-  persistPlayerCounterDiffsFromOracleIR,
-  persistTemporaryEtbWindowsFromOracleIR,
   snapshotDamageShields,
   snapshotPlayerCounterTotals,
   snapshotPlayerLifeTotals,
+  snapshotPlayerManaPools,
 } from '../../effects/effectProgramReplayMutationPersistence.js';
-import { persistBattlefieldPermanentPatchesFromOracleIR, snapshotBattlefieldPermanentReplayPatches } from '../../effects/battlefieldPermanentReplayPersistence.js';
+import { snapshotBattlefieldPermanentReplayPatches } from '../../effects/battlefieldPermanentReplayPersistence.js';
+import { persistOracleIrApplyReplayDiffs } from './oracleIrServerApplyReplayDiffPersist.js';
 import { queueTopLibraryChoicePromptsFromOracleIRResult } from '../oracleIrServerScrySurveilPromptUtils.js';
 import { queueBlightChoicePromptsFromOracleIRResult } from '../oracleIrServerBlightPromptUtils.js';
 import { isOracleIrTriggerPrimaryEnabled } from '../oracleIrTriggerExecution.js';
@@ -125,6 +121,9 @@ import {
   syncNextSpellCostReductionFromOracleIRResult,
 } from './oracleIrServerPendingContinuationAndCostReduction.js';
 import { queueUnlessPayChoicePromptsFromOracleIRResult } from './oracleIrServerUnlessPayChoicePrompts.js';
+import { queueUnlessSacrificeChoicePromptsFromOracleIRResult } from './oracleIrServerUnlessSacrificeChoicePrompts.js';
+import { queueRepeatProcessChoicePromptsFromOracleIRResult } from './oracleIrServerRepeatProcessChoicePrompts.js';
+import { snapshotDelayedTriggerIds } from '../oracleIrDelayedTriggerReplayPersistence.js';
 import {
   queueAddManaChoicePromptsFromOracleIRResult,
   queueAddCounterTargetSelectionPromptsFromOracleIRResult,
@@ -195,9 +194,11 @@ export function applyOracleIRStepsOnServer(
   const exileBefore = snapshotExileCardIds(state);
   const controllersBefore = snapshotBattlefieldControllers(state);
   const countersBefore = snapshotBattlefieldCounters(state);
+  const delayedTriggerIdsBefore = snapshotDelayedTriggerIds(state);
   const lifeBefore = snapshotPlayerLifeTotals(state);
   const shieldsBefore = snapshotDamageShields(state);
   const playerCountersBefore = snapshotPlayerCounterTotals(state);
+  const manaBefore = snapshotPlayerManaPools(state);
   const permanentPatchesBefore = snapshotBattlefieldPermanentReplayPatches(state);
   const triggerEmissionBefore = snapshotBattlefieldForTriggerEmission(state);
   const stackBeforeCounter = Array.isArray((state as any).stack)
@@ -446,6 +447,19 @@ export function applyOracleIRStepsOnServer(
     sourceId: String(irCtx.sourceId || '').trim() || undefined,
     irCtx,
     triggerItem: resolutionTriggerItem,
+  });
+  queueUnlessSacrificeChoicePromptsFromOracleIRResult(ctx, state, result, {
+    controller,
+    sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
+    sourceId: String(irCtx.sourceId || '').trim() || undefined,
+    irCtx,
+  });
+  queueRepeatProcessChoicePromptsFromOracleIRResult(ctx, state, result, {
+    controller,
+    sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
+    sourceId: String(irCtx.sourceId || '').trim() || undefined,
+    irCtx,
+    steps,
   });
   queueDiscardChoicePromptsFromOracleIRResult(ctx, state, result, {
     controller,
@@ -821,31 +835,19 @@ export function applyOracleIRStepsOnServer(
     irCtx,
     params,
   );
-  if (!(ctx as any).isReplaying) {
-    const counterBridge = {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
-      ...(params?.compoundResume ? { compoundResume: true } : {}),
-    };
-    persistCounterDiffsFromOracleIR(ctx, countersBefore, state, counterBridge, { result, mode: 'exclude' });
-    const mutationBridge = { ...counterBridge, sourceName: String(irCtx.sourceName || '').trim() || undefined };
-    persistBattlefieldPermanentPatchesFromOracleIR(ctx, permanentPatchesBefore, state, mutationBridge);
-    persistOracleIrReplayMutationsFromExecution(ctx, result, mutationBridge);
-    persistDamageShieldDiff(ctx, shieldsBefore, state, mutationBridge);
-    // Counters on tokens this pass created go after their createToken events.
-    persistCounterDiffsFromOracleIR(ctx, countersBefore, state, counterBridge, { result, mode: 'only' });
-    persistLifeDiffsFromOracleIR(ctx, lifeBefore, state, result, {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || undefined,
-    });
-    persistPlayerCounterDiffsFromOracleIR(ctx, playerCountersBefore, state, {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || undefined,
-    });
-    persistTemporaryEtbWindowsFromOracleIR(ctx, result, state, {
-      sourceId: String(irCtx.sourceId || '').trim() || undefined,
-      sourceName: String(irCtx.sourceName || '').trim() || undefined,
-    });
-  }
+  persistOracleIrApplyReplayDiffs(
+    ctx,
+    state,
+    result,
+    irCtx,
+    params,
+    countersBefore,
+    permanentPatchesBefore,
+    shieldsBefore,
+    lifeBefore,
+    playerCountersBefore,
+    manaBefore,
+    delayedTriggerIdsBefore,
+  );
   return result;
 }

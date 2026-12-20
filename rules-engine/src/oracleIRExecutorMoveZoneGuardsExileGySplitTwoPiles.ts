@@ -14,6 +14,7 @@ import {
   resolveUncastExiledThisWayCardIds,
   exileOneMatchingCardFromEachPlayersGraveyard,
   putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield,
+  putOneMatchingCardFromEachPlayersGraveyardOntoBattlefield,
   putAllMatchingCriteriaFromGraveyardOntoBattlefield,
   moveUnplayedExileCardsToGraveyard,
   cardMatchesMoveZoneSingleTargetCriteria,
@@ -705,7 +706,10 @@ export function tryApplyMoveZoneGuardsFromExileGySplitTwoPiles(args: MoveZoneGua
   }
 
   if (parsedSingleCardFromEachPlayersGy && step.to === 'battlefield') {
-    const result = putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield(
+    const putOne = parsedSingleCardFromEachPlayersGy.graveyardOwner === 'opponent'
+      ? putOneMatchingCardFromEachOpponentsGraveyardOntoBattlefield
+      : putOneMatchingCardFromEachPlayersGraveyardOntoBattlefield;
+    const result = putOne(
       nextState,
       controllerId,
       parsedSingleCardFromEachPlayersGy,

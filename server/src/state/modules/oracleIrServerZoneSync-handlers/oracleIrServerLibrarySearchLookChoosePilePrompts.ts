@@ -114,7 +114,23 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
     if (!step) continue;
 
     if (step.kind === 'look_choose_from_top') {
-      const built = buildLookChooseFromTopSelectionOptions(state, step, params.irCtx);
+      let built = buildLookChooseFromTopSelectionOptions(state, step, params.irCtx);
+      if (!built) {
+        const answeredBag = (state as any)?.oracleIrLookChooseAnsweredPlayers;
+        const answerKey = `${String(params.sourceId || params.sourceName || '').trim()}:${String((step as any).raw || '').trim()}`;
+        const answered = new Set(
+          (Array.isArray(answeredBag?.[answerKey]) ? answeredBag[answerKey] : [])
+            .map((id: unknown) => String(id || '').trim())
+            .filter(Boolean),
+        );
+        for (const playerId of resolvePlayers(state, (step as any).who || { kind: 'you' }, params.irCtx)) {
+          if (answered.has(String(playerId))) continue;
+          const playerBuilt = buildLookChooseFromTopSelectionOptions(state, step, params.irCtx, undefined, playerId);
+          if (!playerBuilt || playerBuilt.selectableCardIds.length === 0) continue;
+          built = playerBuilt;
+          break;
+        }
+      }
       if (!built || built.availableCards.length === 0) continue;
 
       const queueKey = `look_choose:${String((step as any).raw || '')}:${built.playerId}`;
@@ -127,13 +143,20 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
       const stepRaw = String((step as any).raw || '');
       const isRevealUntil = (step as any).amount?.kind === 'reference_amount';
       const remainderIsGraveyard = String((step as any).nonMatchRest || '') === 'graveyard';
+      const remainderIsHand = String((step as any).nonMatchRest || '') === 'hand';
       const destinationFaceDown = built.destination === 'exile' && /face down/i.test(stepRaw);
       const grantPlayableFromExileToController = built.destination === 'exile'
         && /you may play the exiled card/i.test(stepRaw);
       const grantPlayableFromExileSpendManaAsThoughAnyType = grantPlayableFromExileToController
         && /mana as though it were mana of any/i.test(stepRaw);
       const libraryOwnerId = built.playerId;
-      const chooserId = params.controller;
+      const chooserSelector = (step as { chooser?: { kind?: string } }).chooser;
+      const chooserIds = chooserSelector
+        ? resolvePlayers(state, chooserSelector as any, params.irCtx)
+        : [];
+      const whoKind = String((step as { who?: { kind?: string } }).who?.kind || '');
+      const chooserId = chooserIds[0]
+        || ((whoKind === 'each_player' || whoKind === 'each_opponent') ? built.playerId : params.controller);
       const attachSelectedEquipmentToPermanentId = built.destination === 'battlefield'
         && /attached to that creature/i.test(stepRaw)
         ? String(
@@ -166,9 +189,9 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
             : 'hand',
         reveal: Boolean((step as any).reveal),
         shuffleAfter: false,
-        remainderDestination: remainderIsGraveyard ? 'graveyard' : 'bottom',
-        remainderRandomOrder: remainderIsGraveyard ? false : built.restOrder !== 'any',
-        remainderPlayerChoosesOrder: !remainderIsGraveyard && built.restOrder === 'any',
+        remainderDestination: remainderIsGraveyard ? 'graveyard' : remainderIsHand ? 'hand' : 'bottom',
+        remainderRandomOrder: remainderIsGraveyard || remainderIsHand ? false : built.restOrder !== 'any',
+        remainderPlayerChoosesOrder: !remainderIsGraveyard && !remainderIsHand && built.restOrder === 'any',
         destinationFaceDown,
         ...(grantPlayableFromExileToController
           ? {
@@ -478,7 +501,7 @@ export function queueSearchLibraryChoicePromptsFromOracleIRResult(
 
 function parseChoosePileRevealCount(raw: string): number {
   const match = String(raw || '').match(
-    /reveal\s+the\s+top\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+cards?/i,
+    /(?:reveal|looks at|look at)\s+the\s+top\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+cards?/i,
   );
   if (!match) return 3;
   const token = String(match[1] || '').toLowerCase();
@@ -630,6 +653,49 @@ export function queueChoosePileChoicePromptsFromOracleIRResult(
         result,
         params,
       );
+      const controllerSplits = String((step as any).chooser?.kind || '') === 'you';
+      if (controllerSplits) {
+        const pileChooser = opponents[0] || params.controller;
+        if (opponents.length > 1) {
+          ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+            type: ResolutionStepType.OPTION_CHOICE,
+            playerId: params.controller,
+            description: `${sourceName}: Choose an opponent to choose a pile`,
+            mandatory: (step as any).optional !== true,
+            sourceId,
+            sourceName,
+            options: opponents.map((opponentId) => ({ id: opponentId, label: opponentId })),
+            minSelections: 1,
+            maxSelections: 1,
+            choosePlayerForTwoPileSplitChoice: true,
+            choosePlayerForTwoPileSplitController: params.controller,
+            choosePlayerForTwoPileSplitSourceName: sourceName,
+            choosePlayerForTwoPileSplitDescription: `${sourceName}: Separate the revealed cards into two piles`,
+            choosePlayerForTwoPileSplitSplitterPlayerId: params.controller,
+            choosePlayerForTwoPileSplitItems: revealed.map((card) => ({
+              id: card.id,
+              label: card.name || card.id,
+              description: card.type_line,
+              imageUrl: card.image_uris?.normal || card.image_uris?.small,
+            })),
+            choosePlayerForTwoPileSplitMinPerPile: 0,
+            ...splitMetadata,
+            choosePileFromSplitChooserPlayerId: undefined,
+          } as any, result, params) as any);
+          continue;
+        }
+        ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+          type: ResolutionStepType.TWO_PILE_SPLIT,
+          playerId: params.controller,
+          description: `${sourceName}: Separate the revealed cards into two piles`,
+          mandatory: (step as any).optional !== true,
+          sourceId,
+          sourceName,
+          ...splitMetadata,
+          choosePileFromSplitChooserPlayerId: pileChooser,
+        } as any, result, params) as any);
+        continue;
+      }
 
       if (opponents.length === 0) {
         const zones = state.zones?.[params.controller] || {};

@@ -245,6 +245,10 @@ export function tryApplyCompoundOrDividedDamage<R extends SplitApplyResult>(
   const split = tryApplyChosenTargetSplitDamage(state, step, ctx, apply);
   if (split) return split;
   const targetText = String((step.target as any).text || '').trim();
+  // These phrases keep both recipients in one step: the second half names the chosen
+  // planeswalker's controller, or each half is gated on mana spent to cast the spell.
+  if (/that planeswalker's controller controls/i.test(targetText)) return null;
+  if (/\bif \{[wubrg]\} was spent to cast this spell\b/i.test(targetText)) return null;
   const match = targetText.match(COMPOUND_RECIPIENT_RE);
   if (!match) return null;
   const firstTarget = String(match[1] || '').trim();

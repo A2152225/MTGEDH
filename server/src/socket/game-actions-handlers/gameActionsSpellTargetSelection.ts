@@ -596,6 +596,7 @@ export function buildSpellTargetSelectionClauses(
   cardName: string,
   oracleText: string,
   xValue?: number,
+  alternateCostId?: string,
 ): Array<{
   clauseText: string;
   validTargetList: Array<{ id: string; kind: string; name: string; isOpponent?: boolean; controller?: string; imageUrl?: string; typeLine?: string; life?: number }>;
@@ -629,6 +630,7 @@ export function buildSpellTargetSelectionClauses(
       xValue,
       gameState: game.state,
       controllerId: String(playerId),
+      alternateCostId,
     });
     const minTargets = spellSpec && !preferParsedTargetReqs
       ? resolveTargetCount(spellSpec.minTargets, (spellSpec as any).minTargetsIsX === true, xValue)

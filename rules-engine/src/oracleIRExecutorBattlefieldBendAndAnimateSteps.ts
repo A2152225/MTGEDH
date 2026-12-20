@@ -557,6 +557,7 @@ export function applyAnimatePermanentStep(
     applied: true,
     state: { ...nextState, battlefield: processedBattlefield } as GameState,
     log: [`Animated ${targetIds.size} permanent(s)`],
+    lastMovedBattlefieldPermanentIds: Array.from(targetIds),
   };
 }
 

@@ -20,7 +20,7 @@ import {
   readOracleIrCompoundResumePersistFields,
   readOracleIrLedgerPersistFields,
 } from "../state/modules/oracleIrTransitionPipeline.js";
-import type { ResolutionStep, ResolutionStepResponse } from "../state/resolution/index.js";
+import { ResolutionQueueManager, type ResolutionStep, type ResolutionStepResponse } from "../state/resolution/index.js";
 import { debug, debugWarn } from "../utils/debug.js";
 import { broadcastGame } from "./util.js";
 import { cloneLibraryStateForEvent } from "./resolutionCloneQueuedPromptUtils.js";
@@ -347,7 +347,59 @@ export async function tryHandleLibrarySearchOracleIrChoiceResume(
 
       game.state = ctx.state;
       syncAllOracleIRPlayerZonesAfterResolution(ctx);
-      maybeResumeOracleIRStepsAfterResolution(ctx, step);
+      const stillWaitingForLookChoose = ((resumed as { automationGaps?: readonly { reasonCode?: string; stepKind?: string }[] }).automationGaps || [])
+        .some((gap) => gap.reasonCode === 'player_choice_required' && String(gap.stepKind || '') === 'look_choose_from_top');
+      if (stillWaitingForLookChoose) {
+        const resumeJson = String((step as any).oracleIrResumeStepsJson || '').trim();
+        if (resumeJson) {
+          for (const queued of ResolutionQueueManager.getQueue(gameId).steps as any[]) {
+            if (queued?.status === 'completed') continue;
+            if (String(queued?.oracleIrChoiceStepJson || '').includes('look_choose_from_top')
+              && !String(queued?.oracleIrResumeStepsJson || '').trim()) {
+              queued.oracleIrResumeStepsJson = resumeJson;
+            }
+          }
+        }
+      } else {
+        maybeResumeOracleIRStepsAfterResolution(ctx, step);
+      }
+      if ((searchStep as any).persistLibrarySearchResolve === true) {
+        const selectedIds = Array.isArray(selections)
+          ? selections.map((cardId) => String(cardId || '').trim()).filter(Boolean)
+          : [];
+        const cardMap = new Map(
+          [...availableCards, ...nonSelectableCards].map((card: any) => [String(card?.id || ''), card]),
+        );
+        const selectedCards = selectedIds.map((cardId) => cardMap.get(cardId)).filter(Boolean);
+        const libraryAfterSnapshot = cloneLibraryStateForEvent(
+          Array.isArray((game as any).libraries?.get(searchOwnerId))
+            ? (game as any).libraries.get(searchOwnerId)
+            : (((game.state as any).players || []).find((entry: any) => String(entry?.id || '') === searchOwnerId)?.library || []),
+        );
+        try {
+          appendEvent(gameId, game.seq ?? 0, 'librarySearchResolve', {
+            playerId: pid,
+            resolvedStepId: String((step as any).id || '').trim(),
+            searchOwnerId,
+            sourceId: String((step as any).sourceId || ''),
+            sourceName,
+            reason: String((searchStep as any).persistLibrarySearchResolveReason || ''),
+            abilityId: String((searchStep as any).persistLibrarySearchResolveAbilityId || ''),
+            selectedCardIds: selectedCards.map((card: any) => String(card?.id || '')).filter(Boolean),
+            selectedCards: selectedCards.map((card: any) => ({ ...card })),
+            destination,
+            entersTapped,
+            destinationFaceDown,
+            remainingLibraryIds: libraryAfterSnapshot
+              .map((card: any) => String(card?.id || '').trim())
+              .filter(Boolean),
+            ...(libraryAfterSnapshot.length > 0 ? { libraryAfter: libraryAfterSnapshot } : {}),
+            lifeLoss: Number(lifeLoss || 0),
+          });
+        } catch {
+          // Ignore persistence failures.
+        }
+      }
       if (typeof game.bumpSeq === 'function') {
         game.bumpSeq();
       }

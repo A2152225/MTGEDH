@@ -11,7 +11,7 @@ import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR-handlers/oracleIREffectStep';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolveSingleCreatureTargetId } from './oracleIRExecutorCreatureStepUtils';
-import { readCurrentPower } from './oracleIRExecutorCurrentPowerToughness';
+import { readCurrentPower, readCurrentToughness } from './oracleIRExecutorCurrentPowerToughness';
 import {
   addDamageToPermanentLikeCreatureFromSource,
   getExcessDamageToPermanent,
@@ -124,11 +124,73 @@ function resolveSourceCreatureId(
   return '';
 }
 
+function collectToughnessDuelIds(ctx: OracleIRExecutionContext): string[] {
+  const chosen = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+    ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const preferred = [
+    ...chosen,
+    String(ctx.targetCreatureId || '').trim(),
+    String(ctx.targetPermanentId || '').trim(),
+    String((ctx as { combatOpponentCreatureId?: unknown }).combatOpponentCreatureId || '').trim(),
+    String(ctx.selectorContext?.targetCreatureId || '').trim(),
+    String(ctx.selectorContext?.targetPermanentId || '').trim(),
+  ]
+    .map((id) => String(id || '').trim())
+    .filter(Boolean);
+  if (preferred.length >= 2) return [...new Set(preferred)];
+  return [...new Set([...preferred, ...collectFightEachOtherIds(ctx)])];
+}
+
+function tryApplyToughnessDuelDealDamageStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
+  ctx: OracleIRExecutionContext,
+): FightDealDamageResult | null {
+  const raw = normalizeRaw(step);
+  if (!/each of those creatures deals damage equal to its toughness to the other/.test(raw)) return null;
+
+  const fighters = collectToughnessDuelIds(ctx)
+    .map((id) => findCreature(state, id))
+    .filter((entry) => entry && isExecutorCreature(entry));
+  const unique = [...new Map(fighters.map((entry) => [String(entry?.id || ''), entry])).values()];
+  if (unique.length < 2) {
+    return {
+      applied: true,
+      state,
+      log: ['Toughness duel fizzled (fewer than two creatures)'],
+      count: 0,
+      excessDamageDealtThisWay: 0,
+      lastDamagedBattlefieldPermanentIds: [],
+    };
+  }
+  const first = unique[0];
+  const second = unique[1];
+  const firstId = String(first?.id || '').trim();
+  const secondId = String(second?.id || '').trim();
+  const firstToughness = Math.max(0, readCurrentToughness(state, first, ctx) ?? 0);
+  const secondToughness = Math.max(0, readCurrentToughness(state, second, ctx) ?? 0);
+  const damageById = new Map<string, { amount: number; sourceId: string }>();
+  addFightDamage(damageById, secondId, firstToughness, firstId);
+  addFightDamage(damageById, firstId, secondToughness, secondId);
+  const applied = applyDamageMap(state, damageById);
+  return {
+    applied: true,
+    state: applied.state,
+    log: [`${firstId} and ${secondId} dealt toughness damage to each other`],
+    count: applied.damageDealt,
+    excessDamageDealtThisWay: applied.excessDamageDealtThisWay,
+    lastDamagedBattlefieldPermanentIds: applied.damagedIds,
+  };
+}
+
 export function tryApplyFightDealDamageStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
   ctx: OracleIRExecutionContext,
 ): FightDealDamageResult | null {
+  const toughnessDuel = tryApplyToughnessDuelDealDamageStep(state, step, ctx);
+  if (toughnessDuel) return toughnessDuel;
   const raw = normalizeRaw(step);
   if (!isFightDealDamageClause(raw)) return null;
 

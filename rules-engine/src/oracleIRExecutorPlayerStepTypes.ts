@@ -25,6 +25,7 @@ export type StepApplyResult = {
   readonly lastMilledCards?: readonly any[];
   readonly committedSubjects?: readonly import('./oracleIRTransitionTypes').RuntimeObjectSnapshot[];
   readonly lastMovedCards?: readonly any[];
+  readonly lastLookedCards?: readonly any[];
   readonly lastRevealedCardCount?: number;
   readonly lastGrantedGraveyardCards?: readonly any[];
   readonly lastGrantedGraveyardPermissionIds?: readonly string[];

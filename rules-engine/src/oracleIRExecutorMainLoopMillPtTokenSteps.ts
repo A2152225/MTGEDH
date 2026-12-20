@@ -5,6 +5,9 @@
 
 import type { OracleEffectStep } from './oracleIR';
 import { applyAssimilateAfterMoveZone } from './oracleIRExecutorAssimilateGainControl';
+import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
+import { tryApplyMindBombDiscardDamage } from './oracleIRExecutorMindBombDiscardDamage';
 import { settleNthFromTopLibraryPlacement } from './oracleIRExecutorMoveZoneNthFromTopSettle';
 import { withResolvedTokenCounterRider } from './oracleIRExecutorTokenEntersWithCountersRider';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
@@ -247,7 +250,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
 
   switch (step.kind) {
       case 'mill': {
-        const result = applyMillStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyMillStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           if (typeof appliedResult.lastRevealedCardCount === 'number') {
             lastRevealedCardCount = Math.max(0, Number(appliedResult.lastRevealedCardCount) || 0);
@@ -260,7 +263,8 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'modify_pt': {
-        const result = applyModifyPtStep(
+        const laterModify = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx);
+        const result = laterModify ?? applyModifyPtStep(
           nextState,
           step,
           currentCtx,
@@ -318,7 +322,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'discard': {
-        const result = applyDiscardStep(nextState, step, currentCtx);
+        const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyDiscardStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastDiscardedCardCount = Math.max(0, Number(appliedResult.lastDiscardedCardCount) || 0);
           lastGreatestDiscardedCardCount = Math.max(
@@ -431,7 +435,8 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'lose_life': {
-        const result = applyLoseLifeStep(
+        const laterLose = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx);
+        const result = laterLose ?? applyLoseLifeStep(
           nextState,
           step,
           currentCtx,
@@ -462,7 +467,8 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'add_player_counter': {
-        const result = applyAddPlayerCounterStep(
+        const laterCounters = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx);
+        const result = laterCounters ?? applyAddPlayerCounterStep(
           nextState,
           step,
           currentCtx,
@@ -506,7 +512,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'deal_damage': {
-        const result = applyDealDamageStep(nextState, step, currentCtx, {
+        const result = tryApplyMindBombDiscardDamage(nextState, step, currentCtx, { lastDiscardedCards }) ?? tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyDealDamageStep(nextState, step, currentCtx, {
           lastMovedCards,
           lastDiscardedCards,
           lastExiledCards,
@@ -521,17 +527,16 @@ export function tryApplyMainLoopMillPtTokenSteps(
                 .map((id: unknown) => String(id || '').trim())
                 .filter(Boolean)
             : [];
-          if (damagedIds.length > 0) {
-            currentCtx = {
-              ...currentCtx,
-              lastDamagedBattlefieldPermanentIds: damagedIds,
-            };
-          }
+          currentCtx = {
+            ...currentCtx,
+            lastExcessDamageDealtThisWay,
+            ...(damagedIds.length > 0 ? { lastDamagedBattlefieldPermanentIds: damagedIds } : {}),
+          };
         });
         break;
       }
       case 'prevent_damage': {
-        const result = applyPreventDamageStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyPreventDamageStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result);
         break;
       }
@@ -546,7 +551,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'tap_or_untap': {
-        const result = applyTapOrUntapStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? applyTapOrUntapStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           if (typeof appliedResult.lastTappedMatchingPermanentCount === 'number') {
             lastTappedMatchingPermanentCount = Math.max(0, appliedResult.lastTappedMatchingPermanentCount);
@@ -640,7 +645,8 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'add_counter': {
-        const result = applyAddCounterStep(nextState, step, currentCtx, {
+        const leftoverCounters = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
+        const result = leftoverCounters ?? applyAddCounterStep(nextState, step, currentCtx, {
           lastCreatedTokenIds,
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
@@ -730,7 +736,7 @@ export function tryApplyMainLoopMillPtTokenSteps(
         break;
       }
       case 'create_token': {
-        const result = applyCreateTokenStep(nextState, withResolvedTokenCounterRider(step, nextState, currentCtx), currentCtx, {
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applyCreateTokenStep(nextState, withResolvedTokenCounterRider(step, nextState, currentCtx), currentCtx, {
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
           lastMilledCards,

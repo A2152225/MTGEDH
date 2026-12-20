@@ -118,6 +118,7 @@ function applyShares<R extends SplitResult>(
     count += Number(result.count) || 0;
     excess += Number(result.excessDamageDealtThisWay) || 0;
     damaged.push(...(result.lastDamagedBattlefieldPermanentIds || []));
+    if (!recipient.isPlayer) damaged.push(recipient.id);
   }
   if (working === state && log.length === 0) return null;
   return {
@@ -133,7 +134,8 @@ function applyShares<R extends SplitResult>(
 const PER_TARGET_PART = /^(\d+) damage to (?:any|another|a (?:second|third|fourth|fifth)|an?)?\s*(?:other\s+)?(target)?\s*(.*)$/i;
 
 function tryApplyPerTargetAmounts<R extends SplitResult>(state: GameState, step: DealDamageStep, ctx: OracleIRExecutionContext, apply: Apply<R>): R | null {
-  if (String((step.amount as any)?.kind || '') !== 'unknown') return null;
+  const amountKind = String((step.amount as any)?.kind || '');
+  if (amountKind !== 'unknown' && amountKind !== 'number') return null;
   const raw = String(step.raw || '').replace(/[.]$/, '').trim();
   const body = raw.match(/\bdeals? (\d+ damage to .+)$/i);
   if (!body) return null;

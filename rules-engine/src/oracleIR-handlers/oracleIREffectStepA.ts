@@ -175,6 +175,24 @@ export type OracleEffectStepA =
       readonly raw: string;
     }
   | {
+      readonly kind: 'search_named_card_from_zones';
+      readonly who: OraclePlayerSelector;
+      readonly cardName?: string;
+      readonly cardType?: string;
+      readonly zones: readonly Extract<OracleZone, 'graveyard' | 'hand' | 'library'>[];
+      readonly destination: 'battlefield';
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      readonly kind: 'lose_unspent_mana';
+      readonly who: OraclePlayerSelector;
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
       readonly kind: 'choose_pile';
       readonly chooser: OraclePlayerSelector;
       readonly source: 'last_split_piles' | 'top_library';
@@ -261,6 +279,7 @@ export type OracleEffectStepA =
   | {
       readonly kind: 'skip_next_turn';
       readonly who: OraclePlayerSelector;
+      readonly amount?: OracleQuantity;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -275,6 +294,8 @@ export type OracleEffectStepA =
   | {
       readonly kind: 'skip_next_combat_phase';
       readonly who: OraclePlayerSelector;
+      readonly allCombatPhases?: boolean;
+      readonly thisTurn?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -525,6 +546,7 @@ export type OracleEffectStepA =
       readonly kind: 'choose_creature_type';
       /** Creature types excluded from the choice, e.g. "other than Wall". */
       readonly excludedTypes?: readonly string[];
+      readonly who?: OraclePlayerSelector;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -537,6 +559,7 @@ export type OracleEffectStepA =
     }
   | {
       readonly kind: 'choose_card_name';
+      readonly who?: OraclePlayerSelector;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

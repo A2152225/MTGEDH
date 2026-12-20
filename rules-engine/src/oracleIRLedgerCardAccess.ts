@@ -278,6 +278,9 @@ export function resolveAntecedentContextualCards(
 ): unknown[] {
   const moved = resolveAntecedentMovedCards(ctx, runtime);
   if (moved.length > 0) return moved;
+  if (Array.isArray(ctx?.lastLookedCards) && ctx.lastLookedCards.length > 0) {
+    return [...ctx.lastLookedCards];
+  }
   const milled = resolveAntecedentMilledCards(ctx);
   if (milled.length > 0) return milled;
   if (Array.isArray(runtime?.lastMilledCards) && runtime.lastMilledCards.length > 0) {

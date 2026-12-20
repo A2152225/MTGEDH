@@ -12,7 +12,7 @@ import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager } from '../../resolution/index.js';
 import { ResolutionStepType } from '../../resolution/types.js';
 import { resolvePlayerCombatDamage } from '../combat-damage-processing.js';
-import { trackCommanderDamage, trackCreatureDamageToPlayer } from './turnCombatDamageTracking.js';
+import { trackCommanderDamage, trackCreatureDamageToPlayer, trackNamedCombatDamageThisGame } from './turnCombatDamageTracking.js';
 
 type Share = { target: string; amount: number };
 
@@ -153,4 +153,5 @@ export function applyBandingTrampleShare(ctx: GameContext, attacker: any, result
   const card = attacker.card || {};
   trackCommanderDamage(ctx, String(attacker.controller || ''), card, attacker, defendingPlayerId, applied);
   trackCreatureDamageToPlayer(ctx, attacker.id, card.name || 'Creature', defendingPlayerId, applied);
+  trackNamedCombatDamageThisGame(ctx, card.name || attacker.name || 'Creature', defendingPlayerId, applied);
 }

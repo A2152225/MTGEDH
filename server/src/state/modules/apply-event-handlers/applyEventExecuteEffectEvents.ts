@@ -314,6 +314,52 @@ export function applyExecuteEffectEvents(ctx: GameContext, e: GameEvent): boolea
               }
               break;
             }
+            case 'registerDelayedTrigger': {
+              const entry = (e as any).entry;
+              if (entry && typeof entry === 'object') {
+                const registry = (ctx.state as any).delayedTriggerRegistry || { triggers: [], firedTriggerIds: [] };
+                const triggers = Array.isArray(registry.triggers) ? registry.triggers : [];
+                const id = String(entry?.id || '').trim();
+                if (id && !triggers.some((current: any) => String(current?.id || '') === id)) {
+                  (ctx.state as any).delayedTriggerRegistry = {
+                    ...registry,
+                    triggers: [...triggers, entry],
+                  };
+                }
+              }
+              break;
+            }
+            case 'removeDelayedTrigger': {
+              const triggerId = String((e as any).triggerId || '').trim();
+              const registry = (ctx.state as any).delayedTriggerRegistry;
+              if (triggerId && registry && Array.isArray(registry.triggers)) {
+                (ctx.state as any).delayedTriggerRegistry = {
+                  ...registry,
+                  triggers: registry.triggers.filter((current: any) => String(current?.id || '') !== triggerId),
+                  firedTriggerIds: [...(Array.isArray(registry.firedTriggerIds) ? registry.firedTriggerIds : []), triggerId],
+                };
+              }
+              break;
+            }
+            case 'stampLastingEffect': {
+              const entry = (e as any).entry;
+              if (entry && typeof entry === 'object') {
+                const existing = Array.isArray((ctx.state as any)?.lastingEffects)
+                  ? (ctx.state as any).lastingEffects
+                  : [];
+                const alreadyPresent = existing.some((current: any) => (
+                  String(current?.type || '') === String(entry?.type || '')
+                  && String(current?.source || '') === String(entry?.source || '')
+                  && String(current?.duration || '') === String(entry?.duration || '')
+                  && Number(current?.atLeast ?? NaN) === Number(entry?.atLeast ?? NaN)
+                  && Number(current?.becomes ?? NaN) === Number(entry?.becomes ?? NaN)
+                ));
+                if (!alreadyPresent) {
+                  (ctx.state as any).lastingEffects = [...existing, entry];
+                }
+              }
+              break;
+            }
             case 'grantTemporaryEtbTrigger': {
               const entry = (e as any).entry;
               if (entry && typeof entry === 'object') {

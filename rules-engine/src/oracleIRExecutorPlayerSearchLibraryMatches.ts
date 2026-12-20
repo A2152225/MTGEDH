@@ -122,6 +122,18 @@ export function getSearchLibraryMatches(
     || normalizedText === 'any card'
   ) return cards;
 
+  const typeListText = normalizedText.replace(/\s+cards?$/i, '').trim();
+  const typeList = typeListText.split(/\s*,\s*|\s+or\s+/i).map((part) => part.trim()).filter(Boolean);
+  if (
+    typeList.length > 1
+    && typeList.every((part) => /^(?:artifact|creature|enchantment|land|instant|sorcery|planeswalker|battle)$/i.test(part))
+  ) {
+    return cards.filter((card) => {
+      const typeLine = normalizeOracleText(String(card?.type_line || ''));
+      return typeList.some((part) => typeLine.includes(part.toLowerCase()));
+    });
+  }
+
   const sameNameEachPermanent = normalizedText.match(
     /^one card with the same name as each of (\d+) permanents you control$/,
   );

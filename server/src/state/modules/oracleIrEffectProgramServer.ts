@@ -131,8 +131,17 @@ const SEQUENTIAL_CHOICE_KINDS = new Set<string>([
   'attach',
 ]);
 
+function isDirectIrOptionalRepeatOrEachPlayerMayDiscard(step: OracleEffectStep): boolean {
+  const raw = String((step as { raw?: string }).raw || '');
+  if (step.kind === 'conditional' && /you may repeat this process/i.test(raw || String((step as { condition?: { raw?: string } }).condition?.raw || ''))) {
+    return true;
+  }
+  return step.kind === 'discard' && /\beach player may discard\b/i.test(raw);
+}
+
 function stepOptionalRequiresChoice(step: OracleEffectStep): boolean {
   if ((step as { optional?: boolean }).optional !== true) return false;
+  if (isDirectIrOptionalRepeatOrEachPlayerMayDiscard(step)) return false;
   if (isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(step)) return false;
   if (step.kind === 'create_token' && (step as { optional?: boolean }).optional === true) return false;
   // "You may tap any number of untapped Gates": direct IR queues TAP_UNTAP_TARGET, where choosing none declines.
@@ -194,7 +203,7 @@ export function requiresEffectProgramOrchestration(
 ): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
 
-  const hasUnresolvedChooseMode = steps.some((step) => step.kind === 'choose_mode')
+  const hasUnresolvedChooseMode = hasUnresolvedChooseModeStep(steps)
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);
   if (hasUnresolvedChooseMode) return true;
 
@@ -283,7 +292,7 @@ export function requiresCoreEffectProgramOrchestration(
   // a later choose_* / player_choice compound and skip the vote step itself.
   if (steps.some((step) => step.kind === 'vote')) return false;
 
-  const hasUnresolvedChooseMode = steps.some((step) => step.kind === 'choose_mode')
+  const hasUnresolvedChooseMode = hasUnresolvedChooseModeStep(steps)
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);
   if (hasUnresolvedChooseMode) return true;
 
@@ -310,6 +319,18 @@ export function requiresCoreEffectProgramOrchestration(
 
   // P2a: player_choice → command compounds that need EP bindings (not library bridges).
   return hasNonLibraryPlayerChoiceCompound(steps);
+}
+
+function hasUnresolvedChooseModeStep(steps: readonly OracleEffectStep[]): boolean {
+  for (const step of steps) {
+    if (step.kind === 'choose_mode' && (step as { atRandom?: boolean }).atRandom !== true) return true;
+    if (step.kind === 'conditional') {
+      const conditional = step as { steps?: readonly OracleEffectStep[]; elseSteps?: readonly OracleEffectStep[] };
+      if (hasUnresolvedChooseModeStep(conditional.steps || [])) return true;
+      if (hasUnresolvedChooseModeStep(conditional.elseSteps || [])) return true;
+    }
+  }
+  return false;
 }
 
 function hasGraveyardCardChoiceWithFollowUp(steps: readonly OracleEffectStep[]): boolean {

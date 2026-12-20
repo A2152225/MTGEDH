@@ -280,7 +280,7 @@ export function resolveGoadTargetCreatureIds(
     }
     if (/^(?:this permanent|this creature) and that creature$/i.test(thisWayRaw)) {
       const ids: string[] = [];
-      const sourceId = String(ctx.sourceId || ctx.sourcePermanentId || '').trim();
+      const sourceId = String(ctx.sourceId || (ctx as { sourcePermanentId?: string }).sourcePermanentId || '').trim();
       if (sourceId) ids.push(sourceId);
       for (const id of chosenIds) {
         if (id && !ids.includes(id)) ids.push(id);

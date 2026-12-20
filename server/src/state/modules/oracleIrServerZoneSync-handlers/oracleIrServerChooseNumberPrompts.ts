@@ -10,6 +10,7 @@ import type {
   OracleIRExecutionResult,
 } from '../../../../../rules-engine/src/oracleIRExecutor.js';
 import type { GameContext } from '../../context.js';
+import { resolvePlayers } from '../../../../../rules-engine/src/oracleIRExecutorPlayerResolvePlayers.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import {
   attachOracleIrResumeMetadata,
@@ -44,13 +45,17 @@ export function queueChooseNumberPromptsFromOracleIRResult(
 
     const minValue = Math.max(0, Math.floor(Number((step as { min?: number }).min ?? 0)));
     const maxValue = Math.max(minValue, Math.floor(Number((step as { max?: number }).max ?? minValue)));
-    const queueKey = `choose_number:${String((step as any).raw || '')}:${params.controller}`;
+    const chooser = resolvePlayers(_state, (step as any).who || { kind: 'you' }, {
+      ...(params.irCtx || {}),
+      controllerId: String(params.irCtx?.controllerId || params.controller),
+    } as OracleIRExecutionContext)[0] || params.controller;
+    const queueKey = `choose_number:${String((step as any).raw || '')}:${chooser}`;
     if (queuedKeys.has(queueKey)) continue;
     queuedKeys.add(queueKey);
 
     ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
       type: ResolutionStepType.X_VALUE_SELECTION,
-      playerId: params.controller,
+      playerId: chooser,
       description: `${sourceName}: Choose a number between ${minValue} and ${maxValue}.`,
       mandatory: true,
       sourceId,

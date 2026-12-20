@@ -3,6 +3,7 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { exileAllSpellsAndAbilitiesFromStack } from './oracleIRExecutorZoneOps';
+import type { OracleIRReplayMutation } from './oracleIRReplayMutations';
 import { endTheTurn } from './specialGameMechanics';
 
 type ExtraCombatEffect = {
@@ -16,6 +17,7 @@ type StepApplyResult = {
   readonly applied: true;
   readonly state: GameState;
   readonly log: readonly string[];
+  readonly replayMutations?: readonly OracleIRReplayMutation[];
 };
 
 type StepSkipResult = {
@@ -28,22 +30,74 @@ export type TurnStepHandlerResult = StepApplyResult | StepSkipResult;
 
 export function applyEndTurnStep(
   state: GameState,
-  step: Extract<OracleEffectStep, { kind: 'end_turn' }>
+  step: Extract<OracleEffectStep, { kind: 'end_turn' }>,
+  ctx: OracleIRExecutionContext,
 ): TurnStepHandlerResult {
   const effect = endTheTurn();
+  // CR 720 / 514: exile the stack (including uncounterable spells and abilities),
+  // remove creatures from combat, then skip straight to cleanup.
+  const stackBefore = Array.isArray((state as any).stack) ? [...((state as any).stack as any[])] : [];
+  let nextState = clearCombatFlagsFromBattlefield(state);
+  const exileResult = exileAllSpellsAndAbilitiesFromStack(nextState, ctx);
+  nextState = exileResult.state;
+  const leftoverStack = Array.isArray((nextState as any).stack) ? (nextState as any).stack : [];
+  if (leftoverStack.length > 0) {
+    nextState = { ...(nextState as any), stack: [] } as GameState;
+  }
 
   return {
     applied: true,
     state: {
-      ...(state as any),
+      ...(nextState as any),
       stack: [],
       phase: GamePhase.ENDING,
       step: GameStep.CLEANUP,
       priorityPasses: 0,
       turnEndingEffect: effect,
     } as GameState,
-    log: [`Ended the turn: ${step.raw}`],
+    log: [`Ended the turn: ${step.raw}`, ...exileResult.log],
+    replayMutations: buildEndTurnStackExileReplayMutations(stackBefore, ctx),
   };
+}
+
+function buildEndTurnStackExileReplayMutations(
+  stackBefore: readonly any[],
+  ctx: OracleIRExecutionContext,
+): OracleIRReplayMutation[] {
+  const mutations: OracleIRReplayMutation[] = [];
+  for (const stackObject of stackBefore) {
+    const stackItemId = String(stackObject?.id || '').trim();
+    if (!stackItemId) continue;
+    const ownerId = String(
+      stackObject?.owner
+      || stackObject?.ownerId
+      || stackObject?.controller
+      || stackObject?.controllerId
+      || ctx.controllerId
+      || '',
+    ).trim();
+    if (!ownerId) continue;
+    const cardSource = stackObject?.card && typeof stackObject.card === 'object'
+      ? stackObject.card
+      : stackObject;
+    const cardId = String(cardSource?.id || stackItemId).trim() || stackItemId;
+    mutations.push({
+      kind: 'effectProgramZoneMove',
+      playerId: ownerId as PlayerID,
+      fromPlayerId: ownerId as PlayerID,
+      cardId,
+      fromZone: 'stack',
+      toZone: 'exile',
+      card: {
+        ...cardSource,
+        id: cardId,
+        name: String(cardSource?.name || stackObject?.sourceName || stackObject?.name || stackItemId),
+        zone: 'exile',
+      },
+      stackItemId,
+    });
+  }
+  return mutations;
 }
 
 function clearCombatFlagsFromBattlefield(state: GameState): GameState {
@@ -98,6 +152,24 @@ export function applyEndCombatPhaseStep(
   };
 }
 
+function skipTurnCount(
+  step: Extract<OracleEffectStep, { kind: 'skip_next_turn' }>,
+  ctx: OracleIRExecutionContext,
+): number {
+  const amount = step.amount;
+  if (!amount) return 1;
+  if (amount.kind === 'number') return Math.max(0, Math.floor(Number(amount.value) || 0));
+  if (amount.kind === 'x') {
+    const x = Number(ctx.xValue);
+    return Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0;
+  }
+  if (amount.kind === 'reference_amount' && /heads/i.test(String(amount.raw || ''))) {
+    const wins = Number((ctx as { coinFlipWinsThisWay?: number }).coinFlipWinsThisWay);
+    return Number.isFinite(wins) ? Math.max(0, Math.floor(wins)) : 0;
+  }
+  return 1;
+}
+
 export function applySkipNextTurnStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'skip_next_turn' }>,
@@ -117,13 +189,14 @@ export function applySkipNextTurnStep(
     : [];
   const nextEffects = [...existingEffects];
 
+  const remainingSkips = skipTurnCount(step, ctx);
   for (const playerId of players) {
     nextEffects.push({
       id: `skip-turn-${String(ctx.sourceId || ctx.sourceName || playerId)}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       playerId: playerId as PlayerID,
       ...(ctx.sourceId ? { sourceId: ctx.sourceId } : {}),
       ...(ctx.sourceName ? { sourceName: ctx.sourceName } : {}),
-      remainingSkips: 1,
+      remainingSkips,
     });
   }
 
@@ -202,6 +275,8 @@ export function applySkipNextCombatPhaseStep(
       ...(ctx.sourceId ? { sourceId: ctx.sourceId } : {}),
       ...(ctx.sourceName ? { sourceName: ctx.sourceName } : {}),
       remainingSkips: 1,
+      ...(step.allCombatPhases ? { allCombatPhases: true, grantedOnTurnNumber: Number((state as any).turnNumber || 0) } : {}),
+      ...(step.thisTurn ? { thisTurn: true, grantedOnTurnNumber: Number((state as any).turnNumber || 0) } : {}),
     });
   }
 

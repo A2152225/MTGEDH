@@ -94,6 +94,10 @@ export function applyChooseModeStep(
   if (!rawSelectedModeIds && forceBothFromKicker) {
     rawSelectedModeIds = allModeLabels;
   }
+  const choosesAtRandom = Boolean((step as any).atRandom) || /\bat random\b/i.test(String((step as any).raw || ''));
+  if (!rawSelectedModeIds && choosesAtRandom && allModeLabels.length > 0) {
+    rawSelectedModeIds = [allModeLabels[Math.floor(Math.random() * allModeLabels.length)]!];
+  }
   if (!rawSelectedModeIds) {
     return {
       kind: 'recorded_skip',

@@ -46,6 +46,22 @@ const NOUNS = new Set(['creature', 'planeswalker', 'permanent', 'token', 'battle
 
 const id = (value: unknown) => String(value || '').trim();
 
+/** Color chosen earlier this resolution: word, letter, or `{R}` on the context or selector. */
+function chosenColorLetter(ctx: OracleIRExecutionContext): string {
+  const raw = String(
+    (ctx as { chosenColor?: string }).chosenColor
+    || ctx.selectorContext?.chosenColor
+    || ctx.selectorContext?.chosenMana
+    || (ctx as { chosenMana?: string }).chosenMana
+    || '',
+  ).trim();
+  if (!raw) return '';
+  const token = raw.toLowerCase().replace(/[{}]/g, '');
+  if (COLORS[token]) return COLORS[token];
+  if (/^[wubrg]$/i.test(token)) return token.toUpperCase();
+  return '';
+}
+
 function colorsOf(perm: any): string[] {
   const raw = Array.isArray(perm?.colors) ? perm.colors : Array.isArray(perm?.card?.colors) ? perm.card.colors : null;
   if (raw) return raw.map((c: unknown) => String(c || '').trim().toUpperCase().slice(0, 1));
@@ -169,8 +185,7 @@ export function permanentGroupPredicate(raw: string, ctx: OracleIRExecutionConte
   const chosenColor = text.match(/\s+of the chosen color$/);
   if (chosenColor) {
     text = text.slice(0, -chosenColor[0].length).trim();
-    const color = String((ctx as any).chosenColor || '').trim().toLowerCase();
-    const letter = COLORS[color] || (color.length === 1 ? color.toUpperCase() : '');
+    const letter = chosenColorLetter(ctx);
     if (!letter) return null;
     preds.push((perm) => colorsOf(perm).includes(letter));
   }

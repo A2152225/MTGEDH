@@ -3,6 +3,10 @@ import { tryApplyEnchantAbilitySwap } from './oracleIRExecutorEnchantAbilitySwap
 import { bindConditionalWhereX } from './oracleIRExecutorConditionalWhereXBinding';
 import { applyResolvingSpellSelfMoveFallback } from './oracleIRExecutorResolvingSpellSelfMove';
 import { tryApplyExileDiedSourceIt } from './oracleIRExecutorExileDiedSourceIt';
+import { tryApplyDoomsdayExcruciatorExileStep } from './oracleIRExecutorEachPlayerLibraryResidualSteps';
+import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
+import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
+import { applyLeftoverResidualConditional } from './oracleIRExecutorLeftoverResidualConditional';
 // Origin parent: oracleIRExecutorMainLoop.ts
 // Cluster moved: applyOracleIRStepsToGameStateImpl switch cases counter_spell through
 // default (exile, piles, sacrifice, choose_mode, conditional, unless_*, modify_damage).
@@ -39,6 +43,13 @@ import {
 import { normalizeOracleManaCostString } from './oracleIRExecutorManaUtils';
 import { buildUnlessActionCostChoiceMetadata } from './oracleIRExecutorUnlessActionCost';
 import { applyCounterSpellStep } from './oracleIRExecutorMainLoopCounterSpellStep';
+import {
+  applyRepeatForAttackingOpponentsStep,
+  applySetDayNightStep,
+} from './oracleIRExecutorCurseAndDayNightSteps';
+import { applyLookPermanentStep } from './oracleIRExecutorLookPermanentStep';
+import { applySearchNamedCardFromZonesStep } from './oracleIRExecutorSearchNamedCardFromZones';
+import { applyLoseUnspentManaStep } from './oracleIRExecutorLoseUnspentManaStep';
 import {
   flushMainLoopFamilyMutableState,
   normalizeSkipMetadata,
@@ -274,7 +285,7 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       case 'exile': {
-        const result = applyResolvingSpellSelfMoveFallback(tryApplyExileDiedSourceIt(nextState, step, currentCtx) ?? applyExileStep(nextState, step, currentCtx), nextState, step, currentCtx);
+        const result = applyResolvingSpellSelfMoveFallback(tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? tryApplyDoomsdayExcruciatorExileStep(nextState, step, currentCtx) ?? tryApplyExileDiedSourceIt(nextState, step, currentCtx) ?? applyExileStep(nextState, step, currentCtx), nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastExiledCardCount = Math.max(0, Number(appliedResult.lastExiledCardCount) || 0);
           lastExiledCards = Array.isArray(appliedResult.lastExiledCards)
@@ -366,7 +377,7 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       case 'sacrifice': {
-        const result = applySacrificeStep(nextState, step, currentCtx);
+        const result = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx) ?? tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applySacrificeStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {
           lastSacrificedCreaturesPowerTotal = Math.max(
             0,
@@ -407,7 +418,20 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       case 'conditional': {
-        const conditionEvaluation = evaluateConditionalWrapperCondition({
+        const leftoverHandled = applyLeftoverResidualConditional(step, nextState, controllerId, currentCtx, { lastMovedCards, lastMilledCards, lastExiledCards, lastSacrificedPermanents });
+        if (leftoverHandled.repeatApplied) {
+          nextState = leftoverHandled.state;
+          log.push(...leftoverHandled.log);
+          absorbExecutionReplayMutations(leftoverHandled);
+          if (leftoverHandled.lastMilledCards?.length) lastMilledCards = [...leftoverHandled.lastMilledCards];
+          if (leftoverHandled.lastExiledCards?.length) lastExiledCards = [...leftoverHandled.lastExiledCards];
+          if (leftoverHandled.lastMovedCards?.length) lastMovedCards = [...leftoverHandled.lastMovedCards];
+          appliedSteps.push(...leftoverHandled.appliedSteps);
+          anyConditionalProducedSteps = true;
+          break;
+        }
+        const leftoverCondition = leftoverHandled.condition;
+        const conditionEvaluation = leftoverCondition ?? evaluateConditionalWrapperCondition({
           condition: step.condition,
           nextState,
           controllerId,
@@ -835,6 +859,38 @@ export function tryApplyMainLoopLateSteps(
         break;
       }
       default: {
+        if (step.kind === 'set_day_night') {
+          const result = applySetDayNightStep(nextState, step);
+          applyHandledStepResult(step, result);
+          break;
+        }
+        if (step.kind === 'look_permanent') {
+          const result = applyLookPermanentStep(nextState, step, currentCtx);
+          applyHandledStepResult(step, result);
+          break;
+        }
+        if (step.kind === 'search_named_card_from_zones') {
+          const result = applySearchNamedCardFromZonesStep(nextState, step, currentCtx);
+          applyHandledStepResult(step, result, (appliedResult) => {
+            if (Array.isArray(appliedResult.lastMovedBattlefieldPermanentIds)) {
+              lastMovedBattlefieldPermanentIds = appliedResult.lastMovedBattlefieldPermanentIds
+                .map((id: unknown) => String(id || '').trim())
+                .filter(Boolean);
+              currentCtx = { ...currentCtx, lastMovedBattlefieldPermanentIds };
+            }
+          });
+          break;
+        }
+        if (step.kind === 'lose_unspent_mana') {
+          const result = applyLoseUnspentManaStep(nextState, step, currentCtx);
+          applyHandledStepResult(step, result);
+          break;
+        }
+        if (step.kind === 'repeat_for_attacking_opponents') {
+          const result = applyRepeatForAttackingOpponentsStep(nextState, step, currentCtx, recurse, options);
+          applyHandledStepResult(step, result);
+          break;
+        }
         if (String(step.kind) === 'grant_cast_permission') {
           setLastStepOutcome(step, 'applied');
           log.push(`Registered cast permission: ${String((step as { raw?: string }).raw || '')}`);

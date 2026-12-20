@@ -97,7 +97,10 @@ function manaAmountSpent(records: readonly any[], ctx: OracleIRExecutionContext,
   const lists = [...records.map((record) => getManaColorsSpentList(record)), (ctx as any).sourceManaColorsSpent ?? null];
   for (const list of lists) {
     if (!Array.isArray(list) || list.length === 0) continue;
-    return { amount: list.some((entry) => normalizeManaColorCode(entry) === code) ? 1 : 0, exact: false };
+    return {
+      amount: list.filter((entry) => normalizeManaColorCode(entry) === code).length,
+      exact: true,
+    };
   }
   return null;
 }

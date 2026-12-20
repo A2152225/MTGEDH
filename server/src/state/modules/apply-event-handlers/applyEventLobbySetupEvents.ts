@@ -21,6 +21,7 @@ import {
   cloneLibraryCards,
   getPlayerLibraryFromContext,
   buildLibraryFromRemainingIds,
+  writePlayerLibrary,
 } from "../applyEventReplayCardMoveLibraryHelpers.js";
 import { leave as leaveModule } from "../join";
 import { debugWarn } from "../../../utils/debug.js";
@@ -495,13 +496,7 @@ export function applyLobbySetupEvents(ctx: GameContext, e: GameEvent): boolean {
           }
           const libraryAfter = buildLibraryFromRemainingIds(library, [], shuffledLibraryIds);
           const libraryAfterCards = cloneLibraryCards(libraryAfter);
-          const zones = (ctx.state as any).zones || {};
-          const z = zones[shufflePlayerId] = zones[shufflePlayerId] || {};
-          z.library = libraryAfterCards;
-          z.libraryCount = libraryAfterCards.length;
-          if (ctx.libraries?.set) {
-            ctx.libraries.set(shufflePlayerId, libraryAfterCards);
-          }
+          writePlayerLibrary(ctx, shufflePlayerId, libraryAfterCards);
         } else if (shufflePlayerId) {
           shuffleLibrary(ctx as any, shufflePlayerId as any);
         }

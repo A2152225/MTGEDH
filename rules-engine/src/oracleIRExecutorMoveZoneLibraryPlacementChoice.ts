@@ -26,6 +26,7 @@ function getSuppliedLibraryPlacement(ctx: OracleIRExecutionContext | undefined):
 // wordings without "choice" at all are settled by dedicated paths.
 const CHOICE_PATTERNS: RegExp[] = [
   /\byour\s+choice\s+of\s+(?:the\s+)?(?:top|bottom)\s+or\s+(?:the\s+)?(?:top|bottom)\b/i,
+  /\bon the top or bottom of (?:your|their) library\b/i,
 ];
 
 export function isUndecidedLibraryPlacementChoice(

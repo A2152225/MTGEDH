@@ -104,6 +104,20 @@ export type OracleEffectStepB =
       readonly raw: string;
     }
   | {
+      readonly kind: 'set_day_night';
+      readonly to: 'day' | 'night';
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      readonly kind: 'repeat_for_attacking_opponents';
+      readonly repeatedStep: OracleEffectStep;
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
       readonly kind: 'venture_into_dungeon';
       readonly who: OraclePlayerSelector;
       readonly optional?: boolean;
@@ -204,6 +218,8 @@ export type OracleEffectStepB =
   | {
       readonly kind: 'look_choose_from_top';
       readonly who: OraclePlayerSelector;
+      /** Player who chooses among the looked cards when different from the library owner. */
+      readonly chooser?: OraclePlayerSelector;
       readonly amount: OracleQuantity;
       readonly whereX?: OracleClauseCondition;
       readonly selectorText: string;
@@ -211,7 +227,7 @@ export type OracleEffectStepB =
       readonly reveal?: boolean;
       readonly restOrder?: 'any';
       /** Where unselected / non-matching looked cards go (default: library bottom). */
-      readonly nonMatchRest?: 'library_top' | 'graveyard' | 'library_bottom';
+      readonly nonMatchRest?: 'library_top' | 'graveyard' | 'library_bottom' | 'hand';
       /** Optional graveyard when an optional hand selection is declined (Gathering Stone). */
       readonly declinedRest?: 'graveyard';
       /** Library owner (`who`) reveals; the chosen card enters under the ability controller's control. */
@@ -499,6 +515,14 @@ export type OracleEffectStepB =
   | {
       readonly kind: 'look_hand';
       readonly who: OraclePlayerSelector;
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
+    }
+  | {
+      readonly kind: 'look_permanent';
+      readonly target: OracleObjectSelector;
+      readonly faceDownOnly?: boolean;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;

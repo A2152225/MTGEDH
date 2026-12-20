@@ -203,6 +203,13 @@ function resolveForEachTokenAmount(
     return objects.length * (perTokenAmount ?? 1);
   }
 
+  if (/\bcountered this way\b/i.test(countedExpression)) {
+    const moved = Array.isArray(runtime?.lastMovedCards) && runtime.lastMovedCards.length > 0
+      ? runtime.lastMovedCards
+      : (Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : []);
+    return moved.length * (perTokenAmount ?? 1);
+  }
+
   if (/\bsacrificed this way\b/i.test(countedExpression)) {
     const sacrificed = Array.isArray(runtime?.lastSacrificedPermanents) ? runtime.lastSacrificedPermanents : [];
     if (sacrificed.length === 0) return null;

@@ -104,7 +104,7 @@ export function parseMoveZoneSingleTargetFromYourGraveyard(what: {
   ].filter(Boolean);
 
   for (let raw of candidates) {
-    raw = stripMoveZoneSelectorPrefix(raw);
+    raw = stripMoveZoneSelectorPrefix(raw).replace(/\bin your graveyard\b/gi, 'from your graveyard');
     const embedded = raw.match(
       /(?:you\s+may\s+)?return\s+((?:up to one\s+)?(?:(?:other|another)\s+)?target\s+.+?\s+from\s+your\s+graveyard)(?:\s+to\s+.+)?$/i
     );

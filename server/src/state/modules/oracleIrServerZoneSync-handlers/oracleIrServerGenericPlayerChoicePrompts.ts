@@ -14,6 +14,8 @@
 //     Renaissance, Winding Way, Linvala): OPTION_CHOICE; the answer binds chosenCardType / chosenKeyword.
 //   - "Choose a creature card exiled with ~" / "Choose an exiled card an opponent owns with a void counter on it"
 //     (Koh, Dauthi Voidwalker): TARGET_SELECTION of the matching exiled cards; the answer binds the chosen object.
+//   - "Choose a counter on target permanent or suspended card" / "Remove that counter or put another of those
+//     counters on it" (Clockspinning): OPTION_CHOICE of counter types, then add or remove.
 //
 // Public entry symbols: buildGenericPlayerChoicePrompt, isGenericPlayerChoiceBridgeable
 
@@ -257,17 +259,67 @@ function isMultiPlayerChooseFamily(followingSteps: readonly unknown[] | undefine
     /\b(?:each|every) (?:other )?(?:player|opponent) chooses\b|\bchosen (?:by any player )?this way\b|\bnot chosen\b/i.test(String((next as any)?.raw || '')));
 }
 
+function counterTypesOnPermanent(permanent: any): string[] {
+  const counters = permanent?.counters && typeof permanent.counters === 'object' ? permanent.counters : {};
+  return Object.entries(counters)
+    .filter(([, amount]) => Number(amount) > 0)
+    .map(([kind]) => String(kind || '').trim())
+    .filter(Boolean);
+}
+
+function buildCounterChoicePrompt(
+  state: any,
+  step: PlayerChoiceStep,
+  params: { controller: PlayerID; sourceName: string; sourceId?: string; targetPermanentId?: string },
+) {
+  const raw = normalizeRaw(step.raw);
+  if (/^remove that counter or put another of those counters on it$/i.test(raw)) {
+    return {
+      ...base(step, params),
+      type: ResolutionStepType.OPTION_CHOICE,
+      options: [
+        { id: 'remove', label: 'Remove that counter', description: 'Remove that counter' },
+        { id: 'add', label: 'Put another of those counters', description: 'Put another of those counters' },
+      ],
+      minSelections: 1,
+      maxSelections: 1,
+      oracleIrChoiceStepJson: JSON.stringify([step]),
+      oracleIrPlayerChoiceKind: step.choice,
+      ...(String(params.targetPermanentId || '').trim()
+        ? { oracleIrTargetPermanentId: String(params.targetPermanentId).trim() }
+        : {}),
+    };
+  }
+  if (!/^choose a counter on target permanent or suspended card$/i.test(raw)) return null;
+  const targetId = String(params.targetPermanentId || '').trim();
+  const permanent = ((state?.battlefield || []) as any[]).find((entry) => String(entry?.id || '').trim() === targetId)
+    || ((state?.battlefield || []) as any[])[0];
+  const types = counterTypesOnPermanent(permanent);
+  if (types.length === 0) return null;
+  return {
+    ...base(step, params),
+    type: ResolutionStepType.OPTION_CHOICE,
+    options: types.map((kind) => ({ id: kind, label: kind, description: kind })),
+    minSelections: 1,
+    maxSelections: 1,
+    oracleIrChoiceStepJson: JSON.stringify([step]),
+    oracleIrPlayerChoiceKind: step.choice,
+    ...(targetId ? { oracleIrTargetPermanentId: targetId } : {}),
+  };
+}
+
 /** Prompt for a generic player_choice step by choice kind, or null when the kind is not one of these. */
 export function buildGenericPlayerChoicePrompt(
   state: any,
   step: PlayerChoiceStep,
-  params: { controller: PlayerID; sourceName: string; sourceId?: string },
+  params: { controller: PlayerID; sourceName: string; sourceId?: string; targetPermanentId?: string },
   followingSteps?: readonly unknown[],
 ): Record<string, unknown> | null {
   if (step.kind !== 'player_choice' || (step.choice && step.choice !== 'generic')) return null;
   if (isMultiPlayerChooseFamily(followingSteps)) return null;
   return buildNumberPrompt(step, params) || buildTypeOrKeywordPrompt(step, params) || buildPlayerPrompt(state, step, params, followingSteps) || buildPermanentPrompt(state, step, params)
-    || buildExiledCardPrompt(state, step, params);
+    || buildExiledCardPrompt(state, step, params)
+    || buildCounterChoicePrompt(state, step, params);
 }
 
 /** True when a generic player_choice step has a direct prompt bridge here (number / player / permanent choice). */
@@ -282,5 +334,7 @@ export function isGenericPlayerChoiceBridgeable(
     || PLAYER_CHOICE_RE.test(raw)
     || parseChosenTypeOrKeywordChoice(raw) !== null
     || parsePermanentChoice(raw) !== null
-    || parseExiledCardChoice(raw) !== null;
+    || parseExiledCardChoice(raw) !== null
+    || /^choose a counter on target permanent or suspended card$/i.test(raw)
+    || /^remove that counter or put another of those counters on it$/i.test(raw);
 }

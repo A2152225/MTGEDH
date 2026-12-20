@@ -36,6 +36,7 @@ import {
 } from "./triggered-abilities.js";
 import { shouldSkipUntapStepForPlayer } from "./skipUntapStepUtils.js";
 import { consumePlayerSkipNextUntapStep, playerHasSkipNextUntapStep } from "./skipUntapStepUtils.js";
+import { consumeServerSkipNextCombat, consumeServerSkipNextTurn, expireServerCombatSkipsAtTurnEnd } from "./turn-handlers/turnSkipNextEffects.js";
 import { dispatchDamageReceivedTrigger, processDamageReceivedTriggers } from "./triggers/damage-received.js";
 import { queueBecomesUntappedTriggers } from "./triggers/tap-untap.js";
 import { processSagaLoreCountersAtPrecombatMain } from "./triggerSagaLoreUtils.js";
@@ -657,6 +658,11 @@ export function nextTurn(ctx: GameContext) {
     }
 
     captureNextTurnLastTurnInterveningIfState(ctx, String(current || ''));
+    expireServerCombatSkipsAtTurnEnd((ctx as any).state, String(current || ''));
+    for (let skipGuard = 0; skipGuard < players.length && consumeServerSkipNextTurn((ctx as any).state, next); skipGuard += 1) {
+      const skipIdx = players.indexOf(next);
+      next = players[(skipIdx + 1) % players.length];
+    }
     
     (ctx as any).state.turnPlayer = next;
 
@@ -764,6 +770,11 @@ export function nextStep(ctx: GameContext) {
     let shouldDraw = phaseAdvance.shouldDraw;
     let shouldAdvanceTurn = phaseAdvance.shouldAdvanceTurn;
     let shouldUntap = phaseAdvance.shouldUntap;
+
+    if (String(nextStep) === 'BEGIN_COMBAT' && consumeServerSkipNextCombat((ctx as any).state, String((ctx as any).state.turnPlayer || ''))) {
+      nextPhase = 'postcombatMain';
+      nextStep = 'MAIN2';
+    }
 
     // Update phase and step
     (ctx as any).state.phase = nextPhase;

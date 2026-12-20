@@ -107,6 +107,15 @@ export function resolveMassBattlefieldSelector(
 ): BattlefieldPermanent[] | null {
   let text = cleanSelectorText(normalizeMassSelectorPhrasing(targetText));
   if (!text || /\btarget\b/.test(text)) return null;
+  if (/^(?:each of )?(?:the )?chosen creatures$/.test(text)) {
+    const chosen = new Set(
+      (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean),
+    );
+    if (chosen.size === 0) return [];
+    return ((state.battlefield || []) as BattlefieldPermanent[]).filter((perm) => chosen.has(permanentId(perm)));
+  }
   const ofThatType = /^(?:all |each )?creatures of (?:that|the chosen) type$/.test(text);
   if (ofThatType) {
     const chosenType = String(

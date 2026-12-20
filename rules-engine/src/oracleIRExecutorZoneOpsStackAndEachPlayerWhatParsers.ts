@@ -131,10 +131,27 @@ export function exileAllSpellsAndAbilitiesFromStack(
       const exile = Array.isArray(player?.exile) ? [...player.exile] : [];
       return { ...player, exile: [...exile, exiledSpellCard] };
     });
+    const zones = (workingState as any).zones && typeof (workingState as any).zones === 'object'
+      ? { ...(workingState as any).zones }
+      : undefined;
+    if (zones) {
+      const ownerZones = {
+        ...((zones as any)[ownerId] || {}),
+      };
+      const zoneExile = Array.isArray(ownerZones.exile) ? [...ownerZones.exile] : [];
+      const alreadyExiled = zoneExile.some(
+        (card: any) => String(card?.id || '').trim() === String(exiledSpellCard.id || '').trim(),
+      );
+      if (!alreadyExiled) zoneExile.push(exiledSpellCard);
+      ownerZones.exile = zoneExile;
+      ownerZones.exileCount = zoneExile.length;
+      (zones as any)[ownerId] = ownerZones;
+    }
     workingState = {
       ...(workingState as any),
       stack: nextStack as any,
       players: updatedPlayers as any,
+      ...(zones ? { zones } : {}),
     } as GameState;
     combinedLog.push(`${ownerId} exiles ${exiledSpellCard.name} from the stack`);
     exiledCount += 1;
@@ -417,24 +434,31 @@ export function parseMoveZoneAllFromEachPlayersExile(what: { readonly kind: stri
 }
 
 export function parseMoveZoneAllFromEachOpponentsGraveyard(what: { readonly kind: string; readonly text?: string; readonly raw?: string }):
-  | { readonly cardType: SimpleCardType }
+  | { readonly cardType: SimpleCardType; readonly putIntoGraveyardThisTurn?: true }
   | null {
   if (what.kind !== 'raw') return null;
   const raw = String((what as any).text || '').trim();
   if (!raw) return null;
 
-  const cleaned = raw.replace(/[.\s]+$/g, '').trim();
+  const original = raw.replace(/[.\s]+$/g, '').trim();
+  const withTurn = original
+    .replace(/\s+that\s+(?:was|were)\s+put\s+there(?:\s+from\s+(?:anywhere|the\s+battlefield))?\s+this\s+turn$/i, '')
+    .trim();
+  const putIntoGraveyardThisTurn = withTurn !== original;
+  const cleaned = withTurn;
   const lower = cleaned.toLowerCase().replace(/\s+/g, ' ');
 
   if (!lower.startsWith('all ')) return null;
   if (/\b(and|or)\b/i.test(lower)) return null;
 
   const fromEachOppGy =
-    /\bfrom each opponent's graveyard\b/i.test(lower) || /\bfrom each opponents' graveyard\b/i.test(lower);
+    /\bfrom each opponent's graveyard\b/i.test(lower)
+    || /\bfrom each opponents' graveyard\b/i.test(lower)
+    || /\bin your opponents' graveyards\b/i.test(lower);
   if (!fromEachOppGy) return null;
 
   if (/^all\s+cards?\s+from\s+(?:each\s+opponent's\s+graveyard|each\s+opponents'\s+graveyard)$/i.test(lower)) {
-    return { cardType: 'any' };
+    return { cardType: 'any', ...(putIntoGraveyardThisTurn ? { putIntoGraveyardThisTurn: true as const } : {}) };
   }
 
   const m = cleaned.match(/^all\s+(.+?)\s+cards?\s+from\s+(?:each\s+opponent's\s+graveyard|each\s+opponents'\s+graveyard)$/i);
@@ -444,7 +468,7 @@ export function parseMoveZoneAllFromEachOpponentsGraveyard(what: { readonly kind
   if (!typeText) return null;
   const parsed = parseSimpleCardTypeFromText(typeText);
   if (!parsed) return null;
-  return { cardType: parsed };
+  return { cardType: parsed, ...(putIntoGraveyardThisTurn ? { putIntoGraveyardThisTurn: true as const } : {}) };
 }
 
 export function parseMoveZoneAllFromEachOpponentsHand(what: { readonly kind: string; readonly text?: string; readonly raw?: string }):

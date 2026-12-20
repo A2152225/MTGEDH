@@ -194,9 +194,13 @@ export function resolveReferencedObjectPlayerIds(
 
   const singleChosenId = getSingleChosenObjectId(ctx);
   if (singleChosenId) {
-    const referencedObject = resolveReferencedObject(state, ctx, runtime);
-    if (referencedObject) {
-      const playerId = getPlayerIdFromObject(referencedObject, role);
+    // Trigger binding stores a targeted player id in chosenObjectIds. That id is
+    // the referenced player, not a permanent; falling through would bind the source.
+    if (allPlayerIds.has(singleChosenId)) return [singleChosenId as PlayerID];
+    const chosenObject = findObjectByIdInState(state, (state.battlefield || []) as any, singleChosenId)
+      || findSnapshotById(collectMovedSnapshots(ctx, runtime), singleChosenId);
+    if (chosenObject) {
+      const playerId = getPlayerIdFromObject(chosenObject, role);
       if (playerId && allPlayerIds.has(playerId)) return [playerId as PlayerID];
     }
   }

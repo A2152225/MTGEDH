@@ -623,7 +623,10 @@ export function stepHasRevealedThisWayRestToLibrary(step: {
   readonly raw?: string;
   readonly toRaw?: string;
 }): boolean {
-  return stepHasAmongThemRestToLibrary(step);
+  if (stepHasAmongThemRestToLibrary(step)) return true;
+  const raw = `${String(step.raw || '')} ${String(step.toRaw || '')}`.toLowerCase();
+  return /\bbottom of (?:your|their) library\b/.test(raw)
+    && (/\brevealed cards\b/.test(raw) || /\bnot cast this way\b/.test(raw));
 }
 
 export function parseMoveZoneTypedCardsRevealedThisWay(what: {

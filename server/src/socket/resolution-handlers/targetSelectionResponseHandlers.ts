@@ -35,9 +35,11 @@ import { handleGraveyardExileAbilityTargetSelection } from "../interaction-handl
 import { violatesFlagbearerRequirement } from "../../state/modules/flagbearerTargeting.js"; // B29
 import { handleUntapCapChoiceSelection } from "./untapCapChoiceSelectionHandler.js";
 import { handleChooseThenSacrificeRestTargetSelection } from "./chooseThenSacrificeRestTargetSelection.js";
+import { tryHandleActionLikeBatchChoice } from "./actionLikeBatchChoiceHandlers.js";
 import { handleAttackCostPermanentPaymentTargetSelection } from "./attackCostPermanentPaymentHandlers.js";
 import { handleTransformAttachPlayerChoiceResponse } from "../resolutionTransformAttachPlayerResponseHandlers.js";
 import { handleTransformChooseOpponentResponse } from "../resolutionTransformChooseOpponentResponseHandlers.js";
+import { tryHandleTargetedPlayerActionChoice } from "../resolutionTargetedPlayerActionHandlers.js";
 import { handleSpecialCombatDamageAssignmentResponse } from "../resolutionSpecialCombatDamageResponseHandlers.js";
 import { handleOpponentTargetChooserSelection } from "../opponentChosenTargets.js";
 import { handlePreCostAbilityTargetSelection } from "../interaction-handlers/activationCostStepAfterTargets.js";
@@ -487,6 +489,14 @@ export async function handleTargetSelectionResponse(
     stepAny?.action === 'other_become_copy_of_creature'
   ) {
     await getResolutionHandlerDeps().handleBecomeCopyOfCreatureTargetSelection(io, game, gameId, step, response);
+    return;
+  }
+
+  if (await tryHandleTargetedPlayerActionChoice(io, game, gameId, step, response)) {
+    return;
+  }
+
+  if (await tryHandleActionLikeBatchChoice(io, game, gameId, step, response)) {
     return;
   }
 

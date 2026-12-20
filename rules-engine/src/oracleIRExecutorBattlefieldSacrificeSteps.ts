@@ -30,6 +30,7 @@ import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { trySpecialSacrificeStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { withSacrificeCauseProtection } from './sacrificeCauseProtection'; // B39
+import { applyDiscardStep } from './oracleIRExecutorPlayerDiscardStep';
 
 export type UnlessSacrificesResult =
   | { readonly applied: true; readonly shouldApplyNestedSteps: boolean; readonly state?: GameState; readonly log: readonly string[] }
@@ -79,7 +80,10 @@ export function evaluateUnlessSacrificesStep(
   const candidates = battlefield.filter((perm: any) => {
     if (String(perm?.controller || '').trim() !== String(sacrificerId || '').trim()) return false;
     const typeLine = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
-    if (/\bland\b/.test(whatText)) return /\bland\b/.test(typeLine);
+    if (/\bnonland\b/.test(whatText) && /\bland\b/.test(typeLine)) return false;
+    if (/\bnontoken\b/.test(whatText) && (perm?.isToken === true || perm?.card?.isToken === true)) return false;
+    if (/\bplaneswalker\b/.test(whatText) && /\bplaneswalker\b/.test(typeLine)) return true;
+    if (/\bland\b/.test(whatText) && !/\bnonland\b/.test(whatText)) return /\bland\b/.test(typeLine);
     if (/\bcreature\b/.test(whatText)) return /\bcreature\b/.test(typeLine);
     if (/\bartifact\b/.test(whatText)) return /\bartifact\b/.test(typeLine);
     if (/\benchantment\b/.test(whatText)) return /\benchantment\b/.test(typeLine);
@@ -87,14 +91,23 @@ export function evaluateUnlessSacrificesStep(
   });
 
   const explicitChoice =
-    ctx.unlessSacrificesChoice === 'sacrifice' || ctx.unlessSacrificesChoice === 'decline'
+    ctx.unlessSacrificesChoice === 'sacrifice' || ctx.unlessSacrificesChoice === 'discard' || ctx.unlessSacrificesChoice === 'decline'
       ? ctx.unlessSacrificesChoice
       : ((ctx as any).selectorContext?.unlessSacrificesChoice === 'sacrifice'
+          || (ctx as any).selectorContext?.unlessSacrificesChoice === 'discard'
           || (ctx as any).selectorContext?.unlessSacrificesChoice === 'decline'
           ? (ctx as any).selectorContext.unlessSacrificesChoice
           : undefined);
 
-  if (candidates.length === 0) {
+  const orDiscardAmount = Math.max(0, Number((step as { orDiscardAmount?: number }).orDiscardAmount || 0) | 0);
+  const sacrificer = (state.players || []).find((player: any) => String(player?.id || '').trim() === String(sacrificerId || '').trim()) as any;
+  const handSize = Array.isArray(sacrificer?.hand) ? sacrificer.hand.length : 0;
+  const canDiscard = orDiscardAmount > 0 && handSize >= orDiscardAmount;
+
+  const requiredSacrifices = /\bthat many\b/i.test(whatText)
+    ? Math.max(1, Math.floor(Number(ctx.referenceAmount ?? (ctx as any).lastReferenceAmount ?? 1) || 1))
+    : 1;
+  if (candidates.length < requiredSacrifices && !canDiscard) {
     return {
       applied: true,
       shouldApplyNestedSteps: true,
@@ -103,10 +116,14 @@ export function evaluateUnlessSacrificesStep(
   }
 
   if (explicitChoice === 'sacrifice') {
+    const sacrificeWhat = requiredSacrifices > 1
+      ? { kind: 'raw' as const, text: `${requiredSacrifices} permanents of their choice` }
+      : step.what;
     const sacrificeStep = {
       kind: 'sacrifice',
       who: step.who,
-      what: step.what,
+      what: sacrificeWhat,
+      amount: { kind: 'number', value: requiredSacrifices },
       raw: step.raw,
     } as Extract<OracleEffectStep, { kind: 'sacrifice' }>;
     const sacrificeResult = applySacrificeStep(state, sacrificeStep, ctx);
@@ -131,6 +148,35 @@ export function evaluateUnlessSacrificesStep(
     };
   }
 
+  if (explicitChoice === 'discard' && canDiscard) {
+    const discardStep = {
+      kind: 'discard',
+      who: step.who,
+      amount: { kind: 'number', value: orDiscardAmount },
+      raw: step.raw,
+    } as Extract<OracleEffectStep, { kind: 'discard' }>;
+    const discardResult = applyDiscardStep(state, discardStep, ctx);
+    if ((discardResult as any).applied === false) {
+      return {
+        applied: false,
+        message: String((discardResult as any).message || `Skipped unless-sacrifices discard: ${step.raw}`),
+        reason: String((discardResult as any).reason || 'player_choice_required'),
+        state: (discardResult as any).state,
+        options: (discardResult as any).options,
+        innerStep: discardStep,
+      };
+    }
+    return {
+      applied: true,
+      shouldApplyNestedSteps: false,
+      state: (discardResult as any).state ?? state,
+      log: [
+        ...(((discardResult as any).log as string[]) || []),
+        `Resolved unless-sacrifices step (${sacrificerId} discarded): ${step.raw}`,
+      ],
+    };
+  }
+
   if (explicitChoice === 'decline') {
     return {
       applied: true,
@@ -150,6 +196,7 @@ export function evaluateUnlessSacrificesStep(
         sacrificerId,
         candidateCount: candidates.length,
         what: whatText,
+        haltForPlayerChoice: true,
       },
     },
   };
@@ -458,29 +505,55 @@ function applySacrificeStepUnprotected(
     };
 
     const whoKind = String((step.who as any)?.kind || '');
+    const eachOpponentChoice =
+      whoKind === 'each_opponent'
+      && (
+        step.optional === true
+        || /\bof their choice\b/i.test(String(step.raw || ''))
+        || /\bchooses?\b/i.test(String(step.raw || ''))
+      );
+    if (eachOpponentChoice && ctx.interactivePlayerChoices === true && chosenIds.length === 0) {
+      return {
+        applied: false,
+        message: `Skipped sacrifice (requires player choice): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
     const perTargetedPlayer =
       whoKind === 'each_player'
+      || whoKind === 'each_opponent'
       || whoKind === 'any_number_of_target_players'
       || whoKind === 'any_number_of_target_opponents';
     if (perTargetedPlayer) {
+      if (whoKind === 'each_opponent' && chosenIds.length > 0) {
+        const selected = battlefield.filter((perm: any) => {
+          const permanentId = String((perm as any)?.id || '').trim();
+          const controller = String((perm as any)?.controller || '').trim();
+          return chosenIds.includes(permanentId) && players.includes(controller);
+        });
+        if (selected.length === 0 && step.optional !== true) {
+          return {
+            applied: false,
+            message: `Skipped sacrifice (requires player choice): ${step.raw}`,
+            reason: 'player_choice_required',
+            options: { classification: 'player_choice' },
+          };
+        }
+        toRemove.push(...selected);
+      } else {
       const perPlayer = players
         .map((playerId) => pickOneForPlayer(String(playerId || '').trim()))
         .filter((perm): perm is BattlefieldPermanent => Boolean(perm));
-      if (whoKind === 'each_player' && perPlayer.length !== players.length) {
-        return {
-          applied: false,
-          message: `Skipped sacrifice (no deterministic target): ${step.raw}`,
-          reason: 'no_deterministic_target',
-        };
-      }
       if (perPlayer.length === 0) {
         return {
           applied: true,
           state,
-          log: [`No creatures to sacrifice: ${step.raw}`],
+          log: [`No matching permanents to sacrifice: ${step.raw}`],
         };
       }
       toRemove.push(...perPlayer);
+      }
     } else {
       if (chosenIds.length === 0) {
         return {

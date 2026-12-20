@@ -176,6 +176,11 @@ export interface SkipNextCombatPhaseEffect {
   sourceId?: string;
   sourceName?: string;
   remainingSkips: number;
+  /** Skip every combat phase of that player's current/next turn, not only the next one. */
+  allCombatPhases?: boolean;
+  /** Expire at end of the turn this skip was granted (Moment of Silence). */
+  thisTurn?: boolean;
+  grantedOnTurnNumber?: number;
 }
 
 export interface FutureSpellEffect {

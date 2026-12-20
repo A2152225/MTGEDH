@@ -101,6 +101,13 @@ export type OracleIRReplayMutation =
       readonly goaderId: PlayerID;
       readonly expiryTurn?: number;
     }
+  | { readonly kind: 'grantSkipNextTurn'; readonly effect: unknown }
+  | { readonly kind: 'grantSkipNextCombat'; readonly effect: unknown }
+  | { readonly kind: 'grantSkipNextUntap'; readonly playerIds: readonly PlayerID[] }
+  | { readonly kind: 'grantExtraTurn'; readonly effect: unknown }
+  | { readonly kind: 'setPlayerHasLost'; readonly playerId: PlayerID; readonly winner?: PlayerID }
+  | { readonly kind: 'setDayNight'; readonly to: 'day' | 'night'; readonly from?: 'day' | 'night' }
+  | { readonly kind: 'createEmblem'; readonly playerId: PlayerID; readonly emblem: unknown }
   | {
       /** Countered stack object. `cease` removes an ability or a copied spell with no zone. */
       readonly kind: 'counterStackObject';
@@ -519,11 +526,14 @@ export function buildBattlefieldRemovalReplayMutations(
     if (commit && !isToken) {
       const before = commit.before.players.find(entry => entry.id === owner);
       const after = commit.after.players.find(entry => entry.id === owner);
-      // Only inspect the objects added by this commit, not a pre-existing
-      // copy in another zone. The removal bridge appends to the owner zone.
+      // Only inspect objects this commit added, including library-top inserts
+      // (Plow Under). The removal bridge usually appends, but library top does not.
       for (const zone of ['graveyard', 'exile', 'hand', 'library'] as const) {
-        const additions = after?.[zone]?.slice(before?.[zone]?.length ?? 0);
-        movedCard = additions?.find(entry => entry.id === cardId);
+        const beforeIds = new Set((before?.[zone] || []).map((entry: any) => String(entry?.id || '').trim()).filter(Boolean));
+        movedCard = (after?.[zone] || []).find((entry: any) => {
+          const id = String(entry?.id || '').trim();
+          return id === cardId && !beforeIds.has(id);
+        });
         if (movedCard) {
           toZone = zone;
           break;
@@ -546,7 +556,13 @@ export function buildBattlefieldRemovalReplayMutations(
       fromPermanentId,
       skipGraveyardEntryTriggers: true,
       ...(commit ? { committedRemoval: commit.action } : {}),
-      ...(toZone === 'library' ? { libraryPlacement: 'bottom' as const } : {}),
+      ...(toZone === 'library'
+        ? {
+            libraryPlacement: String(((commit?.after.players.find(entry => entry.id === owner) as any)?.library || [])[0]?.id || '') === cardId
+              ? 'top' as const
+              : 'bottom' as const,
+          }
+        : {}),
     });
   }
   return mutations;
@@ -579,6 +595,63 @@ export function collectReplayMutationsFromAppliedStep(
       return collectExileReplayMutations(appliedResult, ctx);
     case 'goad':
       return collectGoadReplayMutations(appliedResult, state, ctx);
+    case 'skip_next_turn': {
+      const effects = Array.isArray((appliedResult.state as any)?.skipNextTurnEffects)
+        ? (appliedResult.state as any).skipNextTurnEffects
+        : [];
+      const last = effects[effects.length - 1];
+      return last ? [{ kind: 'grantSkipNextTurn' as const, effect: last }] : [];
+    }
+    case 'take_extra_turn': {
+      const extraTurns = Array.isArray((appliedResult.state as any)?.extraTurns)
+        ? (appliedResult.state as any).extraTurns
+        : [];
+      const last = extraTurns[0];
+      return last ? [{ kind: 'grantExtraTurn' as const, effect: last }] : [];
+    }
+    case 'skip_next_combat_phase': {
+      const effects = Array.isArray((appliedResult.state as any)?.skipNextCombatPhaseEffects)
+        ? (appliedResult.state as any).skipNextCombatPhaseEffects
+        : [];
+      const last = effects[effects.length - 1];
+      return last ? [{ kind: 'grantSkipNextCombat' as const, effect: last }] : [];
+    }
+    case 'skip_next_untap': {
+      const flags = (appliedResult.state as any)?.skipNextUntapStepByPlayer;
+      if (!flags || typeof flags !== 'object') return [];
+      const playerIds = Object.keys(flags).filter((id) => flags[id] === true) as PlayerID[];
+      return playerIds.length > 0 ? [{ kind: 'grantSkipNextUntap' as const, playerIds }] : [];
+    }
+    case 'lose_game': {
+      const beforeLost = new Set(
+        ((state.players || []) as any[])
+          .filter((player) => player?.hasLost)
+          .map((player) => String(player?.id || '').trim())
+          .filter(Boolean),
+      );
+      const losers = ((appliedResult.state as any)?.players || []).filter((player: any) =>
+        player?.hasLost && !beforeLost.has(String(player?.id || '').trim()),
+      );
+      if (losers.length === 0) return [];
+      const winner = (appliedResult.state as any)?.winner
+        ? { winner: String((appliedResult.state as any).winner) as PlayerID }
+        : {};
+      return losers.map((loser: any) => ({
+        kind: 'setPlayerHasLost' as const,
+        playerId: String(loser.id) as PlayerID,
+        ...winner,
+      }));
+    }
+    case 'create_emblem': {
+      const players = ((appliedResult.state as any)?.players || []) as any[];
+      const mutations: OracleIRReplayMutation[] = [];
+      for (const player of players) {
+        const emblems = Array.isArray(player?.emblems) ? player.emblems : [];
+        if (emblems.length === 0) continue;
+        mutations.push({ kind: 'createEmblem', playerId: String(player.id) as PlayerID, emblem: emblems[emblems.length - 1] });
+      }
+      return mutations.slice(-1);
+    }
     default:
       return [];
   }

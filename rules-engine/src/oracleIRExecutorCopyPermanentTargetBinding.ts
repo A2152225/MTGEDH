@@ -74,9 +74,23 @@ export function resolveCopyPermanentTargetBinding(
     return sourceObject ? { targetId: ids[0], sourceObject } : null;
   }
   const selfId = String(ctx?.sourceId || '').trim();
+  const explicit = [
+    String(ctx?.selectorContext?.targetCreatureId || '').trim(),
+    String(ctx?.selectorContext?.targetPermanentId || '').trim(),
+    String((ctx as { targetCreatureId?: string }).targetCreatureId || '').trim(),
+    String((ctx as { targetPermanentId?: string }).targetPermanentId || '').trim(),
+  ].filter((id) => id && id !== selfId);
+  for (const id of explicit) {
+    const sourceObject = findObjectById(state, id);
+    if (sourceObject) return { sourceObject };
+  }
   const candidates = ids.filter((id) => id !== selfId);
-  if (candidates.length !== 1) return null;
-  const sourceObject = findObjectById(state, candidates[0]);
+  const battlefieldCandidates = candidates.filter((id) =>
+    ((state.battlefield || []) as Array<{ id?: string }>).some((perm) => String(perm?.id || '').trim() === id),
+  );
+  const unique = battlefieldCandidates.length === 1 ? battlefieldCandidates : candidates;
+  if (unique.length !== 1) return null;
+  const sourceObject = findObjectById(state, unique[0]);
   return sourceObject ? { sourceObject } : null;
 }
 

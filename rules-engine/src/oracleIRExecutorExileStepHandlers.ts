@@ -169,7 +169,7 @@ function resolveExileCounts(
         const whereText = String(whereMatch[1] || '').trim().replace(/[.;:,]+$/g, '').trim();
         const fromReference = resolveOracleQuantity(
           state,
-          playerId,
+          String(ctx.controllerId || playerId) as PlayerID,
           { kind: 'reference_amount', raw: whereText },
           ctx,
           { runtime: options?.runtime },
@@ -180,7 +180,7 @@ function resolveExileCounts(
         }
         const evaluated = evaluateModifyPtWhereX(
           state,
-          playerId,
+          String(ctx.controllerId || playerId),
           `X is ${whereText}`,
           undefined,
           ctx,
@@ -216,6 +216,28 @@ function resolveExileCounts(
       }
       exileCountByPlayer.set(playerId, resolvedCount);
       continue;
+    }
+
+    if (amount?.kind === 'reference_amount') {
+      const rawAmount = String(amount.raw || '').trim();
+      const qtyController = String(ctx.controllerId || playerId);
+      const fromReference = resolveOracleQuantity(state, qtyController as PlayerID, amount, ctx, { runtime: options?.runtime });
+      if (fromReference !== null) {
+        exileCountByPlayer.set(playerId, Math.max(0, fromReference));
+        continue;
+      }
+      const evaluated = evaluateModifyPtWhereX(
+        state,
+        qtyController,
+        /^x is /i.test(rawAmount) ? rawAmount : `X is ${rawAmount}`,
+        undefined,
+        ctx,
+        options?.runtime,
+      );
+      if (evaluated !== null) {
+        exileCountByPlayer.set(playerId, evaluated);
+        continue;
+      }
     }
 
     // "until they exile ..." is counted from the library, never from a prior reference amount (e.g. a die roll).

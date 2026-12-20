@@ -4,6 +4,8 @@
  * calls process/queue helpers.
  */
 import type { GameContext } from '../context.js';
+import { applyDayNightTransforms } from './day-night.js';
+import { queueParsedKeywordAction } from './triggerEmissionFamilyUtils.js';
 import type { OracleIRExecutionResult } from '../../../../rules-engine/src/oracleIRExecutor.js';
 import { queueLifegainTriggers } from './triggers/lifegain.js';
 import { queueLifeLossTriggers } from './triggers/life-loss.js';
@@ -140,6 +142,11 @@ export function emitTriggersAfterOracleIRApply(
 
   try {
     const kinds = appliedKinds(result);
+    if (kinds.has('set_day_night') && (state?.dayNightChangedThisTurn === true)) {
+      applyDayNightTransforms(state, ctx);
+      const actorId = String(options?.controller || state?.turnPlayer || '').trim();
+      if (actorId) queueParsedKeywordAction(ctx, actorId, 'day_night');
+    }
     const irController = String(options?.controller || '').trim();
     const sourcePermanentId = String(options?.sourcePermanentId || '').trim();
     const noncombatDamagedPlayerIds: string[] = [];

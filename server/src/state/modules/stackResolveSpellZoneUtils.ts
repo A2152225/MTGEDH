@@ -346,6 +346,36 @@ export function moveResolvedInstantOrSorceryAfterResolution(
     return;
   }
 
+  // Time Stop / Discontinuity: ending the turn exiles the resolving spell too
+  // (CR 720; reminder "including this spell/card").
+  const endedTheTurn = Boolean((stateAny as any)?.turnEndingEffect)
+    || /\bend the turn\b/i.test(oracleText);
+  if (endedTheTurn) {
+    ownerZones.exile = ownerZones.exile || [];
+    const alreadyExiled = (ownerZones.exile as any[]).some(
+      (entry: any) => String(entry?.id || '').trim() === String(card?.id || '').trim(),
+    );
+    const exiledSpell = { ...card, zone: 'exile' };
+    if (!alreadyExiled) (ownerZones.exile as any[]).push(exiledSpell);
+    ownerZones.exileCount = (ownerZones.exile as any[]).length;
+    const resolvedCardId = String(card?.id || '').trim();
+    if (resolvedCardId) {
+      repairCardIdAwayFromZones(ctx, String(zoneOwner), resolvedCardId, [
+        'hand',
+        'graveyard',
+        'library',
+      ]);
+    }
+    debug(2, `[moveResolvedInstantOrSorceryAfterResolution] End-the-turn spell ${effectiveCard?.name || 'unnamed'} exiled for ${zoneOwner}`);
+    persistMoveResolvedInstantOrSorceryEvent(ctx, {
+      controller,
+      card: exiledSpell,
+      destination: 'exile',
+      zoneOwner,
+    });
+    return;
+  }
+
   if (shouldExileAfterResolutionFromGraveyardAbility) {
     ownerZones.exile = ownerZones.exile || [];
     (ownerZones.exile as any[]).push({

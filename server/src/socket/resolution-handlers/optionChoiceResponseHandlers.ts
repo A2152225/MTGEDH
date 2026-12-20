@@ -44,6 +44,7 @@ import { tryHandleBreathstealerPayOrDiscard } from "./breathstealerPayOrDiscardH
 import { tryHandleSpellAdditionalCostOrPayChoice } from "../game-actions-handlers/spellAdditionalCostOrPayChoice.js";
 import { tryHandleReflexiveTapThenTargetChoice } from "./reflexiveTapThenTargetSelectionHandlers.js";
 import { tryHandleUnlessActionCostChoice } from "./unlessActionCostChoiceHandler.js";
+import { tryHandleTargetedPlayerActionChoice } from "../resolutionTargetedPlayerActionHandlers.js";
 
 /** OPTION_CHOICE: dispatch the chosen prompt flag to the specialized handler. */
 /**
@@ -62,6 +63,10 @@ export async function handleOptionChoiceResponse(
   const playerId = response.playerId;
   
   debug(2, `[Resolution] Option choice response from ${playerId}: ${selectedOption}`);
+
+  if (await tryHandleTargetedPlayerActionChoice(io, game, gameId, step, response)) {
+    return;
+  }
 
   if (await tryHandleBreathstealerPayOrDiscard(io, game, gameId, step, response)) {
     return;

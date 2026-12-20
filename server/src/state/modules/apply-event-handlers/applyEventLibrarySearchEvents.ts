@@ -228,6 +228,35 @@ export function applyLibrarySearchEvents(ctx: GameContext, e: GameEvent): boolea
             // An earlier saved zone move may already have put this permanent onto the battlefield (with the full card;
             // the snapshot on this event carries no power or toughness, so a second copy would die as a 0/0).
             if ((ctx.state.battlefield as any[]).some((perm: any) => perm && String(perm.id || '') === createdPermanentId)) return;
+            // Manifest / cloak: the selected-card snapshot has no power or toughness. A face-up 0/0 dies before the
+            // reload finishes, so rebuild the face-down 2/2 the live search created.
+            if (destinationFaceDown) {
+              (ctx.state.battlefield as any[]).push({
+                id: createdPermanentId,
+                controller: pid,
+                owner: pid,
+                tapped: entersTapped,
+                counters: {},
+                isFaceDown: true,
+                basePower: 2,
+                baseToughness: 2,
+                power: 2,
+                toughness: 2,
+                summoningSickness: true,
+                card: {
+                  id: String(card?.id || createdPermanentId),
+                  faceDown: true,
+                  isFaceDownStub: true,
+                  zone: 'battlefield',
+                  name: '',
+                  type_line: 'Creature',
+                  power: '2',
+                  toughness: '2',
+                },
+                faceUpCard: { ...card, zone: 'battlefield' },
+              } as any);
+              return;
+            }
             (ctx.state.battlefield as any[]).push({
               id: createdPermanentId,
               controller: pid,

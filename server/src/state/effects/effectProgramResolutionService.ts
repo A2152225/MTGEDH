@@ -342,6 +342,23 @@ function buildVillainousExtraQueueExtras(
   return { minModes: 2, maxModes: 2, canRepeatModes: true };
 }
 
+function buildOpponentChoosesModeQueueExtras(
+  game: any,
+  pause: EffectProgramChoicePause<any>,
+  oracleIrBridge?: EffectProgramOracleIrBridgeConfig,
+): EffectProgramQueueExtraConfig {
+  const payload = (pause.choiceEvent as any)?.payload || pause.step?.choiceRequest?.payload;
+  const oracleStep = (payload as any)?.oracleStep as any;
+  const raw = String(oracleStep?.raw || (payload as any)?.raw || '');
+  if (String(oracleStep?.kind || '') !== 'choose_mode') return {};
+  if (oracleStep?.who !== 'an_opponent' && !/\ban opponent chooses one\b/i.test(raw)) return {};
+  const controller = String((oracleIrBridge?.irCtx as any)?.controllerId || (game as any)?.state?.priorityPlayerId || '');
+  const opponent = ((game as any)?.state?.players || [])
+    .map((player: any) => String(player?.id || '').trim())
+    .find((id: string) => id && id !== controller);
+  return opponent ? { playerId: opponent } : {};
+}
+
 function continueEffectProgramResolution(args: {
   readonly game: any;
   readonly gameId: string;
@@ -410,11 +427,13 @@ function continueEffectProgramResolution(args: {
     const teamworkExtras = buildTeamworkChooseBothQueueExtras(runResult.pendingChoice, args.oracleIrBridge);
     const kickerExtras = buildKickerChooseBothQueueExtras(runResult.pendingChoice, args.oracleIrBridge);
     const villainousExtras = buildVillainousExtraQueueExtras(args.game, runResult.pendingChoice, args.oracleIrBridge);
+    const opponentModeExtras = buildOpponentChoosesModeQueueExtras(args.game, runResult.pendingChoice, args.oracleIrBridge);
     const queuedStep = queueEffectProgramChoice(args.gameId, runResult.pendingChoice, {
       ...(args.queueExtraConfig || {}),
       ...teamworkExtras,
       ...kickerExtras,
       ...villainousExtras,
+      ...opponentModeExtras,
     });
     storeRuntimeForStep(args.gameId, queuedStep.id, {
       runtime: runResult.pendingChoice.runtime,

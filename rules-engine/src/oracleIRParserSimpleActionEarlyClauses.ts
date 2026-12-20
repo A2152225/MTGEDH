@@ -386,9 +386,18 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
   }
 
   {
-    if (/^end the turn$/i.test(clause)) {
+    if (/^end the turn\.?$/i.test(clause)) {
       return withMeta({
         kind: 'end_turn',
+        raw: rawClause,
+      });
+    }
+
+    // Obeka, Brute Chronologist: "{T}: The player whose turn it is may end the turn."
+    if (/^the player whose turn it is may end the turn\.?$/i.test(clause)) {
+      return withMeta({
+        kind: 'end_turn',
+        optional: true,
         raw: rawClause,
       });
     }

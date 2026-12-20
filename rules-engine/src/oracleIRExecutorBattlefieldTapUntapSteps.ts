@@ -23,6 +23,7 @@ import { normalizeSelfReferenceText } from './oracleIRExecutorBattlefieldSelfRef
 import { isMassTapOrUntapSelectorText } from './oracleIRExecutorCreatureStepUtils';
 import { trySpecialTapOrUntapStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { effectiveStepTarget } from './oracleIRExecutorExtendedTargetResolution';
+import { resolvePlayers } from './oracleIRExecutorPlayerResolvePlayers';
 import { tryApplyAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
 
 export function applyTapOrUntapStep(
@@ -57,6 +58,45 @@ export function applyTapOrUntapStep(
         .map((perm: any) => String((perm as any)?.id || '').trim())
         .filter(Boolean),
     )];
+    const choice: 'tap' | 'untap' = step.mode ?? 'untap';
+    return {
+      applied: true,
+      state: applyTapOrUntapToBattlefield(state, targetIds, choice),
+      log: [`${choice === 'tap' ? 'Tapped' : 'Untapped'} ${targetIds.length} permanent(s)`],
+      ...(choice === 'tap'
+        ? {
+            lastTappedMatchingPermanentCount: targetIds.length,
+            lastTappedMatchingPermanentIds: targetIds,
+          }
+        : {}),
+    };
+  }
+  if (/^the chosen permanents you don't control$/i.test(targetText)
+    || /^the chosen creatures$/i.test(targetText)) {
+    const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
+    const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const controllerId = String(ctx.controllerId || '').trim();
+    const opponentsOnly = /you don't control$/i.test(targetText);
+    const targetIds = battlefield
+      .filter((perm: any) => {
+        const permanentId = String((perm as any)?.id || '').trim();
+        if (!chosenIds.includes(permanentId)) return false;
+        if (!opponentsOnly) return true;
+        return String((perm as any)?.controller || '').trim() !== controllerId;
+      })
+      .map((perm: any) => String((perm as any)?.id || '').trim())
+      .filter(Boolean);
+    if (targetIds.length === 0) {
+      return {
+        applied: true,
+        state,
+        log: ['No chosen permanents to tap/untap'],
+        lastTappedMatchingPermanentCount: 0,
+        lastTappedMatchingPermanentIds: [],
+      };
+    }
     const choice: 'tap' | 'untap' = step.mode ?? 'untap';
     return {
       applied: true,
@@ -116,6 +156,33 @@ export function applyTapOrUntapStep(
   }
 
   let targetIds = resolveTapOrUntapTargetIds(state, effectiveTarget as any, ctx);
+  if (/^this (?:creature|artifact|land|permanent|enchantment|equipment)$/i.test(targetText)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const sourceOnBattlefield = sourceId
+      && ((state.battlefield || []) as BattlefieldPermanent[]).some((perm: any) => String(perm?.id || '').trim() === sourceId);
+    if (sourceOnBattlefield) targetIds = [sourceId];
+  }
+  if (/\bopponent controls\b/i.test(targetText)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const controllerId = String(ctx.controllerId || '').trim();
+    const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const preferred = [
+      ...chosenIds,
+      String(ctx.targetCreatureId || '').trim(),
+      String(ctx.targetPermanentId || '').trim(),
+    ].filter(Boolean);
+    const opponentIds = ((state.battlefield || []) as BattlefieldPermanent[])
+      .filter((perm: any) => {
+        const permanentId = String(perm?.id || '').trim();
+        if (!preferred.includes(permanentId) || permanentId === sourceId) return false;
+        return String(perm?.controller || '').trim() !== controllerId;
+      })
+      .map((perm: any) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    if (opponentIds.length > 0) targetIds = opponentIds.slice(0, 1);
+  }
   if (targetIds.length === 0) {
     const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
     const directTargets = resolveDirectBattlefieldPermanents(battlefield, effectiveTarget as any, ctx);
@@ -245,6 +312,36 @@ function applySkipNextUntapStepMarkers(
   const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
   const targetTextRaw = String((step.target as any)?.text || step.raw || '').trim();
   const targetTextLower = targetTextRaw.toLowerCase();
+
+  if (
+    /^(?:each opponent|each player|you)$/i.test(targetTextLower)
+    || /^(?:each opponent|each player) skips their next untap step$/i.test(String(step.raw || '').trim())
+    || /^skip the untap step of that turn$/i.test(String(step.raw || '').trim())
+  ) {
+    const who = /^you$/i.test(targetTextLower) || /skip the untap step of that turn/i.test(String(step.raw || ''))
+      ? { kind: 'you' as const }
+      : /each opponent/i.test(`${targetTextLower} ${String(step.raw || '')}`)
+        ? { kind: 'each_opponent' as const }
+        : { kind: 'each_player' as const };
+    const playerIds = resolvePlayers(state, who, ctx);
+    if (playerIds.length === 0) {
+      return {
+        applied: false,
+        message: `Skipped next untap step (no matching players): ${step.raw}`,
+        reason: 'no_deterministic_target',
+      };
+    }
+    const stateAny = state as any;
+    stateAny.skipNextUntapStepByPlayer = { ...(stateAny.skipNextUntapStepByPlayer || {}) };
+    for (const playerId of playerIds) {
+      stateAny.skipNextUntapStepByPlayer[playerId] = true;
+    }
+    return {
+      applied: true,
+      state: stateAny as GameState,
+      log: playerIds.map((playerId) => `${playerId} skips their next untap step`),
+    };
+  }
 
   if (
     /^(?:that|target)\s+player$/i.test(targetTextLower) ||

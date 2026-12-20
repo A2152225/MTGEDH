@@ -23,7 +23,7 @@ import { combatDamageAssignmentAmount } from "./turnCombatDamageByToughness.js";
 import { combatDamagePreventedThisTurnLogged } from "./turnCombatDamagePreventedThisTurnLog.js";
 import { modifyCombatDamageToPermanentAmount, applyCombatDamageToPlaneswalker, applyCombatDamageToBattle } from "./turnCombatDamagePermanentApply.js";
 import { queueDamageReceivedTrigger, runWithCombatDamageReceivedBatch } from "./turnCombatDamageReceivedQueue.js";
-import { trackCommanderDamage, trackCreatureDamageToPlayer } from "./turnCombatDamageTracking.js";
+import { trackCommanderDamage, trackCreatureDamageToPlayer, trackNamedCombatDamageThisGame } from "./turnCombatDamageTracking.js";
 import { assignsCombatDamageAsThoughUnblocked } from "./combatAssignAsThoughUnblocked.js";
 import { maybeQueueSpecialCombatDamageAssignments, applyResolvedSpecialCombatDamageAssignment, specialRedirectTargetId } from "./combatSpecialDamageAssignment.js";
 import { applyBandingTrampleShare, bandingShareForBlocker } from "./combatBandingDamageAssignment.js";
@@ -299,6 +299,7 @@ function dealCombatDamageAttackerLoopUnbatched(
             // Track that this creature dealt damage to this player this turn
             // This is used for cards like Reciprocate that can only target creatures that dealt damage to you
             trackCreatureDamageToPlayer(ctx, attacker.id, card.name || 'Unknown Creature', defendingPlayerId, effectiveDamage);
+            trackNamedCombatDamageThisGame(ctx, card.name || attacker.name || 'Unknown Creature', defendingPlayerId, effectiveDamage);
             
             // Track combat damage for X abilities that require it
             // Generic tracking for any card with oracle text containing "combat damage"
@@ -599,6 +600,7 @@ function dealCombatDamageAttackerLoopUnbatched(
               
               // Track that this creature dealt damage to this player this turn (for Reciprocate-style effects)
               trackCreatureDamageToPlayer(ctx, attacker.id, card.name || 'Unknown Creature', defendingPlayerId, effectiveTrampleDamage);
+              trackNamedCombatDamageThisGame(ctx, card.name || attacker.name || 'Unknown Creature', defendingPlayerId, effectiveTrampleDamage);
               
               // Lifelink for trample damage
               if (keywords.lifelink) {

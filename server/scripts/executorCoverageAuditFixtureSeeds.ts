@@ -267,6 +267,89 @@ export function enrichExecutorCoverageGapFixtureSeeds(
     } as AuditCtx;
   }
 
+  if (/target spirit card from your graveyard/.test(text)) {
+    const chosen = Array.isArray(nextCtx.selectorContext?.chosenObjectIds)
+      ? [...nextCtx.selectorContext.chosenObjectIds]
+      : [];
+    nextCtx = {
+      ...nextCtx,
+      selectorContext: {
+        ...(nextCtx.selectorContext || {}),
+        chosenObjectIds: ['gy-spirit-1', ...chosen],
+      },
+    } as AuditCtx;
+  }
+
+  if (/put there from the battlefield this turn/.test(text)) {
+    const turnNumber = Number((nextState as { turnNumber?: unknown }).turnNumber ?? 3) || 3;
+    nextState = {
+      ...nextState,
+      players: ((nextState.players || []) as any[]).map((player) => {
+        if (String(player?.id || '') !== 'p1') return player;
+        const graveyard = Array.isArray(player.graveyard) ? player.graveyard.map((card: any) => {
+          if (String(card?.id || '') !== 'gy-creature-1') return card;
+          return {
+            ...card,
+            putIntoGraveyardTurn: turnNumber,
+            putIntoGraveyardFrom: 'battlefield',
+          };
+        }) : [];
+        return { ...player, graveyard };
+      }),
+    } as GameState;
+    const chosen = Array.isArray(nextCtx.selectorContext?.chosenObjectIds)
+      ? [...nextCtx.selectorContext.chosenObjectIds]
+      : [];
+    nextCtx = {
+      ...nextCtx,
+      selectorContext: {
+        ...(nextCtx.selectorContext || {}),
+        chosenObjectIds: ['gy-creature-1', ...chosen],
+      },
+    } as AuditCtx;
+  }
+
+  if (/each creature dealt damage this turn/.test(text)) {
+    nextState = {
+      ...nextState,
+      battlefield: ((nextState.battlefield || []) as any[]).map((perm, index) =>
+        index === 0 || String(perm?.id || '') === 'bf-creature-1'
+          ? { ...perm, dealtDamageThisTurn: true, damageMarked: 1, markedDamage: 1 }
+          : perm,
+      ),
+    } as GameState;
+  }
+
+  if (/each blocking creature/.test(text)) {
+    nextState = withBattlefieldPerm(nextState, {
+      id: 'bf-audit-blocker-2',
+      controller: 'p2',
+      owner: 'p2',
+      name: 'Audit Blocker',
+      type_line: 'Creature — Soldier',
+      power: 2,
+      toughness: 2,
+      blocking: true,
+      isBlocking: true,
+      card: { name: 'Audit Blocker', type_line: 'Creature — Soldier' },
+    });
+  }
+
+  if (/target creature you control and target creature an opponent controls/.test(text)) {
+    const chosen = Array.isArray(nextCtx.selectorContext?.chosenObjectIds)
+      ? [...nextCtx.selectorContext.chosenObjectIds]
+      : [];
+    nextCtx = {
+      ...nextCtx,
+      targetCreatureId: 'bf-creature-1',
+      selectorContext: {
+        ...(nextCtx.selectorContext || {}),
+        chosenObjectIds: ['bf-creature-1', 'bf-opponent-creature', ...chosen],
+        targetCreatureId: 'bf-creature-1',
+      },
+    } as AuditCtx;
+  }
+
   if (/attacking creatures get|each attacking creature/.test(text)) {
     nextState = patchSource(nextState, { attacking: true, isAttacking: true });
     nextState = withBattlefieldPerm(nextState, {
@@ -280,6 +363,48 @@ export function enrichExecutorCoverageGapFixtureSeeds(
       attacking: true,
       card: { name: 'Audit Attacker', type_line: 'Creature — Soldier' },
     });
+  }
+
+  const atLeast = text.match(/\bmana value (\d+) or greater\b/);
+  const atMost = text.match(/\bmana value (\d+) or less\b/);
+  if (
+    steps.some((step) => step.kind === 'counter_spell')
+    && (atLeast || atMost)
+  ) {
+    const manaValue = atLeast ? Number(atLeast[1]) : Number(atMost?.[1]);
+    const stack = Array.isArray((nextState as { stack?: unknown }).stack)
+      ? [...(((nextState as { stack?: unknown[] }).stack) || [])]
+      : [];
+    nextState = {
+      ...nextState,
+      stack: stack.map((item: any) => {
+        if (String(item?.type || '') !== 'spell') return item;
+        return {
+          ...item,
+          cmc: manaValue,
+          manaValue,
+          card: {
+            ...(item?.card || {}),
+            cmc: manaValue,
+            manaValue,
+          },
+        };
+      }),
+    } as GameState;
+  }
+
+  if (/dealt combat damage this game by a creature named/.test(text)) {
+    const sourceName = String((nextCtx as { sourceName?: string }).sourceName || 'Gollum, Obsessed Stalker');
+    nextState = {
+      ...nextState,
+      combatDamageThisGameByName: {
+        [sourceName]: { p2: 1 },
+      },
+      lifeGainedThisTurn: {
+        ...((nextState as { lifeGainedThisTurn?: Record<string, number> }).lifeGainedThisTurn || {}),
+        p1: 2,
+      },
+    } as GameState;
   }
 
   const seeded = enrichExecutorCoverageSubtypeTeamSeeds(text, nextState, nextCtx);

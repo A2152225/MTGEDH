@@ -21,6 +21,10 @@ import { findHiddenAgendaObject, nameHiddenAgenda } from "../state/modules/keywo
 import { armBlockColorWatch } from "../state/modules/triggers/round67GameTriggers.js";
 import { appendCastSpellContinuationEvent } from "./resolutionSyntheticCastSocketUtils.js";
 import { emitToPlayer, getPlayerName, persistAndResolveTopOfStack } from "./util.js";
+import {
+  maybeApplyOracleIrChoiceStepFromResolution,
+  maybeResumeOracleIRStepsAfterResolution,
+} from "../state/modules/oracleIrServerZoneSync.js";
 
 /**
  * Handle Color Choice response
@@ -293,6 +297,21 @@ export async function handleCreatureTypeChoiceResponse(
   const cardName = (step as any).cardName || (step as any).sourceName || 'Permanent';
   const state = game.state || {};
 
+  if ((step as any).oracleIrChooseCreatureTypeResume && String((step as any).oracleIrChoiceStepJson || '').trim()) {
+    const ctx = ((game as any).ctx || game) as any;
+    ctx.gameId = gameId;
+    ctx.state = game.state;
+    const resumed = maybeApplyOracleIrChoiceStepFromResolution(ctx, step, {
+      ...response,
+      selections: [selection],
+    } as any);
+    maybeResumeOracleIRStepsAfterResolution(ctx, step);
+    game.state = ctx.state;
+    if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
+    void resumed;
+    return;
+  }
+
   if (beholdCastCardId) {
     const zones = (state as any)?.zones?.[pid];
     const hand = Array.isArray(zones?.hand) ? zones.hand : [];
@@ -447,6 +466,21 @@ export async function handleCardNameChoiceResponse(
   const cardName = (step as any).cardName || (step as any).sourceName || 'Permanent';
 
   const state = game.state || {};
+
+  if ((step as any).oracleIrChooseCardNameResume && String((step as any).oracleIrChoiceStepJson || '').trim()) {
+    const ctx = ((game as any).ctx || game) as any;
+    ctx.gameId = gameId;
+    ctx.state = game.state;
+    const resumed = maybeApplyOracleIrChoiceStepFromResolution(ctx, step, {
+      ...response,
+      selections: [selection],
+    } as any);
+    maybeResumeOracleIRStepsAfterResolution(ctx, step);
+    game.state = ctx.state;
+    if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
+    void resumed;
+    return;
+  }
 
   if (spellId) {
     const stack = Array.isArray(state.stack) ? state.stack : [];

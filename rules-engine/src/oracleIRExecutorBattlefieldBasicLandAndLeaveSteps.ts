@@ -78,13 +78,21 @@ export function applyGrantLeaveBattlefieldReplacementStep(
   runtime?: RecentBattlefieldRuntime
 ): BattlefieldStepHandlerResult {
   const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
-  const recentTargets = resolveRecentlyMovedBattlefieldPermanents(battlefield, step.target as any, runtime);
-  const directTargets = recentTargets.length > 0 ? [] : resolveDirectBattlefieldPermanents(battlefield, step.target as any, ctx);
+  const targetText = String((step.target as { text?: string } | undefined)?.text || step.raw || '').toLowerCase();
+  const thisWayIds = /creatures? dealt damage this way/.test(targetText)
+    ? (Array.isArray((ctx as { lastDamagedBattlefieldPermanentIds?: readonly unknown[] }).lastDamagedBattlefieldPermanentIds)
+      ? (ctx as { lastDamagedBattlefieldPermanentIds: readonly unknown[] }).lastDamagedBattlefieldPermanentIds
+      : []
+    ).map((id) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const recentTargets = thisWayIds.length > 0 ? [] : resolveRecentlyMovedBattlefieldPermanents(battlefield, step.target as any, runtime);
+  const directTargets = recentTargets.length > 0 || thisWayIds.length > 0 ? [] : resolveDirectBattlefieldPermanents(battlefield, step.target as any, ctx);
   const targetIds = Array.from(
     new Set(
-      [...recentTargets, ...directTargets]
-        .map((perm: any) => String((perm as any)?.id || '').trim())
-        .filter(Boolean)
+      [
+        ...thisWayIds,
+        ...[...recentTargets, ...directTargets].map((perm: any) => String((perm as any)?.id || '').trim()),
+      ].filter(Boolean)
     )
   );
 

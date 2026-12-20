@@ -187,6 +187,15 @@ export function evaluateBatch370BulkConditionalClause(params: Batch370BulkParams
     return false;
   }
 
+  if (normalizedRaw === "it's day" || normalizedRaw === 'it is day') {
+    const dayNight = String((nextState as any)?.dayNight ?? (nextState as any)?.daynight ?? '').trim().toLowerCase();
+    if (dayNight === 'day') return true;
+    if (dayNight === 'night') return false;
+    if ((nextState as any)?.isDay === true) return true;
+    if ((nextState as any)?.isDay === false) return false;
+    return false;
+  }
+
   {
     const manaFromCreaturesMatch = normalizedRaw.match(
       /^(three|\d+|[a-z]+) or more mana from creatures was spent to cast it$/i

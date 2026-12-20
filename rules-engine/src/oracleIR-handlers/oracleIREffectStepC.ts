@@ -40,6 +40,7 @@ export type OracleEffectStepC =
     }
   | {
       readonly kind: 'lose_game';
+      readonly who?: OraclePlayerSelector;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -328,6 +329,7 @@ export type OracleEffectStepC =
         | 'next_upkeep'
         | 'your_next_upkeep'
         | 'next_end_of_combat'
+        | 'their_next_draw_step'
         | 'on_event'
         | 'when_dealt_damage';
       readonly effect: string;
@@ -614,6 +616,7 @@ export type OracleEffectStepC =
   | {
       readonly kind: 'create_emblem';
       readonly abilities: readonly string[];
+      readonly who?: OraclePlayerSelector;
       readonly name?: string;
       /** Parsed metadata for emblem text; not executed while creating the emblem. */
       readonly steps?: readonly OracleEffectStep[];
@@ -722,8 +725,8 @@ export type OracleEffectStepC =
    * Used for "for each of them, that creature's controller faces a villainous choice".
    */
   readonly perTarget?: boolean;
-  /** Who faces a villainous choose_mode, when that is not the source controller. */
-  readonly who?: 'that_creatures_controller' | 'you';
+  /** Who faces a villainous choose_mode, or an opponent-chooses-one spell, when that is not the source controller. */
+  readonly who?: 'that_creatures_controller' | 'you' | 'an_opponent';
   readonly modes: readonly {
         readonly label: string;
         /** Raw bullet text for display. */
@@ -809,6 +812,7 @@ export type OracleEffectStepC =
       readonly who: OraclePlayerSelector;
       readonly what: { readonly kind: 'raw'; readonly text: string };
       readonly steps: readonly OracleEffectStep[];
+      readonly orDiscardAmount?: number;
       readonly optional?: boolean;
       readonly sequence?: 'then';
       readonly raw: string;
@@ -840,5 +844,41 @@ export type OracleEffectStepC =
       readonly raw: string;
       readonly optional?: boolean;
       readonly sequence?: 'then';
+    }
+  | {
+      /**
+       * Targeted opponent/player instruction that residual grants used to swallow:
+       * choose cards/permanents, may-sacrifice / may-put, guess, exile, counters, control.
+       */
+      readonly kind: 'targeted_player_action';
+      readonly who: OraclePlayerSelector;
+      readonly action:
+        | 'choose_cards'
+        | 'choose_permanents'
+        | 'choose_from_graveyard'
+        | 'choose_revealed'
+        | 'choose_and_discard_rest'
+        | 'choose_creature_put_counters'
+        | 'may_sacrifice'
+        | 'may_put_onto_battlefield'
+        | 'may_put_on_library'
+        | 'may_pay_life'
+        | 'may_put_revealed_in_hand'
+        | 'guess_in_hand'
+        | 'exile_creature_and_graveyard'
+        | 'exile_top_half_library'
+        | 'lose_all_counters'
+        | 'gain_control_of_source'
+        | 'put_creature_from_hand'
+        | 'look_exile_library'
+        | 'put_graveyard_creature_onto_battlefield'
+        | 'choose_exiled_put_battlefield'
+        | 'add_or_remove_each_counter_kind';
+      readonly amount?: OracleQuantity;
+      readonly filterRaw?: string;
+      readonly zone?: 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'revealed';
+      readonly optional?: boolean;
+      readonly sequence?: 'then';
+      readonly raw: string;
     };
 

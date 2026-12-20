@@ -13,6 +13,7 @@ import { parseStationKeywordActivatedAbility } from '../../../../rules-engine/sr
 import type { GameContext } from '../context.js';
 import { ResolutionQueueManager } from '../resolution/index.js';
 import { applyOracleIRStepsOnServer } from './oracleIrServerZoneSync.js';
+import { cancelStaleTriggerOrderStepsAfterStackExile } from './stackExileResolutionCleanup.js';
 import {
   requiresSpellEffectProgramOrchestration,
   startOracleEffectProgramOnServer,
@@ -555,6 +556,7 @@ export function tryApplyOracleIRToActivatedAbility(
           2,
           `[oracleIR] Effect Program ${pendingOptional ? 'queued choice for' : 'resolved'} activated ability from ${params.sourceName}`,
         );
+        cancelStaleTriggerOrderStepsAfterStackExile(ctx);
         return {
           handled: true,
           applied: effectProgramResult.completed ? 1 : 0,
@@ -609,6 +611,7 @@ export function tryApplyOracleIRToActivatedAbility(
       );
     }
 
+    cancelStaleTriggerOrderStepsAfterStackExile(ctx);
     return { handled, applied, pendingOptional };
   } catch (err) {
     debugWarn(1, `[oracleIR] Activated ability execution failed for ${params.sourceName}:`, err);

@@ -76,6 +76,43 @@ export function applyGrantTemporaryAbilityStep(
   if (earlyGrant) return earlyGrant;
 
 
+  if (/^(?:each|all) creatures?$/i.test(normalizedTargetText)
+    || /^(?:each|all) creatures? your opponents control$/i.test(normalizedTargetText)) {
+    const opponentsOnly = /opponents control$/i.test(normalizedTargetText);
+    const controllerId = String(ctx.controllerId || '').trim();
+    const massTargets = battlefield.filter((perm: any) => {
+      if (!permanentMatchesType(perm, 'creature')) return false;
+      if (!opponentsOnly) return true;
+      return String(perm?.controller || '').trim() !== controllerId;
+    });
+    if (massTargets.length > 0) {
+      const grantedAbilities = (Array.isArray(step.abilities) ? step.abilities : [])
+        .map(value => String(value || '').trim())
+        .filter(Boolean);
+      const effectText = (Array.isArray(step.effectText) ? step.effectText : [])
+        .map(value => String(value || '').trim())
+        .filter(Boolean);
+      const descriptions = [...grantedAbilities, ...effectText].filter(Boolean);
+      if (descriptions.length === 0) {
+        return {
+          applied: false,
+          message: `Skipped temporary ability grant (no effect text): ${step.raw}`,
+          reason: 'impossible_action',
+        };
+      }
+      const nextState = applyTemporaryEffectToPermanents(state, massTargets, ctx, {
+        descriptions,
+        grantedAbilities,
+        expiresAt: grantExpiresAt(step.duration),
+      });
+      return {
+        applied: true,
+        state: nextState,
+        log: [`Granted temporary ability text to ${massTargets.length} creature(s) until end of turn`],
+      };
+    }
+  }
+
   if (/^(?:up to )?x target creatures$/i.test(normalizedTargetText)) {
     const boundIds = collectBoundBattlefieldIds(ctx);
     const xCount = Number.isFinite(Number(ctx.xValue))

@@ -125,6 +125,18 @@ export function getManaColorsSpentList(obj: any): readonly string[] | null {
     const colors = candidate.map((item) => String(item || '').trim()).filter(Boolean);
     if (colors.length > 0) return colors;
   }
+  const breakdown = obj?.manaSpentBreakdown ?? obj?.card?.manaSpentBreakdown ?? obj?.manaSpentByColor ?? obj?.card?.manaSpentByColor;
+  if (breakdown && typeof breakdown === 'object' && !Array.isArray(breakdown)) {
+    const colors: string[] = [];
+    for (const [key, value] of Object.entries(breakdown as Record<string, unknown>)) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      const code = normalizeManaColorCode(key);
+      if (!code) continue;
+      for (let i = 0; i < Math.floor(n); i += 1) colors.push(code);
+    }
+    if (colors.length > 0) return colors;
+  }
   return null;
 }
 
@@ -210,6 +222,10 @@ export function getAmountOfManaSpent(obj: any): number | null {
     obj?.card?.manaPayment,
     obj?.manaSpent,
     obj?.card?.manaSpent,
+    obj?.manaSpentBreakdown,
+    obj?.card?.manaSpentBreakdown,
+    obj?.manaSpentByColor,
+    obj?.card?.manaSpentByColor,
   ];
   for (const candidate of recordCandidates) {
     const summed = sumFromRecord(candidate);
@@ -315,6 +331,10 @@ export function getAmountOfSpecificManaSymbolSpent(obj: any, symbolRaw: string):
     obj?.card?.manaSpent,
     obj?.manaSpentSymbols,
     obj?.card?.manaSpentSymbols,
+    obj?.manaSpentBreakdown,
+    obj?.card?.manaSpentBreakdown,
+    obj?.manaSpentByColor,
+    obj?.card?.manaSpentByColor,
   ];
 
   for (const candidate of candidates) {

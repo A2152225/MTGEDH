@@ -72,6 +72,8 @@ import { applySpaceSculptorEvents } from "./apply-event-handlers/applyEventSpace
 import { applyTurnPhaseTopLibraryEvents } from "./apply-event-handlers/applyEventTurnPhaseTopLibraryEvents.js";
 import { applyLibraryGambleChoiceEvents } from "./apply-event-handlers/applyEventLibraryGambleChoiceEvents.js";
 import { applyPriorityMulliganLifeEvents } from "./apply-event-handlers/applyEventPriorityMulliganLifeEvents.js";
+import { applySkipLoseEmblemEvents } from "./apply-event-handlers/applyEventSkipLoseEmblemEvents.js";
+import { applyActionLikeBatchEvents } from "./apply-event-handlers/applyEventActionLikeBatchEvents.js";
 import { applyTapSacrificeCounterEvents } from "./apply-event-handlers/applyEventTapSacrificeCounterEvents.js";
 import { applyCombatEvents } from "./apply-event-handlers/applyEventCombatEvents.js";
 import { applyExtraCombatEvents } from "./apply-event-handlers/applyEventExtraCombatEvents.js";
@@ -129,6 +131,8 @@ export function applyEvent(ctx: GameContext, e: GameEvent) {
     if (applyTurnPhaseTopLibraryEvents(ctx, e)) return;
     if (applyLibraryGambleChoiceEvents(ctx, e)) return;
     if (applyPriorityMulliganLifeEvents(ctx, e)) return;
+    if (applySkipLoseEmblemEvents(ctx, e)) return;
+    if (applyActionLikeBatchEvents(ctx, e)) return;
     if (applyTapSacrificeCounterEvents(ctx, e)) return;
     if (applyCombatEvents(ctx, e)) return;
     if (applyExtraCombatEvents(ctx, e)) return;

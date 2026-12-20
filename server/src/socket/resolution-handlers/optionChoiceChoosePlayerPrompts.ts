@@ -53,14 +53,16 @@ export async function handleChoosePlayerForTwoPileSplitChoice(
 
   const queuedResolutionStep = ResolutionQueueManager.addStep(gameId, {
     type: ResolutionStepType.TWO_PILE_SPLIT,
-    playerId: chosenOpponentId as PlayerID,
+    playerId: (String(stepData.choosePlayerForTwoPileSplitSplitterPlayerId || '').trim() || chosenOpponentId) as PlayerID,
     description: String(stepData.choosePlayerForTwoPileSplitDescription || `${sourceName}: Separate the items into two piles`),
     mandatory: true,
     sourceName,
     items,
     minPerPile: Number(stepData.choosePlayerForTwoPileSplitMinPerPile || 0),
     choosePileFromSplitChoice: stepData.choosePileFromSplitChoice,
-    choosePileFromSplitChooserPlayerId: stepData.choosePileFromSplitChooserPlayerId,
+    choosePileFromSplitChooserPlayerId: stepData.choosePlayerForTwoPileSplitSplitterPlayerId
+      ? chosenOpponentId
+      : stepData.choosePileFromSplitChooserPlayerId,
     choosePileFromSplitSourceName: stepData.choosePileFromSplitSourceName,
     choosePileFromSplitItems: stepData.choosePileFromSplitItems,
     choosePileFromSplitOriginalOrder: stepData.choosePileFromSplitOriginalOrder,
@@ -90,7 +92,7 @@ export async function handleChoosePlayerForTwoPileSplitChoice(
   }
 
   appendQueuedResolutionPromptEvent(game, gameId, {
-    playerId: chosenOpponentId,
+    playerId: String(queuedResolutionStep.playerId || chosenOpponentId),
     sourceId: String(step.sourceId || '').trim(),
     queuedResolutionStep,
   });

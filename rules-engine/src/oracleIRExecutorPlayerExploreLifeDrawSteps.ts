@@ -31,6 +31,7 @@ import {
   withDiscardLedgerFlags,
 } from './oracleIRExecutorPlayerStepShared';
 import type { PlayerStepHandlerResult } from './oracleIRExecutorPlayerStepTypes';
+import { isAppliedEmptyLifeLossSelector } from './oracleIRExecutorLoseLifeEmptySelector';
 import {
   adjustLife,
   adjustPlayerCounter,
@@ -799,12 +800,11 @@ export function applyLoseLifeStep(
 ): PlayerStepHandlerResult {
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
-    const whoKind = String((step.who as { kind?: string } | undefined)?.kind || '');
-    if (whoKind === 'any_number_of_target_players' || whoKind === 'any_number_of_target_opponents') {
+    if (isAppliedEmptyLifeLossSelector(step.who)) {
       return {
         applied: true,
         state,
-        log: [`No targets chosen: ${step.raw}`],
+        log: [`No matching players: ${step.raw}`],
       };
     }
     return {

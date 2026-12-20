@@ -23,6 +23,7 @@ import {
   resolveTokenCreationSpecsForReplacementEffects,
 } from './oracleIRExecutorTokenBattlefieldAdd';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { applyReferencedTokenPowerToughness } from './oracleIRExecutorTokenReferencedPt';
 import {
   collectThisWayDestroyedObjects,
   resolveReferencedObjectPlayerIds,
@@ -711,7 +712,7 @@ export function applyCreateTokenStep(
 
   return {
     applied: true,
-    state: nextState,
+    state: applyReferencedTokenPowerToughness(nextState, allCreatedTokenIds, step, ctx, runtime),
     log,
     createdTokenIds: allCreatedTokenIds,
   };

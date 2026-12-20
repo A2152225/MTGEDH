@@ -21,6 +21,7 @@ import { pickMutablePlayerLibrary, writePlayerLibrary } from "../applyEventRepla
 import { stampPermanentEntryTimestamp } from '../../../../../rules-engine/src/permanentTimestamps.js';
 import { stampCardZoneRemoval } from '../../../../../rules-engine/src/oracleIRExecutorZoneOpsBattlefieldEntry.js';
 import { queueParsedSubjectEvent } from '../triggerEmissionFamilyUtils.js';
+import { cancelStaleTriggerOrderStepsAfterStackExile } from '../stackExileResolutionCleanup.js';
 
 export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): boolean {
   switch (e.type) {
@@ -346,6 +347,9 @@ export function applyEffectProgramZoneEvents(ctx: GameContext, e: GameEvent): bo
             }
           }
 
+          if (fromZone === 'stack') {
+            cancelStaleTriggerOrderStepsAfterStackExile(ctx);
+          }
           ctx.bumpSeq();
         } catch (err) {
           debugWarn(1, 'applyEvent(effectProgramZoneMove): failed', err);

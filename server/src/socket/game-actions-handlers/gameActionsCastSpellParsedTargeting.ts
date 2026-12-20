@@ -187,12 +187,16 @@ export function resolveCastSpellParsedTargeting(args: {
   xValue?: number;
   gameState?: any;
   controllerId?: string;
+  alternateCostId?: string;
 }): CastSpellParsedTargeting {
   // Reminder text never adds a cast target (awaken / delayed earthbend / flying reminders).
   // Unpaid cleave keeps the words inside square brackets (CR 702.148a).
+  const targetingText = String(args.alternateCostId || '').trim().toLowerCase() === 'cleave'
+    ? stripCastTargetReminderText(args.oracleText).replace(/\[[^\]]*\]/g, ' ')
+    : unfoldPrintedBracketWords(stripCastTargetReminderText(args.oracleText));
   args = {
     ...args,
-    oracleText: unfoldPrintedBracketWords(stripCastTargetReminderText(args.oracleText)),
+    oracleText: targetingText,
   };
   // Generic oracle-pattern fallbacks: divided damage, adjective/subtype targets, creature-only stats.
   const targetReqs = augmentCastTargetRequirements(args.oracleText, parseTargetRequirements(args.oracleText, {

@@ -7,6 +7,8 @@ import { protectionPreventsDamageToPermanent } from './oracleIRDamageProtection'
 import { LAST_REGISTERED_PREVENTION_EFFECT_ID_KEY, recordPreventionFollowUpFiring } from './damagePreventionFollowUps';
 import { shieldCoversRecipient } from './damagePreventionRecipientScope';
 import { damageSourceMatchesLimit } from './oracleIRExecutorPreventDamageSourceLimit';
+import { reduceDamageFromStaticPreventOne } from './oracleIRDamagePreventionStaticPreventOne';
+import { reduceDamageFromStaticPreventionFilters } from './oracleIRDamagePreventionStaticFilters';
 
 function getCurrentTurnNumber(state: GameState): number {
   const turnNumber = Number((state as any)?.turnNumber ?? (state as any)?.turn ?? 0);
@@ -265,14 +267,15 @@ export function previewPreventedDamage(
     }
   }
 
-  const staticCap = capDamageFromStaticPreventAllBut(
+  const staticPrevention = applyStaticDamagePrevention(
     state,
     initialAmount,
-    normalizedTargetPermanentId,
+    normalizedSourceId,
     normalizedTargetPlayerId,
+    normalizedTargetPermanentId,
   );
-  const amountToApply = staticCap.remaining;
-  const staticLog = staticCap.log;
+  const amountToApply = staticPrevention.remaining;
+  const staticLog = staticPrevention.log;
   if (amountToApply <= 0) {
     return {
       prevented: initialAmount,
@@ -543,5 +546,34 @@ function capDamageFromStaticPreventAllBut(
   return {
     remaining,
     log: [`Prevented ${amount - remaining} damage (prevent all but ${cap})`],
+  };
+}
+
+/** Static prevention that is not a registered this-turn shield. */
+export function applyStaticDamagePrevention(
+  state: GameState,
+  amount: number,
+  damageSourceId: string | undefined,
+  targetPlayerId: string,
+  targetPermanentId: string,
+): { remaining: number; log: string[] } {
+  const staticCap = capDamageFromStaticPreventAllBut(state, amount, targetPermanentId, targetPlayerId);
+  const staticPreventOne = reduceDamageFromStaticPreventOne(
+    state,
+    staticCap.remaining,
+    damageSourceId,
+    targetPlayerId,
+    targetPermanentId,
+  );
+  const staticFilters = reduceDamageFromStaticPreventionFilters(
+    state,
+    staticPreventOne.remaining,
+    damageSourceId,
+    targetPlayerId,
+    targetPermanentId,
+  );
+  return {
+    remaining: staticFilters.remaining,
+    log: [...staticCap.log, ...staticPreventOne.log, ...staticFilters.log],
   };
 }

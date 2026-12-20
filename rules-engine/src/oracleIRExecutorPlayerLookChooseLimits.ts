@@ -50,6 +50,12 @@ export function parseLookChooseSelectionLimits(
     return { minSelections: optional ? 0 : 0, maxSelections };
   }
 
+  const nOfThem = normalized.match(/^(one|two|three|four|five|six|seven|eight|nine|ten|\d+) of them$/i);
+  if (nOfThem) {
+    const count = wordToNum(nOfThem[1]);
+    return { minSelections: optional ? 0 : count, maxSelections: count };
+  }
+
   return { minSelections: optional ? 0 : 1, maxSelections: 1 };
 }
 

@@ -17,6 +17,7 @@ import {
   buildShadowProbeContext,
   hydrateOracleIRPlayerZonesFromContext,
 } from './oracleIrServerZoneSync.js';
+import { cancelStaleTriggerOrderStepsAfterStackExile } from './stackExileResolutionCleanup.js';
 import { logOracleIrAllOrNothingFailure } from './oracleIrStepWiring.js';
 import {
   describeOracleIrTriggerPrimaryIncomplete,
@@ -34,6 +35,7 @@ import {
   startOracleEffectProgramOnServer,
 } from './oracleIrEffectProgramServer.js';
 import { copyPermanentTriggerStepNeedsTargetSelectionQueue } from './trigger-copy-permanent.js';
+import { tryEvaluateDiscardedThisTurnCondition } from '../../../../rules-engine/src/oracleIRExecutorDiscardedThisTurnCondition.js';
 import { recordDoThisOnlyOnceEachTurnOnAccept } from './triggerDoThisOnlyOnceEachTurn.js';
 import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
 import { debug, debugWarn } from '../../utils/debug.js';
@@ -168,6 +170,20 @@ function buildTriggerIrContext(
   const lastExiledCards = Array.isArray(params.triggerItem?.effectData?.lastExiledCards)
     ? params.triggerItem.effectData.lastExiledCards.filter((card: unknown) => card && typeof card === 'object')
     : [];
+  const dyingAntecedent = [
+    params.triggerItem?.dyingCreature,
+    params.triggerItem?.lastKnownPermanent,
+    params.triggerItem?.effectData?.dyingCreature,
+    params.triggerItem?.effectData?.lastKnownPermanent,
+  ].find((entry: unknown) => entry && typeof entry === 'object') as Record<string, unknown> | undefined;
+  const dyingLastMovedCards = dyingAntecedent
+    ? [{
+        ...dyingAntecedent,
+        id: String(dyingAntecedent.id || params.triggerItem?.dyingPermanentId || '').trim() || dyingAntecedent.id,
+        type_line: dyingAntecedent.type_line || (dyingAntecedent.card as { type_line?: string } | undefined)?.type_line,
+        card: dyingAntecedent.card || dyingAntecedent,
+      }]
+    : [];
   const lastAntecedentFromItem = Array.from(new Set([
     ...(Array.isArray(params.triggerItem?.lastAntecedentBattlefieldPermanentIds)
       ? params.triggerItem.lastAntecedentBattlefieldPermanentIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
@@ -260,6 +276,7 @@ function buildTriggerIrContext(
           }
         : {}),
       ...(lastExiledCards.length > 0 ? { lastExiledCards } : {}),
+      ...(dyingLastMovedCards.length > 0 ? { lastMovedCards: dyingLastMovedCards } : {}),
       ...(lastAntecedentBattlefieldPermanentIds.length > 0
         ? { lastAntecedentBattlefieldPermanentIds }
         : {}),
@@ -480,7 +497,21 @@ export function tryResolveTriggerViaOracleIR(
   const executionOptions = buildTriggerExecutionOptionsFromSteps(steps, params.triggerItem);
   const normalizedSelectedModeIds = executionOptions.selectedModeIds;
 
-  const useEffectProgram = requiresTriggerEffectProgramOrchestration(steps, normalizedSelectedModeIds);
+  const discardedThisTurn = tryEvaluateDiscardedThisTurnCondition(
+    'you discarded a card this turn',
+    state,
+    String(params.controller || ''),
+  ) === true;
+  const randomUnlessDiscarded = steps.some((step) => {
+    if (step.kind !== 'conditional') return false;
+    const conditionRaw = String((step as { condition?: { raw?: string } }).condition?.raw || '');
+    if (!/you discarded a card this turn/i.test(conditionRaw)) return false;
+    const elseSteps = (step as { elseSteps?: readonly OracleEffectStep[] }).elseSteps || [];
+    return elseSteps.some((inner) => inner.kind === 'choose_mode' && (inner as { atRandom?: boolean }).atRandom === true);
+  });
+  // Random-or-choose stays on direct IR unless a discard this turn makes the mode a player choice.
+  const useEffectProgram = requiresTriggerEffectProgramOrchestration(steps, normalizedSelectedModeIds)
+    && !(randomUnlessDiscarded && !discardedThisTurn);
   const hasChooseModeStep = steps.some((step) => step.kind === 'choose_mode');
   const hasPreselectedModes = Array.isArray(normalizedSelectedModeIds) && normalizedSelectedModeIds.length > 0;
   const canApplyPreselectedChooseMode = hasChooseModeStep && hasPreselectedModes;
@@ -583,6 +614,7 @@ export function tryResolveTriggerViaOracleIR(
       },
     );
 
+    cancelStaleTriggerOrderStepsAfterStackExile(ctx);
     const queueAfter = gameId !== 'unknown'
       ? (ResolutionQueueManager.getQueue(gameId).steps?.length ?? 0)
       : queueBefore;

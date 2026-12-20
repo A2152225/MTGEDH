@@ -97,6 +97,9 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'any_player_may',
   'reveal_hand',
   'look_hand',
+  'look_permanent',
+  'search_named_card_from_zones',
+  'lose_unspent_mana',
   'conditional',
   'search_library',
   'shuffle_library',
@@ -118,6 +121,9 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'may_cast_from_among',
   'may_reveal_hand_then_win_if_own_named_in_zones',
   'opponent_may_cast_from_hand_copy_or_draw',
+  'targeted_player_action',
+  'skip_next_turn',
+  'skip_next_combat_phase',
   'grant_static_ability',
   'grant_leave_battlefield_replacement',
   'schedule_delayed_battlefield_action',
@@ -395,6 +401,11 @@ function isSelfToTargetMoveCountersStep(step: OracleEffectStep): boolean {
   return /^(?:it|this (?:creature|permanent))$/.test(fromText) && /^target\b/.test(toText);
 }
 
+function isTwoTargetMoveCountersStep(step: OracleEffectStep): boolean {
+  const raw = String((step as { raw?: string }).raw || '').replace(/\s+/g, ' ').trim();
+  return /^move (?:a|an|one|two|three|\d+|any number of|all) (?:\S+ )?counters? from target (?:creature|permanent)(?: you control)? onto (?:a second|another) target (?:creature|permanent)/i.test(raw);
+}
+
 export function isTriggerStepRuntimeWired(step: OracleEffectStep): boolean {
   if (step.kind === 'unknown') return true;
 
@@ -413,7 +424,11 @@ export function isTriggerStepRuntimeWired(step: OracleEffectStep): boolean {
   // "When this creature dies, put its counters on target creature you control" (Spiteful Squad):
   // the executor moves the source's last-known counters (CR 608.2h). Other move_counters shapes
   // (graft, Forgotten Ancient upkeep spreads) stay on their legacy handlers.
-  if (step.kind === 'move_counters' && !isOptionalTriggerStep(step) && isSelfToTargetMoveCountersStep(step)) {
+  if (
+    step.kind === 'move_counters'
+    && !isOptionalTriggerStep(step)
+    && (isSelfToTargetMoveCountersStep(step) || isTwoTargetMoveCountersStep(step))
+  ) {
     return true;
   }
 
@@ -517,6 +532,20 @@ function parseTriggerEffectStepsUncached(effectText: string, cardName: string): 
   const parsedBare = parseBareTriggerEffectFragmentSteps(rawText);
   // "... a copy of it at the beginning of the next end step. The token enters with half that many ..." (Ochre Jelly).
   const bareFragment = parsedBare ? dropReminderParentheticalUnknownSteps(foldCopySpellRidersInSteps(foldTokenEntersWithCountersRidersInSteps(parsedBare))) : null;
+  // Random-or-choose modal triggers keep the discarded-this-turn instead clause on the full parse.
+  if (/choose one at random/i.test(rawText) && /if you discarded a card this turn/i.test(rawText)) {
+    const parsed = parseOracleTextToIR(normalizeTriggerEffectForIrAudit(effectText), cardName);
+    // Saga-mode repair rebuilds a top-level choose_mode and drops the discarded-this-turn instead.
+    const repairedAbilities = repairGapClosureAbilitySteps(parsed.abilities || []);
+    return flattenOracleResolutionSteps(repairedAbilities);
+  }
+  // Random modal triggers keep every bullet on one at-random choose_mode.
+  // Bare fragments flatten the first bullet into unconditional follow-up steps.
+  if (/choose one at random/i.test(rawText) && /[•·\u2022]/.test(rawText)) {
+    const parsed = parseOracleTextToIR(normalizeTriggerEffectForIrAudit(effectText), cardName);
+    const repairedAbilities = repairGapClosureAbilitySteps(parsed.abilities || []);
+    return flattenOracleResolutionSteps(repairedAbilities);
+  }
   // A leading "if" on the whole effect keeps "repeat this process" and
   // "if you search your library this way, shuffle" as unknown steps. The full
   // parse expands that process and the shuffle.

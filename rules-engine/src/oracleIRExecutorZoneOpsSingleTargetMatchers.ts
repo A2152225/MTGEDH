@@ -35,6 +35,7 @@ export function stripPutIntoGraveyardThisTurnQualifier(raw: string): {
   readonly selectorText: string;
   readonly putIntoGraveyardThisTurn: boolean;
   readonly putIntoGraveyardFromLibraryThisTurn: boolean;
+  readonly putIntoGraveyardFromBattlefieldThisTurn?: boolean;
 } {
   const cleaned = String(raw || '').replace(/[.\s]+$/g, '').trim();
   const fromLibrary = cleaned
@@ -50,8 +51,19 @@ export function stripPutIntoGraveyardThisTurnQualifier(raw: string): {
       putIntoGraveyardFromLibraryThisTurn: true,
     };
   }
+  const fromBattlefield = cleaned
+    .replace(/\s+that\s+(?:was|were)\s+put\s+there\s+from\s+the\s+battlefield\s+this\s+turn$/i, '')
+    .trim();
+  if (fromBattlefield !== cleaned) {
+    return {
+      selectorText: fromBattlefield,
+      putIntoGraveyardThisTurn: true,
+      putIntoGraveyardFromLibraryThisTurn: false,
+      putIntoGraveyardFromBattlefieldThisTurn: true,
+    };
+  }
   const selectorText = cleaned
-    .replace(/\s+that\s+(?:was|were)\s+put\s+there(?:\s+from\s+(?:anywhere|the\s+battlefield))?\s+this\s+turn$/i, '')
+    .replace(/\s+that\s+(?:was|were)\s+put\s+there(?:\s+from\s+anywhere)?\s+this\s+turn$/i, '')
     .trim();
   return {
     selectorText,
@@ -63,13 +75,16 @@ export function stripPutIntoGraveyardThisTurnQualifier(raw: string): {
 export function graveyardThisTurnCriteriaFromQualifier(withTurn: {
   readonly putIntoGraveyardThisTurn: boolean;
   readonly putIntoGraveyardFromLibraryThisTurn?: boolean;
+  readonly putIntoGraveyardFromBattlefieldThisTurn?: boolean;
 }): {
   readonly putIntoGraveyardThisTurn?: true;
   readonly putIntoGraveyardFromLibraryThisTurn?: true;
+  readonly putIntoGraveyardFromBattlefieldThisTurn?: true;
 } {
   return {
     ...(withTurn.putIntoGraveyardThisTurn ? { putIntoGraveyardThisTurn: true as const } : {}),
     ...(withTurn.putIntoGraveyardFromLibraryThisTurn ? { putIntoGraveyardFromLibraryThisTurn: true as const } : {}),
+    ...(withTurn.putIntoGraveyardFromBattlefieldThisTurn ? { putIntoGraveyardFromBattlefieldThisTurn: true as const } : {}),
   };
 }
 
@@ -264,6 +279,10 @@ export function cardMatchesMoveZoneSingleTargetCriteria(
     const putIntoGraveyardTurn = Number((card as any)?.putIntoGraveyardTurn);
     if (!Number.isFinite(putIntoGraveyardTurn) || !Number.isFinite(currentTurn) || putIntoGraveyardTurn !== currentTurn) {
       return false;
+    }
+    if (criteria.putIntoGraveyardFromBattlefieldThisTurn) {
+      const fromZone = String((card as any)?.putIntoGraveyardFrom || (card as any)?.card?.putIntoGraveyardFrom || '').toLowerCase();
+      if (fromZone !== 'battlefield') return false;
     }
   }
 

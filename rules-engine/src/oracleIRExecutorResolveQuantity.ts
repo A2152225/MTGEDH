@@ -30,6 +30,7 @@ import { tryEvaluateCombatDamageReferenceCount } from './oracleIRExecutorCombatD
 import { latestDiscardedCostCard, sumManaValueOfDiscardedCards, sumManaValueOfOtherSpellsCastThisTurn, sumManaValueOfReferencedCards } from './oracleIRExecutorReferencedCardsManaValue';
 import { tryResolveHalfLifeAmount } from './oracleIRExecutorLifeFractionAmount';
 import { readBoundCreaturePower } from './oracleIRExecutorZoneObjectLookup';
+import { tryResolveCanaryHoleAmount } from './oracleIRExecutorCanaryHoleAmounts';
 
 import type { OracleEffectStep } from './oracleIR';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
@@ -285,6 +286,8 @@ export function resolveOracleQuantity(
 
   if (qty.kind === 'reference_amount') {
     const normalized = normalizeOracleText(String(qty.raw || ''));
+    const canaryHoleAmount = tryResolveCanaryHoleAmount(state, controllerId, normalized, ctx);
+    if (canaryHoleAmount !== null) return canaryHoleAmount;
     if (normalized === 'their total mana value' || normalized === 'the total mana value of those cards') {
       return sumManaValueOfReferencedCards(state, ctx, runtime);
     }
@@ -359,6 +362,11 @@ export function resolveOracleQuantity(
 
     // Generic "the number of <counter> counters on this <noun>" / "... on it" (e.g. Tangle Wire's
     // fade counters), not tied to any specific counter type.
+    if (/^3 minus the number of cards they discarded this way$/i.test(normalized)) {
+      const discarded = Array.isArray((ctx as any).lastDiscardedCards) ? (ctx as any).lastDiscardedCards : [];
+      return Math.max(0, 3 - discarded.length);
+    }
+
     const genericCounterOnThisMatch = normalized.match(
       /^the number of ([a-z][a-z '-]*?) counters? on (?:this\s+[a-z]+|it)$/i
     );
@@ -870,6 +878,8 @@ export function resolveOracleQuantity(
 
   if (qty.kind === 'unknown') {
     const normalized = normalizeOracleText(String(qty.raw || ''));
+    const canaryHoleAmount = tryResolveCanaryHoleAmount(state, controllerId, normalized, ctx);
+    if (canaryHoleAmount !== null) return canaryHoleAmount;
     const xCards = normalized.match(/^x\s+cards?$/i);
     if (xCards) {
       const xValue = Number(ctx.xValue);
