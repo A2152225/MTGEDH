@@ -27,7 +27,11 @@ import {
   resolveSearchLibraryMaxResults,
 } from './oracleIRExecutorPlayerSearchLibraryMatches';
 import { normalizeOracleText, resolvePlayers } from './oracleIRExecutorPlayerUtils';
-import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess.js';
+import { getCurrentTurnNumber, readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess.js';
+import {
+  graveyardThisTurnCriteriaFromQualifier,
+  stripPutIntoGraveyardThisTurnQualifier,
+} from './oracleIRExecutorZoneOpsSingleTargetMatchers.js';
 import { parseMoveZoneTypedCardsRevealedThisWay } from './oracleIRExecutorZoneOpsThisWayParsers';
 import {
   cardMatchesMoveZoneSingleTargetCriteria,
@@ -162,7 +166,11 @@ function normalizeMoveZoneWhatCriteriaText(whatText: string): string {
       .replace(/^those cards$/i, 'cards')
       .replace(/^one of those cards$/i, 'a card')
       .replace(/^a permanent card from among the cards milled this way$/i, 'a permanent card')
-      .replace(/^a permanent card from your hand$/i, 'a permanent card'),
+      .replace(/^a permanent card from your hand$/i, 'a permanent card')
+      // Origin phrases are zones, not card criteria ("a card from your hand", "... from your hand face down").
+      .replace(/\s+from (?:your|their|his or her) hand(?: face down)?$/i, '')
+      // "... that was put there (from the battlefield) this turn" is a graveyard-history qualifier, not a type.
+      .replace(/\s+that (?:was|were) put there(?: from (?:the battlefield|anywhere|your library|a library))? this turn$/i, ''),
   );
 }
 
@@ -215,6 +223,9 @@ function filterMoveZoneSelectionCandidates(
       if (chosenType) {
         resolvedCriteria = { ...resolvedCriteria, creatureTypesAnyOf: [chosenType] };
       }
+    }
+    if (resolvedCriteria.manaValueLte === -1) {
+      resolvedCriteria = { ...resolvedCriteria, manaValueLte: Math.max(0, Number(ctx?.xValue ?? (ctx as any)?.referenceAmount ?? 0)) };
     }
     return pool.filter((card) => cardMatchesMoveZoneSingleTargetCriteria(card, resolvedCriteria));
   }
@@ -295,6 +306,10 @@ function resolveMoveZoneSelectionLimits(
   const graveyardPhraseStripped = whatText
     .replace(/\s+from (?:your|their|his or her|(?:target|that) (?:player|opponent)'s|a) graveyard$/i, '')
     .trim();
+  // "target creature card ..." / "another creature card ..." choose one card (plural "cards" stays open).
+  if (/^(?:target|another|other)\s+(?:(?!\bcards\b).)*\bcard\b/i.test(graveyardPhraseStripped)) {
+    return { minSelections: optional ? 0 : Math.min(1, candidateCount), maxSelections: Math.min(1, candidateCount) };
+  }
   if (/^(?:a|an|one)\s+cards?$/i.test(graveyardPhraseStripped)) {
     return { minSelections: optional ? 0 : Math.min(1, candidateCount), maxSelections: Math.min(1, candidateCount) };
   }
@@ -366,7 +381,7 @@ export function buildMoveZoneSelectionOptions(
     : resolveMoveZoneSelectionPool(state, step, ctx, playerId);
   if (pool.length === 0) return null;
 
-  const candidates = filterMoveZoneSelectionCandidates(pool, step, ctx);
+  const candidates = filterGraveyardThisTurnCandidates(filterMoveZoneSelectionCandidates(pool, step, ctx), step, state);
   const optional = step.optional === true || /^you may\b/i.test(String(step.raw || ''));
   if (candidates.length === 0 && !optional) return null;
 
@@ -498,4 +513,19 @@ export function getChosenObjectIds(ctx: OracleIRExecutionContext): readonly stri
   }
   return ids;
 }
-
+/**
+ * "... that was put there (from the battlefield) this turn" (Lobelia Sackville-Baggins, Abyssal Harvester):
+ * offer only cards that entered a graveyard this turn, so an illegal pick cannot re-queue the same prompt.
+ */
+function filterGraveyardThisTurnCandidates(
+  candidates: any[],
+  step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
+  state: GameState,
+): any[] {
+  const whatText = String((step.what as any)?.text || (step.what as any)?.raw || '').trim();
+  const qualifier = stripPutIntoGraveyardThisTurnQualifier(whatText);
+  if (!qualifier.putIntoGraveyardThisTurn) return candidates;
+  const criteria = { cardType: 'any', ...graveyardThisTurnCriteriaFromQualifier(qualifier) } as any;
+  const turn = getCurrentTurnNumber(state);
+  return candidates.filter((card) => cardMatchesMoveZoneSingleTargetCriteria(card, criteria, undefined, turn));
+}

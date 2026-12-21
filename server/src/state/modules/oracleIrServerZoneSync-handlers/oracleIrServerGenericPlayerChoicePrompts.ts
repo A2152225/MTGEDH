@@ -23,6 +23,7 @@ import type { PlayerID } from '../../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../../rules-engine/src/oracleIR.js';
 import { ResolutionStepType } from '../../resolution/index.js';
 import { parseChosenTypeOrKeywordChoice } from '../../../../../rules-engine/src/oracleIRExecutorChosenCardTypeText.js';
+import { buildChooseTargetPermanentChoicePrompt, isChooseTargetPermanentChoice } from './oracleIrServerChooseTargetPermanentChoicePrompts.js';
 
 type PlayerChoiceStep = Extract<OracleEffectStep, { kind: 'player_choice' }>;
 
@@ -318,6 +319,7 @@ export function buildGenericPlayerChoicePrompt(
   if (step.kind !== 'player_choice' || (step.choice && step.choice !== 'generic')) return null;
   if (isMultiPlayerChooseFamily(followingSteps)) return null;
   return buildNumberPrompt(step, params) || buildTypeOrKeywordPrompt(step, params) || buildPlayerPrompt(state, step, params, followingSteps) || buildPermanentPrompt(state, step, params)
+    || buildChooseTargetPermanentChoicePrompt(state, step, params)
     || buildExiledCardPrompt(state, step, params)
     || buildCounterChoicePrompt(state, step, params);
 }
@@ -336,5 +338,6 @@ export function isGenericPlayerChoiceBridgeable(
     || parsePermanentChoice(raw) !== null
     || parseExiledCardChoice(raw) !== null
     || /^choose a counter on target permanent or suspended card$/i.test(raw)
-    || /^remove that counter or put another of those counters on it$/i.test(raw);
+    || /^remove that counter or put another of those counters on it$/i.test(raw)
+    || isChooseTargetPermanentChoice(step);
 }

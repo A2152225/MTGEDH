@@ -370,8 +370,12 @@ export async function tryHandleActivateEquipFortifyReconfigure(
     return true;
   }
 
-  const hasExplicitReconfigureAttachAbilityId = /-reconfigure-attach-(\d+)$/i.test(abilityId);
-  const hasExplicitReconfigureUnattachAbilityId = /-reconfigure-unattach-(\d+)$/i.test(abilityId);
+  // AM-42: a plain "<card>-ability-N" id (sweep / generic clients) that selects the Reconfigure line itself.
+  const plainIdSelectsReconfigure = /-ability-\d+$/i.test(abilityId) && /^\s*reconfigure\b/i.test(String(scopedAbilityFullText || ''));
+  const hasExplicitReconfigureAttachAbilityId = /-reconfigure-attach-(\d+)$/i.test(abilityId)
+    || (plainIdSelectsReconfigure && !(permanent as any).attachedTo);
+  const hasExplicitReconfigureUnattachAbilityId = /-reconfigure-unattach-(\d+)$/i.test(abilityId)
+    || (plainIdSelectsReconfigure && Boolean((permanent as any).attachedTo));
   // B41: also "Reconfigure\u2014Pay {2} or {E}{E}{E}" (Razorfield Ripper); the alternative-cost stage picks one.
   const reconfigureMatch = oracleText.match(/reconfigure\s*(?:\u2014|\u2013|-)?\s*(?:pay\s+)?(\{[^}]+\}(?:\{[^}]+\})*(?:\s+or\s+\{[^}]+\}(?:\{[^}]+\})*)?)/i);
   const isReconfigureEquipment = typeLine.includes('equipment') && /\breconfigure\b/i.test(oracleText);

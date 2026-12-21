@@ -224,6 +224,10 @@ export function buildSpellPaymentPresentationFields(
     fields.extraAlternateCosts = extraAlternateCosts;
   }
   if (pendingCast?.fromZone) fields.fromZone = pendingCast.fromZone;
+  // Forced "without paying its mana cost" casts (Troi, cascade, ...): payment prompts queued after
+  // targets / additional costs must carry the free-cast marker so the client auto-submits the
+  // empty {0} payment instead of showing a redundant pay-nothing modal.
+  if (isForcedFreeCast) fields.castWithoutPayingManaCost = true;
   return fields;
 }
 

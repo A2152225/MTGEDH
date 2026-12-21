@@ -22,7 +22,8 @@ import {
   type ResolutionStep,
   type ResolutionStepResponse,
 } from "../state/resolution/index.js";
-import { applyStepActivationX } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
+import { applyStepActivationX, substituteActivationX } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
+import { resolveResumeActivationMana } from "./interaction-handlers/activationResumePhyrexianMana.js";
 
 export type ActivationCostPreCompleteValidationArgs = {
   socket: Socket;
@@ -51,12 +52,29 @@ export async function validateActivationCostStepsBeforeComplete(
 
   const validateManaAndLifeForActivationCost = async (controllerId: string, manaCost: string, lifeToPayForCost: number) => {
     // X was announced with the activation (CR 601.2b); validate the substituted cost.
-    const manaSymbols = applyStepActivationX(stepAny, String(manaCost || '')).match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-    const manaOnly = manaSymbols
+    // Tap X as a cost: X is the number of permanents chosen in this response.
+    // The tap answer is either a plain id array or { targetIds, action } (same shapes the tap handler accepts).
+    const tapXSelections: any = (response as any)?.selections;
+    const tapXIds = Array.isArray(tapXSelections) ? tapXSelections : (Array.isArray(tapXSelections?.targetIds) ? tapXSelections.targetIds : undefined);
+    const tapXCount = stepAny?.tapCostVariableX === true && Array.isArray(tapXIds) ? tapXIds.length : undefined;
+    const substitutedCost = tapXCount !== undefined
+      ? substituteActivationX(String(manaCost || ''), tapXCount)
+      : applyStepActivationX(stepAny, String(manaCost || ''));
+    const manaSymbols = substitutedCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
+    let manaOnly = manaSymbols
       .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
       .join('');
+    // Phyrexian mana is paid with its color from the pool or with 2 life (AM-42).
+    {
+      const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+      if (phyrexian.ok === false) {
+        socket.emit('error', { code: phyrexian.code, message: phyrexian.message });
+        return false;
+      }
+      manaOnly = phyrexian.manaOnly;
+    }
 
-    if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
+    if (/\{[^}]*X[^}]*\}/i.test(manaOnly)) {
       socket.emit('error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
       return false;
     }

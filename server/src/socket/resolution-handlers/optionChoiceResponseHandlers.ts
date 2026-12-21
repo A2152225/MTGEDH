@@ -29,6 +29,7 @@ import { tryHandleAmplifyRevealChoice, tryHandleOptionalDrawStepSkipChoice, tryH
 import { tryHandleOpponentLibraryDrawReplacementChoice } from "../resolutionOptionChoiceOpponentLibraryDrawReplacementHandlers.js";
 import { tryHandleExtraVoteOfferChoice } from "../resolutionOptionChoiceExtraVoteHandlers.js"; // B29
 import { tryHandleEquipAlternativeCostChoice } from "./optionChoiceEquipAlternativeCost.js"; // B39
+import { tryHandleSacrificeOrDiscardAlternativeCostChoice } from "../interaction-handlers/activationSacrificeOrDiscardAlternativeCost.js"; // AM-42
 import { tryHandleDemonstrateChoice } from "./onCastDemonstrateChoiceHandler.js";
 import { tryHandleIchorPlanarDiceChoice } from "./ichorPlanarDiceOptionChoiceHandler.js";
 import { tryHandleLifeFloorReplacementOrderChoice } from "./lifeFloorReplacementOrderHandler.js";
@@ -109,6 +110,10 @@ export async function handleOptionChoiceResponse(
   }
 
   if (await tryHandleEquipAlternativeCostChoice(io, game, gameId, step, response)) { // B39
+    return;
+  }
+
+  if (await tryHandleSacrificeOrDiscardAlternativeCostChoice(io, game, gameId, step, response)) { // AM-42
     return;
   }
 

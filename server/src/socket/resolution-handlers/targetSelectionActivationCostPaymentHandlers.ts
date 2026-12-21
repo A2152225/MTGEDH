@@ -23,6 +23,7 @@ import {
   fireBattlefieldAbilityActivatedTriggers,
 } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
+import { applyStepActivationX } from "../interaction-handlers/activationCostXAndDiscardClauses.js";
 
 /** TARGET_SELECTION with `removeCountersAbilityAsCost`: remove the counters, then stack the ability. */
 export async function handleRemoveCountersAbilityAsCostTargetSelection(
@@ -215,7 +216,7 @@ export async function handleReturnToHandAbilityAsCostTargetSelection(
   const abilityId = String(stepAny?.abilityId || '').trim();
   const cardName = String(stepAny?.cardName || step.sourceName || 'Ability');
   const abilityText = String(stepAny?.abilityText || step.description || '');
-  const manaCost = String(stepAny?.manaCost || '');
+  const manaCost = applyStepActivationX(stepAny, String(stepAny?.manaCost || ''));
   const requiresTap = Boolean(stepAny?.requiresTap);
   const mustBeOther = Boolean(stepAny?.mustBeOther);
   const returnType = String(stepAny?.returnType || 'permanent').toLowerCase();

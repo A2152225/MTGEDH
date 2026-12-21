@@ -179,6 +179,14 @@ export function tryEvaluateExtendedVotedChoiceClause(params: ExtendedConditional
     return last === null ? true : last === 0;
   }
   if (normalizedRaw === 'you cast it') {
+    const castSourceId = String((ctx as any)?.sourceId || '').trim();
+    const castSource = (castSourceId ? ((nextState as any)?.battlefield || []).find((p: any) => String(p?.id || '') === castSourceId) : null) as any;
+    if (castSource && (castSource.isToken === true || castSource.card?.isToken === true || castSource.isCopyToken === true)) return false;
+    const entered = castSource?.enteredFromCast ?? castSource?.card?.enteredFromCast ?? castSource?.wasCast ?? castSource?.card?.wasCast;
+    if (entered === false) return false;
+    if (entered === true) return true;
+    if (ctx.wasCast === false) return false;
+    if (ctx.wasCast === true) return true;
     return true;
   }
   if (normalizedRaw === 'you discarded a nonland card') {

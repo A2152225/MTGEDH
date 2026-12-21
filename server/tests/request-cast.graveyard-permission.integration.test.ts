@@ -3152,7 +3152,9 @@ describe('requestCastSpell graveyard permission windows (integration)', () => {
 
     expect(preChoiceCandidates).toHaveLength(0);
     expect(choiceStep).toBeDefined();
-    expect(choiceStep.grantPlayableFromExileUntilTurn).toBe(5);
+    // "Until the end of your next turn" in a 2-player game: turn 4 (you) -> 5 (opponent) -> 6 (your next turn).
+    // Issue #124 fixed the 2-player stamp from +1 to +2 so impulse play no longer expires before your next turn.
+    expect(choiceStep.grantPlayableFromExileUntilTurn).toBe(6);
 
     await handlers['submitResolutionResponse']({
       gameId,
@@ -3175,11 +3177,11 @@ describe('requestCastSpell graveyard permission windows (integration)', () => {
 
     expect(chosenExiledCard).toBeDefined();
     expect(chosenExiledCard?.canBePlayedBy).toBe(playerId);
-    expect(chosenExiledCard?.playableUntilTurn).toBe(5);
+    expect(chosenExiledCard?.playableUntilTurn).toBe(6);
     expect(unchosenExiledCard).toBeDefined();
     expect(unchosenExiledCard?.canBePlayedBy).toBeUndefined();
     expect(unchosenExiledCard?.playableUntilTurn).toBeUndefined();
-    expect((game.state as any).playableFromExile?.[playerId]?.research_bauble_1).toBe(5);
+    expect((game.state as any).playableFromExile?.[playerId]?.research_bauble_1).toBe(6);
     expect((game.state as any).playableFromExile?.[playerId]?.research_growth_1).toBeUndefined();
     expect(chosenCandidate).toEqual(expect.objectContaining({
       sourceZone: 'exile',

@@ -11,6 +11,7 @@
 import { parseSacrificeCost, type SacrificeType } from "../../../../shared/src/textUtils";
 import { normalizeSelfNameInActivationCost } from "./activationCostSelfName.js";
 import { stripActivationCostPrefix } from "./activationCostExtras.js";
+import { chooseAlternativeRemoveCounterType, normalizeCompoundActivationCostText } from "./activationUnsupportedCostFamilies.js";
 import { isSacrificeCreatureOfChosenTypeCost } from "../../state/modules/chosen-creature-type.js";
 import { detectUtilityLandAbility } from "../../state/modules/triggered-abilities";
 import { checkOpponentHasMoreLands } from "../../state/modules/stackLandCountUtils.js";
@@ -234,6 +235,21 @@ export function trySetupActivateBattlefieldAbilityParse(
         sacrificeCount = prefixedSacrifice.sacrificeCount || 1;
         mustBeOther = Boolean(prefixedSacrifice.mustBeOther);
       }
+    }
+  }
+  // AM-42: keyword reminder costs (Transfigure, granted scavenge), "Pay N life for each <kind> counter on
+  // this ...", "Reveal the creature type you chose" and "Remove a <A> counter or a <B> counter from ..." are
+  // rewritten into cost text the existing cost payers already understand.
+  {
+    const normalizedCompoundCost = chooseAlternativeRemoveCounterType(
+      normalizeCompoundActivationCostText(manaCost, permanent),
+      game,
+      String(pid),
+      String(permanentId),
+    );
+    if (normalizedCompoundCost !== manaCost) {
+      manaCost = normalizedCompoundCost;
+      requiresTap = requiresTap || /\{t\}/i.test(manaCost);
     }
   }
   if (!sacrificeType && !isPowerUpActivation && parseSacrificeCost(manaCost).sacrificeType === 'self') {

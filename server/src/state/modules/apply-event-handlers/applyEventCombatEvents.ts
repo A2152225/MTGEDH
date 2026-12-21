@@ -28,6 +28,24 @@ export function applyCombatEvents(ctx: GameContext, e: GameEvent): boolean {
           const battlefield = ctx.state.battlefield || [];
           const playerId = String((e as any).playerId || "").trim();
 
+          // A redundant skipDeclareAttackers after attackers were already declared this combat
+          // (client auto-skip once no untapped creature can attack) persists an empty
+          // declareAttackers. Live play keeps the declared attackers, so replay must too;
+          // otherwise combat damage is lost and life totals reset on undo/reload.
+          // Rule 508.1: attackers are declared only once per combat, so an empty declaration
+          // can never legally remove attackers that are already attacking.
+          if (attackers.length === 0 && (battlefield as any[]).some((perm: any) => perm && perm.attacking)) {
+            if (playerId) {
+              const stateAny = ctx.state as any;
+              stateAny.attackersDeclaredBy = Array.isArray(stateAny.attackersDeclaredBy) ? stateAny.attackersDeclaredBy : [];
+              if (!stateAny.attackersDeclaredBy.includes(playerId)) {
+                stateAny.attackersDeclaredBy.push(playerId);
+              }
+            }
+            ctx.bumpSeq();
+            break;
+          }
+
           if ((e as any).attackCostPaid === true) {
             const replayGameId = String((ctx as any).gameId || '').trim();
             if (replayGameId) {

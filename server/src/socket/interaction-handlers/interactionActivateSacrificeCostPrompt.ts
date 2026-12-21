@@ -27,6 +27,8 @@ import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBat
 import { findNontokenActivatedAdditionalLandSacrifice } from "./nontokenActivatedAdditionalSacrificeCost.js";
 import { landSacrificeCandidatesForPlayer } from "./additionalLandSacrificeFollowUp.js";
 import { tryQueueExileYouControlActivationCost } from "./activationExileYouControlCost.js";
+import { tryQueueSacrificePlusGraveyardExileCost } from "./activationCompoundSacrificeGraveyardExileCost.js";
+import { tryQueueSacrificeOrDiscardAlternativeCost } from "./activationSacrificeOrDiscardAlternativeCost.js";
 import {
   describeSacrificeRequirementList,
   matchSacrificeRequirementSlots,
@@ -86,6 +88,17 @@ export async function tryHandleActivateSacrificeCostPrompt(
     });
     return true;
   }
+
+  // AM-42: "Sacrifice <permanents>, Exile <cards> from your graveyard" (Tawnos, Solemn Survivor).
+  // AM-42: "Sacrifice <permanent> or discard <card>" (Bullseye, Death Dealer): choose which cost to pay.
+  if (sacrificeType && sacrificeType !== 'self' && await tryQueueSacrificeOrDiscardAlternativeCost(ctx, {
+    manaCost, abilityText, requiresTap, abilityConditionText, selectedAbilityFullText, selectedAbilityOracleLine,
+    buildActivatedAbilityOracleTextForStack, sacrificeType, sacrificeSubtype,
+  })) return true;
+
+  if (sacrificeType && sacrificeType !== 'self' && tryQueueSacrificePlusGraveyardExileCost({
+    ctx, manaCost, abilityText, requiresTap, sacrificeType, sacrificeSubtype,
+  })) return true;
 
   // Check if sacrifice is required and we need to prompt for selection
   if (sacrificeType && sacrificeType !== 'self') {

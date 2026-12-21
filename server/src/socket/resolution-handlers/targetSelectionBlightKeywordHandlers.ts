@@ -25,6 +25,7 @@ import {
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { emitPendingCastPaymentIfNeeded } from "./resolutionPendingCastPaymentPrompt.js";
 import { continueLockedSpellCastAfterCost, stampSpellCastCardUpdates } from "./spellCastLockedCostContinue.js";
+import { blightExtraCostsError, payBlightExtraCosts, splitBlightExtraCosts } from "../interaction-handlers/activationUnsupportedCostFamilies.js";
 
 /** Stages of the Blight keyword this handler owns. */
 export const BLIGHT_TARGET_SELECTION_STAGES = ['select_target', 'ward_payment', 'cast_additional_cost', 'ability_activation_cost'];
@@ -92,11 +93,8 @@ export async function handleBlightKeywordTargetSelection(
       const requiresTap = Boolean(pending.requiresTap);
       const manaCost = String(pending.manaCost || '');
 
-      const remainingNonManaCostText = manaCost
-        .replace(/\{[^}]+\}/g, ' ')
-        .replace(/\bblight\s+\w+\b/gi, ' ')
-        .replace(/[\s,]+/g, ' ')
-        .trim();
+      const blightExtras = splitBlightExtraCosts(manaCost);
+      const remainingNonManaCostText = blightExtras.leftover;
       if (remainingNonManaCostText.length > 0) {
         emitToPlayer(io, controllerId as any, 'error', {
           code: 'UNSUPPORTED_COST',
@@ -118,6 +116,13 @@ export async function handleBlightKeywordTargetSelection(
       if (requiresTap && (perm as any).tapped) {
         emitToPlayer(io, controllerId as any, 'error', { code: 'ALREADY_TAPPED', message: 'Permanent is already tapped' });
         return;
+      }
+      {
+        const extrasError = blightExtraCostsError(game, controllerId, permanentId, blightExtras, String(pending.cardName || 'Ability'));
+        if (extrasError) {
+          emitToPlayer(io, controllerId as any, 'error', extrasError);
+          return;
+        }
       }
 
       const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
@@ -232,11 +237,8 @@ export async function handleBlightKeywordTargetSelection(
       // Defensive: we only support resuming activations whose costs are strictly
       // (mana symbols and/or {T}/{Q}) plus the already-paid "Blight N".
       // If other non-mana text remains, refuse to proceed rather than granting a free cost.
-      const remainingNonManaCostText = manaCost
-        .replace(/\{[^}]+\}/g, ' ')
-        .replace(/\bblight\s+\w+\b/gi, ' ')
-        .replace(/[\s,]+/g, ' ')
-        .trim();
+      const blightExtras = splitBlightExtraCosts(manaCost);
+      const remainingNonManaCostText = blightExtras.leftover;
       if (remainingNonManaCostText.length > 0) {
         emitToPlayer(io, controllerId as any, 'error', {
           code: 'UNSUPPORTED_COST',
@@ -297,6 +299,17 @@ export async function handleBlightKeywordTargetSelection(
         }
       }
 
+      // "Pay N life" / "Sacrifice this Aura" alongside Blight (AM-42), paid after mana and before the stack.
+      let blightExtrasPaid: Record<string, any> = {};
+      {
+        const extrasResult = payBlightExtraCosts(game, gameId, controllerId, permanentId, manaCost, cardName);
+        if (extrasResult.error) {
+          emitToPlayer(io, controllerId as any, 'error', extrasResult.error);
+          return;
+        }
+        blightExtrasPaid = extrasResult.paid || {};
+      }
+
       const tappedPermanentsForCost: string[] = [];
       // Tap as part of cost.
       if (requiresTap && !(perm as any).tapped) {
@@ -334,6 +347,8 @@ export async function handleBlightKeywordTargetSelection(
             tappedPermanents: tappedPermanentsForCost,
             blightTargetPermanentIdForCost: String(targetId || ''),
             blightNForCost: safeN,
+            ...(blightExtrasPaid.sacrificedPermanentsForCost ? { sacrificedPermanentsForCost: blightExtrasPaid.sacrificedPermanentsForCost } : {}),
+            ...(blightExtrasPaid.sourceLastKnown ? { sourceLastKnown: blightExtrasPaid.sourceLastKnown } : {}),
           });
         } catch {
           // ignore persistence failures

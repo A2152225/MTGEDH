@@ -24,7 +24,10 @@ import { continueCastFromGraveyardAbility } from "./interaction.js";
 import { attachActivationCostDiscardedCards } from "../state/modules/activationCostDiscardedCardEvidence.js";
 import { payDeferredStepActivationCosts, paySelfSourceActivationCost } from "./interaction-handlers/activationSelfSourceCost.js";
 import { residualSelfCostLeftover } from "./interaction-handlers/activationResidualSelfCosts.js";
+import { millForActivationCost, stripMillCostClause } from "./interaction-handlers/activationUnsupportedCostFamilies.js";
+import { completePreselectedAbilityTargets } from "./interaction-handlers/activationCostStepAfterTargets.js";
 import { applyStepActivationX, readActivationStepXValue, stripExtendedDiscardCostClauses } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
+import { payResumePhyrexianLife, resolveResumeActivationMana } from "./interaction-handlers/activationResumePhyrexianMana.js";
 import {
   battlefieldAbilityStackReplayEvidence,
   buildActivatedAbilityValidTargets,
@@ -282,7 +285,7 @@ export async function tryResumeDiscardActivationCosts(
       }
 
       // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus the discard clause.
-      const remainingNonManaCostText = stripExtendedDiscardCostClauses(manaCost)
+      let remainingNonManaCostText = stripExtendedDiscardCostClauses(manaCost)
         .replace(/\{[^}]+\}/g, ' ')
         .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
         .replace(
@@ -292,6 +295,8 @@ export async function tryResumeDiscardActivationCosts(
         .replace(/\bsacrifice\s+(?:~|this\b)[^,]*/gi, (m: string) => (stepAny?.deferredSelfSourceCost === 'sacrifice' ? ' ' : m))
         .replace(/[\s,]+/g, ' ')
         .trim();
+      // "Mill a card" carried on the discard step (Sinister Concoction) is paid below (AM-42).
+      if (Number(stepAny?.millForCost || 0) > 0) remainingNonManaCostText = stripMillCostClause(remainingNonManaCostText).replace(/[\s,]+/g, ' ').trim();
       // Counter removals from the source carried on the discard step (Axiom Engraver).
       const carriesCounterRemovals = Array.isArray(stepAny?.deferredCounterRemovals) && stepAny.deferredCounterRemovals.length > 0;
       if ((carriesCounterRemovals ? residualSelfCostLeftover(remainingNonManaCostText) : remainingNonManaCostText).length > 0) {
@@ -304,9 +309,16 @@ export async function tryResumeDiscardActivationCosts(
 
       // Pay mana portion of the activation cost (conservative: no Phyrexian and no X).
       const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-      const manaOnly = manaSymbols
+      let manaOnly = manaSymbols
         .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
         .join('');
+      // Phyrexian mana is paid with its color from the pool or with 2 life (AM-42).
+      const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+      if (phyrexian.ok === false) {
+        emitToPlayer(io, controllerId, 'error', { code: phyrexian.code, message: phyrexian.message });
+        return true;
+      }
+      manaOnly = phyrexian.manaOnly;
       if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
         emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
         return true;
@@ -320,6 +332,7 @@ export async function tryResumeDiscardActivationCosts(
           return true;
         }
       }
+      payResumePhyrexianLife(game, controllerId, phyrexian.phyrexianLife, cardName);
 
       // Optional deferred life payment (validated at activation time; applied now so cancel doesn't charge life)
       const lifeToPayForCost = Number(stepAny?.lifeToPayForCost || 0);
@@ -340,6 +353,9 @@ export async function tryResumeDiscardActivationCosts(
         (sourcePerm as any).tapped = true;
         tappedPermanentsForCost.push(String(permanentId));
       }
+
+      // "Mill a card" cost part (Sinister Concoction), paid after the discard whether or not the ability targets (AM-42).
+      if (Number(stepAny?.millForCost || 0) > 0) millForActivationCost(game, controllerId, Number(stepAny.millForCost));
 
       const parsedTargetReqs = parseTargetRequirements(abilityText, {
         gameState: game.state,
@@ -458,6 +474,9 @@ export async function tryResumeDiscardActivationCosts(
         }
 
         persistQueuedMadnessPromptsForCost();
+
+        // Targets chosen before the cost (CR 602.2b): answer the prompt with them.
+        if (await completePreselectedAbilityTargets(io, game, gameId, stepAny, queuedResolutionStep)) return true;
 
         if (typeof game.bumpSeq === 'function') game.bumpSeq();
         broadcastGame(io, game, gameId);
@@ -588,9 +607,16 @@ export async function tryResumeDiscardActivationCosts(
 
       // Pay mana portion of the activation cost (conservative: no Phyrexian and no X).
       const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-      const manaOnly = manaSymbols
+      let manaOnly = manaSymbols
         .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
         .join('');
+      // Phyrexian mana is paid with its color from the pool or with 2 life (AM-42).
+      const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+      if (phyrexian.ok === false) {
+        emitToPlayer(io, controllerId, 'error', { code: phyrexian.code, message: phyrexian.message });
+        return true;
+      }
+      manaOnly = phyrexian.manaOnly;
       if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
         emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
         return true;
@@ -604,6 +630,7 @@ export async function tryResumeDiscardActivationCosts(
           return true;
         }
       }
+      payResumePhyrexianLife(game, controllerId, phyrexian.phyrexianLife, cardName);
 
       // Optional deferred life payment (validated at activation time; applied now so cancel doesn't charge life)
       const lifeToPayForCost = Number(stepAny?.lifeToPayForCost || 0);

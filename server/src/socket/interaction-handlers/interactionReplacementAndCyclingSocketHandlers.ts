@@ -13,6 +13,7 @@ import {
   broadcastGame,
   calculateTotalAvailableMana,
   consumeManaFromPool,
+  payManaCostWithAvailableSources,
   ensureGame,
   getOrInitManaPool,
   getPlayerName,
@@ -388,15 +389,20 @@ export function registerReplacementAndCyclingSocketHandlers(io: Server, socket: 
     );
 
     if (validationError) {
-      socket.emit("error", {
-        code: "INSUFFICIENT_MANA",
-        message: validationError,
-      });
-      return;
+      // The pool alone can't pay: auto-tap available mana sources (untapped lands, mana rocks)
+      // for the rest, the same way casting and other activations auto-pay. Pool mana is used first.
+      const autoPaid = payManaCostWithAvailableSources(game.state, String(pid), effectiveCyclingCost);
+      if (!autoPaid.ok) {
+        socket.emit("error", {
+          code: "INSUFFICIENT_MANA",
+          message: validationError,
+        });
+        return;
+      }
+    } else {
+      // Consume the mana from the pool (costs are paid when activating)
+      consumeManaFromPool(manaPool, parsedCost.colors, parsedCost.generic);
     }
-
-    // Consume the mana from the pool (costs are paid when activating)
-    consumeManaFromPool(manaPool, parsedCost.colors, parsedCost.generic);
 
     const completedCycling = completeCyclingAfterCostPaid({
       io,

@@ -228,6 +228,16 @@ function createCopiedTokenPermanent(params: {
     ...(params.overrides.removeManaCost ? { mana_cost: '', manaCost: '' } : {}),
     isToken: true,
     isCopyOfPrintedCard: true,
+    // A token copy was not cast, even when the copied permanent was ("if it was cast" / "if you cast it").
+    enteredFromCast: false,
+    wasCast: false,
+    castSourceZone: undefined,
+    castFromZone: undefined,
+    castFromHand: undefined,
+    castFromExile: undefined,
+    castFromGraveyard: undefined,
+    fromZone: 'battlefield',
+    source: undefined,
     zone: 'battlefield',
   } as any;
 

@@ -494,6 +494,16 @@ function mergePreservedLiveEffectProgramState(
   }
 
   let merged: any = nextState;
+  // Issue #128: duration-limited retained mana ("Until end of turn, you don't lose this mana as
+  // steps and phases end") can be added while an Effect Program prompt is pending (e.g. a mana
+  // choice from a trigger underneath). The prompt-time snapshot lacks it (or holds a stale copy),
+  // so writing the snapshot back must keep the live buckets.
+  if (
+    previousState.temporaryRetainedMana !== undefined
+    && (nextState as any).temporaryRetainedMana !== previousState.temporaryRetainedMana
+  ) {
+    merged = { ...(nextState as any), temporaryRetainedMana: previousState.temporaryRetainedMana };
+  }
   for (const key of EFFECT_PROGRAM_PRESERVE_LIVE_STATE_KEYS) {
     if (previousState[key] === undefined) {
       continue;

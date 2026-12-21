@@ -17,16 +17,33 @@ import { debug, debugWarn } from '../utils/debug.js';
 import { requestCastSpellForSocket } from './game-actions.js';
 import { broadcastGame, emitToPlayer } from './util.js';
 
-function readSelectedIds(response: ResolutionStepResponse): string[] {
-  const raw = response.selections;
-  if (!Array.isArray(raw)) return [];
-  return raw.map((entry) => {
-    if (typeof entry === 'string') return entry.trim();
-    if (entry && typeof entry === 'object' && 'id' in (entry as any)) {
-      return String((entry as any).id || '').trim();
+function normalizeSelectionIds(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (typeof raw === 'string') return raw.trim() ? [raw.trim()] : [];
+  if (Array.isArray(raw)) {
+    return raw.flatMap((entry) => normalizeSelectionIds(entry));
+  }
+  if (typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    // Client graveyard/hand selection modal submits selections: { selectedCardIds: [...] }.
+    for (const key of ['selectedCardIds', 'selectedIds', 'cardIds', 'ids', 'selections', 'selected']) {
+      if (key in obj) return normalizeSelectionIds(obj[key]);
     }
-    return String(entry || '').trim();
-  }).filter(Boolean);
+    if ('id' in obj) return normalizeSelectionIds(obj.id);
+    if ('cardId' in obj) return normalizeSelectionIds(obj.cardId);
+  }
+  return [];
+}
+
+function readSelectedIds(response: ResolutionStepResponse): string[] {
+  const fromSelections = normalizeSelectionIds(response.selections);
+  if (fromSelections.length > 0) return fromSelections;
+  const top = response as any;
+  for (const key of ['selectedCardIds', 'selectedIds', 'cardIds']) {
+    const ids = normalizeSelectionIds(top?.[key]);
+    if (ids.length > 0) return ids;
+  }
+  return [];
 }
 
 function applyControllerDraw(game: any, gameId: string, controllerId: string, count: number, sourceName: string): void {

@@ -39,6 +39,7 @@ import { replayEnsureAsEntersPermanentFromPromptSteps } from "../replay-prompt-c
 import { resolvePromptZoneHandRestore } from "../promptZoneHandSnapshot.js";
 import { delayedDrawUpToPromptAlreadyAnsweredInReplay } from "../triggerDelayedDrawUpToUtils.js";
 import { applyCastSpellContinuationEvent } from "./applyEventCastSpellContinuation.js";
+import { optionalPaymentManaAlreadyReplayedByPoolMutations } from "../optionalPaymentReplayManaMutationDedup.js";
 
 export function applyStackPromptEvents(ctx: GameContext, e: GameEvent): boolean {
   switch (e.type) {
@@ -398,9 +399,13 @@ export function applyStackPromptEvents(ctx: GameContext, e: GameEvent): boolean 
               stateAny.energyCount = stateAny.energyCount || {};
               stateAny.energyCount[playerId] = stateAny.energy[playerId];
             } else if (playerId && validationKind === 'mana' && manaCost) {
-              stateAny.manaPool = stateAny.manaPool || {};
-              stateAny.manaPool[playerId] = stateAny.manaPool[playerId] || { white: 0, blue: 0, black: 0, red: 0, green: 0, colorless: 0 };
-              consumeRecordedManaCostFromPool(stateAny.manaPool[playerId], manaCost);
+              // Effect Program payments also persist their pool debit as removeManaFromPool
+              // mutation events; do not debit the recorded cost a second time on replay.
+              if (!optionalPaymentManaAlreadyReplayedByPoolMutations(ctx, e, playerId, manaCost)) {
+                stateAny.manaPool = stateAny.manaPool || {};
+                stateAny.manaPool[playerId] = stateAny.manaPool[playerId] || { white: 0, blue: 0, black: 0, red: 0, green: 0, colorless: 0 };
+                consumeRecordedManaCostFromPool(stateAny.manaPool[playerId], manaCost);
+              }
             }
 
             if (echoChoice && sourceId) {

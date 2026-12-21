@@ -25,6 +25,7 @@ import {
 } from "./activationCostXAndDiscardClauses.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
 import { extractResidualSelfCosts, residualSelfCostError } from "./activationResidualSelfCosts.js";
+import { activationCostMillCount, stripMillCostClause } from "./activationUnsupportedCostFamilies.js";
 
 export async function tryHandleActivateCostPromptDiscard(
   ctx: ActivateBattlefieldAbilityContext,
@@ -122,7 +123,8 @@ export async function tryHandleActivateCostPromptDiscard(
         let discardCount = wholeHand ? 0 : parseWordNumber(raw, 1);
 
         // Ensure the cost contains no other non-mana cost components besides the discard clause.
-        const remainingNonManaCostText = stripExtendedDiscardCostClauses(costStr)
+        // "Mill a card" alongside the discard (Sinister Concoction) is paid when the discard commits (AM-42).
+        const remainingNonManaCostText = stripMillCostClause(stripExtendedDiscardCostClauses(costStr))
           .replace(/\{[^}]+\}/g, ' ')
           .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
           .replace(
@@ -257,6 +259,7 @@ export async function tryHandleActivateCostPromptDiscard(
             activatedAbilityText,
             discardTypeRestriction: typedRestriction || undefined,
             lifeToPayForCost,
+            ...(activationCostMillCount(costStr) > 0 ? { millForCost: activationCostMillCount(costStr) } : null),
             deferredSelfSourceCost: discardSacrificesSelf ? 'sacrifice' : undefined,
             ...(discardNames ? { discardNameConstraint: discardNames } : {}),
             ...(discardCounterRemovals.length > 0 ? { deferredCounterRemovals: discardCounterRemovals.map((entry) => ({ ...entry })) } : {}),

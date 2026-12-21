@@ -27,6 +27,8 @@ import { advanceStepPersistingEvent } from "./step-advance.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "./util.js";
 import { applyStepActivationX, discardNamesConstraintMet, stripExtendedDiscardCostClauses } from "./interaction-handlers/activationCostXAndDiscardClauses.js";
 import { residualSelfCostLeftover } from "./interaction-handlers/activationResidualSelfCosts.js";
+import { stripMillCostClause } from "./interaction-handlers/activationUnsupportedCostFamilies.js";
+import { resolveResumeActivationMana } from "./interaction-handlers/activationResumePhyrexianMana.js";
 import { appendQueuedResolutionPromptEvent } from "./resolutionCloneQueuedPromptUtils.js";
 import {
   buildTriggeredAbilitySourceContext,
@@ -286,6 +288,10 @@ export async function handleDiscardResponse(
     if (!isExileFromHandCostActivation && (stepAny as any)?.deferredSelfSourceCost === 'sacrifice') {
       remainingNonManaCostText = remainingNonManaCostText.replace(/\bsacrifice\s+(?:~|this\b)[^,]*/gi, ' ');
     }
+    // "Mill a card" carried on the discard step (Sinister Concoction) is paid by the activation resume (AM-42).
+    if (!isExileFromHandCostActivation && Number((stepAny as any)?.millForCost || 0) > 0) {
+      remainingNonManaCostText = stripMillCostClause(remainingNonManaCostText).replace(/[\s,]+/g, ' ').trim();
+    }
     // "Remove an oil counter from this creature" carried on the step (Axiom Engraver) is paid by the activation resume.
     if (!isExileFromHandCostActivation && Array.isArray((stepAny as any)?.deferredCounterRemovals) && (stepAny as any).deferredCounterRemovals.length > 0) {
       remainingNonManaCostText = residualSelfCostLeftover(remainingNonManaCostText);
@@ -302,9 +308,18 @@ export async function handleDiscardResponse(
 
     // Validate mana portion of the activation cost (hybrid-aware; conservative: no Phyrexian and no X).
     const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-    const manaOnly = manaSymbols
+    let manaOnly = manaSymbols
       .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
       .join('');
+    // Phyrexian mana is paid with its color from the pool or with 2 life (AM-42).
+    {
+      const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+      if (phyrexian.ok === false) {
+        emitToPlayer(io, controllerId, 'error', { code: phyrexian.code, message: phyrexian.message });
+        return;
+      }
+      manaOnly = phyrexian.manaOnly;
+    }
     if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
       emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
       return;

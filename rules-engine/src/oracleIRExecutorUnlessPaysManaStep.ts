@@ -11,7 +11,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type { UnlessPaysManaResult } from './oracleIRExecutorPlayerStepTypes';
 import { normalizeOracleManaCostString } from './oracleIRExecutorManaUtils';
 import { parseEnergyCostAmount, parseSupportedManaCostString } from './oracleIRExecutorPlayerGraveyardPermissionHelpers';
-import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { adjustPlayerCounter, resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveUnlessPaysManaCostString } from './oracleIRExecutorUnlessPaysManaAmount';
 import { payManaCost } from './spellCasting';
 import { createEmptyManaPool, type ManaCost } from './types/mana';
@@ -155,6 +155,25 @@ export function evaluateUnlessPaysManaStep(
     }
     const energyAmount = parseEnergyCostAmount(resolvedManaLabel || String(step.mana || ''));
     if (energyAmount > 0) {
+      const energyAvailable = readUnlessPayEnergy(state, payerId);
+      if (answeredChoice === 'pay' && energyAvailable < energyAmount) {
+        return {
+          applied: true,
+          shouldApplyNestedSteps: true,
+          log: ['Resolved unless-pays-mana step (payer cannot pay ' + energyAmount + ' energy): ' + step.raw],
+        };
+      }
+      if (answeredChoice === 'pay') {
+        const paidEnergy = adjustPlayerCounter(state, payerId, 'energy', -energyAmount);
+        if (paidEnergy.applied) {
+          return {
+            applied: true,
+            shouldApplyNestedSteps: false,
+            state: paidEnergy.state,
+            log: [...paidEnergy.log, 'Resolved unless-pays-mana step (payer chose to pay ' + energyAmount + ' energy): ' + step.raw],
+          };
+        }
+      }
       return {
         applied: false,
         message: `Skipped unless-pays-mana step (energy payment choice required): ${step.raw}`,
@@ -286,4 +305,10 @@ export function evaluateUnlessPaysManaStep(
     shouldApplyNestedSteps: true,
     log: [`Resolved unless-pays-mana step (payer ${explicitChoice === 'pay' ? 'cannot pay' : 'declined to pay'} ${resolvedManaLabel}): ${step.raw}`],
   };
+}
+function readUnlessPayEnergy(state: GameState, playerId: PlayerID): number {
+  const player = (state.players || []).find((entry) => String(entry?.id || '').trim() === String(playerId || '').trim()) as any;
+  return Math.max(0, Math.floor(Number(
+    (state as any)?.energy?.[playerId] ?? player?.energyCounters ?? player?.energy ?? player?.counters?.energy ?? 0,
+  ) || 0));
 }

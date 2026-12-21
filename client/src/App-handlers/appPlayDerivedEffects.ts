@@ -15,6 +15,7 @@ import { isLandTypeLine, prettyPhase, prettyStep } from "../utils/gameDisplayHel
 import { handFacePlayModes } from "../utils/handFacePlayModes";
 import { landPlayTimingBlockReason } from "../utils/landPlayTiming";
 import { buildAvailableManaSourcesForPlayer } from "../utils/manaSourceBuilder";
+import { getClientCommanderColorIdentity, restrictManaSourcesToCommanderColorIdentity } from "../utils/manaSourceCommanderColorIdentity";
 import { notifyUnfocusedYourTurn } from "../utils/turnAttentionNotify";
 import {
   shouldAutoOpenMobileMulliganHand,
@@ -702,7 +703,13 @@ export function useAppPlayDerivedEffects(p: Record<string, any>) {
   ) => {
     if (!safeView) return [];
     const battlefield = (safeView.battlefield || []) as BattlefieldPermanent[];
-    const buildSources = () => buildAvailableManaSourcesForPlayer(playerId, battlefield, options);
+    // Commander-identity mana sources (Commander's Sphere, Arcane Signet, Command Tower, ...)
+    // only offer colors in that player's commander color identity, so auto-pay picks a legal color.
+    const commanderIdentity = getClientCommanderColorIdentity((safeView as any)?.commandZone?.[playerId]);
+    const buildSources = () => restrictManaSourcesToCommanderColorIdentity(
+      buildAvailableManaSourcesForPlayer(playerId, battlefield, options),
+      commanderIdentity,
+    );
 
     if (checkMetalcraft(playerId)) {
       return buildSources();

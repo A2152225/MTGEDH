@@ -66,12 +66,15 @@ export function queueLifeThresholdStateTriggers(ctx: GameContext): any[] {
   if ((ctx as any)?.isReplaying) return [];
   const state = (ctx as any).state;
   const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];
+  if (state?.gameOver === true || String(state?.status || '') === 'finished') return [];
   const queued: any[] = [];
   for (const source of battlefield) {
     const oracle = String(source?.card?.oracle_text || '');
     if (!/\bwhen you have \d+ or (?:less|fewer|more) life\b/i.test(oracle)) continue;
     if (!permanentHasTriggeredAbilities(source, state, { event: 'other' })) continue;
     const controllerId = String(source.controller || '');
+    const controllerLost = (Array.isArray(state?.players) ? state.players : []).some((p: any) => String(p?.id) === controllerId && (p?.hasLost === true || p?.isEliminated === true));
+    if (controllerLost) continue;
     const life = lifeOf(state, controllerId);
     if (life === null) continue;
     const sourceId = String(source.id || '');

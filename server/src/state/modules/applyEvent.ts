@@ -11,6 +11,8 @@
 //
 // Defensive implementation: tolerates unknown event types and missing engine helpers.
 import { createContext, type GameContext } from "../context";
+import { catchUpReplayToPersistedStamp } from "./replayPersistedStampCatchUp.js";
+import { noteAppliedOracleIrReplayMutation } from "./replayAppliedOracleIrMutationDedup.js";
 import type { PlayerID, GameEvent } from "../types";
 
 import {
@@ -112,6 +114,11 @@ export { reset, skip, unskip, remove };
  */
 export function applyEvent(ctx: GameContext, e: GameEvent) {
   if (!e || typeof e.type !== "string") return;
+  try {
+    noteAppliedOracleIrReplayMutation(ctx, e);
+  } catch {
+    // bookkeeping only
+  }
 
   try {
     if (applyLobbySetupEvents(ctx, e)) return;
@@ -261,12 +268,39 @@ function applyOneReplayEvent(
     // ignore
   }
 
+  // Live advanced without persisting a nextStep (stamp is a later step of this turn):
+  // advance through the replay nextStep path so later steps, draws and RNG stay aligned.
+  try {
+    catchUpReplayToPersistedStamp(ctx, e, (c, stepEvent) => {
+      const anyCtx = c as any;
+      const prevCurrent = anyCtx._replayCurrentEventType;
+      const prevNext = anyCtx._replayNextEventType;
+      anyCtx._replayCurrentEventType = "nextStep";
+      anyCtx._replayNextEventType = e.type;
+      try {
+        applyEvent(c, stepEvent);
+      } finally {
+        anyCtx._replayCurrentEventType = prevCurrent;
+        anyCtx._replayNextEventType = prevNext;
+      }
+    });
+  } catch (err) {
+    debugWarn(1, "replay: persisted-stamp catch-up failed", err);
+  }
+
   if (e.type === "passPriority") {
     try {
       if (typeof passPriority === "function")
         passPriority(ctx as any, (e as any).by);
     } catch (err) {
       debugWarn(1, "replay: passPriority failed", err);
+    }
+    if (typeof afterEachEvent === "function") {
+      try {
+        afterEachEvent(ctx, e, i);
+      } catch {
+        // ignore probe callback failures
+      }
     }
     return;
   }

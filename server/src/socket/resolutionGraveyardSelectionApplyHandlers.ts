@@ -52,6 +52,8 @@ import { tryHandleGraveyardSelectionOracleIrChoiceResume } from './resolutionGra
 import { handleGraveyardSelectionBattlefieldAbility } from './resolutionGraveyardSelectionBattlefieldAbility.js';
 import { grantCastFromGraveyard } from '../state/modules/castFromAnyGraveyard.js';
 import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from './interaction-handlers/activationResidualSelfCosts.js';
+import { resolveResumeActivationMana } from './interaction-handlers/activationResumePhyrexianMana.js';
+import { activationCostPaysExiledCardManaCost, exiledCardManaCostString, stripPayExiledCardManaCostClause } from './interaction-handlers/activationUnsupportedCostFamilies.js';
 import { tryHandleOpponentMayCastFromHandCopyOrDraw } from './resolutionOpponentMayCastFromHandHandlers.js';
 import { tryHandleTargetedPlayerActionChoice } from './resolutionTargetedPlayerActionHandlers.js';
 
@@ -361,7 +363,8 @@ export async function handleGraveyardSelectionResponse(
       return;
     }
 
-    const remainingNonManaCostText = manaCost
+    const paysExiledCardManaCost = activationCostPaysExiledCardManaCost(manaCost);
+    const remainingNonManaCostText = stripPayExiledCardManaCostClause(manaCost)
       .replace(/\{[^}]+\}/g, ' ')
       .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
       .replace(
@@ -381,14 +384,36 @@ export async function handleGraveyardSelectionResponse(
       return;
     }
 
-    // Validate mana portion of the activation cost (hybrid-aware; conservative: no Phyrexian and no X).
+    // Validate mana portion of the activation cost (hybrid-aware; conservative: no X).
     const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-    const manaOnly = manaSymbols
+    let manaOnly = manaSymbols
       .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
       .join('');
+    // Phyrexian mana is paid with its color from the pool or with 2 life (AM-42).
+    {
+      const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+      if (phyrexian.ok === false) {
+        emitToPlayer(io, controllerId, 'error', { code: phyrexian.code, message: phyrexian.message });
+        return;
+      }
+      manaOnly = phyrexian.manaOnly;
+    }
     if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
       emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
       return;
+    }
+    // "... and pay its mana cost": also validate the chosen card's own mana cost (after the activation's mana).
+    if (paysExiledCardManaCost && selectedCardIds.length === 1) {
+      const chosenCard = (Array.isArray(srcZones.graveyard) ? srcZones.graveyard : []).find((c: any) => c && String(c.id) === String(selectedCardIds[0]));
+      if (chosenCard) {
+        const { validateAbilityManaCostFromPool } = await import('./util.js');
+        const combined = (manaOnly + exiledCardManaCostString(chosenCard)).replace(/\{0\}/g, '');
+        const validated = combined ? validateAbilityManaCostFromPool(game.state, controllerId, combined, sourcePerm) : { ok: true };
+        if ((validated as any).ok === false) {
+          emitToPlayer(io, controllerId, 'error', { code: 'INSUFFICIENT_MANA', message: `Cannot pay ${exiledCardManaCostString(chosenCard)}, the mana cost of ${chosenCard.name || 'the exiled card'}.` });
+          return;
+        }
+      }
     }
     if (manaOnly) {
       const { getOrInitManaPool, resolveManaCostForPoolPayment, calculateTotalAvailableMana, validateManaPayment } = await import('./util.js');

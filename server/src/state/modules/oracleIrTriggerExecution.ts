@@ -49,6 +49,7 @@ import { normalizeTriggerEffectDescriptionForExecution } from './trigger-runtime
 import { resolveTriggerTargetBinding } from './oracleIrTriggerTargetBinding.js';
 import { selfCastTriggerInputs } from './oracleIrStackAnnouncement.js';
 import { sourceIdsReferToSamePermanent } from '../../../../rules-engine/src/oracleIRExecutorSourceLastKnown.js';
+import { tryQueueDedicatedExploitOrExtortChoiceBeforeEffectProgram } from './dedicatedKeywordChoiceBeforeEffectProgram.js';
 
 export { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
 
@@ -509,6 +510,20 @@ export function tryResolveTriggerViaOracleIR(
     const elseSteps = (step as { elseSteps?: readonly OracleEffectStep[] }).elseSteps || [];
     return elseSteps.some((inner) => inner.kind === 'choose_mode' && (inner as { atRandom?: boolean }).atRandom === true);
   });
+  // Exploit / Extort own dedicated keyword prompts (creature to sacrifice, {W/B} payment).
+  if (
+    primary
+    && !(ctx as any).isReplaying
+    && tryQueueDedicatedExploitOrExtortChoiceBeforeEffectProgram(ctx, {
+      controller: params.controller,
+      sourceName: params.sourceName,
+      effectText,
+      triggerItem: params.triggerItem,
+    })
+  ) {
+    return { handled: true, applied: 0, shadowWouldHandle: false };
+  }
+
   // Random-or-choose stays on direct IR unless a discard this turn makes the mode a player choice.
   const useEffectProgram = requiresTriggerEffectProgramOrchestration(steps, normalizedSelectedModeIds)
     && !(randomUnlessDiscarded && !discardedThisTurn);

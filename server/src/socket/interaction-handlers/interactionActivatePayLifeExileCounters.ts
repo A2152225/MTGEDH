@@ -17,6 +17,7 @@ import { extractActivationEnergyCost, unsupportedEnergyCostCompanions } from "./
 import { parseWordNumber } from "../../state/utils";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftover } from "./activationResidualSelfCosts.js";
+import { stripPayExiledCardManaCostClause } from "./activationUnsupportedCostFamilies.js";
 import { isOnlyDiscardCostClauses } from "./activationCostXAndDiscardClauses.js";
 import { debug } from "../../utils/debug.js";
 import { broadcastGame } from "../util";
@@ -314,7 +315,8 @@ export async function tryHandleActivatePayLifeExileCounters(
         }
 
         // Ensure there are no other non-mana cost components besides the exile clause.
-        const remainingNonManaCostText = costStr
+        // "... and pay its mana cost" (Back from the Brink, scavenge) is paid after the graveyard choice (AM-42).
+        const remainingNonManaCostText = stripPayExiledCardManaCostClause(costStr)
           .replace(/\{[^}]+\}/g, ' ')
           .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
           .replace(

@@ -28,6 +28,14 @@ const RULE_ERROR_TITLES: Record<string, string> = {
   BAD_REVEAL_CARD: "Can't turn face up",
   CANNOT_PAY_LIFE: "Can't turn face up",
   BAD_COST_CHOICE: "Can't turn face up",
+  // Cycling / activation rejections: these used to be dropped silently, so a rejected Cycle click looked like nothing happened.
+  INSUFFICIENT_MANA: "Not enough mana",
+  CARD_NOT_IN_HAND: "Card not in hand",
+  NO_HAND: "Card not in hand",
+  NO_CYCLING: "Can't cycle that card",
+  INVALID_ABILITY_ID: "Can't cycle that card",
+  CYCLING_PROHIBITED: "Can't cycle right now",
+  SPLIT_SECOND_LOCK: "Can't do that right now",
 };
 
 const ASSIST_DETAIL: Record<string, string> = {

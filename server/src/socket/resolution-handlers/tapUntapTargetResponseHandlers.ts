@@ -47,6 +47,9 @@ import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
 import { applyVariableTapXToStep } from '../interaction-handlers/activationCostXAndDiscardClauses.js';
 import { tryResolveTapCostAnyCombinationManaOffStack } from './tapCostAnyCombinationManaOffStack.js';
 import { completePreselectedAbilityTargets } from '../interaction-handlers/activationCostStepAfterTargets.js';
+import { payResidualSelfCostsNow, residualSelfCostError, residualSelfCostLeftover, residualSelfCostStepFields } from '../interaction-handlers/activationResidualSelfCosts.js';
+import { permanentsShareCreatureType, stripTapOtherRestrictionPhrases, tapOtherExtraFilterError } from '../interaction-handlers/activationUnsupportedCostFamilies.js';
+import { getCreatureTypesNow } from '../../state/creatureTypeNow.js';
 
 /** TAP_UNTAP_TARGET: tap/untap chosen permanents, or resume the activation whose cost required them. */
 export async function handleTapUntapTargetResponse(
@@ -186,7 +189,20 @@ export async function handleTapUntapTargetResponse(
       }
     }
 
+    // "... attacking creatures ... named X" (Templar Knight) (AM-42).
+    const extraFilterError = tapOtherExtraFilterError(perm, targetFilter);
+    if (extraFilterError) {
+      emitToPlayer(io, pid as any, 'error', { code: 'INVALID_TARGET', message: extraFilterError });
+      return;
+    }
+
     targets.push(perm);
+  }
+
+  // "... that share a creature type" (Weight of Conscience) (AM-42).
+  if (stepData?.tapCostShareCreatureType === true && !permanentsShareCreatureType(targets, (p: any) => getCreatureTypesNow(p))) {
+    emitToPlayer(io, pid as any, 'error', { code: 'INVALID_TARGET', message: 'The chosen creatures must share a creature type' });
+    return;
   }
 
   if (isBattlefieldAbilityTapUntapSelection) {
@@ -381,15 +397,25 @@ export async function handleTapUntapTargetResponse(
     }
 
     // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus the tap-other clause.
-    const remainingNonManaCostText = manaCost
+    const remainingNonManaCostTextRaw = manaCost
       .replace(/\{[^}]+\}/g, ' ')
       .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
-      .replace(/\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?(?:\s+other\s+than\s+(?:this|~)(?:\s+[a-z]+)?)?\b/gi, ' ')
+      .replace(/\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?(?:\s+other\s+than\s+(?:this|~)(?:\s+[a-z]+)?)?\b/gi, ' ');
+    const remainingNonManaCostText = stripTapOtherRestrictionPhrases(remainingNonManaCostTextRaw)
       .replace(/[\s,]+/g, ' ')
       .trim();
-    if (remainingNonManaCostText.length > 0) {
+    // Source-only parts ("Sacrifice this land", Grove of the Guardian) are paid at commit (AM-42).
+    const tapOtherResidualCosts = stepAny?.residualSelfCosts;
+    if (residualSelfCostLeftover(remainingNonManaCostText).length > 0) {
       emitToPlayer(io, controllerId, 'error', { code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${remainingNonManaCostText}).` });
       return;
+    }
+    {
+      const residualError = tapOtherResidualCosts ? residualSelfCostError(game, permanentId, tapOtherResidualCosts, cardName) : null;
+      if (residualError) {
+        emitToPlayer(io, controllerId, 'error', residualError);
+        return;
+      }
     }
 
     // Pay mana portion of the activation cost (conservative: no Phyrexian and no X).
@@ -506,6 +532,7 @@ export async function handleTapUntapTargetResponse(
             tapCostTargetCount: targetIds.length,
             tapCostPreferTokens: targets.length > 0 && targets.every((target: any) => Boolean(target?.isToken)),
             tapCostPreferNonTokens: targets.length > 0 && targets.every((target: any) => !target?.isToken),
+            ...residualSelfCostStepFields(tapOtherResidualCosts),
           }
         : {
             type: ResolutionStepType.TARGET_SELECTION,
@@ -531,6 +558,7 @@ export async function handleTapUntapTargetResponse(
             tapCostTargetCount: targetIds.length,
             tapCostPreferTokens: targets.length > 0 && targets.every((target: any) => Boolean(target?.isToken)),
             tapCostPreferNonTokens: targets.length > 0 && targets.every((target: any) => !target?.isToken),
+            ...residualSelfCostStepFields(tapOtherResidualCosts),
           }) as any);
 
       try {
@@ -573,6 +601,17 @@ export async function handleTapUntapTargetResponse(
       return;
     }
 
+    // Source-only parts ("Sacrifice this land") are paid as the ability goes on the stack (AM-42).
+    let tapOtherResidualPaid: Record<string, any> = {};
+    if (tapOtherResidualCosts) {
+      const residualPaid = payResidualSelfCostsNow(game, gameId, controllerId, permanentId, tapOtherResidualCosts, cardName);
+      if (residualPaid.error) {
+        emitToPlayer(io, controllerId, 'error', residualPaid.error);
+        return;
+      }
+      tapOtherResidualPaid = residualPaid.paid || {};
+    }
+
     // Put the ability on the stack.
     const stackItem = {
       id: `ability_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -582,6 +621,7 @@ export async function handleTapUntapTargetResponse(
       sourceName: cardName,
       description: abilityText,
       activatedAbilityText: String(stepAny?.activatedAbilityText || '').trim() || `${manaCost}: ${abilityText}`,
+      ...(tapOtherResidualPaid.sourceLastKnown ? { sourceLastKnown: tapOtherResidualPaid.sourceLastKnown } : {}),
       // "the creature tapped this way" (Impelled Giant) reads the permanents tapped to pay the cost.
       ...(targetIds.length > 0 ? { tappedForCostPermanentIds: targetIds.map((id: any) => String(id)) } : {}),
     } as any;
@@ -606,6 +646,8 @@ export async function handleTapUntapTargetResponse(
           tappedPermanents: tappedPermanentsForCost,
           tappedForCostPermanentIds: stackItem.tappedForCostPermanentIds,
           lifePaidForCost: Number.isFinite(lifeToPayForCost) && lifeToPayForCost > 0 ? lifeToPayForCost : undefined,
+          ...(tapOtherResidualPaid.sacrificedPermanentsForCost ? { sacrificedPermanentsForCost: tapOtherResidualPaid.sacrificedPermanentsForCost } : {}),
+          ...(tapOtherResidualPaid.sourceLastKnown ? { sourceLastKnown: tapOtherResidualPaid.sourceLastKnown } : {}),
         });
       } catch {
         // ignore persistence failures

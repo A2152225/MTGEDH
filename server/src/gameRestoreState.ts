@@ -4,6 +4,7 @@
  * so append paths can refuse concurrent writes even before socket `games` is synced.
  */
 const restoringGameIds = new Set<string>();
+const restoreSettledWaiters = new Map<string, Array<() => void>>();
 
 /** Scratch id used by undo boundary planning (`undo_probe_${liveGameId}`). Not a real table. */
 export function isUndoProbeGameId(gameId: string): boolean {
@@ -17,7 +18,33 @@ export function markGameRestoring(gameId: string): void {
 
 export function clearGameRestoring(gameId: string): void {
   const id = String(gameId || '').trim();
-  if (id) restoringGameIds.delete(id);
+  if (!id) return;
+  restoringGameIds.delete(id);
+  const waiters = restoreSettledWaiters.get(id);
+  if (!waiters) return;
+  restoreSettledWaiters.delete(id);
+  for (const resolve of waiters) {
+    try {
+      resolve();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Resolves (FIFO) once the game is no longer restoring. Used to hold socket
+ * packets and overlapping undos until a replay finishes, so nothing mutates a
+ * half-rebuilt game while event appends are refused.
+ */
+export function whenGameRestoreSettled(gameId: string): Promise<void> {
+  const id = String(gameId || '').trim();
+  if (!id || !restoringGameIds.has(id)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const waiters = restoreSettledWaiters.get(id) || [];
+    waiters.push(resolve);
+    restoreSettledWaiters.set(id, waiters);
+  });
 }
 
 export function isGameRestoring(gameId: string): boolean {

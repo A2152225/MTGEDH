@@ -13,7 +13,7 @@ import {
 } from "../util.js";
 import { getEvents, truncateEventsForUndo } from "../../db/index.js";
 import { alignObjectChoiceUndo } from "./undoBoundaryPlanning.js";
-import { markGameRestoring, clearGameRestoring } from "../../gameRestoreState.js";
+import { markGameRestoring, clearGameRestoring, whenGameRestoreSettled } from "../../gameRestoreState.js";
 import GameManager from "../../GameManager.js";
 import { reconcileCommandZoneZoneConsistency } from "../../state/modules/commander.js";
 import { debug, debugWarn, debugError } from "../../utils/debug.js";
@@ -64,6 +64,9 @@ export async function performUndo(
 ): Promise<{ success: boolean; error?: string }> {
   let progressStarted = false;
   let progressTotal = 0;
+  // Never overlap two rebuilds of the same game (a second undo arriving during
+  // replayAsync would reset the half-replayed state and interleave both replays).
+  await whenGameRestoreSettled(gameId);
   try {
     clearScheduledHumanAutoPassForGame(gameId);
     clearScheduledAIActionsForGame(gameId);

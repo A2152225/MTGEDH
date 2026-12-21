@@ -28,6 +28,7 @@ import { installGameStallRecovery, registerGameStallHandlers } from "./gameStall
 import { registerStateDeltaHandlers } from "./util-handlers/stateDeltaEmit.js";
 import { GameManager } from "../GameManager.js";
 import { attachSocketAuth } from "../auth/attachSocketAuth.js";
+import { deferGamePacketWhileRestoring } from "./restoreActionGate.js";
 import { debug, debugWarn, debugError } from "../utils/debug.js";
 
 /**
@@ -49,6 +50,10 @@ export function registerSocketHandlers(
   io.on("connection", (socket) => {
     debug(2, `Socket connected: ${socket.id}`);
     attachSocketAuth(socket);
+
+    // Hold game packets while undo/restart replays that game (appends are refused
+    // mid-restore, so handling them then would create unpersisted live drift).
+    socket.use(deferGamePacketWhileRestoring as any);
 
     // Defense-in-depth: once a socket is associated with a gameId,
     // reject any incoming event that targets a different gameId or a room

@@ -10,6 +10,7 @@
 // and env-gated verbose logging when DEBUG_STATE=1.
 
 import type { Server } from "socket.io";
+import { attachPersistedEventStamp } from "../state/modules/replayPersistedStampCatchUp.js";
 import type { InMemoryGame } from "../state/types.js";
 import type { PlayerID, ManaPool } from "../../../shared/src/index.js";
 import { debug } from "../utils/debug.js";
@@ -181,14 +182,18 @@ export { LAND_PLAY_AUTOMATION_SUPPRESSION_MS, clearScheduledHumanAutoPassForGame
  * DB format: { type: 'playLand', payload: { playerId: 'p1', cardId: 'c1' } }
  * Replay format: { type: 'playLand', playerId: 'p1', cardId: 'c1' }
  */
-export function transformDbEventsForReplay(events: Array<{ type: string; payload?: any }>): any[] {
-  return events.map((e: any) =>
-    e && e.type
-      ? e.payload && typeof e.payload === "object"
-        ? { type: e.type, ...(e.payload as any) }
-        : { type: e.type }
-      : e
-  );
+export function transformDbEventsForReplay(
+  events: Array<{ type: string; payload?: any; turnNumber?: number; phase?: string; step?: string }>,
+): any[] {
+  // Carry the persisted turn/phase/step (non-enumerable) so replay can detect
+  // and repair live step advances that were never written as nextStep rows.
+  return events.map((e: any) => {
+    if (!e || !e.type) return e;
+    const out = e.payload && typeof e.payload === "object"
+      ? { type: e.type, ...(e.payload as any) }
+      : { type: e.type };
+    return attachPersistedEventStamp(out, e);
+  });
 }
 
 export { millUntilLand } from "./util-handlers/playerStateZones.js";

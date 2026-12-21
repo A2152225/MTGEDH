@@ -19,7 +19,10 @@ import { triggerETBEffectsForPermanent } from "../state/modules/triggerEtbPerman
 import { materializeReflexiveSourceText } from "../state/modules/reflexive-triggers.js";
 import { uid } from "../state/utils.js";
 import { payResidualSelfCostsNow, residualSelfCostLeftover, residualSelfCostStepFields } from "./interaction-handlers/activationResidualSelfCosts.js";
+import { resolveResumeActivationMana, payResumePhyrexianLife } from "./interaction-handlers/activationResumePhyrexianMana.js";
+import { activationCostPaysExiledCardManaCost, exiledCardManaCostString, stripPayExiledCardManaCostClause } from "./interaction-handlers/activationUnsupportedCostFamilies.js";
 import { captureActivationCostRefund } from "../state/modules/activationCostRefund.js";
+import { queueSacrificeFollowUpAfterGraveyardExileCost } from "./interaction-handlers/activationCompoundSacrificeGraveyardExileCost.js";
 import { xFromCostExiledCount } from "./interaction-handlers/activationExiledThisWayX.js";
 import { refundActivationCostAndPersist } from "./interaction-handlers/activationCostRefundPersist.js";
 import { debug, debugWarn, debugError } from "../utils/debug.js";
@@ -352,7 +355,8 @@ export async function finishGraveyardSelectionAfterApply(
       }
 
       // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus the exile-from-graveyard clause.
-      const remainingNonManaCostText = manaCost
+      const paysExiledCardManaCost = activationCostPaysExiledCardManaCost(manaCost);
+      const remainingNonManaCostText = stripPayExiledCardManaCostClause(manaCost)
         .replace(/\{[^}]+\}/g, ' ')
         .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
         .replace(
@@ -369,14 +373,30 @@ export async function finishGraveyardSelectionAfterApply(
         return;
       }
 
-      // Pay mana portion of the activation cost (conservative: no Phyrexian and no X).
+      // Pay mana portion of the activation cost (conservative: no X). Phyrexian mana is paid with its color or 2 life (AM-42).
       const manaSymbols = manaCost.match(/\{[WUBRGC0-9X\/P]+\}/gi) || [];
-      const manaOnly = manaSymbols
+      let manaOnly = manaSymbols
         .filter((s) => s.toUpperCase() !== '{T}' && s.toUpperCase() !== '{Q}')
         .join('');
+      let phyrexianLife = 0;
+      {
+        const phyrexian = resolveResumeActivationMana(game.state, controllerId, manaOnly);
+        if (phyrexian.ok === false) {
+          failGyCost({ code: phyrexian.code, message: phyrexian.message });
+          return;
+        }
+        manaOnly = phyrexian.manaOnly;
+        phyrexianLife = phyrexian.phyrexianLife;
+      }
       if (/\{[^}]*\/P\}/i.test(manaOnly) || /\{[^}]*X[^}]*\}/i.test(manaOnly)) {
         failGyCost({ code: 'UNSUPPORTED_COST', message: `Unsupported activation cost (${manaOnly || 'complex cost'})` });
         return;
+      }
+      // "... and pay its mana cost": the exiled card's own mana cost is paid together with the activation's mana.
+      if (paysExiledCardManaCost && movedCardIds.length === 1) {
+        const exiledCard = (Array.isArray(movedCardSnapshots) ? movedCardSnapshots : []).find((c: any) => c && String(c.id) === String(movedCardIds[0]));
+        const cardCost = exiledCardManaCostString(exiledCard).replace(/\{0\}/g, '');
+        manaOnly = manaOnly + cardCost;
       }
 
       if (manaOnly) {
@@ -387,6 +407,7 @@ export async function finishGraveyardSelectionAfterApply(
           return;
         }
       }
+      if (phyrexianLife > 0) payResumePhyrexianLife(game, controllerId, phyrexianLife, sourceName);
 
       // Optional deferred life payment (validated at activation time; applied now so cancel doesn't charge life)
       const lifeToPayForCost = Number(stepAny?.lifeToPayForCost || 0);
@@ -406,6 +427,11 @@ export async function finishGraveyardSelectionAfterApply(
       if (requiresTap && !(sourcePerm as any).tapped) {
         (sourcePerm as any).tapped = true;
         tappedPermanentsForCost.push(String(permanentId));
+      }
+
+      // AM-42: "..., Sacrifice <permanents>, Exile ... from your graveyard": the sacrifice part is paid next.
+      if (queueSacrificeFollowUpAfterGraveyardExileCost(io, game, gameId, stepAny, controllerId, movedCardIds, movedCardSnapshots)) {
+        return;
       }
 
       const targetReqs = parseTargetRequirements(abilityText, {

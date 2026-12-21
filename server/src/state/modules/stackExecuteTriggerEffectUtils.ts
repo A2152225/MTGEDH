@@ -26,6 +26,36 @@ import { tryApplyCastingModifierGrantsFromText } from './casting-modifiers.js';
 import { tryApplyTakeExtraTurnFromTriggerText } from './triggerTakeExtraTurnUtils.js';
 import { tryApplyWinTheGameFromTriggerText } from './triggerWinGameUtils.js';
 import { tryApplyTargetedDamageFromEffectText } from './triggerLifeDamageUtils.js';
+import {
+  persistBattlefieldPermanentPatchesFromOracleIR,
+  snapshotBattlefieldPermanentReplayPatches,
+} from '../effects/battlefieldPermanentReplayPersistence.js';
+import {
+  persistLifeDiffsFromOracleIR,
+  snapshotPlayerLifeTotals,
+} from '../effects/effectProgramReplayMutationPersistence.js';
+import { getEvents } from '../../db/index.js';
+
+function countGameEventsSafe(gameId: string): number {
+  try { return getEvents(gameId).length; } catch { return -1; }
+}
+
+/** adjustLife deltas already persisted by the trigger itself (IR replay mutations) since event index from. */
+function persistedAdjustLifeSince(gameId: string, from: number): Array<{ kind: 'adjustLife'; playerId: string; delta: number }> {
+  const out: Array<{ kind: 'adjustLife'; playerId: string; delta: number }> = [];
+  if (!gameId || from < 0) return out;
+  try {
+    const events = getEvents(gameId);
+    for (let i = from; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev || ev.type !== 'adjustLife') continue;
+      const payload: any = ev.payload || {};
+      const delta = Number(payload.delta);
+      if (payload.playerId && Number.isFinite(delta)) out.push({ kind: 'adjustLife', playerId: String(payload.playerId), delta });
+    }
+  } catch { /* best effort */ }
+  return out;
+}
 
 /** Retirement triage (D2): tag legacy trigger executions while IR primary is enabled. */
 function recordLegacyTriggerHandled(
@@ -70,6 +100,16 @@ export function executeTriggerEffect(
   );
   const state = (ctx as any).state;
   if (!state) return;
+  // Replay only pops resolved stack items (resolveTopOfStack) and re-runs no trigger effects,
+  // so anything a trigger changed without its own replay event (Melee/Battalion pumps, legacy
+  // life loss/gain) vanished on undo/reload. Snapshot here and persist the net diff below.
+  const persistTriggerDiffs = !(ctx as any).isReplaying;
+  const triggerPatchesBefore = persistTriggerDiffs ? snapshotBattlefieldPermanentReplayPatches(state) : null;
+  const triggerLifeBefore = persistTriggerDiffs ? snapshotPlayerLifeTotals(state) : null;
+  const triggerPersistGameId = String((ctx as any).gameId || '').trim();
+  const triggerEventsBefore = persistTriggerDiffs && triggerPersistGameId && triggerPersistGameId !== 'unknown'
+    ? countGameEventsSafe(triggerPersistGameId) : -1;
+  try {
   if (String(triggerItem?.triggerType || '') === 'frenzy') {
     applyFrenzyDamage(state, triggerItem);
     return;
@@ -311,4 +351,23 @@ export function executeTriggerEffect(
   }
 
   debug(2, `[executeTriggerEffect] Unhandled trigger effect: "${normalizedDescription}" from ${sourceName}`);
-}
+  } finally {
+    if (persistTriggerDiffs && triggerPatchesBefore && triggerLifeBefore) {
+      try {
+        const bridge = {
+          sourceId: String(triggerItem?.permanentId || triggerItem?.source || '').trim() || undefined,
+          sourceName: String(sourceName || '').trim() || undefined,
+        };
+        persistBattlefieldPermanentPatchesFromOracleIR(ctx, triggerPatchesBefore, state, bridge);
+        persistLifeDiffsFromOracleIR(
+          ctx,
+          triggerLifeBefore,
+          state,
+          { replayMutations: persistedAdjustLifeSince(triggerPersistGameId, triggerEventsBefore) } as any,
+          bridge,
+        );
+      } catch {
+        /* replay persistence is best-effort; never break live trigger resolution */
+      }
+    }
+  }}

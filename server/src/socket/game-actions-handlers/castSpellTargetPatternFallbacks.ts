@@ -273,6 +273,14 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
   const division = parseDivisionOrEach(text);
   if (division && (!hasTargetsAlready(reqs) || Number(reqs.maxTargets) < Number(division.maxTargets))) {
     reqs = { ...(reqs || {}), ...division };
+  } else if (division && hasTargetsAlready(reqs) && Number(reqs.minTargets) > Number(division.minTargets)) {
+    // Parser read "one, two, or three target" as exactly three; keep its other restrictions, relax the count.
+    reqs = {
+      ...reqs,
+      minTargets: division.minTargets,
+      maxTargets: Math.max(Number(reqs.maxTargets) || 0, Number(division.maxTargets) || 0),
+      ...(division.dividedDamageTotal !== undefined && reqs.dividedDamageTotal === undefined ? { dividedDamageTotal: division.dividedDamageTotal } : {}),
+    };
   } else if (!hasTargetsAlready(reqs)) {
     // "target spacecraft or planet" / "target blue or black noncreature permanent": either alternative.
     const single = parseAdjectiveSingleTarget(text) ?? parseAlternativeTypeTarget(text) ?? parseCompoundTypeAlternative(text) ?? parseEnchantedOrAuraTarget(text);

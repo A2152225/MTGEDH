@@ -216,6 +216,13 @@ async function handleStepResponseBody(
       await handleOptionChoiceResponse(io, game, gameId, step, response);
     } else if (step.type === ResolutionStepType.LIBRARY_SEARCH) {
       if (await handleArchmageAscensionSearchResponse(io, game, gameId, step, response)) return;
+    } else if (
+      step.type === ResolutionStepType.GRAVEYARD_SELECTION &&
+      (step as any)?.opponentMayCastFromHandCopyOrDraw === true
+    ) {
+      // Opponent free-cast from hand (Troi family): declining via Cancel means "they don't",
+      // so the ability's controller draws.
+      await getResolutionHandlerDeps().handleGraveyardSelectionResponse(io, game, gameId, step, response);
     }
     if (step.type !== ResolutionStepType.MANA_PAYMENT_CHOICE) return;
   }

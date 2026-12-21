@@ -20,6 +20,7 @@ import {
   returnTargetAndSameNamedCardsFromYourGraveyardToBattlefield,
   returnAllMatchingFromGraveyardToHand,
   cardMatchesType,
+  cardMatchesMoveZoneSingleTargetCriteria,
 } from './oracleIRExecutorZoneOps';
 import {
   buildNoOpOptionalSingleTargetResult,
@@ -67,6 +68,35 @@ function graveyardOwnerForThatPlayer(
     if (owner) return owner;
   }
   return '';
+}
+
+/**
+ * "target ... card from a graveyard that was put there (from the battlefield) this turn": when no graveyard
+ * card qualifies there is no choice left to make (the target was illegal / none existed), so the step does
+ * nothing instead of reporting player_choice_required and leaving an automation gap.
+ */
+function noGraveyardCardWasPutThereThisTurn(
+  state: GameState,
+  criteria: { readonly putIntoGraveyardThisTurn?: boolean; readonly graveyardOwner?: string },
+  controllerId: string,
+  sourceName?: string,
+  sourcePower?: number,
+): boolean {
+  if (!criteria.putIntoGraveyardThisTurn) return false;
+  const currentTurn = Number((state as any).turnNumber ?? (state as any).turn ?? 0) || 0;
+  const zones = ((state as any).zones || {}) as Record<string, any>;
+  for (const player of state.players || []) {
+    const playerId = String((player as any)?.id || '').trim();
+    if (criteria.graveyardOwner === 'opponent' && playerId === String(controllerId || '').trim()) continue;
+    const pile = [
+      ...(Array.isArray((player as any)?.graveyard) ? (player as any).graveyard : []),
+      ...(Array.isArray(zones[playerId]?.graveyard) ? zones[playerId].graveyard : []),
+    ];
+    for (const card of pile) {
+      if (cardMatchesMoveZoneSingleTargetCriteria(card, criteria as any, sourceName, currentTurn, sourcePower)) return false;
+    }
+  }
+  return true;
 }
 
 export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
@@ -825,6 +855,14 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
     const libraryPlacement = getLibraryPlacement(step);
     if (!targetObjectId) {
       if (isUpToOneTargetReference(step.what)) return buildNoOpOptionalSingleTargetResult(nextState, step);
+      if (noGraveyardCardWasPutThereThisTurn(nextState, parsedSingleTargetFromAnyGraveyard, controllerId, ctx.sourceName, sourcePermanentPower)) {
+        return {
+          applied: false,
+          message: `Skipped move zone (no legal graveyard card was put there this turn): ${step.raw}`,
+          reason: 'impossible_action',
+          options: { persist: false },
+        };
+      }
       // The target was chosen at cast. It left the graveyard (a copy resolved first). The spell
       // doesn't resolve; asking for a new graveyard card is not the choice.
       if (chosenGraveyardTargetsHaveLeft(nextState, ctx)) {

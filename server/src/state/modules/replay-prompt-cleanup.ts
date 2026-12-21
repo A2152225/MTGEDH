@@ -16,6 +16,7 @@ import { pruneObsoleteResolutionQueueAfterReplay } from '../resolution/replayCle
 import { isUndoProbeGameId } from '../../gameRestoreState.js';
 import { wouldAutoDeclineOptionalTriggeredAbility } from './stackResolveTriggeredAbilityOptionalUtils.js';
 import { repairReplayCardSourceZones } from './stackReplayUtils.js';
+import { replayApplyMeleeTriggerBeforePop } from './replayMeleeTriggerResolution.js';
 
 /**
  * Legacy / in-flight prompt state that must not survive event replay.
@@ -421,6 +422,11 @@ export function replayApplyResolvedPermanentSpellBattlefieldEntry(ctx: GameConte
 export function replayPopTopOfStackDuringEventReplay(ctx: GameContext): void {
   if (!(ctx as any).isReplaying) return;
   replayApplyResolvedPermanentSpellBattlefieldEntry(ctx);
+  // Historical Melee triggers have no persisted P/T patch; re-apply them before the pop.
+  {
+    const meleeStack = Array.isArray((ctx.state as any)?.stack) ? (ctx.state as any).stack : [];
+    if (meleeStack.length > 0) replayApplyMeleeTriggerBeforePop(ctx, meleeStack[meleeStack.length - 1]);
+  }
   popStackItem(ctx);
 
   // Mirror live optional may auto-decline drain after the first pop.

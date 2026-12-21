@@ -21,6 +21,7 @@ import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
 import { permanentWithinReflexiveTargetBounds } from './reflexiveTargetBounds.js';
 import { filterTriggerTargetsByQualifiedPhrase, qualifiedTriggerTargetType, readQualifiedTriggerTarget } from './triggeredAbilityQualifiedTargetFilter.js';
 import { buildExiledCardTriggerTargets } from './triggeredAbilityExiledCardTargets.js';
+import { filterGraveyardTargetsByEffectPhrase } from './triggerGraveyardTargetTextFilter.js';
 
 /** Damage the trigger will deal, for the target prompt ("deals 3 damage", "deals damage equal to its power"). */
 function resolveTriggeredTargetDamagePreview(state: any, item: any, effectText: string): number | undefined {
@@ -258,6 +259,13 @@ export function tryDeferTriggeredAbilityTargetSelection(
           }));
       })
       .filter((card: any) => Boolean(card.id));
+    const phraseFilteredTargets = filterGraveyardTargetsByEffectPhrase(
+      state,
+      String((item as any).effect || description || ''),
+      validTargets,
+    );
+    validTargets.length = 0;
+    validTargets.push(...phraseFilteredTargets);
 
     const graveyardPromptSource = graveyardScope === 'opponent'
       ? "an opponent's graveyard"

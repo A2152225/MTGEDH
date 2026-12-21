@@ -49,6 +49,8 @@ import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
 import { normalizeDamageDivisionMap } from './dividedDamageDivision.js';
 
 export { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
+import { oracleIrOutcomeAlreadyAppliedByReplayMutations } from './replayAppliedOracleIrMutationDedup.js';
+import { tryRouteDedicatedPromptSpellBeforeEffectProgram } from './dedicatedPromptEffectProgramRouting.js';
 
 export interface TryResolveSpellViaOracleIRParams {
   readonly controller: PlayerID;
@@ -349,6 +351,34 @@ export function tryResolveSpellViaOracleIR(
     allowOptional: true,
     selectedModeIds: normalizedSelectedModeIds,
   };
+
+  // Recorded IR outcome mutations of this stack item were already applied (replay driver
+  // re-applying mutation events before a live resolveTopOfStack): do not run the spell again.
+  if (
+    primary
+    && !(ctx as any).isReplaying
+    && oracleIrOutcomeAlreadyAppliedByReplayMutations(ctx, params.sourceId)
+  ) {
+    debug(2, '[oracleIR] ' + params.spellName + ': outcome already applied by replayed IR mutation events; skipping re-resolution');
+    return { handled: true, applied: 0, shadowWouldHandle: false };
+  }
+
+  // Lim-Dul's Vault / Dance with Calamity resolve through their dedicated prompts; the Effect
+  // Program would otherwise queue a generic Yes/No for their repeatable "you may" clause.
+  if (
+    primary
+    && !(ctx as any).isReplaying
+    && tryRouteDedicatedPromptSpellBeforeEffectProgram(ctx, {
+      controller: params.controller,
+      spellName: params.spellName,
+      oracleText: params.oracleText,
+      effectiveCard: params.effectiveCard,
+      card: params.card,
+      sourceImage: params.sourceImage,
+    })
+  ) {
+    return { handled: true, applied: 0, shadowWouldHandle: false };
+  }
 
   const useEffectProgram = requiresSpellEffectProgramOrchestration(steps, normalizedSelectedModeIds);
   const effectProgramParams = {

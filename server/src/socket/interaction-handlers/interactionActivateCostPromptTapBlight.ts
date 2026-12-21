@@ -17,6 +17,9 @@ import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBat
 import { queueCostStepAfterAbilityTargets } from "./activationCostStepAfterTargets.js";
 import { normalizeCreatureTypeWord } from "../../../../shared/src/creatureTypes.js";
 import { tapOtherCostTypeAlternatives } from "./activationTapOtherCostTypes.js";
+import { blightExtraCostsError, permanentsShareCreatureType, readTapOtherRestrictions, splitBlightExtraCosts, stripAttackingQualifier, stripTapOtherRestrictionPhrases, tapOtherExtraFilterError, tapOtherRestrictionStepFields, tapOtherSelfSacrificeIsOnlySacrifice } from "./activationUnsupportedCostFamilies.js";
+import { getCreatureTypesNow } from "../../state/creatureTypeNow.js";
+import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostStepFields } from "./activationResidualSelfCosts.js";
 
 export async function tryHandleActivateCostPromptTapBlight(
   ctx: ActivateBattlefieldAbilityContext,
@@ -53,7 +56,10 @@ export async function tryHandleActivateCostPromptTapBlight(
     const costLower = costStr.toLowerCase();
 
     // Avoid mixing multiple interactive cost types for now.
-    if (costLower.includes('tap') && (costLower.includes('discard') || costLower.includes('sacrifice') || costLower.includes('exile'))) {
+    // "..., Sacrifice this land" alongside tap-other (Grove of the Guardian) is a source-only part paid on resume (AM-42).
+    const tapOtherWithSelfSacrificeOnly = costLower.includes('sacrifice') && !costLower.includes('discard') && !costLower.includes('exile')
+      && tapOtherSelfSacrificeIsOnlySacrifice(costStr);
+    if (costLower.includes('tap') && (costLower.includes('discard') || (costLower.includes('sacrifice') && !tapOtherWithSelfSacrificeOnly) || costLower.includes('exile'))) {
       // Let other cost handlers (discard/sacrifice/etc.) handle their own errors/prompts.
     } else {
       const tapOtherMatchRestrictionAfter = costLower.match(
@@ -69,6 +75,8 @@ export async function tryHandleActivateCostPromptTapBlight(
       );
 
       const tapOtherMatch = tapOtherMatchRestrictionAfter || tapOtherMatchRestrictionBefore || tapOtherMatchBase;
+      // "... attacking creatures ... named X" / "... that share a creature type" (AM-42).
+      const tapOtherRestrictions = readTapOtherRestrictions(costStr);
 
       if (tapOtherMatch) {
         // Optional supported additional clause: "Pay N life" (non-interactive).
@@ -204,7 +212,7 @@ export async function tryHandleActivateCostPromptTapBlight(
         }
 
         // Conservative: reject other complex phrases.
-        if (/(\bthat\b|\bwithout\b|\battacking\b|\bblocking\b|\bequipped\b|\benchanted\b)/i.test(rawTypePhrase)) {
+        if (/(\bthat\b|\bwithout\b|\battacking\b|\bblocking\b|\bequipped\b|\benchanted\b)/i.test(tapOtherRestrictions.attacking ? stripAttackingQualifier(rawTypePhrase) : rawTypePhrase)) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: complex tap-other cost restrictions are not supported yet.`,
@@ -227,17 +235,28 @@ export async function tryHandleActivateCostPromptTapBlight(
         }
 
         // Ensure there are no other non-mana cost components besides the tap-other clause.
-        const remainingNonManaCostText = costStr
+        const remainingNonManaCostTextRaw = costStr
           .replace(/\{[^}]+\}/g, ' ')
           .replace(/\bpay\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+life\b/gi, ' ')
           .replace(
             /\btap\s+(?:another\s+|other\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+untapped\s+[a-z]+(?:\s+[a-z]+)*(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?\s+you\s+control(?:\s+with\s+(?:power|toughness)\s+\d+\s+or\s+(?:less|greater))?(?:\s+other\s+than\s+(?:this|~)(?:\s+[a-z]+)?)?\b/gi,
             ' '
-          )
+          );
+        const remainingNonManaCostText = stripTapOtherRestrictionPhrases(remainingNonManaCostTextRaw)
           .replace(/[\s,]+/g, ' ')
           .trim();
 
-        if (remainingNonManaCostText.length > 0) {
+        // Source-only parts ("Sacrifice this land") ride on the tap step and are paid when it is answered (AM-42).
+        const tapOtherResidual = extractResidualSelfCosts(remainingNonManaCostText);
+        const tapOtherResidualOk = tapOtherWithSelfSacrificeOnly && !tapOtherResidual.conflict && !tapOtherResidual.rest;
+        if (tapOtherResidualOk) {
+          const tapOtherResidualError = residualSelfCostError(game, String(permanentId), tapOtherResidual.costs, cardName);
+          if (tapOtherResidualError) {
+            socket.emit('error', tapOtherResidualError);
+            return true;
+          }
+        }
+        if (remainingNonManaCostText.length > 0 && !tapOtherResidualOk) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: tap-other cost with additional non-mana components is not supported yet (${remainingNonManaCostText}).`,
@@ -247,9 +266,9 @@ export async function tryHandleActivateCostPromptTapBlight(
 
         // Derive a simple type filter for TAP_UNTAP_TARGET.
         // "artifact or creature", "legendary permanent", "red creature": one types entry per alternative.
-        const tapOtherAlternatives = tapOtherCostTypeAlternatives(baseTypePhrase);
+        const tapOtherAlternatives = tapOtherCostTypeAlternatives(tapOtherRestrictions.attacking ? stripAttackingQualifier(baseTypePhrase) : baseTypePhrase);
         const ignored = new Set(['legendary', 'snow', 'basic', 'nonbasic']);
-        const words = baseTypePhrase
+        const words = (tapOtherRestrictions.attacking ? stripAttackingQualifier(baseTypePhrase) : baseTypePhrase)
           .toLowerCase()
           .split(/\s+/)
           .map((w) => w.trim())
@@ -302,6 +321,7 @@ export async function tryHandleActivateCostPromptTapBlight(
           if (!p || String(p.controller) !== String(pid)) return false;
           if ((p as any).tapped) return false;
           if (mustBeOther && String(p.id) === String(permanentId)) return false;
+          if (tapOtherExtraFilterError(p, { attacking: tapOtherRestrictions.attacking, named: tapOtherRestrictions.named })) return false;
           const tl = String(p.card?.type_line || '').toLowerCase();
           
           if (typesFilter.length > 0 && !permanentMatchesTargetTypes(p, typesFilter, requireAllTypes)) return false;
@@ -370,6 +390,10 @@ export async function tryHandleActivateCostPromptTapBlight(
 
             // Custom payload consumed by socket/resolution.ts
             tapOtherAbilityAsCost: true,
+            ...(tapOtherResidualOk ? residualSelfCostStepFields(tapOtherResidual.costs) : null),
+            ...tapOtherRestrictionStepFields(tapOtherRestrictions),
+            ...(tapOtherRestrictions.attacking || tapOtherRestrictions.named ? { targetFilter: { controller: 'you', tapStatus: 'untapped', excludeSource: mustBeOther, types: typesFilter, subtypes: subtypesFilter, requireAllTypes, minPower, maxPower, minToughness, maxToughness, ...(tapOtherRestrictions.attacking ? { attacking: true } : null), ...(tapOtherRestrictions.named ? { named: tapOtherRestrictions.named } : null) } } : null),
+            ...(tapOtherResidualOk ? { residualSelfCosts: tapOtherResidual.costs } : null),
             permanentId,
             abilityId,
             cardName,
@@ -541,6 +565,8 @@ export async function tryHandleActivateCostPromptTapBlight(
             cardName,
             abilityText,
             manaCost: costStr,
+            // {X} was announced with the activation (Tameshi, Reality Architect).
+            ...(typeof ctx.selectedXValue === 'number' ? { xValue: ctx.selectedXValue } : null),
             requiresTap,
             returnType: rawType,
             mustBeOther,
@@ -623,20 +649,23 @@ export async function tryHandleActivateCostPromptTapBlight(
 
     const blightN = parseWordNumber(raw) || parseInt(raw, 10) || 0;
     if (blightN > 0) {
-      // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus "Blight N".
-      // If the cost contains other text (e.g., sacrifice/discard/exile/tap a creature), reject up-front
+      // Conservative: only support costs that are (mana symbols and/or {T}/{Q}) plus "Blight N",
+      // plus "pay N life" and source-only parts such as "Sacrifice this Aura" (AM-42), which are paid
+      // when the Blight prompt is answered. Anything else is rejected up-front
       // so we don't take Blight payment and then fail to resume correctly.
-      const remainingNonManaCostText = blightCostStr
-        .replace(/\{[^}]+\}/g, ' ')
-        .replace(/\bblight\s+\w+\b/gi, ' ')
-        .replace(/[\s,]+/g, ' ')
-        .trim();
+      const blightExtras = splitBlightExtraCosts(blightCostStr);
+      const remainingNonManaCostText = blightExtras.leftover;
 
       if (remainingNonManaCostText.length > 0) {
         socket.emit('error', {
           code: 'UNSUPPORTED_COST',
           message: `Cannot activate ${cardName}: Blight cost with additional non-mana components is not supported yet (${remainingNonManaCostText}).`,
         });
+        return true;
+      }
+      const blightExtrasError = blightExtraCostsError(game, String(pid), String(permanentId), blightExtras, cardName);
+      if (blightExtrasError) {
+        socket.emit('error', blightExtrasError);
         return true;
       }
 

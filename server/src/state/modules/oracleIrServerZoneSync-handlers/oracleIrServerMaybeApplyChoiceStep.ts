@@ -428,7 +428,8 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     } else if (playerChoiceKind === 'chosen_basic_land_type') {
       selectorContext = { chosenBasicLandType: choiceId.toLowerCase() };
     } else if (playerChoiceKind === 'card_type' || (firstStep as any)?.choice === 'card_type') {
-      selectorContext = { chosenCreatureType: choiceId };
+      // "Choose a card type" (Vigean Intuition) is satisfied by selectorContext.chosenCardType.
+      selectorContext = { chosenCardType: choiceId.toLowerCase() };
     } else if (selectionIds.length > 0) {
       chosenObjectIds = selectionIds;
       selectorContext = { chosenObjectIds: selectionIds };
