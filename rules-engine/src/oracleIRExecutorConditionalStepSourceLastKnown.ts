@@ -12,7 +12,7 @@
  * undefined instead of guessing.
  */
 import type { EvaluateConditionalWrapperConditionParams } from './oracleIRExecutorConditionalStepSupportHelpers.js';
-import { getSourceLastKnownPermanent, readSourceLastKnownStat } from './oracleIRExecutorSourceLastKnown';
+import { getSourceLastKnownPermanent, readSourceLastKnownStat, sourceIdsReferToSamePermanent } from './oracleIRExecutorSourceLastKnown';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 
 const SUBJECT = String.raw`(?:it|he|she|this [a-z]+)`;
@@ -76,6 +76,18 @@ export function tryEvaluateConditionalSourceLastKnown(
     return statWas[3] === 'greater' || statWas[3] === 'more' ? value >= need : value <= need;
   }
   const lastKnown = getSourceLastKnownPermanent(params.nextState, params.ctx);
-  if (!lastKnown) return undefined;
+  if (!lastKnown) {
+    if (!hadCounters) return undefined;
+    const live = findLiveSourcePermanent(params.nextState, params.ctx);
+    return live ? evaluateHadCounters(hadCounters, live) : undefined;
+  }
   return hadCounters ? evaluateHadCounters(hadCounters, lastKnown) : evaluateWasType(wasType!, lastKnown);
+}
+
+/** The source permanent while it is still on the battlefield (its current counters are what it "has"). */
+function findLiveSourcePermanent(state: any, ctx: any): any | null {
+  const sourceId = String(ctx?.sourceId || '').trim();
+  if (!sourceId) return null;
+  const battlefield = Array.isArray(state?.battlefield) ? (state.battlefield as any[]) : [];
+  return battlefield.find((perm) => sourceIdsReferToSamePermanent(String(perm?.id || '').trim(), sourceId)) || null;
 }

@@ -563,7 +563,9 @@ export function applyAddCounterStep(
   }
 
   const amountValue = resolveAddCounterAmount(state, step, ctx, runtime);
-  if (amountValue === 0 && /\bfor each\b/i.test(String(step.raw || ''))) {
+  // A resolved amount of 0 (e.g. "Put X stun counters ... where X is the number of nonbasic lands you control")
+  // adds nothing; it is applied as a no-op rather than reported as an unsupported amount.
+  if (amountValue === 0) {
     return {
       applied: true,
       state,
@@ -613,7 +615,11 @@ export function applyAddCounterStep(
       };
     }
     const counterAmount = resolveAddCounterAmount(state, step, ctx, runtime);
-    if (counterAmount === null || counterAmount <= 0) {
+    // X = 0 ("Put X stun counters on each of those permanents") is a legal no-op.
+    if (counterAmount === 0) {
+      return { applied: true, state, log: ['Put 0 counters on each of those permanents (no-op)'] };
+    }
+    if (counterAmount === null || counterAmount < 0) {
       return {
         applied: false,
         message: `Skipped add counter (unsupported amount): ${step.raw}`,

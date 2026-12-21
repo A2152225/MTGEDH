@@ -147,6 +147,15 @@ export function resolveBattlefieldAttachment(
     )
   );
 
+  // "put that Aura card onto the battlefield attached to it": when the source's effect searched for a card
+  // "that could enchant it", "it" is the source permanent (Auratouched Mage).
+  if (normalized === 'it' && /\bthat could enchant it\b/i.test(String((step as any).raw || '') + ' ' + String(ctx.sourceName ? ((state as any).battlefield || []).find((perm: any) => String(perm?.id || '').trim() === String(ctx.sourceId || '').trim())?.card?.oracle_text || '' : ''))) {
+    const itSourceId = String(ctx.sourceId || '').trim();
+    if (itSourceId && battlefield.some(perm => String((perm as any)?.id || '').trim() === itSourceId)) {
+      return { kind: 'resolved', permanentId: itSourceId };
+    }
+  }
+
   if (isSelfBattlefieldReference(normalized) || isSelfBattlefieldReference(selectorText)) {
     const sourceId = resolveSelfBattlefieldPermanentId(state, selectorText || normalized, ctx);
     if (!sourceId) {

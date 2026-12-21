@@ -160,7 +160,9 @@ function resolveInsteadReplacementStep(alt: OracleEffectStep, base: OracleEffect
   if (String(alt.kind || '') === 'modify_pt' && String(base.kind || '') === 'modify_pt') {
     const altTarget = selectorText((alt as any).target);
     const baseTarget = selectorText((base as any).target);
-    if (altTarget !== baseTarget && !BACK_REFERENCE_SELECTOR.test(altTarget)) return null;
+    // "instead only <subset> get ..." (Golden Demise) restricts the preceding mass pump to a subset.
+    const onlyRestricted = /^only\s+/.test(altTarget);
+    if (altTarget !== baseTarget && !BACK_REFERENCE_SELECTOR.test(altTarget) && !onlyRestricted) return null;
     if ((alt as any).duration && (base as any).duration && (alt as any).duration !== (base as any).duration) return null;
     return retargetInsteadAlternative(alt, base);
   }

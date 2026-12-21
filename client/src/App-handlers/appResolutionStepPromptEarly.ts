@@ -21,6 +21,7 @@ import {
   readResolutionPromptCause,
 } from "../utils/resolutionChoicePrimitives";
 import { isResolutionStepMandatory } from "../utils/resolutionStepUtils";
+import { decorateUnlessActionCostSelectionOptions } from "../utils/unlessActionCostOptionImages";
 
 export function handleAppResolutionStepPromptEarly(
   step: any,
@@ -261,6 +262,7 @@ export function handleAppResolutionStepPromptEarly(
             payload.gameId,
             isResolutionStepMandatory(step),
           );
+          request.options = decorateUnlessActionCostSelectionOptions(step, request.options, safeViewRef.current || safeView);
           setOptionChoiceRequest(request);
           setOptionChoiceModalOpen(true);
           return;
@@ -312,6 +314,7 @@ export function handleAppResolutionStepPromptEarly(
           payload.gameId,
           isResolutionStepMandatory(step),
         );
+        request.options = decorateUnlessActionCostSelectionOptions(step, request.options, safeViewRef.current || safeView);
 
         setOptionChoiceRequest(request);
         setOptionChoiceModalOpen(true);

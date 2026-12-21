@@ -96,6 +96,10 @@ export function applyGrantLeaveBattlefieldReplacementStep(
     )
   );
 
+  if (targetIds.length === 0 && /creatures? dealt damage this way/.test(targetText)) {
+    // Nothing was dealt damage this way (no creature target, or the damage was prevented): nothing to replace.
+    return { applied: true, state, log: [`No creature was dealt damage this way: ${step.raw}`] };
+  }
   if (targetIds.length === 0) {
     return {
       applied: false,

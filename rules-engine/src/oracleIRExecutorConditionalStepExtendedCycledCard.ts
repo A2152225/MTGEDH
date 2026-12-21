@@ -53,11 +53,22 @@ export function tryEvaluateExtendedCycledCardClause(params: ExtendedConditionalP
     lastExcessDamageDealtThisWay,
   } = params;
 
-  if (normalizedRaw === "you've cycled a card named this permanent four or more times this game") {
+  const cycledNamedMatch = normalizedRaw.match(
+    /^you've cycled a card named (.+?) (one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more times this game$/,
+  );
+  if (cycledNamedMatch) {
+    const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const word = String(cycledNamedMatch[2] || '');
+    const need = words[word] ?? Number(word);
+    const named = String(cycledNamedMatch[1] || '').trim().toLowerCase();
     const sourceName = String(ctx.sourceName || '').trim().toLowerCase();
+    const cardName = named === 'this permanent' || named === 'this card' ? sourceName : named;
     const cyclesByName = (nextState as any)?.cyclesByCardName?.[controllerId] as Record<string, number> | undefined;
-    const count = Number(cyclesByName?.[sourceName] ?? (nextState as any)?.cyclesThisGame?.[controllerId] ?? 0);
-    return Number.isFinite(count) ? count >= 4 : false;
+    const namedCount = cyclesByName ? Number(cyclesByName[cardName] ?? 0) : NaN;
+    const count = Number.isFinite(namedCount)
+      ? namedCount
+      : Number((nextState as any)?.cyclesThisGame?.[controllerId] ?? 0);
+    return Number.isFinite(count) && Number.isFinite(need) ? count >= need : false;
   }
 
   if (normalizedRaw === 'a player does either') {

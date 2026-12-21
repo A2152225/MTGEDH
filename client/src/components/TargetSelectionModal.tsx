@@ -33,6 +33,8 @@ import {
   FlagbearerRequiredBadge,
 } from './TargetSelectionModal-handlers/targetSelectionModalSupport';
 import { PlayerTargetTile, RepeatForIdenticalTriggersToggle } from './TargetSelectionModal-handlers/targetSelectionPlayerTile';
+import { TargetZoneBadge } from './TargetSelectionModal-handlers/TargetZoneBadge';
+import { targetZoneBadgeLabel } from '../utils/targetSelectionZonePresentation';
 export type {
   TargetType,
   TargetOption,
@@ -445,6 +447,9 @@ export function TargetSelectionModal({
                             {target.flagbearerRequired ? (
                               <FlagbearerRequiredBadge />
                               ) : null}
+                            {targetZoneBadgeLabel(target) ? (
+                              <TargetZoneBadge label={targetZoneBadgeLabel(target) as string} />
+                            ) : null}
                               {typeof target.tapped === 'boolean' && (
                                 <div
                                   style={{
@@ -629,6 +634,9 @@ export function TargetSelectionModal({
                             ) : null}
                             {target.flagbearerRequired ? (
                               <FlagbearerRequiredBadge />
+                            ) : null}
+                            {targetZoneBadgeLabel(target) ? (
+                              <TargetZoneBadge label={targetZoneBadgeLabel(target) as string} />
                             ) : null}
                             {typeof target.tapped === 'boolean' && (
                               <div

@@ -8,7 +8,7 @@ import { resolveGlobalTimingMatchIndex } from './oracleLineRegexMatch.js';
 import { shouldSkipSentencePeriodSplit } from './oracleIRAbbreviationPeriodGuard.js';
 
 const ABILITY_LINE_BOUNDARY =
-  /\n\s*(?=(?:whenever|at the beginning of)\b|(?:when(?!\s+you\s+do(?:\s+so)?\b))|\{[0-9WUBRGC/P]+\}|[A-Za-z][A-Za-z0-9' ,-]*\{[0-9WUBRGC/P]+\}\s*:|(?:[A-Za-z]+(?: [A-Za-z]+)*—))/i;
+  /\n\s*(?=(?:whenever|at the beginning of)\b|(?:when(?!\s+you\s+do(?:\s+so)?\b))|\{[0-9WUBRGCEP/]+\}|[A-Za-z][A-Za-z0-9' ,-]*\{[0-9WUBRGCEP/]+\}\s*:|(?:[A-Za-z]+(?: [A-Za-z]+)*—))/i;
 
 const NEW_TRIGGER_TIMING_SENTENCE = /^(?:when|whenever|at the beginning of)\b/i;
 const REFLEXIVE_WHEN_YOU_DO_SENTENCE = /^when you do(?: so)?\b/i;
@@ -153,7 +153,8 @@ export function truncateAtAbilityBoundary(text: string): string {
   if (newlineIdx > 0) {
     const firstLine = sliced.slice(0, newlineIdx).trim();
     const rest = sliced.slice(newlineIdx + 1).trim();
-    if (firstLine.endsWith('.') && rest) {
+    // A closed reminder ("... life.)") also ends the sentence (Gonti's Machinations before "Pay {E}{E}, ...").
+    if ((firstLine.endsWith('.') || firstLine.endsWith(')')) && rest) {
       const restIsContinuation =
         isSameAbilityContinuationAcrossParagraph(rest)
         || isNewTriggerTimingSentence(rest);

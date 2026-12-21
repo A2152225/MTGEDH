@@ -121,7 +121,8 @@ export function readCopyPermanentExceptions(retainText: string, permanent: any, 
     ? kw[1].split(/,|\band\b/).map((k) => k.trim()).filter((k) => /^[a-z ]+$/.test(k) && k.length > 0)
     : [];
   const pt = lower.match(/\bit(?:'s| is) (\d+)\/(\d+)\b/);
-  const nameMatch = raw.match(/\bits name is ([^,]+?)(?:,|$)/i);
+  // The name clause ends at a comma, at " and it ..." (Sarkhan, Soul Aflame), or at the end.
+  const nameMatch = raw.match(/\bits name is (.+?)(?=,|\s+and\s+it(?:'s|\u2019s| is)\b|$)/i);
   const name = nameMatch && !/^this (?:permanent|creature)$/i.test(nameMatch[1].trim()) ? nameMatch[1].trim() : undefined;
   const addSupertypes = /\bit's legendary in addition to its other types\b/.test(lower) ? ['Legendary'] : [];
   const typeMatch = raw.match(/\bit's an? ((?:[A-Z][a-z]+ )*[a-z]+) in addition to its other types\b/);

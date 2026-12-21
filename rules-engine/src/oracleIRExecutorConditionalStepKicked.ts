@@ -280,6 +280,11 @@ export function tryEvaluateConditionalKicked(
   ) {
     if (lastActionOutcome?.kind === 'impossible') return true;
     if (lastActionOutcome?.kind === 'applied' && lastActionOutcome.stepKind === 'discard' && lastActionOutcome.count === 0) return true;
+    // "Each opponent who doesn't" after a declined optional sacrifice: the sacrifice applied but sacrificed nothing.
+    if (lastActionOutcome?.kind === 'applied' && lastActionOutcome.stepKind === 'sacrifice' && lastActionOutcome.count === 0) return true;
+    // The declined sacrifice ran in an earlier server pass; the resume carries the decline on the selector context.
+    if (!lastActionOutcome && /^each (?:opponent|player) who (?:doesn't|does not)$/i.test(normalizedRaw)
+      && (ctx.selectorContext as any)?.optionalSacrificeDeclined === true) return true;
     if (lastActionOutcome?.kind === 'applied') return false;
     if (lastActionOutcome) return true;
     // Bare "If you don't" after a resolved discard resumes with those cards and no

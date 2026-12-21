@@ -634,6 +634,8 @@ describe('supported exert attack automation (integration)', () => {
 
     game.applyEvent({ type: 'resolveTopOfStack' } as any);
 
+    // "Until the end of your next turn" in a 2-player game: turn 1 (you) -> 2 (opponent) -> 3 (your next turn).
+    // Issue #124 fixed the 2-player stamp from +1 to +2 so impulse play no longer expires before your next turn.
     const anep = (((game.state as any).battlefield || []) as any[]).find((permanent: any) => permanent?.id === 'anep_vizier_of_hazoret') as any;
     const attackerZones = (game.state as any).zones[attackerId] as any;
     const exiledIds = (attackerZones.exile || []).map((card: any) => card.id);
@@ -643,15 +645,15 @@ describe('supported exert attack automation (integration)', () => {
     expect(exiledIds).toEqual(['anep_top_land', 'anep_top_spell']);
     expect(attackerZones.exileCount).toBe(2);
     expect(attackerZones.libraryCount).toBe(0);
-    expect((game.state as any).playableFromExile?.[attackerId]?.anep_top_land).toBe(2);
-    expect((game.state as any).playableFromExile?.[attackerId]?.anep_top_spell).toBe(2);
+    expect((game.state as any).playableFromExile?.[attackerId]?.anep_top_land).toBe(3);
+    expect((game.state as any).playableFromExile?.[attackerId]?.anep_top_spell).toBe(3);
     expect(attackerZones.exile).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'anep_top_land', canBePlayedBy: attackerId, playableUntilTurn: 2 }),
-      expect.objectContaining({ id: 'anep_top_spell', canBePlayedBy: attackerId, playableUntilTurn: 2 }),
+      expect.objectContaining({ id: 'anep_top_land', canBePlayedBy: attackerId, playableUntilTurn: 3 }),
+      expect.objectContaining({ id: 'anep_top_spell', canBePlayedBy: attackerId, playableUntilTurn: 3 }),
     ]));
     expect(pendingImpulse).toEqual(expect.arrayContaining([
-      expect.objectContaining({ cardId: 'anep_top_land', playableUntilTurn: 2 }),
-      expect.objectContaining({ cardId: 'anep_top_spell', playableUntilTurn: 2 }),
+      expect.objectContaining({ cardId: 'anep_top_land', playableUntilTurn: 3 }),
+      expect.objectContaining({ cardId: 'anep_top_spell', playableUntilTurn: 3 }),
     ]));
   });
 

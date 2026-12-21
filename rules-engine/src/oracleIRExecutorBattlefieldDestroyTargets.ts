@@ -189,6 +189,25 @@ export function resolveDestroyTargets(
     return matches.length > 0 ? matches : [];
   }
 
+  // "Destroy X target artifacts and/or creatures" (Indomitable Creativity): the chosen (bound) targets, at most X.
+  const xTargetMatch = targetText.match(/^(?:up to )?x target ([a-z]+(?:s)?)((?:\s+and\/or\s+[a-z]+s?)*)$/i);
+  if (xTargetMatch && /^x\s+target\b/i.test(rawTargetText.trim())) {
+    const wantedTypes = [xTargetMatch[1], ...String(xTargetMatch[2] || '').split(/\s+and\/or\s+/i)]
+      .map((t) => String(t || '').trim().toLowerCase().replace(/s$/, ''))
+      .filter(Boolean);
+    const known = new Set(['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'permanent']);
+    if (wantedTypes.length > 0 && wantedTypes.every((t) => known.has(t))) {
+      const xValue = Number(ctx.xValue);
+      const boundIds = collectBoundBattlefieldIds(ctx);
+      const matches = boundIds
+        .map((id) => battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === id))
+        .filter((perm): perm is BattlefieldPermanent => Boolean(perm))
+        .filter((perm) => wantedTypes.includes('permanent') || wantedTypes.some((t) => permanentMatchesType(perm, t as any)));
+      const maxCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : matches.length;
+      return matches.slice(0, maxCount);
+    }
+  }
+
   if (/^up to x target artifacts$/i.test(targetText)) {
     const xValue = Number(ctx.xValue);
     const maxCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : 1;

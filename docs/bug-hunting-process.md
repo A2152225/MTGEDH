@@ -72,6 +72,29 @@ npx vitest run tests/keyword-combat-declaration.integration.test.ts --pool=threa
 
 `npm run executor:keyword-audit` is still the parse census. It does not answer whether the keyword did the thing.
 
+## 2b. Oracle IR corpus canary (post-set-import & pre-sweep gate)
+
+Code: `server/scripts/oracle-ir-corpus-canary.ts`. npm script: `oracle-ir:corpus-canary`. Output: `server/scripts/out/oracle-ir-corpus-canary.json`.
+
+Run this as a fast **Step 0 gate** right after importing a new set or refreshing card data, and as a quick pre-flight check before starting a multi-hour outcome sweep:
+
+```bash
+# From server/ (clear any ORACLE_IR_*_PRIMARY and CARD_LOOKUP_* overrides first)
+npm run oracle-ir:corpus-canary
+```
+
+It scans the full Commander corpus (~31k cards) in seconds to minutes and classifies every spell and trigger item into:
+
+- `covered` — parsed, wired, and executed by the Oracle IR.
+- `parse-unknown` — unrecognized oracle phrasing (new set mechanics or wording templates).
+- `unwired` — parsed, but not routed into an active executor path.
+- `owned-but-unexecuted` — claimed by an IR lane, but did not execute on the canary board.
+- `wiring-mismatches` — parser/registry ownership disagrees with execution.
+
+**Gate target:** `0` parse-unknown, `0` unwired, `0` wiring mismatches, `0` owned-but-unexecuted regressions, and all must-cover cards passing. Diff `server/scripts/out/oracle-ir-corpus-canary.json` against the previous run to turn any newly introduced patterns directly into generic oracle-pattern fix lanes before spending hours on a full outcome sweep.
+
+**Blind spot:** The canary proves *parse, wiring, and IR execution ownership*, not live socket validation, multi-card board interactions, or client UI behavior. Keep it ahead of—never instead of—the outcome sweep and live integration tests.
+
 ## 3. Per-card outcome sweep
 
 Code: `server/scripts/outcome-sweep/`. npm script: `sweep:outcomes`.

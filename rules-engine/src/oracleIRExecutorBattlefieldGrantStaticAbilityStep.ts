@@ -20,6 +20,7 @@ import { tryApplyFreeHandCastsThisTurnGrant } from './oracleIRExecutorFreeHandCa
 import { tryApplyAdditionalLandsThisTurnGrant } from './oracleIRExecutorAdditionalLandsThisTurn';
 import { tryApplyThisTurnDamageBecomesGrant } from './oracleIRExecutorThisTurnDamageBecomesGrant';
 import { tryApplyUnlockRoomDoorGrant } from './oracleIRExecutorUnlockRoomDoorGrant';
+import { tryApplyCantAttackHighestRollOpponentsGrant } from './oracleIRExecutorEachPlayerDieRollAndHighestResult';
 
 function tryGrantSuspendToMovedCard(
   state: GameState,
@@ -27,7 +28,12 @@ function tryGrantSuspendToMovedCard(
   ctx: OracleIRExecutionContext,
 ): BattlefieldStepHandlerResult | null {
   if (!/^it gains suspend\.?$/i.test(String(step.raw || '').trim())) return null;
-  const cardId = String((Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards[0] : undefined)?.id || '').trim();
+  const movedForSuspend = Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [];
+  const nonlandMoved = [...movedForSuspend].reverse().find((card: any) => {
+    const typeLine = String(card?.type_line || card?.card?.type_line || '').toLowerCase();
+    return typeLine && !/\bland\b/.test(typeLine);
+  });
+  const cardId = String((nonlandMoved || movedForSuspend[0])?.id || '').trim();
   if (!cardId) return null;
   let stamped = false;
   const players = (state.players || []).map((player: any) => {
@@ -55,11 +61,17 @@ function tryGrantSuspendToMovedCard(
   };
 }
 
+import { tryApplyThosePlayersPutExiledCardsOntoBattlefield } from './oracleIRExecutorThosePlayersPutExiledCardsOntoBattlefield';
+
 export function applyGrantStaticAbilityStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'grant_static_ability' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
+  const highestRollAttackLock = tryApplyCantAttackHighestRollOpponentsGrant(state, step, ctx);
+  if (highestRollAttackLock) return highestRollAttackLock;
+  const thosePlayersPut = tryApplyThosePlayersPutExiledCardsOntoBattlefield(state, step, ctx);
+  if (thosePlayersPut) return thosePlayersPut as BattlefieldStepHandlerResult;
   const suspendOnMovedCard = tryGrantSuspendToMovedCard(state, step, ctx);
   if (suspendOnMovedCard) return suspendOnMovedCard;
   const unlockRoomDoor = tryApplyUnlockRoomDoorGrant(state, step, ctx);

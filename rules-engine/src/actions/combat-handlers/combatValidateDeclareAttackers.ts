@@ -80,7 +80,7 @@ export function validateDeclareAttackers(
     }
     
     // Use comprehensive attack validation
-    const validationResult = canPermanentAttack(permanent, action.playerId, battlefield, attacker.defendingPlayerId);
+    const validationResult = canPermanentAttack(permanent, action.playerId, battlefield, attacker.defendingPlayerId, state);
     if (!validationResult.canParticipate) {
       return { legal: false, reason: validationResult.reason || 'Cannot attack with this permanent' };
     }

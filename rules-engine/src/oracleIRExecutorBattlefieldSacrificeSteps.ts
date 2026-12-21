@@ -29,6 +29,7 @@ import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { trySpecialSacrificeStep } from './oracleIRExecutorSpecialTargetHandlers';
+import { tryApplyCombatRoleSacrificeStep } from './oracleIRExecutorCombatRoleSacrifice';
 import { withSacrificeCauseProtection } from './sacrificeCauseProtection'; // B39
 import { applyDiscardStep } from './oracleIRExecutorPlayerDiscardStep';
 
@@ -238,6 +239,17 @@ function applySacrificeStepUnprotected(
 ): BattlefieldStepHandlerResult {
   const special = trySpecialSacrificeStep(state, step, ctx);
   if (special) return withCommittedSacrificeSubjects(ctx, state, special);
+  // An answered optional "each opponent may sacrifice ..." with no selection is a decline: nothing is
+  // sacrificed and the "who doesn't" follow-up sees an applied sacrifice of 0 (Fandaniel, Telophoroi Ascian).
+  if (
+    (step as any).optional === true
+    && String((step.who as any)?.kind || '') === 'each_opponent'
+    && (ctx.selectorContext as any)?.optionalSacrificeDeclined === true
+  ) {
+    return { applied: true, state, log: ['Declined to sacrifice: ' + step.raw], count: 0, lastSacrificedPermanents: [] } as BattlefieldStepHandlerResult;
+  }
+  const combatRole = tryApplyCombatRoleSacrificeStep(state, step, ctx);
+  if (combatRole) return withCommittedSacrificeSubjects(ctx, state, combatRole);
 
   const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
   const enchantedSacrificeMatch = String(step.raw || '').match(
@@ -320,6 +332,14 @@ function applySacrificeStepUnprotected(
   }
 
   const players = resolvePlayers(state, step.who, ctx);
+  // "each player who <did something>" that matches nobody is a legal no-op, not an unsupported selector (Desolation).
+  if (
+    players.length === 0
+    && (step.who as any)?.kind === 'raw'
+    && /^each (?:player|opponent) who\b/i.test(String((step.who as any)?.text || '').trim())
+  ) {
+    return { applied: true, state, log: ['No player matches: ' + step.raw] };
+  }
   if (players.length === 0) {
     const whoKind = String((step.who as { kind?: string } | undefined)?.kind || '');
     if (whoKind === 'any_number_of_target_players' || whoKind === 'any_number_of_target_opponents') {

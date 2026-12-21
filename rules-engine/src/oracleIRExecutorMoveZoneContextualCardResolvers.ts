@@ -465,6 +465,28 @@ export function resolveContextualBoundCardZone(
     const top = topGraveyardCardZone(state, controllerId);
     if (top) return top;
   }
+  // "Then put the revealed card on the bottom of your library" (Lost in the Woods): the card the preceding
+  // reveal step showed, recorded as the last moved/revealed card. Chosen ids are unrelated bindings.
+  if (/^the revealed cards?$/.test(whatTextEarly) && !/\brevealed cards\b/.test(whatTextEarly)) {
+    const revealedPool = [
+      ...(Array.isArray((ctx as any)?.lastRevealedCards) ? (ctx as any).lastRevealedCards : []),
+      ...(Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : []),
+      ...(Array.isArray((ctx as any)?.lastMovedCards) ? (ctx as any).lastMovedCards : []),
+    ];
+    for (let index = revealedPool.length - 1; index >= 0; index -= 1) {
+      const revealedId = String((revealedPool[index] as any)?.id || '').trim();
+      if (!revealedId) continue;
+      const location = findBoundCardZoneLocation(state, revealedId);
+      if (location && location.zone === 'library') return { ...location, cardId: revealedId };
+    }
+    for (const entry of revealedPool) {
+      const revealedId = String((entry as any)?.id || '').trim();
+      const location = revealedId ? findBoundCardZoneLocation(state, revealedId) : null;
+      if (location) return { ...location, cardId: revealedId };
+    }
+    return null;
+  }
+
   if (!isContextualBoundCardReference(step.what as any)) return null;
 
   const whatText = String((step.what as any)?.text || (step.what as any)?.raw || '')

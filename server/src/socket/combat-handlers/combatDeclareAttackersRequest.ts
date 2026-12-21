@@ -41,12 +41,10 @@ import {
 import { setCombatControl } from "./combatControlState.js";
 import { getNearestOpponentDirectionAttackViolation } from "../../state/modules/nearestOpponentDirectionAttackRestriction.js";
 import {
-  collectAttackYouMaxAttackersForDefender,
   collectAttackYouProhibitionForAttacker,
   collectAttackYouTaxForDefender,
-  collectMaxAttackersAgainstPermanent,
-  collectMaxAttackersEachCombat,
 } from "../../state/modules/staticEffectSpecAttackYouTax.js";
+import { findAttackerCapViolation } from "./combatAttackerCapValidation.js";
 import { collectThisTurnAttackLifeTaxForAttacker, collectThisTurnAttackTaxForAttacker } from "../../state/modules/staticEffectSpecAttackTaxThisTurn.js";
 import { collectThisTurnAttackProhibition } from "../../state/modules/attackProhibitedThisTurn.js";
 import { collectAttackYouTaxPhyrexianForDefender } from "../../state/modules/staticEffectSpecAttackYouTaxPhyrexian.js";
@@ -214,49 +212,11 @@ export async function handleDeclareAttackers(
       });
     }
 
-    const attackersVsPlayer = new Map<string, number>();
-    for (const attacker of resolvedAttackers as Array<{ creatureId: string; targetPlayerId?: string; targetPermanentId?: string }>) {
-      const targetPlayerId = String(attacker.targetPlayerId || '').trim();
-      if (!targetPlayerId) continue;
-      attackersVsPlayer.set(targetPlayerId, (attackersVsPlayer.get(targetPlayerId) || 0) + 1);
-    }
-    for (const [defendingPlayerId, count] of attackersVsPlayer.entries()) {
-      const cap = collectAttackYouMaxAttackersForDefender(game.state, defendingPlayerId);
-      if (cap.max != null && count > cap.max) {
-        const defenderName = getPlayerName(game, defendingPlayerId);
-        socket.emit('error', {
-          code: 'TOO_MANY_ATTACKERS',
-          message: `No more than ${cap.max} creatures can attack ${defenderName} this combat.`,
-        });
-        return;
-      }
-    }
-
-    const attackersVsPermanent = new Map<string, number>();
-    for (const attacker of resolvedAttackers as Array<{ creatureId: string; targetPlayerId?: string; targetPermanentId?: string }>) {
-      const targetPermanentId = String(attacker.targetPermanentId || '').trim();
-      if (!targetPermanentId) continue;
-      attackersVsPermanent.set(targetPermanentId, (attackersVsPermanent.get(targetPermanentId) || 0) + 1);
-    }
-    for (const [permanentId, count] of attackersVsPermanent.entries()) {
-      const cap = collectMaxAttackersAgainstPermanent(game.state, permanentId);
-      if (cap.max != null && count > cap.max) {
-        const perm = battlefield.find((p: any) => String(p?.id || '') === permanentId);
-        const name = String(perm?.card?.name || 'that permanent');
-        socket.emit('error', {
-          code: 'TOO_MANY_ATTACKERS',
-          message: `No more than ${cap.max} creatures can attack ${name} this combat.`,
-        });
-        return;
-      }
-    }
-
-    const globalAttackCap = collectMaxAttackersEachCombat(game.state);
-    if (globalAttackCap.max != null && resolvedAttackers.length > globalAttackCap.max) {
-      socket.emit('error', {
-        code: 'TOO_MANY_ATTACKERS',
-        message: `No more than ${globalAttackCap.max} creatures can attack this combat.`,
-      });
+    const capViolation = findAttackerCapViolation(game.state, resolvedAttackers as Array<{ creatureId: string; targetPlayerId?: string; targetPermanentId?: string }>, {
+      playerName: (id) => getPlayerName(game, id),
+    });
+    if (capViolation) {
+      socket.emit('error', { code: capViolation.code, message: capViolation.message });
       return;
     }
     

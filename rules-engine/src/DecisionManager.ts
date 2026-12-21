@@ -835,7 +835,7 @@ export class DecisionManager {
       }
       
       const card = attacker.card as any;
-      const attackValidation = canPermanentAttack(attacker, activePlayerId, battlefield);
+      const attackValidation = canPermanentAttack(attacker, activePlayerId, battlefield, undefined, gameState);
       if (!attackValidation.canParticipate) {
         return { valid: false, error: `${card?.name || attackerId} ${attackValidation.reason || 'cannot attack'}`.trim() };
       }

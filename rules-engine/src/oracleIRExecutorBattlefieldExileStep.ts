@@ -1,6 +1,5 @@
 // Extracted from oracleIRExecutorBattlefieldStepHandlers.ts.
 // Cluster: applyExileStep.
-// Public entry: applyExileStep.
 
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import { buildZoneObjectWithRetainedCounters } from '../../shared/src/zoneRetainedCounters';
@@ -49,6 +48,8 @@ import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { parseReferencedPossessiveZonePhrase, resolveReferencedPlayerZone } from './oracleIRExecutorReferenceUtils';
 import { trySpecialExileStep } from './oracleIRExecutorSpecialTargetHandlers';
 import { tryApplyForEachOpponentExileStep } from './oracleIRExecutorExileForEachOpponentTargets';
+import { tryApplyPerLifeLostExileChoice } from './oracleIRExecutorPerLifeLostExileChoice';
+import { tryApplyExileHandDifferenceOfDestroyedController } from './oracleIRExecutorExileHandDifferenceOfDestroyedController';
 import { tryExileBoundCountedTargets } from './oracleIRExecutorBattlefieldCountedTargetsBound';
 import { bridgedZoneStepResult } from './oracleIRStepLedgerRuntime';
 
@@ -62,6 +63,10 @@ export function applyExileStep(
 
   const special = trySpecialExileStep(state, step, ctx);
   if (special) return special;
+  const perLifeLost = tryApplyPerLifeLostExileChoice(state, step, ctx);
+  if (perLifeLost) return perLifeLost;
+  const handDifference = tryApplyExileHandDifferenceOfDestroyedController(state, step, ctx);
+  if (handDifference) return handDifference;
 
   const forEachOpponent = tryApplyForEachOpponentExileStep(state, step, ctx);
   if (forEachOpponent) return forEachOpponent;

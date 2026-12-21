@@ -318,7 +318,9 @@ export function applyPopulateStep(
   step: Extract<OracleEffectStep, { kind: 'populate' }>,
   ctx: OracleIRExecutionContext
 ): KeywordStepHandlerResult {
-  const amount = quantityToNumber(step.amount, ctx);
+  // "Populate X times" (Full Flowering): X is the announced value.
+  const amount = quantityToNumber(step.amount, ctx)
+    ?? (step.amount?.kind === 'x' ? resolveOracleQuantity(state, (String(ctx.controllerId || 'p1').trim() || 'p1') as PlayerID, step.amount, ctx) : null);
   if (amount === null) {
     return {
       applied: false,
@@ -338,7 +340,8 @@ export function applyPopulateStep(
 
   let nextState = state;
   const log: string[] = [];
-  for (const playerId of players) {
+  let completed = 0;
+  outer: for (const playerId of players) {
     for (let i = 0; i < amount; i += 1) {
       const eligibleTokens = getPopulateTargets(nextState.battlefield || [], playerId);
       if (eligibleTokens.length === 0) {
@@ -349,7 +352,8 @@ export function applyPopulateStep(
       const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
         ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
         : [];
-      const chosenTokenId = chosenIds[0];
+      // A choice answers one populate; later repetitions of "populate X times" choose again.
+      const chosenTokenId = completed === 0 ? chosenIds[0] : undefined;
       const originalToken = chosenTokenId
         ? eligibleTokens.find((token) => String((token as any)?.id || '').trim() === chosenTokenId)
         : eligibleTokens.length === 1
@@ -358,14 +362,21 @@ export function applyPopulateStep(
 
       if (!originalToken) {
         if (eligibleTokens.length > 1) {
-          return createChoiceRequiredResult(`Skipped populate (requires choosing a creature token): ${step.raw}`, {
-            playerId,
-            eligibleTokenIds: eligibleTokens
-              .map((permanent) => String((permanent as any)?.id || '').trim())
-              .filter(Boolean),
-          });
+          const remaining = players.length === 1 ? Math.max(1, amount - i) : 1;
+          // Copies made by earlier repetitions stay on the battlefield while the player chooses;
+          // the prompt resumes with the remaining repetitions (Full Flowering, "populate X times").
+          return {
+            ...createChoiceRequiredResult(`Skipped populate (requires choosing a creature token): ${step.raw}`, {
+              playerId,
+              eligibleTokenIds: eligibleTokens
+                .map((permanent) => String((permanent as any)?.id || '').trim())
+                .filter(Boolean),
+              ...(remaining !== amount || players.length > 1 ? { populateRemaining: remaining } : {}),
+            }),
+            ...(completed > 0 ? { state: nextState } : {}),
+          } as KeywordStepHandlerResult;
         }
-        break;
+        break outer;
       }
 
       const result = executePopulate(nextState.battlefield || [], playerId, String(originalToken.id || '').trim());
@@ -388,10 +399,10 @@ export function applyPopulateStep(
         ...nextState,
         battlefield: [...(nextState.battlefield || []), newToken],
       };
+      completed += 1;
       log.push(`Populated ${String((originalToken as any)?.id || '').trim() || 'a creature token'} for ${playerId}`);
     }
   }
-
   return {
     applied: true,
     state: nextState,

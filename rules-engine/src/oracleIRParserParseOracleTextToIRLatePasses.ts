@@ -76,6 +76,7 @@ import { rewriteUnlessSacrificeOrDiscardAbilities } from './oracleIRParserUnless
 import { rewritePerTargetDamageAbilities } from './oracleIRParserPerTargetDamageLatePass';
 import { rewriteRemainingPunisherRepeatAbilities } from './oracleIRParserRemainingPunisherRepeatLatePass';
 import { rewriteRemainingCanaryHoleAbilities } from './oracleIRParserRemainingCanaryHoleLatePass';
+import { rewriteAm36TriggerCanaryAbilities } from './oracleIRParserAm36TriggerCanaryLatePass';
 import { rewriteDiscardHandAndDrawAbilities } from './oracleIRParserDiscardHandAndDrawLatePass';
 import { expandWinIfCastSameNameThisGameAbilities } from './oracleIRParserWinIfCastSameNameThisGame';
 import { stampEnterTransformedOnOracleAbilities } from './oracleIREnterTransformedPattern';
@@ -652,5 +653,6 @@ export function applyParseOracleTextToIRLatePasses(params: {
   abilities = rewritePerTargetDamageAbilities(abilities);
   abilities = rewriteRemainingPunisherRepeatAbilities(abilities);
   abilities = rewriteRemainingCanaryHoleAbilities(abilities);
+  abilities = rewriteAm36TriggerCanaryAbilities(abilities);
   return abilities;
 }

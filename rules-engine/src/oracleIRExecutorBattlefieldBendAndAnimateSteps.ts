@@ -496,6 +496,11 @@ export function applyAnimatePermanentStep(
     if (!targetIds.has(permanentId)) return permanent;
 
     let animated: any = addTypes.length > 0 ? appendPermanentTypes(permanent, addTypes) : { ...(permanent as any) };
+    // Remember which resolution animated this permanent so a later step of the same spell can
+    // say "each artifact that became a creature this way" (Rise and Shine) even when the
+    // animate result's battlefield ids are not carried across main-loop families.
+    animated.animatedByResolutionSourceId = String(ctx.sourceId || '').trim() || String(ctx.sourceName || '').trim() || 'oracle';
+    animated.animatedByResolutionTurn = Number((state as any)?.turnNumber ?? (state as any)?.turn ?? 0) || 0;
     const nextTypeLine = computeAnimatedTypeLine(
       String((permanent as any)?.card?.type_line || (permanent as any)?.type_line || ''),
       addTypes,

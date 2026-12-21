@@ -29,7 +29,6 @@ import {
   applyTimeTravelStep,
 } from './oracleIRExecutorKeywordStepHandlers';
 import {
-  applyConniveStep,
   applyCreateEmblemStep,
   applyExploreStep,
   applyFatesealStep,
@@ -44,6 +43,7 @@ import {
   applySurveilStep,
   applyVoteStep,
 } from './oracleIRExecutorPlayerStepHandlers';
+import { applyConniveStep } from './oracleIRExecutorConniveConvokedCreatures';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
 import { pickBoundGraveyardCardTargetIds } from './oracleIRExecutorChooseTargetGraveyardCard';
 import { parseChosenTypeOrKeywordChoice } from './oracleIRExecutorChosenCardTypeText';
@@ -830,6 +830,10 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
           if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
             lastMovedCards = [...appliedResult.lastMovedCards];
             currentCtx = { ...currentCtx, lastMovedCards };
+          }
+          if (Array.isArray((appliedResult as any).lastExiledCards) && (appliedResult as any).lastExiledCards.length > 0) {
+            lastExiledCards = [...(appliedResult as any).lastExiledCards];
+            currentCtx = { ...currentCtx, lastExiledCards };
           }
           if (Array.isArray((appliedResult as any).lastRevealedCards) && (appliedResult as any).lastRevealedCards.length > 0) {
             currentCtx = {

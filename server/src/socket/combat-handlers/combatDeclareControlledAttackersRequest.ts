@@ -24,6 +24,8 @@ import {
   formatEnergyCost,
   getDefendingPlayerIdFromAttackDeclaration,
   resolveAttackTriggerManaPaymentChoice,
+  getOwnerAttackRestrictionReason,
+  isAttackingOwnerPlaneswalker,
 } from "./combatDeclareAttackersSupport.js";
 import {
   enqueueSupportedEnlistChoiceSteps,
@@ -31,6 +33,10 @@ import {
   processTapTriggersForAttackers,
 } from "./combatDeclareAttackersForceTapSupport.js";
 import { getCombatControl } from "./combatControlState.js";
+import {
+  findAttackerCapViolation,
+  resolveAttackDeclarationTarget,
+} from "./combatAttackerCapValidation.js";
 
 /**
  * Declare attackers under combat control
@@ -66,8 +72,9 @@ export async function handleDeclareControlledAttackers(
       .map((entry: any) => ({
         creatureId: typeof entry.creatureId === 'string' ? entry.creatureId : null,
         targetPlayerId: typeof entry.targetPlayerId === 'string' ? entry.targetPlayerId : null,
+        targetPermanentId: typeof entry.targetPermanentId === 'string' ? entry.targetPermanentId : undefined,
       }));
-    if (attackers.some((entry) => !entry.creatureId || !entry.targetPlayerId)) {
+    if (attackers.some((entry) => !entry.creatureId || (!entry.targetPlayerId && !entry.targetPermanentId))) {
       socket.emit?.('error', { code: 'CONTROLLED_ATTACKERS_ERROR', message: 'Invalid attackers payload' } as any);
       return;
     }
@@ -117,7 +124,38 @@ export async function handleDeclareControlledAttackers(
 
     const battlefield = game.state?.battlefield || [];
     const attackerIds: string[] = [];
-    
+
+    // AM-38: combat control does not bypass attack restrictions (CR 508.1d). Validate every attacker
+    // before mutating anything, so a rejected declaration leaves the board untouched.
+    const capViolation = findAttackerCapViolation(game.state, attackers);
+    if (capViolation) {
+      socket.emit("error", { code: capViolation.code, message: capViolation.message });
+      return;
+    }
+    const proposedAttackerIds = attackers.map((entry) => String(entry.creatureId || ''));
+    for (const attacker of attackers) {
+      const creature = battlefield.find((perm: any) => perm.id === attacker.creatureId);
+      if (!creature) continue; // reported by the main loop below
+      const target = resolveAttackDeclarationTarget(attacker, battlefield, players);
+      const reason = getOwnerAttackRestrictionReason(creature, target.defendingPlayerId || undefined, {
+        targetIsOwnerPlaneswalker: isAttackingOwnerPlaneswalker(
+          creature,
+          { targetPermanentId: target.permanentId || undefined },
+          battlefield,
+        ),
+        battlefield,
+        gameState: game.state,
+        proposedAttackerIds,
+      });
+      if (reason) {
+        socket.emit("error", {
+          code: "CANT_ATTACK_OWNER",
+          message: String((creature as any).card?.name || "Creature") + " " + reason.toLowerCase() + ".",
+        });
+        return;
+      }
+    }
+
     // Validate and set up each attacker
     for (const attacker of attackers) {
       const creature = battlefield.find((perm: any) => 
@@ -142,8 +180,10 @@ export async function handleDeclareControlledAttackers(
       }
 
       const attackingPlayerId = String(creature.controller || '');
+      // targetPlayerId may carry a planeswalker / battle id (client convention).
+      const resolvedTarget = resolveAttackDeclarationTarget(attacker, battlefield, players);
       const defendingPlayer = players.find(
-        (player: any) => String(player?.id || '').trim() === String(attacker.targetPlayerId || '').trim(),
+        (player: any) => String(player?.id || '').trim() === String(resolvedTarget.defendingPlayerId || '').trim(),
       );
       if (!playerIsLegalAttackTarget(defendingPlayer, attackingPlayerId)) {
         socket.emit("error", {
@@ -184,7 +224,7 @@ export async function handleDeclareControlledAttackers(
       attackerIds.push(attacker.creatureId);
       
       // Mark creature as attacking
-      (creature as any).attacking = attacker.targetPlayerId;
+      (creature as any).attacking = attacker.targetPlayerId || attacker.targetPermanentId;
       
       // Tap the attacker (unless it has vigilance)
       const hasVigilance = permanentHasKeyword(creature, battlefield, playerId, 'vigilance', game.state);
@@ -209,7 +249,7 @@ export async function handleDeclareControlledAttackers(
       phase: 'declareAttackers',
       attackers: attackers.map(a => ({
         permanentId: a.creatureId,
-        defending: a.targetPlayerId,
+        defending: a.targetPlayerId || a.targetPermanentId,
         blockedBy: [],
       })),
     };

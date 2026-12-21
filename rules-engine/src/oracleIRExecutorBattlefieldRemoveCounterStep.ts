@@ -162,6 +162,15 @@ export function resolveRemoveCounterTargets(
     if (matches.length > 0) return matches;
   }
 
+  // "remove all of them from it" (Lightning Coils): "it" is the source permanent.
+  if (/^(?:all of )?them from (?:it|this permanent|this artifact|this creature|itself)$/i.test(normalizedTargetText)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const source = sourceId
+      ? battlefield.find((perm: any) => String(perm?.id || '').trim() === sourceId)
+      : undefined;
+    if (source) return [source];
+  }
+
   return resolveDirectBattlefieldPermanents(battlefield, step.target as any, ctx);
 }
 
@@ -322,8 +331,12 @@ export function applyRemoveCounterStep(
   const battlefieldTarget = targets[0] as any;
   if ((counterName.toLowerCase() === 'any' || counterName.toLowerCase() === 'all') && battlefieldTarget) {
     const counters = { ...(((battlefieldTarget as any).counters || {}) as Record<string, number>) };
+    // "remove all of them from it": "them" is the counter kind the source uses (charge counters on Lightning Coils).
+    const themFromIt = /\bthem from (?:it|this permanent|this artifact|this creature|itself)\b/i.test(String(step.raw || ''));
+    const onlyCharge = themFromIt && Object.prototype.hasOwnProperty.call(counters, 'charge');
     let removedTotal = 0;
     for (const [key, value] of Object.entries(counters)) {
+      if (onlyCharge && key !== 'charge') continue;
       const n = Number(value);
       if (Number.isFinite(n) && n > 0) {
         removedTotal += n;

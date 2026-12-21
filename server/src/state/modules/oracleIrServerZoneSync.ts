@@ -606,6 +606,13 @@ function buildOracleIrResumeContextFromResolutionStep(step: any): {
     };
   }
   if (selectionIds.length === 0) {
+    // An answered optional sacrifice with no selection is a decline; "each opponent who doesn't" reads it.
+    try {
+      const choiceSteps = JSON.parse(String(step?.oracleIrChoiceStepJson || '[]'));
+      if (step?.response && Array.isArray(choiceSteps) && choiceSteps[0]?.kind === 'sacrifice' && choiceSteps[0]?.optional === true) {
+        return { selectorContext: { chosenObjectIds: [], optionalSacrificeDeclined: true } };
+      }
+    } catch { /* fall through */ }
     return {};
   }
 

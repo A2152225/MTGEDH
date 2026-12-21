@@ -7,6 +7,7 @@
 import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { tryMatchSearchCardsThatCouldEnchant } from './oracleIRExecutorSearchCardsThatCouldEnchant';
 import { evaluateModifyPtWhereX } from './oracleIRExecutorModifyPtWhereEvaluator';
 import {
   getCardManaValue,
@@ -114,6 +115,8 @@ export function getSearchLibraryMatches(
   }
 
   const normalizedText = normalizeOracleText(criteria.text);
+  const couldEnchant = tryMatchSearchCardsThatCouldEnchant(cards, normalizedText, state, ctx);
+  if (couldEnchant) return couldEnchant;
   if (
     !normalizedText
     || normalizedText === 'card'

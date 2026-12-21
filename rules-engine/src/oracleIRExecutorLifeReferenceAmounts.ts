@@ -168,6 +168,22 @@ export function resolveLifeReferenceAmount(
   const destroyedThisWay = resolveDestroyedThisWayAmount(normalized, ctx, runtime);
   if (destroyedThisWay !== null) return destroyedThisWay;
 
+  // "[Each opponent who doesn't] loses N life for each <type>[ and/or <type>] card(s) in your graveyard"
+  // (Fandaniel, Telophoroi Ascian): N times the count of matching cards in the controller's graveyard.
+  const perGraveyardCard = normalized.match(/\bloses? (\d+) life for each ([a-z]+(?:(?:,? (?:and|or) )[a-z]+)*) cards? in your graveyard\.?$/i);
+  if (perGraveyardCard) {
+    const per = Number(perGraveyardCard[1]);
+    const types = perGraveyardCard[2].toLowerCase().split(/,? (?:and|or) |, /).map((s) => s.trim()).filter(Boolean);
+    const controller = (state.players || []).find((entry) => String((entry as any)?.id || '') === controllerId);
+    if (!Number.isFinite(per) || per <= 0 || types.length === 0 || (!controller && !(state as any)?.zones?.[controllerId])) return null;
+    const cards = readPlayerZoneCards(state, controllerId as any, controller as any, 'graveyard');
+    const count = cards.filter((card: any) => {
+      const typeLine = String(card?.type_line || card?.card?.type_line || card?.typeLine || '').toLowerCase().split(/\u2014|\s-\s|\u2013/)[0];
+      return types.some((type) => new RegExp('\\b' + type + '\\b').test(typeLine));
+    }).length;
+    return per * count;
+  }
+
   if (/^(?:you gain )?(\d+) life if at least one creature card was exiled this way$/i.test(normalized)) {
     const lifeMatch = normalized.match(/(\d+) life if at least one creature card was exiled this way/i);
     const per = Number(lifeMatch?.[1] || 0);

@@ -28,6 +28,8 @@ export function applyAssimilateAfterMoveZone<R>(result: R, step: any, ctx: Oracl
     // Nothing was assimilated: report it as impossible so "If you can't, ..." (Borg Cube) can fire.
     const moved = [r.lastMovedCards, r.movedCards].some((list: any) => Array.isArray(list) && list.length > 0);
     if (moved) return result;
+    // "Assimilate one of the creature cards revealed this way" with no creature revealed is a legal no-op.
+    if (r.assimilateNoOp === true) return result;
     return { applied: false, message: 'Skipped assimilate (no card could be assimilated): ' + String(step?.raw || ''), reason: 'impossible_action' } as any;
   }
   const sourceId = String((ctx as any)?.sourceId || '').trim() || undefined;

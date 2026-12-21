@@ -20,6 +20,12 @@ import {
   formatAttackYouTaxPerCreature,
   formatSelectedAttackersTax,
 } from '../../utils/combatAttackTax';
+import type { AttackLimitContext } from '../../utils/combatAttackLimits';
+import {
+  AttackLimitInlineNote,
+  AttackTargetOptions,
+  creatureUnavailableReason,
+} from './combatAttackLimitsBanner';
 
 export interface CombatAttackerSelectionPanelProps {
   mode: 'attackers' | 'blockers';
@@ -48,6 +54,8 @@ export interface CombatAttackerSelectionPanelProps {
   battlefieldForBlocking: BattlefieldPermanent[];
   playerNameById: ReadonlyMap<string, string>;
   players?: CombatSelectionModalProps['players'];
+  /** AM-37: attacker caps / per-player bans context (attackers mode only). */
+  attackLimitCtx?: AttackLimitContext;
 }
 
 export function CombatAttackerSelectionPanel({
@@ -77,7 +85,9 @@ export function CombatAttackerSelectionPanel({
   battlefieldForBlocking,
   playerNameById,
   players,
+  attackLimitCtx,
 }: CombatAttackerSelectionPanelProps) {
+  const attackLimitDefenderIds = defenders.map((d) => String(d.id));
   const selectedAttackCostLabel = formatSelectedAttackersTax(
     selectedAttackers.entries(),
     defenderInfoMap,
@@ -205,16 +215,13 @@ export function CombatAttackerSelectionPanel({
                       fontSize: 12,
                     }}
                   >
-                    {defenders.map(d => {
-                      const perCreature = formatAttackYouTaxPerCreature(
-                        defenderInfoToAttackYouTax(defenderInfoMap?.[d.id]),
-                      );
-                      return (
-                        <option key={d.id} value={d.id}>
-                          → {d.name}{perCreature ? ` (${perCreature})` : ''}
-                        </option>
-                      );
-                    })}
+                    <AttackTargetOptions
+                      defenders={defenders}
+                      defenderInfoMap={defenderInfoMap}
+                      ctx={attackLimitCtx}
+                      selected={selectedAttackers}
+                      candidateIds={availableForAttack.map((c) => c.id)}
+                    />
                   </select>
                   <button
                     onClick={() => handleBulkAttack(bulkAttackCount, bulkAttackTarget)}
@@ -295,6 +302,12 @@ export function CombatAttackerSelectionPanel({
                   }).filter(b => b.count > 0);
                   
                   const unselectedInGroup = group.creatures.length - selectedInGroup;
+                  const groupAddBlocked = unselectedInGroup > 0 && group.creatures
+                    .filter((c) => !selectedAttackers.has(c.id))
+                    .every((c) => creatureUnavailableReason(attackLimitCtx, selectedAttackers, c.id, [groupTarget]));
+                  const groupUnavailableReason = groupAddBlocked
+                    ? creatureUnavailableReason(attackLimitCtx, selectedAttackers, group.creatures.find((c) => !selectedAttackers.has(c.id))!.id, [groupTarget])
+                    : null;
                   
                   return (
                     <div
@@ -351,6 +364,7 @@ export function CombatAttackerSelectionPanel({
                             </div>
                           )}
                           <DangerIndicatorBadges dangers={group.dangers} />
+                          <AttackLimitInlineNote reason={groupUnavailableReason} />
                         </div>
                         
                         {/* Group controls */}
@@ -381,16 +395,13 @@ export function CombatAttackerSelectionPanel({
                                 marginBottom: 4,
                               }}
                             >
-                              {defenders.map(d => {
-                                const perCreature = formatAttackYouTaxPerCreature(
-                                  defenderInfoToAttackYouTax(defenderInfoMap?.[d.id]),
-                                );
-                                return (
-                                  <option key={d.id} value={d.id}>
-                                    → {d.name}{perCreature ? ` (${perCreature})` : ''}
-                                  </option>
-                                );
-                              })}
+                              <AttackTargetOptions
+                                defenders={defenders}
+                                defenderInfoMap={defenderInfoMap}
+                                ctx={attackLimitCtx}
+                                selected={selectedAttackers}
+                                candidateIds={group.creatures.map((c) => c.id)}
+                              />
                             </select>
                           )}
                           
@@ -415,15 +426,16 @@ export function CombatAttackerSelectionPanel({
                             </span>
                             <button
                               onClick={() => handleAdjustGroupSelection(group, 1, groupTarget)}
-                              disabled={unselectedInGroup === 0}
+                              disabled={unselectedInGroup === 0 || groupAddBlocked}
+                              title={groupUnavailableReason || undefined}
                               style={{
                                 padding: '2px 8px',
                                 fontSize: 12,
                                 borderRadius: 3,
                                 border: 'none',
-                                background: unselectedInGroup === 0 ? '#333' : '#ef4444',
+                                background: unselectedInGroup === 0 || groupAddBlocked ? '#333' : '#ef4444',
                                 color: '#fff',
-                                cursor: unselectedInGroup === 0 ? 'not-allowed' : 'pointer',
+                                cursor: unselectedInGroup === 0 || groupAddBlocked ? 'not-allowed' : 'pointer',
                               }}
                             >
                               +
@@ -464,6 +476,9 @@ export function CombatAttackerSelectionPanel({
                   const attackTargetLabel = isSelected
                     ? resolveAttackTargetLabel(creature, battlefieldForBlocking, playerNameById, targetId)
                     : null;
+                  const unavailableReason = isInteractive
+                    ? creatureUnavailableReason(attackLimitCtx, selectedAttackers, creature.id, attackLimitDefenderIds)
+                    : null;
                   
                   return (
                     <div
@@ -475,10 +490,13 @@ export function CombatAttackerSelectionPanel({
                         borderRadius: 8,
                         border: isSelected ? '2px solid #ef4444' : '2px solid #333',
                         background: isSelected ? 'rgba(239,68,68,0.2)' : 'rgba(0,0,0,0.3)',
-                        cursor: isInteractive ? 'pointer' : 'default',
+                        cursor: isInteractive ? (unavailableReason ? 'not-allowed' : 'pointer') : 'default',
+                        opacity: unavailableReason ? 0.5 : 1,
+                        filter: unavailableReason ? 'grayscale(0.8)' : undefined,
                         transition: 'all 0.15s ease',
                       }}
-                      onClick={isInteractive ? () => handleToggleAttacker(creature.id) : undefined}
+                      title={unavailableReason || undefined}
+                      onClick={isInteractive && !unavailableReason ? () => handleToggleAttacker(creature.id) : undefined}
                     >
                       {imageUrl ? (
                         <img
@@ -530,6 +548,7 @@ export function CombatAttackerSelectionPanel({
                       
                       {/* Danger indicators */}
                       <DangerIndicatorBadges dangers={dangers} />
+                      <AttackLimitInlineNote reason={unavailableReason} />
                       
                       {/* Target selector for selected attackers */}
                       {isSelected && defenders.length > 0 && isInteractive && (
@@ -551,16 +570,14 @@ export function CombatAttackerSelectionPanel({
                             color: '#fff',
                           }}
                         >
-                          {defenders.map(d => {
-                            const perCreature = formatAttackYouTaxPerCreature(
-                              defenderInfoToAttackYouTax(defenderInfoMap?.[d.id]),
-                            );
-                            return (
-                              <option key={d.id} value={d.id}>
-                                → {d.name}{perCreature ? ` (${perCreature})` : ''}
-                              </option>
-                            );
-                          })}
+                          <AttackTargetOptions
+                            defenders={defenders}
+                            defenderInfoMap={defenderInfoMap}
+                            ctx={attackLimitCtx}
+                            selected={selectedAttackers}
+                            creatureId={creature.id}
+                            currentTarget={targetId}
+                          />
                         </select>
                       )}
                       {isSelected && !isInteractive && (

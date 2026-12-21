@@ -16,7 +16,20 @@ export const outcomeProducer = {
 
 // A shared destination does not make discard a producer of "milled this way".
 export function committedProducerIndex(ctx: OracleIRExecutionContext, kind: string, explicit?: number) {
-  if (explicit !== undefined) return explicit;
+  if (explicit !== undefined) {
+    // Fragments parsed per sentence bind the antecedent locally; when several abilities are
+    // concatenated without relocation the explicit index can point at an unrelated step
+    // (Dig Deep: index 0 is "Choose target creature", not the mill). Trust it only when the
+    // recorded applied kind matches; otherwise search back for the committed producer.
+    const recorded = ctx.appliedStepKinds?.get(explicit);
+    if (recorded === kind) return explicit;
+    if (recorded === undefined) {
+      for (let i = (ctx.currentStepIndex ?? 0) - 1; i >= 0; i--) {
+        if (ctx.appliedStepKinds?.get(i) === kind) return i;
+      }
+      return explicit;
+    }
+  }
   for (let i = (ctx.currentStepIndex ?? 0) - 1; i >= 0; i--) {
     if (ctx.appliedStepKinds?.get(i) === kind) return i;
   }

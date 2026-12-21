@@ -185,6 +185,12 @@ export function parseSacrificeWhat(what: { readonly kind: string; readonly text?
   if (what.kind !== 'raw') return null;
   const raw = String((what as any).text || '').trim();
   if (!raw) return null;
+  // "each opponent may sacrifice a nontoken creature of their choice" stores the object without its
+  // article ("nontoken creature"). Parse it as the articled phrase; the nontoken filter is read from the raw text.
+  if (/^(?:non)?token\s+[a-z]/i.test(raw) || /^(?:creature|permanent|artifact|enchantment|land|planeswalker)s?$/i.test(raw)) {
+    const articled = parseSacrificeWhat({ ...what, text: (/^[aeiou]/i.test(raw) ? 'an ' : 'a ') + raw });
+    if (articled) return articled;
+  }
 
   const cleaned = raw.replace(/[.\s]+$/g, '').trim();
   const lower = cleaned.toLowerCase();

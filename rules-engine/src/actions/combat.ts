@@ -375,7 +375,7 @@ export function getLegalAttackers(state: GameState, playerId: string): string[] 
   // Check global battlefield (single source of truth)
   for (const perm of battlefield) {
     if (perm.controller === playerId) {
-      const result = canPermanentAttack(perm, playerId, battlefield);
+      const result = canPermanentAttack(perm, playerId, battlefield, undefined, state);
       if (result.canParticipate) {
         legalAttackers.push(perm.id);
       }

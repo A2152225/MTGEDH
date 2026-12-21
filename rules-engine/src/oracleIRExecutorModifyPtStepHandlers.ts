@@ -88,6 +88,11 @@ export function applyModifyPtStep(
     conditionRaw: string
   ) => boolean | null
 ): ModifyPtStepHandlerResult {
+  // "instead only creatures your opponents control get -2/-2" (Golden Demise): "only" restricts the
+  // earlier "all creatures" clause; the selector itself is the same mass selector without it.
+  if ((step.target as any)?.kind === 'raw' && /^only\s+(?:each\s+)?(?:creatures?|[a-z]+ creatures?)\b/i.test(String((step.target as any).text || '').trim())) {
+    step = { ...step, target: { ...(step.target as any), text: String((step.target as any).text || '').trim().replace(/^only\s+/i, '') } } as typeof step;
+  }
   let targetCreatureIds = resolveCreatureTargetIds(state, step.target, ctx);
   if (
     targetCreatureIds.length === 0 &&
@@ -555,7 +560,7 @@ export function applyModifyPtStep(
           state,
           controllerId,
           targetCreatureId,
-          String(step.scaler?.raw || ''),
+          String((step.scaler as any)?.raw || ''),
           runtime,
           ctx,
           step,

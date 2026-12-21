@@ -83,7 +83,8 @@ describe('generic canary-hole follow-ons', () => {
     const ir = parseOracleTextToIR('You may play up to three additional lands this turn.', 'Summer Bloom');
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
     expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
-    expect(steps.some((step) => step.kind === 'grant_static_ability')).toBe(true);
+    expect(steps.some((step) => step.kind === 'grant_static_ability'
+      || (step.kind === 'grant_cast_permission' && (step as any).duration === 'this_turn'))).toBe(true);
   });
 
   it('keeps Explore this-turn additional land as a grant (not reminder-pruned)', () => {
@@ -92,7 +93,8 @@ describe('generic canary-hole follow-ons', () => {
       'Explore',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    expect(steps.some((step) => step.kind === 'grant_static_ability')).toBe(true);
+    expect(steps.some((step) => step.kind === 'grant_static_ability'
+      || (step.kind === 'grant_cast_permission' && (step as any).duration === 'this_turn'))).toBe(true);
     expect(steps.some((step) => step.kind === 'draw')).toBe(true);
   });
 
@@ -283,7 +285,7 @@ describe('generic canary-hole follow-ons', () => {
       'Bolg of the North',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    const delayed = steps.find((step) => step.kind === 'schedule_delayed_trigger') as { effect?: string; steps?: Array<{ kind?: string; amount?: { subject?: string } }> } | undefined;
+    const delayed = steps.find((step) => step.kind === 'schedule_delayed_trigger') as unknown as { effect?: string; steps?: Array<{ kind?: string; amount?: { subject?: string } }> } | undefined;
     expect(String(delayed?.effect || '')).toMatch(/amass Goblins X/i);
     expect(delayed?.steps?.some((step) => step.kind === 'deal_damage' && step.amount?.subject === 'the_sacrificed_creature')).toBe(true);
     expect(delayed?.steps?.some((step) => step.kind === 'conditional')).toBe(true);
@@ -296,7 +298,7 @@ describe('generic canary-hole follow-ons', () => {
       'Cone of Cold',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    const table = steps.find((step) => step.kind === 'die_roll_results') as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
+    const table = steps.find((step) => step.kind === 'die_roll_results') as unknown as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
     const nested = (table?.results || []).flatMap((band) => band.steps || []);
     expect(nested.some((step) => step.kind === 'unknown')).toBe(false);
     expect(nested.some((step) => step.kind === 'skip_next_untap')).toBe(true);
@@ -309,7 +311,7 @@ describe('generic canary-hole follow-ons', () => {
       'Power of Persuasion',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    const table = steps.find((step) => step.kind === 'die_roll_results') as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
+    const table = steps.find((step) => step.kind === 'die_roll_results') as unknown as { results?: Array<{ steps?: Array<{ kind?: string }> }> } | undefined;
     const nested = (table?.results || []).flatMap((band) => band.steps || []);
     expect(nested.some((step) => step.kind === 'unknown')).toBe(false);
     expect(nested.filter((step) => step.kind === 'move_zone').length).toBeGreaterThanOrEqual(2);
@@ -355,7 +357,7 @@ describe('generic canary-hole follow-ons', () => {
       'Olinda the Oblivious',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    const grant = steps.find((step) => step.kind === 'grant_static_ability') as { steps?: Array<{ amount?: { kind?: string } }> } | undefined;
+    const grant = steps.find((step) => step.kind === 'grant_static_ability') as unknown as { steps?: Array<{ amount?: { kind?: string } }> } | undefined;
     expect(steps.some((step) => step.kind === 'unknown')).toBe(false);
     expect(grant?.steps?.every((step) => step.amount?.kind !== 'unknown')).toBe(true);
   });
@@ -377,7 +379,7 @@ describe('generic canary-hole follow-ons', () => {
       'Typhoid Mary, Fractured',
     );
     const steps = ir.abilities.flatMap((ability) => ability.steps || []);
-    const wrapper = steps.find((step) => step.kind === 'conditional') as { steps?: Array<{ modes?: unknown[] }>; elseSteps?: Array<{ atRandom?: boolean; modes?: unknown[] }> } | undefined;
+    const wrapper = steps.find((step) => step.kind === 'conditional') as unknown as { steps?: Array<{ modes?: unknown[] }>; elseSteps?: Array<{ atRandom?: boolean; modes?: unknown[] }> } | undefined;
     expect(wrapper?.steps?.[0]?.modes).toHaveLength(3);
     expect(wrapper?.elseSteps?.[0]?.atRandom).toBe(true);
     expect(wrapper?.elseSteps?.[0]?.modes).toHaveLength(3);

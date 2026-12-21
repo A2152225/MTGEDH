@@ -10,6 +10,7 @@
 //   expandOtherwiseConditionalUnknownAbilities
 
 import type { OracleClauseCondition, OracleEffectStep, OracleIRAbility } from './oracleIR';
+import { restoreLifeLossPerGraveyardCardAmounts } from './oracleIRParserLifeLossPerGraveyardCardAmount';
 import { parseEffectLevelImpulsePermissionClause } from './oracleIRParserEffectImpulsePermission';
 import { tryParseExileTopOnly } from './oracleIRParserExileTopOnly';
 import { cleanImpulseClause, isIgnorableImpulseReminderClause } from './oracleIRParserImpulseClauseUtils';
@@ -529,7 +530,13 @@ function attachOtherwiseElseStepsToConditional(
   const body = extractOtherwiseBody(String(otherwiseStep.raw || ''));
   if (!body) return null;
   const elseSteps = parseOtherwiseBodySteps(otherwiseStep, body);
-  if (!elseSteps || elseSteps.length === 0) return null;
+  if (!elseSteps || elseSteps.length === 0) {
+    // The otherwise clause was already lowered to a known step (Auratouched Mage: "Otherwise, reveal the
+    // Aura card and put it into your hand" -> move_zone). Keep it as the else branch instead of leaving it
+    // as an unconditional follow-up.
+    if (otherwiseStep.kind === 'unknown' || otherwiseStep.kind === 'conditional') return null;
+    return { ...conditional, elseSteps: [otherwiseStep] };
+  }
   return { ...conditional, elseSteps };
 }
 
@@ -629,6 +636,6 @@ export function expandOtherwiseConditionalUnknownAbilities(
     merged.push(ability);
   }
 
-  return changed ? merged : [...abilities];
+  return restoreLifeLossPerGraveyardCardAmounts(changed ? merged : [...abilities]);
 }
 

@@ -192,7 +192,9 @@ export function resolveTriggerTargetBinding(
       || '',
   ).trim();
   const discardedCardId = String(triggerItem?.effectData?.discardedCardId || '').trim();
-  const boundGraveyardCardId = String(triggerItem?.boundGraveyardCardId || '').trim();
+    // Put-into-graveyard triggers (triggers/zone-change.ts) keep the card in effectData.graveyardCardId;
+    // bind it so "that card" (Lazav, Dimir Mastermind) names that card.
+  const boundGraveyardCardId = String(triggerItem?.boundGraveyardCardId || triggerItem?.effectData?.graveyardCardId || '').trim();
   const createdTokenIds = Array.isArray(triggerItem?.effectData?.createdTokenIds)
     ? triggerItem.effectData.createdTokenIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
     : [];

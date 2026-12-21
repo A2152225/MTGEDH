@@ -21,6 +21,7 @@ import { queuePendingPreventionFollowUps } from './preventionFollowUpQueue.js';
 import { persistEffectProgramReplayMutationsFromRun } from '../effects/effectProgramReplayMutationPersistence.js';
 import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToLibraryPrompts.js';
 import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerHandCardToExilePrompts.js';
+import { queueExileFromHandDifferencePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerExileFromHandDifferencePrompts.js';
 import { queueSearchLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerLibrarySearchLookChoosePilePrompts.js';
 import { queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerCopyPermanentMoveZonePrompts.js';
 
@@ -145,6 +146,7 @@ export function bridgeOracleIrEffectProgramRunEvents(
     };
     queueHandCardToLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
     queueHandCardToExileChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
+    queueExileFromHandDifferencePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
     queueSearchLibraryChoicePromptsFromOracleIRResult(ctx, state, typed.execution, {
       ...handPromptParams,
       sourceItem: bridge.triggerItem,

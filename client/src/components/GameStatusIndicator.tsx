@@ -7,6 +7,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, type 
 import { createPortal } from 'react-dom';
 import type { PlayerRef, PlayerID } from '../../../shared/src';
 import type { UndoBoundaryPreview } from './UndoRequestModal';
+import { DelayedSpellCopyPendingPill } from './DelayedSpellCopyPendingPill';
 
 type UndoScope = 'step' | 'phase' | 'previousPhase' | 'turn';
 
@@ -78,6 +79,8 @@ interface Props {
   /** Tighter single-row layout for mobile play. */
   compact?: boolean;
   onPassPriority?: () => void;
+  /** AM-33: state.delayedSpellCopiesThisTurn (next-cast copy riders pending this turn). */
+  delayedSpellCopies?: unknown;
 }
 
 // Maps phase values to display names and colors
@@ -139,6 +142,7 @@ export function GameStatusIndicator({
   onRequestUndoTurnPhaseTargets,
   onRollDie, onFlipCoin,
   extraActions,
+  delayedSpellCopies,
   aiControlEnabled, aiStrategy, onToggleAIControl,
   compact = false,
   onPassPriority,
@@ -520,6 +524,9 @@ export function GameStatusIndicator({
           </div>
         </>
       )}
+
+      {/* AM-33: pending "copy the next spell you cast this turn" riders */}
+      <DelayedSpellCopyPendingPill entries={delayedSpellCopies} players={players} you={you} />
 
       {/* Monarch indicator */}
       {monarch && (

@@ -316,6 +316,7 @@ export function renderAppPlayLayoutMain(p: Record<string, any>) {
             initiative={(safeView as any).initiative}
             dayNight={(safeView as any).dayNight}
             cityBlessing={(safeView as any).cityBlessing}
+            delayedSpellCopies={(safeView as any).delayedSpellCopiesThisTurn}
             isYouPlayer={isYouPlayer}
             isSpectator={isSpectator}
             onPassPriority={() => you && socket.emit("passPriority", { gameId: safeView.id, by: you })}

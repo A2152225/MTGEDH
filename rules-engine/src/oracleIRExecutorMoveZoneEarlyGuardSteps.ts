@@ -19,6 +19,7 @@ import {
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 import { tryApplyChosenNameRevealLibrarySplit } from './oracleIRExecutorChosenNameRevealLibrarySplit';
 import { tryApplySearchedCardPronounPut } from './oracleIRExecutorMoveZoneSearchedCardPut';
+import { tryApplyAm34CanarySpellMoveZoneSelectors } from './oracleIRExecutorMoveZoneAm34CanarySpellSelectors';
 
 export function tryApplyMoveZoneEarlyGuardSteps(
   state: GameState,
@@ -30,6 +31,9 @@ export function tryApplyMoveZoneEarlyGuardSteps(
 
   const searchedCardPut = tryApplySearchedCardPronounPut(state, step, ctx);
   if (searchedCardPut) return searchedCardPut;
+
+  const am34CanarySelectors = tryApplyAm34CanarySpellMoveZoneSelectors(state, step, ctx);
+  if (am34CanarySelectors) return am34CanarySelectors;
 
   const graveyardCardPerPreventedDamage = String((step.what as any)?.text || step.raw || '')
     .trim()

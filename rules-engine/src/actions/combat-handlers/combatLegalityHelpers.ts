@@ -20,6 +20,7 @@ import { isStationPermanentCreatureNow, isStationPermanentTypeLine } from '../..
 import { getPermanentForGoadAnalysis } from './combatGoadPermanentLookup.js';
 import { getPermanentPower } from './combatPermanentPower.js';
 import { permanentHasKeywordAbility, permanentHasSelfCantBlock } from '../../permanentKeywordAbilities.js';
+import { isThisCombatAttackRestrictionExpired } from '../../oracleIRExecutorEachPlayerDieRollAndHighestResult';
 
 /** Keyword abilities resolved by the shared accurate helper (not oracle substrings). */
 const ACCURATE_KEYWORDS = new Set<string>([
@@ -328,6 +329,7 @@ export function canPermanentAttack(
   controllerId?: string,
   battlefield?: any[],
   defendingPlayerId?: string,
+  state?: unknown,
 ): CombatValidationResult {
   if (!permanent) {
     return { canParticipate: false, reason: 'Permanent not found' };
@@ -369,7 +371,9 @@ export function canPermanentAttack(
     }
   }
 
-  if (defendingPlayerId && (analyzedPermanent as any).cantAttackPlayers?.[defendingPlayerId]) {
+  const cantAttackPlayerEntry = defendingPlayerId ? (analyzedPermanent as any).cantAttackPlayers?.[defendingPlayerId] : undefined;
+  // "can't attack <player> this combat" (Chaos Dragon) entries expire after that combat; without state they are honored.
+  if (cantAttackPlayerEntry && !(state && isThisCombatAttackRestrictionExpired(cantAttackPlayerEntry, state, controllerId || analyzedPermanent.controller))) {
     return {
       canParticipate: false,
       reason: "This creature can't attack that player until that player's next turn",

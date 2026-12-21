@@ -151,7 +151,29 @@ export function rebuildRandomChooseModeBulletAbilities<T extends AbilityLike>(ab
   }
 
   if (bulletSets.length === 0) return rebuilt;
+  const modeCountOf = (ability) => {
+    const step = chooseModeStepOf(ability.steps);
+    const modes = step && step.modes;
+    return Array.isArray(modes) ? modes.length : 0;
+  };
+  const completeRandom = rebuilt.filter((ability) => {
+    if (!/choose one at random/i.test(abilityTextOf(ability))) return false;
+    const step = chooseModeStepOf(ability.steps) as unknown as { atRandom?: boolean } | null;
+    return Boolean(step && step.atRandom === true) && modeCountOf(ability) >= 2;
+  });
+  const isPartialDuplicateRandomModal = (ability) => {
+    if (!/choose one at random/i.test(abilityTextOf(ability))) return false;
+    if (completeRandom.includes(ability)) return false;
+    const own = bulletsOf(abilityTextOf(ability)).map(normalizeBullet).filter(Boolean);
+    if (own.length === 0) return false;
+    return completeRandom.some((complete) => {
+      if (modeCountOf(ability) >= modeCountOf(complete)) return false;
+      const full = bulletsOf(abilityTextOf(complete)).map(normalizeBullet).filter(Boolean);
+      return own.every((bullet) => full.includes(bullet));
+    });
+  };
   return rebuilt.filter((ability) => {
+    if (isPartialDuplicateRandomModal(ability)) return false;
     if (/choose one at random/i.test(abilityTextOf(ability))) return true;
     return !bulletSets.some((bullets) => siblingLooksLikeBullet(ability, bullets));
   });

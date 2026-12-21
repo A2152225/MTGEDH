@@ -365,6 +365,9 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     if (splitAssignments && typeof splitAssignments === 'object' && !Array.isArray(splitAssignments)) {
       selectorContext = { chosenObjectIds: selectionIds, splitAssignments };
     }
+    if (firstStep?.kind === 'sacrifice' && (firstStep as { optional?: boolean }).optional === true && selectionIds.length === 0) {
+      selectorContext = { ...(selectorContext || {}), chosenObjectIds: selectionIds, optionalSacrificeDeclined: true };
+    }
   } else if (firstStep?.kind === 'move_zone') {
     const minSelections = Number(step?.minSelections);
     const allowsEmpty = Number.isFinite(minSelections) && minSelections <= 0;

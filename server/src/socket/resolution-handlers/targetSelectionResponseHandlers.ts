@@ -98,8 +98,20 @@ export async function handleTargetSelectionResponse(
 
   // Cancellation-aware handling for special TARGET_SELECTION steps.
   if (response.cancelled) {
-    getResolutionHandlerDeps().handleCancelledTargetSelectionResponse(io, game, gameId, step, response);
-    return;
+    // Cancelling an optional "each opponent may sacrifice ..." choice (min 0) declines it; the
+    // "who doesn't" follow-up still resolves (Fandaniel, Telophoroi Ascian).
+    let declinedOptionalSacrifice = false;
+    try {
+      const choiceSteps = JSON.parse(String((step as any)?.oracleIrChoiceStepJson || '[]'));
+      declinedOptionalSacrifice = Array.isArray(choiceSteps) && choiceSteps[0]?.kind === 'sacrifice'
+        && choiceSteps[0]?.optional === true && Number((step as any)?.minTargets ?? 1) === 0;
+    } catch { declinedOptionalSacrifice = false; }
+    if (!declinedOptionalSacrifice) {
+      getResolutionHandlerDeps().handleCancelledTargetSelectionResponse(io, game, gameId, step, response);
+      return;
+    }
+    (response as any).cancelled = false;
+    (response as any).selections = [];
   }
 
   // Disallow selecting the same target multiple times.

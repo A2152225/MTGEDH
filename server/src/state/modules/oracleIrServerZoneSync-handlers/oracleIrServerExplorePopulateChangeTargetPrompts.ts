@@ -114,8 +114,13 @@ export function queuePopulateChoicePromptsFromOracleIRResult(
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
     if (String(gap.stepKind || '') !== 'populate') continue;
 
-    const step = findSkippedOracleStep(result, gap);
-    if (!step || step.kind !== 'populate') continue;
+    const skippedStep = findSkippedOracleStep(result, gap);
+    if (!skippedStep || skippedStep.kind !== 'populate') continue;
+    // "Populate X times": earlier repetitions already happened; resume only the remaining ones.
+    const populateRemaining = Number((gap as any)?.metadata?.populateRemaining);
+    const step = Number.isFinite(populateRemaining) && populateRemaining >= 1
+      ? ({ ...skippedStep, amount: { kind: 'number', value: Math.floor(populateRemaining) } } as typeof skippedStep)
+      : skippedStep;
 
     const built = buildPopulateTargetSelectionOptions(state, step, params.irCtx);
     if (!built || built.options.length <= 1) continue;

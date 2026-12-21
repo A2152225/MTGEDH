@@ -288,9 +288,69 @@ export function collectMaxAttackersAgainstPermanent(
       sources.push(String(spec.sourceName || spec.id || 'an effect'));
     }
   }
+  max = applyGrantedPlaneswalkerAttackerCaps(state, targetId, max, sources);
   return { max, sources };
 }
 
+const GRANTED_PLANESWALKER_CAP_RES: readonly RegExp[] = [
+  /planeswalkers you control have\s*["\u201c]\s*no more than ([a-z]+|\d+) creatures? can attack this planeswalker(?: each combat)?\.?\s*["\u201d]/i,
+  /\bno more than ([a-z]+|\d+) creatures? can attack each planeswalker you control(?: each combat)?\b/i,
+];
+const CAP_NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
+function readCapCount(raw: string): number | null {
+  const s = String(raw || '').trim().toLowerCase();
+  if (/^\d+$/.test(s)) return Number(s) || null;
+  return CAP_NUMBER_WORDS[s] ?? null;
+}
+
+function capSourceOracleText(perm: any): string {
+  const parts = [String(perm?.card?.oracle_text || perm?.oracle_text || '')];
+  if (Array.isArray(perm?.grantedAbilities)) {
+    parts.push(perm.grantedAbilities.map((a: unknown) => String(a || '')).join('\n'));
+  }
+  return parts.join('\n').replace(/\u2019/g, "'");
+}
+
+/**
+ * Granted planeswalker caps: "Planeswalkers you control have \"No more than N creatures can
+ * attack this planeswalker each combat.\"" (Tomik, Orzhov Lawmage) and "No more than N creatures
+ * can attack each planeswalker you control each combat". Lowest cap wins.
+ */
+function applyGrantedPlaneswalkerAttackerCaps(
+  state: { battlefield?: readonly BattlefieldPermanent[] },
+  targetId: string,
+  max: number | null,
+  sources: string[],
+): number | null {
+  const battlefield: any[] = Array.isArray(state.battlefield) ? (state.battlefield as any[]) : [];
+  const target = battlefield.find((p: any) => String(p?.id || '').trim() === targetId);
+  if (!target || target.phasedOut === true) return max;
+  if (!/\bplaneswalker\b/.test(typeLineOf(target))) return max;
+  const controller = String(target.controller || '').trim();
+  if (!controller) return max;
+  for (const perm of battlefield) {
+    if (!perm || perm.phasedOut === true || perm.faceDown === true) continue;
+    if (String(perm.controller || '').trim() !== controller) continue;
+    const text = capSourceOracleText(perm);
+    for (const re of GRANTED_PLANESWALKER_CAP_RES) {
+      const m = text.match(re);
+      const cap = m ? readCapCount(m[1] || '') : null;
+      if (!cap || cap <= 0) continue;
+      const name = String(perm?.card?.name || perm?.name || 'an effect');
+      if (max === null || cap < max) {
+        max = cap;
+        sources.length = 0;
+        sources.push(name);
+      } else if (cap === max && !sources.includes(name)) {
+        sources.push(name);
+      }
+    }
+  }
+  return max;
+}
 /**
  * Lowest global "no more than N creatures can attack each combat" cap
  * (Silent Arbiter / Dueling Grounds). Null max means no cap.

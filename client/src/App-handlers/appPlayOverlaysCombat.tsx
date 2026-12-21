@@ -353,6 +353,7 @@ export function renderAppPlayOverlaysCombat(p: Record<string, any>) {
         battlefield={(safeView?.battlefield || []) as BattlefieldPermanent[]}
         players={(safeView?.players || []) as PlayerRef[]}
         zones={(safeView as any)?.zones}
+        attackLimitState={safeView as any}
         defenders={combatMode === 'attackers' && combatModalReadOnly ? combatModalAttackersDefenders : defenders}
         initialAttackTargets={
           combatMode === 'attackers' && combatModalReadOnly
@@ -403,6 +404,7 @@ export function renderAppPlayOverlaysCombat(p: Record<string, any>) {
           allCreatures={expandGroupedTokensForDisplay((safeView.battlefield || []) as BattlefieldPermanent[])}
           currentAttackers={attackingCreatures as BattlefieldPermanent[]}
           defenders={combatModalAttackersDefenders as any}
+          attackLimitState={safeView as any}
           players={(safeView.players || []) as any}
           currentPlayerId={you}
           onConfirm={handleDeclareControlledCombat}

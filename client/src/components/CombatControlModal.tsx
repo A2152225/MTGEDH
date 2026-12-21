@@ -20,6 +20,14 @@ import { canBlockAttacker } from '../utils/combatBlocking';
 import { getBlockerCapacity } from '../utils/blockerCapacity';
 import { getCombinedPermanentText } from '../utils/permanentText';
 import { playerIsLegalAttackTarget } from '../../../rules-engine/src/playerInGameStatus';
+import {
+  buildCombatControlAttackLimits,
+  toggleControlledAttacker,
+  retargetControlledAttacker,
+  controlledAttackerUnavailableReason,
+  seedControlledAttackers,
+} from './CombatControlModal-handlers/combatControlAttackLimits';
+import { CombatAttackLimitsBanner, AttackLimitInlineNote } from './CombatSelectionModal-handlers/combatAttackLimitsBanner';
 
 export interface CombatControlModalProps {
   open: boolean;
@@ -35,6 +43,10 @@ export interface CombatControlModalProps {
   players: PlayerRef[];
   /** Current player ID (the one making decisions) */
   currentPlayerId: PlayerID;
+  /** Game view (turnPlayer, turnNumber, combatPhasesThisTurn) for attacker caps / ban expiry. */
+  attackLimitState?: any;
+  /** Optional starting attacker targets (creatureId -> defender id). */
+  initialSelectedAttackers?: Record<string, string>;
   onConfirm: (selections: CombatControlDeclarations) => void;
   onCancel?: () => void;
 }
@@ -198,6 +210,8 @@ export function CombatControlModal({
   defenders: defendersProp = [],
   players,
   currentPlayerId,
+  attackLimitState,
+  initialSelectedAttackers,
   onConfirm,
   onCancel,
 }: CombatControlModalProps) {
@@ -206,14 +220,17 @@ export function CombatControlModal({
     [defendersProp],
   );
   // Attackers: map creature ID to target player ID
-  const [selectedAttackers, setSelectedAttackers] = useState<Map<string, PlayerID>>(new Map());
+  const defenderIdKey = defenders.map((d) => String(d.id)).join('|');
+  const [selectedAttackers, setSelectedAttackers] = useState<Map<string, PlayerID>>(
+    () => seedControlledAttackers(initialSelectedAttackers, defenderIdKey ? defenderIdKey.split('|') : []),
+  );
   // Blockers: map blocker ID to attacker IDs
   const [selectedBlockers, setSelectedBlockers] = useState<Map<string, Set<string>>>(new Map());
   
   // Reset when modal opens
   useEffect(() => {
     if (open) {
-      setSelectedAttackers(new Map());
+      setSelectedAttackers(seedControlledAttackers(initialSelectedAttackers, defenderIdKey ? defenderIdKey.split('|') : []));
       setSelectedBlockers(new Map());
     }
   }, [open, mode]);
@@ -272,20 +289,26 @@ export function CombatControlModal({
     return blockers;
   }, [mode, allCreatures, currentAttackers, players]);
   
+  // AM-40: attacker caps, cantAttackPlayers bans and deterrent warnings (attacker mode only).
+  const attackLimits = useMemo(
+    () => buildCombatControlAttackLimits({
+      battlefield: allCreatures,
+      defenders,
+      players,
+      state: attackLimitState,
+      selected: selectedAttackers,
+      active: mode === 'attackers',
+    }),
+    [allCreatures, defenders, players, attackLimitState, selectedAttackers, mode],
+  );
+  const attackLimitViolations = mode === 'attackers' ? attackLimits.violations : [];
+
   const handleToggleAttacker = useCallback((creatureId: string, targetId?: PlayerID) => {
     setSelectedAttackers(prev => {
-      const next = new Map(prev);
-      if (next.has(creatureId) && !targetId) {
-        next.delete(creatureId);
-      } else {
-        const target = targetId || defenders[0]?.id;
-        if (target) {
-          next.set(creatureId, target);
-        }
-      }
-      return next;
+      if (targetId) return retargetControlledAttacker(attackLimits, prev, creatureId, targetId);
+      return toggleControlledAttacker(attackLimits, prev, creatureId);
     });
-  }, [defenders]);
+  }, [attackLimits]);
   
   const handleSetBlocker = useCallback((blockerId: string, attackerId: string | null) => {
     setSelectedBlockers(prev => {
@@ -308,6 +331,7 @@ export function CombatControlModal({
   }, [allCreatures]);
   
   const handleConfirm = useCallback(() => {
+    if (mode === 'attackers' && attackLimitViolations.length > 0) return;
     if (mode === 'attackers') {
       const attackerDeclarations: AttackerControlDeclaration[] = [];
       selectedAttackers.forEach((targetPlayerId, creatureId) => {
@@ -323,7 +347,7 @@ export function CombatControlModal({
       });
       onConfirm({ blockers: blockerDeclarations });
     }
-  }, [mode, selectedAttackers, selectedBlockers, onConfirm]);
+  }, [mode, selectedAttackers, selectedBlockers, onConfirm, attackLimitViolations]);
   
   if (!open) return null;
   
@@ -399,6 +423,8 @@ export function CombatControlModal({
             }}>
               ⚔️ Select creatures to attack. Click a creature to toggle it, then choose a target.
             </div>
+
+            <CombatAttackLimitsBanner evaluation={attackLimits.evaluation} />
             
             {/* Show creatures by controller */}
             {Array.from(creaturesByController.entries()).map(([controllerId, creatures]) => {
@@ -425,6 +451,11 @@ export function CombatControlModal({
                       const isSelected = selectedAttackers.has(creature.id);
                       const targetId = selectedAttackers.get(creature.id);
                       const canSelect = creature.canAttack;
+                      const limitReason = canSelect
+                        ? controlledAttackerUnavailableReason(attackLimits, selectedAttackers, creature.id)
+                        : null;
+                      const canPick = canSelect && !limitReason;
+                      const defaultTarget = isSelected ? undefined : attackLimits.defaultTargetFor(creature.id, selectedAttackers);
                       
                       return (
                         <div
@@ -435,19 +466,21 @@ export function CombatControlModal({
                             borderRadius: 8,
                             border: isSelected 
                               ? '2px solid #ef4444' 
-                              : canSelect 
+                              : canPick 
                                 ? '2px solid #444' 
                                 : '2px solid #333',
                             background: isSelected 
                               ? 'rgba(239,68,68,0.2)' 
-                              : canSelect 
+                              : canPick 
                                 ? 'rgba(0,0,0,0.3)' 
                                 : 'rgba(60,60,60,0.3)',
-                            cursor: canSelect ? 'pointer' : 'not-allowed',
-                            opacity: canSelect ? 1 : 0.6,
+                            cursor: canPick || isSelected ? 'pointer' : 'not-allowed',
+                            opacity: canPick ? 1 : 0.6,
                             transition: 'all 0.15s ease',
                           }}
-                          onClick={() => canSelect && handleToggleAttacker(creature.id)}
+                          data-default-target={defaultTarget || undefined}
+                          title={limitReason || undefined}
+                          onClick={() => (canPick || isSelected) && handleToggleAttacker(creature.id)}
                         >
                           {creature.imageUrl ? (
                             <img
@@ -457,7 +490,7 @@ export function CombatControlModal({
                                 width: '100%',
                                 borderRadius: 4,
                                 marginBottom: 4,
-                                filter: canSelect ? 'none' : 'grayscale(0.5)',
+                                filter: canPick ? 'none' : 'grayscale(0.5)',
                               }}
                             />
                           ) : (
@@ -498,6 +531,7 @@ export function CombatControlModal({
                                 {creature.attackReason}
                               </div>
                             )}
+                            <AttackLimitInlineNote reason={limitReason} />
                           </div>
                           
                           {/* Target selector for selected attackers */}
@@ -520,9 +554,15 @@ export function CombatControlModal({
                                 color: '#fff',
                               }}
                             >
-                              {defenders.map(d => (
-                                <option key={d.id} value={d.id}>
-                                  → {d.name}
+                              {attackLimits.targetOptions(creature.id).map(o => (
+                                <option
+                                  key={o.id}
+                                  value={o.id}
+                                  disabled={Boolean(o.reason)}
+                                  title={o.reason || undefined}
+                                  style={o.reason ? { color: '#6b7280', background: '#1a1a1a' } : undefined}
+                                >
+                                  → {o.name}{o.reason ? ' — ⛔ ' + o.reason : ''}
                                 </option>
                               ))}
                             </select>
@@ -815,13 +855,16 @@ export function CombatControlModal({
           )}
           <button
             onClick={handleConfirm}
+            disabled={attackLimitViolations.length > 0}
+            title={attackLimitViolations.length > 0 ? attackLimitViolations.join(' ') : undefined}
             style={{
               padding: '10px 24px',
               borderRadius: 8,
               border: 'none',
               backgroundColor: '#f59e0b',
               color: '#000',
-              cursor: 'pointer',
+              cursor: attackLimitViolations.length > 0 ? 'not-allowed' : 'pointer',
+              opacity: attackLimitViolations.length > 0 ? 0.5 : 1,
               fontSize: 14,
               fontWeight: 600,
             }}

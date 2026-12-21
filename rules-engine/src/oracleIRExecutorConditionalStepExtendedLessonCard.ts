@@ -4,6 +4,7 @@
 // Public entry symbol: tryEvaluateExtendedLessonCardClause.
 
 import type { ExtendedConditionalParams } from './oracleIRExecutorConditionalStepExtendedTypes';
+import { evaluateOpponentHadHighestRollResult } from './oracleIRExecutorEachPlayerDieRollAndHighestResult';
 import {
   antecedentApplied,
   cardsShareCardType,
@@ -366,9 +367,9 @@ export function tryEvaluateExtendedLessonCardClause(params: ExtendedConditionalP
   }
 
   if (normalizedRaw === 'one or more opponents had the highest result') {
-    return typeof (ctx as any).opponentHadHighestRollResult === 'boolean'
-      ? (ctx as any).opponentHadHighestRollResult
-      : true;
+    if (typeof (ctx as any).opponentHadHighestRollResult === 'boolean') return (ctx as any).opponentHadHighestRollResult;
+    const fromRolls = evaluateOpponentHadHighestRollResult(nextState, controllerId);
+    return fromRolls === undefined ? true : fromRolls;
   }
 
   if (

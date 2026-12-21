@@ -221,7 +221,10 @@ function resolveExileCounts(
     if (amount?.kind === 'reference_amount') {
       const rawAmount = String(amount.raw || '').trim();
       const qtyController = String(ctx.controllerId || playerId);
-      const fromReference = resolveOracleQuantity(state, qtyController as PlayerID, amount, ctx, { runtime: options?.runtime });
+      // "until you exile a ..." amounts are counted from the library, never from the stored reference amount.
+      const fromReference = /^until\b/i.test(rawAmount)
+        ? null
+        : resolveOracleQuantity(state, qtyController as PlayerID, amount, ctx, { runtime: options?.runtime });
       if (fromReference !== null) {
         exileCountByPlayer.set(playerId, Math.max(0, fromReference));
         continue;

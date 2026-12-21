@@ -20,6 +20,14 @@ import {
 } from '../utils/combatGoad';
 import { canCreatureAttackNow } from '../utils/creatureUtils';
 import { formatSelectedAttackersTax } from '../utils/combatAttackTax';
+import {
+  addAttackersWithinLimits,
+  attackAssignmentBlockReason,
+  buildAttackLimitContext,
+  evaluateAttackSelection,
+  pickDefaultAttackTarget,
+} from '../utils/combatAttackLimits';
+import { CombatAttackLimitsBanner } from './CombatSelectionModal-handlers/combatAttackLimitsBanner';
 import { playerIsLegalAttackTarget } from '../../../rules-engine/src/playerInGameStatus';
 import { getCreatureInfo } from './CombatSelectionModal-handlers/combatSelectionModalCreatureInfo';
 import { groupCreatures } from './CombatSelectionModal-handlers/combatSelectionModalGroupCreatures';
@@ -71,6 +79,7 @@ export function CombatSelectionModal({
   readOnly = false,
   isYourTurn = true,
   zones,
+  attackLimitState,
 }: CombatSelectionModalProps) {
   // For attackers: selected creatures and their targets
   const [selectedAttackers, setSelectedAttackers] = useState<Map<string, string | undefined>>(new Map());
@@ -107,7 +116,9 @@ export function CombatSelectionModal({
       for (const creature of availableCreatures) {
         if (creature.tapped || !permanentMustAttackIfAble(creature)) continue;
         if (!canCreatureAttackNow(creature, battlefield)) continue;
-        nextAttackers.set(creature.id, preferredForcedAttackTarget(creature, defenderIdList));
+        const preferred = preferredForcedAttackTarget(creature, defenderIdList);
+        const forcedCtx = buildAttackLimitContext({ battlefield, defenders, players, attackingPlayerId: String(creature.controller || ''), state: attackLimitState });
+        nextAttackers.set(creature.id, pickDefaultAttackTarget(forcedCtx, nextAttackers, creature.id, [preferred]) || preferred);
       }
     }
     setSelectedAttackers(nextAttackers);
@@ -183,6 +194,20 @@ export function CombatSelectionModal({
     [defenders],
   );
 
+  // AM-37: attacker caps (Crawlspace, Mirri, Silent Arbiter, Eternal Wanderer), per-player bans
+  // (cantAttackPlayers) and multi-attacker deterrent warnings, mirrored from the server.
+  const attackLimitCtx = useMemo(
+    () => buildAttackLimitContext({
+      battlefield: battlefield.length > 0 ? battlefield : availableCreatures,
+      defenders,
+      players,
+      attackingPlayerId: String((availableCreatures[0] as any)?.controller || ''),
+      state: attackLimitState,
+    }),
+    [battlefield, availableCreatures, defenders, players, attackLimitState],
+  );
+  const attackLimitsActive = mode === 'attackers';
+
   // Goaded / must-attack creatures cannot be left out of the declaration (Rule 701.15b).
   React.useEffect(() => {
     if (!open || !isInteractive || mode !== 'attackers') return;
@@ -192,12 +217,13 @@ export function CombatSelectionModal({
       let changed = false;
       for (const creature of availableForAttack) {
         if (!forcedAttackerIds.has(creature.id) || next.has(creature.id)) continue;
-        next.set(creature.id, preferredForcedAttackTarget(creature, defenderIds));
+        const preferred = preferredForcedAttackTarget(creature, defenderIds);
+        next.set(creature.id, pickDefaultAttackTarget(attackLimitCtx, next, creature.id, [preferred]) || preferred);
         changed = true;
       }
       return changed ? next : prev;
     });
-  }, [open, isInteractive, mode, availableForAttack, forcedAttackerIds, defenderIds]);
+  }, [open, isInteractive, mode, availableForAttack, forcedAttackerIds, defenderIds, attackLimitCtx]);
 
   const defenderNameById = useMemo(() => {
     const lookup = new Map<string, string>();
@@ -271,12 +297,7 @@ export function CombatSelectionModal({
     if (!isInteractive) return;
     setSelectedAttackers(prev => {
       const next = new Map(prev);
-      for (const creature of availableForAttack) {
-        if (!next.has(creature.id)) {
-          next.set(creature.id, targetId);
-        }
-      }
-      return next;
+      return addAttackersWithinLimits(attackLimitCtx, next, availableForAttack.map((c) => c.id), targetId);
     });
   };
   
@@ -288,13 +309,7 @@ export function CombatSelectionModal({
     const unselected = availableForAttack.filter(c => !selectedAttackers.has(c.id));
     const toSelect = unselected.slice(0, count);
     
-    setSelectedAttackers(prev => {
-      const next = new Map(prev);
-      for (const creature of toSelect) {
-        next.set(creature.id, targetId);
-      }
-      return next;
-    });
+    setSelectedAttackers(prev => addAttackersWithinLimits(attackLimitCtx, prev, toSelect.map((c) => c.id), targetId));
     
     setBulkAttackCount(0); // Reset the bulk count
   };
@@ -315,9 +330,7 @@ export function CombatSelectionModal({
         }
       } else {
         // Select all in group
-        for (const c of group.creatures) {
-          next.set(c.id, targetId);
-        }
+        return addAttackersWithinLimits(attackLimitCtx, next, group.creatures.map((c) => c.id), targetId);
       }
       return next;
     });
@@ -329,9 +342,7 @@ export function CombatSelectionModal({
       const next = new Map(prev);
       if (delta > 0) {
         const unselected = group.creatures.filter(c => !next.has(c.id));
-        for (const creature of unselected.slice(0, delta)) {
-          next.set(creature.id, targetId);
-        }
+        return addAttackersWithinLimits(attackLimitCtx, next, unselected.slice(0, delta).map((c) => c.id), targetId);
       } else {
         const selected = group.creatures.filter(c => next.has(c.id) && !forcedAttackerIds.has(c.id));
         for (const creature of selected.slice(0, -delta)) {
@@ -348,7 +359,8 @@ export function CombatSelectionModal({
     const next = new Map<string, string | undefined>();
     for (const creature of availableForAttack) {
       if (!forcedAttackerIds.has(creature.id)) continue;
-      next.set(creature.id, preferredForcedAttackTarget(creature, defenderIds));
+      const preferred = preferredForcedAttackTarget(creature, defenderIds);
+      next.set(creature.id, pickDefaultAttackTarget(attackLimitCtx, next, creature.id, [preferred]) || preferred);
     }
     setSelectedAttackers(next);
   };
@@ -465,7 +477,11 @@ export function CombatSelectionModal({
         next.delete(creatureId);
       } else {
         const creature = availableForAttack.find((perm) => perm.id === creatureId);
-        next.set(creatureId, preferredForcedAttackTarget(creature, defenderIds) || defenders[0]?.id);
+        const preferred = preferredForcedAttackTarget(creature, defenderIds) || defenders[0]?.id;
+        const target = pickDefaultAttackTarget(attackLimitCtx, next, creatureId, [preferred]);
+        // AM-37: every defender is capped or banned for this creature; leave it unselected.
+        if (!target && defenders.length > 0) return prev;
+        next.set(creatureId, target || preferred);
       }
       return next;
     });
@@ -475,6 +491,7 @@ export function CombatSelectionModal({
     if (!isInteractive) return;
     setSelectedAttackers(prev => {
       const next = new Map(prev);
+      if (attackAssignmentBlockReason(attackLimitCtx, prev, creatureId, targetId)) return prev;
       next.set(creatureId, targetId);
       return next;
     });
@@ -514,8 +531,12 @@ export function CombatSelectionModal({
     });
   };
 
+  const attackLimitEvaluation = attackLimitsActive ? evaluateAttackSelection(attackLimitCtx, selectedAttackers) : null;
+  const attackLimitViolations = isInteractive && attackLimitEvaluation ? attackLimitEvaluation.violations : [];
+
   const handleConfirm = () => {
     if (!isInteractive) return; // Don't allow if read-only
+    if (mode === 'attackers' && attackLimitViolations.length > 0) return;
     
     // Menace violations are already displayed in the UI banner - just prevent confirmation
     if (menaceViolations.size > 0) {
@@ -703,6 +724,8 @@ export function CombatSelectionModal({
                     {errorMessage}
                   </div>
                 )}
+        {attackLimitsActive && <CombatAttackLimitsBanner evaluation={attackLimitEvaluation} />}
+
         {mode === 'attackers' && isInteractive && forcedAttackerIds.size > 0 && (
           <div style={{
             padding: '8px 12px',
@@ -744,6 +767,7 @@ export function CombatSelectionModal({
           battlefieldForBlocking={battlefieldForBlocking}
           playerNameById={playerNameById}
           players={players}
+          attackLimitCtx={attackLimitsActive ? attackLimitCtx : undefined}
         />
 
         <CombatBlockerSelectionPanel
@@ -803,8 +827,10 @@ export function CombatSelectionModal({
               disabled={
                 !isInteractive ||
                 (mode === 'attackers' && selectedAttackers.size === 0) ||
-                (mode === 'blockers' && menaceViolations.size > 0)
+                (mode === 'blockers' && menaceViolations.size > 0) ||
+                attackLimitViolations.length > 0
               }
+              title={attackLimitViolations.length > 0 ? attackLimitViolations.join(' ') : undefined}
               style={{
                 padding: '10px 20px',
                 borderRadius: 8,
@@ -813,13 +839,15 @@ export function CombatSelectionModal({
                 color: '#fff',
                 cursor: (!isInteractive ||
                   (mode === 'attackers' && selectedAttackers.size === 0) ||
-                  (mode === 'blockers' && menaceViolations.size > 0)) ? 'not-allowed' : 'pointer',
+                  (mode === 'blockers' && menaceViolations.size > 0) ||
+                  attackLimitViolations.length > 0) ? 'not-allowed' : 'pointer',
                 fontSize: 14,
                 fontWeight: 600,
                 opacity: (
                   !isInteractive ||
-                  (mode === 'attackers' && selectedAttackers.size === 0) ||
-                  (mode === 'blockers' && menaceViolations.size > 0)
+                (mode === 'attackers' && selectedAttackers.size === 0) ||
+                (mode === 'blockers' && menaceViolations.size > 0) ||
+                attackLimitViolations.length > 0
                 ) ? 0.5 : 1,
               }}
             >

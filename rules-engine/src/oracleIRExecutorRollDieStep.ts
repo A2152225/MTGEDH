@@ -9,6 +9,7 @@ import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type { MainLoopSkipOptions } from './oracleIRExecutorMainLoopStepTypes';
+import { applyEachPlayerRollDieStep } from './oracleIRExecutorEachPlayerDieRollAndHighestResult';
 
 export type ApplyRollDieOracleStepResult = {
   readonly state: GameState;
@@ -75,6 +76,8 @@ export function applyRollDieOracleStep(
   controllerId: PlayerID | undefined,
   ctx: OracleIRExecutionContext,
 ): ApplyRollDieOracleStepResult {
+  const eachPlayerRoll = applyEachPlayerRollDieStep(state, step, controllerId, ctx);
+  if (eachPlayerRoll) return eachPlayerRoll;
   const players = step.who.kind === 'you' && controllerId ? [controllerId] : [];
   if (players.length !== 1) {
     return {

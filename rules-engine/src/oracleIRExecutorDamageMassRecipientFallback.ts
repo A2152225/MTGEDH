@@ -36,6 +36,26 @@ type Recipients = { readonly playerIds: string[]; readonly permanentIds: string[
 const BLOCK_OR_ANTECEDENT_RE =
   /^(?:each creature (?:it|this creature|~) blocked this combat|each creature blocking (?:it|this creature)|(?:each of )?those creatures)$/;
 
+/**
+ * Permanents sacrificed by the preceding sacrifice step: the runtime list when present, otherwise the
+ * sacrifice snapshots in the step ledger (live trigger execution keeps them only there).
+ */
+function sacrificedPermanentsThisWay(ctx: OracleIRExecutionContext): any[] {
+  const runtime = Array.isArray((ctx as any).lastSacrificedPermanents) ? ((ctx as any).lastSacrificedPermanents as any[]) : [];
+  if (runtime.length > 0) return runtime;
+  const ledger = (ctx as any).stepLedger;
+  const kinds = (ctx as any).appliedStepKinds;
+  if (!(ledger instanceof Map) || !(kinds instanceof Map)) return [];
+  const before = Number((ctx as any).currentStepIndex);
+  const limit = Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER;
+  for (let index = limit - 1; index >= 0; index -= 1) {
+    if (String(kinds.get(index) || '') !== 'sacrifice') continue;
+    const snaps = ledger.get(index);
+    return Array.isArray(snaps) ? snaps : [];
+  }
+  return [];
+}
+
 function playerIdSet(state: GameState): Set<string> {
   return new Set(((state.players || []) as any[]).map((player) => String(player?.id || '').trim()).filter(Boolean));
 }
@@ -82,6 +102,18 @@ function resolveRecipientPart(
   }
   if (/^each (?:opponent|player) who (?!didn't|did not).+ this way$/.test(text)) {
     const pool = text.startsWith('each opponent') ? opponentIds : [...playerIdSet(state)];
+    // "each player who sacrificed a Plains this way" (Desolation): when no explicit playersWhoDidThisWay binding
+    // exists, the players are the controllers of the permanents of that subtype the preceding sacrifice removed.
+    const sacrificedSubtype = text.match(/^each (?:opponent|player) who sacrificed an? ([a-z'-]+) this way$/);
+    const sacrificed = sacrificedPermanentsThisWay(ctx);
+    if (whoDid.length === 0 && sacrificedSubtype && sacrificed.length > 0) {
+      const subtype = String(sacrificedSubtype[1] || '').toLowerCase();
+      const controllers = sacrificed
+        .filter((perm) => new RegExp('\\b' + subtype + '\\b').test(String(perm?.typeLine || perm?.type_line || perm?.card?.type_line || '').toLowerCase()))
+        .map((perm) => String(perm?.controller || perm?.controllerId || perm?.owner || '').trim())
+        .filter(Boolean);
+      return { playerIds: pool.filter((id) => controllers.includes(id)), permanentIds: [] };
+    }
     return { playerIds: pool.filter((id) => whoDid.includes(id)), permanentIds: [] };
   }
 

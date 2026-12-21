@@ -26,6 +26,7 @@ import {
   resolveRevealUntilReferenceAmountForPlayer,
 } from './oracleIRExecutorPlayerUtils';
 import { resolveThatManyRevealAmountForPlayer } from './oracleIRExecutorRevealThatManyAmount';
+import { tryApplyRevealUntilByControllersOfDestroyedThisWay } from './oracleIRExecutorRevealUntilByControllersOfDestroyedThisWay';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import { usedOracleIrServerBridge } from './oracleIRStepLedgerRuntime';
 
@@ -311,6 +312,8 @@ export function applyRevealTopStep(
   ctx: OracleIRExecutionContext,
   lastMovedCountByPlayer?: Readonly<Record<string, number>>,
 ): PlayerStepHandlerResult {
+  const destroyedControllersReveal = tryApplyRevealUntilByControllersOfDestroyedThisWay(state, step, ctx);
+  if (destroyedControllersReveal) return destroyedControllersReveal as PlayerStepHandlerResult;
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
     return {

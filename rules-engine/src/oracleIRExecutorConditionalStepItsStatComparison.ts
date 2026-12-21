@@ -15,6 +15,7 @@ import {
 } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureStepUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
+import { getColorsOfManaSpent } from './oracleIRExecutorManaUtils';
 import { countBasicLandTypesAmongLandsYouControl } from './oracleIRExecutorModifyPtStepHandlers-handlers/oracleIRExecutorModifyPtScalerCountHelpers';
 
 function countYourHandCards(state: any, controllerId: string): number {
@@ -77,7 +78,16 @@ function resolveAmount(
   // Converge (Exert Influence): distinct colors of mana spent to cast the resolving spell.
   if (/^the number of colors of mana spent to cast (?:this|that) spell$/.test(text)) {
     const spent = (params.ctx as any)?.sourceManaColorsSpent ?? (params.ctx as any)?.manaColorsSpent;
-    return Array.isArray(spent) ? new Set(spent.map((c: unknown) => String(c || '').toLowerCase()).filter(Boolean)).size : null;
+    if (Array.isArray(spent)) return new Set(spent.map((c: unknown) => String(c || '').toLowerCase()).filter(Boolean)).size;
+    // The audit/execution context often carries only the resolving source; read its recorded mana spent.
+    const sourceId = String((params.ctx as any)?.sourceId || '').trim();
+    const sourceName = String((params.ctx as any)?.sourceName || '').trim().toLowerCase();
+    const bf: any[] = Array.isArray((params.nextState as any)?.battlefield) ? (params.nextState as any).battlefield : [];
+    const source = (sourceId ? bf.find((p: any) => String(p?.id || '') === sourceId) : undefined)
+      ?? (sourceName ? bf.find((p: any) => String(p?.card?.name || p?.name || '').trim().toLowerCase() === sourceName
+        && String(p?.controller || p?.owner || '') === String(params.controllerId || '')) : undefined);
+    const fromSource = getColorsOfManaSpent(source);
+    return typeof fromSource === 'number' ? fromSource : null;
   }
   if (/^the number of cards in your hand$/.test(text)) {
     return countYourHandCards(params.nextState, String(params.controllerId || ''));

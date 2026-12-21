@@ -14,10 +14,33 @@ import { bindAuditHandExileChoices } from './executorCoverageAuditHandExileChoic
 
 type AuditCtx = ReturnType<typeof buildOracleIRExecutionContext>;
 
+function nestedStepRawTexts(steps: readonly OracleEffectStep[]): string[] {
+  const out: string[] = [];
+  for (const step of steps || []) {
+    for (const key of ['steps', 'elseSteps', 'modes']) {
+      const children = (step as any)?.[key];
+      if (!Array.isArray(children)) continue;
+      for (const child of children) {
+        const nested = key === 'modes' ? (child as any)?.steps : null;
+        if (Array.isArray(nested)) {
+          out.push(...nested.map((s: any) => String(s?.raw || '')));
+          out.push(...nestedStepRawTexts(nested));
+        }
+        if (key !== 'modes') {
+          out.push(String((child as any)?.raw || ''));
+          out.push(...nestedStepRawTexts([child]));
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function oracleBlob(steps: readonly OracleEffectStep[], oracleText?: string): string {
   return [
     String(oracleText || ''),
     ...steps.map((step) => String((step as any)?.raw || '')),
+    ...nestedStepRawTexts(steps),
     ...steps.map((step) => String((step as any)?.target?.text || '')),
     ...steps.map((step) => String((step as any)?.what?.text || '')),
     ...steps.map((step) => String((step as any)?.amount?.raw || '')),

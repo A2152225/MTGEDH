@@ -24,6 +24,12 @@ export function resolveSubtypeOrCompoundBattlefieldPermanents(
   if (!text) return null;
 
   if (/^each of those\b/i.test(text)) return null;
+  // "all creatures and Spacecraft" (Beyond the Quiet): every creature plus every permanent with the subtype.
+  const creaturesAndSubtype = text.match(/^all creatures and ([a-z][a-z-]+?)s?$/i);
+  if (creaturesAndSubtype && !/^(?:planeswalker|land|artifact|enchantment|battle|permanent|creature)s?$/i.test(String(creaturesAndSubtype[1]))) {
+    const subtype = String(creaturesAndSubtype[1] || '').trim();
+    return battlefield.filter(perm => permanentMatchesType(perm, 'creature') || typeLineHasSubtype(perm, subtype));
+  }
 
   const controllerId = String(ctx.controllerId || '').trim();
   const controllerMatches = (permanent: BattlefieldPermanent, controllerFilter: 'any' | 'you' | 'opponents'): boolean => {

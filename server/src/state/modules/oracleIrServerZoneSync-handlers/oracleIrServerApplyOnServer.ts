@@ -170,6 +170,7 @@ import {
 import { queueSacrificeChoicePromptsFromOracleIRResult } from './oracleIrServerApplyDeps.js';
 import { queueHandCardToLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerHandCardToLibraryPrompts.js';
 import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrServerHandCardToExilePrompts.js';
+import { queueExileFromHandDifferencePromptsFromOracleIRResult } from './oracleIrServerExileFromHandDifferencePrompts.js';
 import { queueImpulseExileTargetPlayerPromptsFromOracleIRResult } from './oracleIrServerImpulseTargetPlayerPrompts.js';
 
 export function applyOracleIRStepsOnServer(
@@ -597,6 +598,12 @@ export function applyOracleIRStepsOnServer(
     irCtx,
   });
   queueHandCardToExileChoicePromptsFromOracleIRResult(ctx, state, result, {
+    controller,
+    sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
+    sourceId: String(irCtx.sourceId || '').trim() || undefined,
+    irCtx,
+  });
+  queueExileFromHandDifferencePromptsFromOracleIRResult(ctx, state, result, {
     controller,
     sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
     sourceId: String(irCtx.sourceId || '').trim() || undefined,

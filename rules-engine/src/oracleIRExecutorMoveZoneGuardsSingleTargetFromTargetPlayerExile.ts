@@ -215,7 +215,13 @@ export function tryApplyMoveZoneGuardsFromSingleTargetFromTargetPlayerExile(args
         : '');
     // A copied spell keeps the original target. If that card is not in this controller's
     // graveyard, the resolver must not ask again or take a different card.
-    if (declaredTargetIds.length > 0 && targetObjectId && !declaredTargetIds.includes(targetObjectId)) {
+    // targetPermanentId (the bound id) names a battlefield permanent by default; that is not a declared
+    // graveyard target. When it is on the battlefield and no chosen id names the resolved graveyard card,
+    // the chosen ids are unrelated bindings, so keep the resolved legal graveyard card (Vesperlark).
+    const boundIsBattlefieldPermanent = Boolean(boundTargetObjectId) && ((nextState.battlefield || []) as any[])
+      .some((perm: any) => String(perm?.id || '').trim() === String(boundTargetObjectId || '').trim());
+    const chosenNamesResolved = getChosenObjectIds(ctx).includes(String(targetObjectId || '').trim());
+    if (declaredTargetIds.length > 0 && targetObjectId && !declaredTargetIds.includes(targetObjectId) && !(boundIsBattlefieldPermanent && !chosenNamesResolved)) {
       targetObjectId = '';
     }
     const libraryPlacement = getLibraryPlacement(step);

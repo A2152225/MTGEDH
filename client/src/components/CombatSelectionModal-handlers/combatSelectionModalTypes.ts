@@ -42,6 +42,8 @@ export interface CombatSelectionModalProps {
   readOnly?: boolean;
   /** Per-player zones from the game view (graveyard-gated attackers such as Deep-Sea Terror). */
   zones?: Record<string, any>;
+  /** Game view fields used for "this combat" attack-ban expiry (turnNumber / turn, combatPhasesThisTurn). */
+  attackLimitState?: { turnNumber?: number; turn?: number; combatPhasesThisTurn?: Record<string, number> } | null;
   /** Whether it's the current player's turn (for attackers mode) */
   isYourTurn?: boolean;
 }

@@ -21,6 +21,7 @@ import { resolveCreatureTargetIds } from './oracleIRExecutorCreatureStepUtils';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerExileUntilAmount';
 import { readPlayerZoneCards, writePlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
+import { tryApplyAm34CanaryAddCounterSelectors } from './oracleIRExecutorAddCounterThoseExiledSuspendOrCompoundGainLife';
 
 export function normalizeWhereQualifiedTarget(
   target: { readonly kind: string; readonly text?: string; readonly raw?: string } | undefined
@@ -457,6 +458,8 @@ export function tryApplyDistributeCountersAmong(
 ): BattlefieldStepHandlerResult | null {
   const manaValueCounters = tryApplyTimeCountersEqualToItsManaValue(state, step, ctx, runtime);
   if (manaValueCounters) return manaValueCounters;
+  const am34Canary = tryApplyAm34CanaryAddCounterSelectors(state, step, ctx, runtime);
+  if (am34Canary) return am34Canary;
 
   const raw = String(step.raw || '').trim();
   const isDistributeAmong =

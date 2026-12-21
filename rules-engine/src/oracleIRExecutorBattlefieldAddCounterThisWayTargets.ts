@@ -32,9 +32,19 @@ export function resolveAddCounterBecameCreatureThisWayTargets(
     String(ctx.targetCreatureId || '').trim(),
   ].map((id) => String(id || '').trim()).filter(Boolean)));
   const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
-  return battlefield.filter((permanent) => {
+  const byIds = battlefield.filter((permanent) => {
     const id = String(permanent?.id || '').trim();
     if (!id || !ids.includes(id)) return false;
+    const typeLine = String(permanent.card?.type_line || (permanent as { type_line?: string }).type_line || '').toLowerCase();
+    return /\bartifact\b/.test(typeLine) && /\bcreature\b/.test(typeLine);
+  });
+  if (byIds.length > 0) return byIds;
+  const resolutionSource = String(ctx.sourceId || '').trim() || String(ctx.sourceName || '').trim() || 'oracle';
+  const turn = Number((state as any)?.turnNumber ?? (state as any)?.turn ?? 0) || 0;
+  return battlefield.filter((permanent) => {
+    const stamp = String((permanent as any)?.animatedByResolutionSourceId || '').trim();
+    if (!stamp || stamp !== resolutionSource) return false;
+    if ((Number((permanent as any)?.animatedByResolutionTurn) || 0) !== turn) return false;
     const typeLine = String(permanent.card?.type_line || (permanent as { type_line?: string }).type_line || '').toLowerCase();
     return /\bartifact\b/.test(typeLine) && /\bcreature\b/.test(typeLine);
   });

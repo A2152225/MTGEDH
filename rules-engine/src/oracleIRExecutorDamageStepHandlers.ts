@@ -42,6 +42,7 @@ import { isSingleTargetDamagePhrase, tryApplyCompoundOrDividedDamage } from './o
 import { permanentIsExcludedAntecedentCreature } from './oracleIRSelectorExclusionQualifier';
 import { applyPreventDamageStep as applyBasePreventDamageStep } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorPreventDamageStep';
 import { tryApplyPreventDamageExtensions } from './oracleIRExecutorPreventDamageExtensions';
+import { prepareDamageTargetWithTrailingCondition, tryApplyMisparsedDamageGrant } from './oracleIRExecutorDamageMisparsedGrantAndTrailingCondition';
 export type { PreventDamageStepHandlerResult };
 
 type StepApplyResult = {
@@ -637,6 +638,10 @@ export function applyDealDamageStep(
   ctx: OracleIRExecutionContext,
   runtime?: DamageRuntime
 ): DamageStepHandlerResult {
+  const misparsedGrant = tryApplyMisparsedDamageGrant(state, step, ctx);
+  if (misparsedGrant) return misparsedGrant;
+  const trailingCondition = prepareDamageTargetWithTrailingCondition(state, step, ctx);
+  if (trailingCondition) return trailingCondition;
   // "any target that isn't a commander" (Lozhan): the restriction is enforced at target selection.
   const restrictedTargetText = (step.target as any)?.kind === 'raw' ? String((step.target as any).text || '') : '';
   if (/\s+that (?:isn't|is not|isn\u2019t) a commander$/i.test(restrictedTargetText)) {

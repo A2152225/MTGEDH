@@ -22,6 +22,7 @@ import { trySpecialCopyPermanentStep } from './oracleIRExecutorSpecialTargetHand
 import { tryApplyMassExchangeControlStep } from './oracleIRExecutorBattlefieldExchangeMassSteps';
 import { registerExchangeControlEffects } from './controlEffectRegistry';
 import { applyCopyTypeExceptions, readCopyPermanentExceptions, resolveCopyPermanentTargetBinding } from './oracleIRExecutorCopyPermanentTargetBinding';
+import { readCopyExceptionsFromSourceText, resolveCopyPermanentPronounSource } from './oracleIRExecutorCopyPermanentPronounSourceResolver';
 
 const EXCHANGE_PERMANENT_CARD_TYPES = [
   'artifact',
@@ -373,7 +374,18 @@ export function applyCopyPermanentStep(
     };
   }
 
-  const sourceObject = targetBinding?.sourceObject || resolveCopyPermanentSourceObject(step, runtime, state, ctx);
+  let sourceObject = targetBinding?.sourceObject || resolveCopyPermanentSourceObject(step, runtime, state, ctx);
+  if (!sourceObject) {
+    const pronounSource = resolveCopyPermanentPronounSource(step, state, ctx);
+    if (pronounSource?.sourceObject) sourceObject = pronounSource.sourceObject;
+    else if (pronounSource?.missing) {
+      return {
+        applied: false,
+        message: `Copy permanent has nothing to copy (the referenced object is gone): ${step.raw}`,
+        reason: 'impossible_action',
+      };
+    }
+  }
   if (!sourceObject) {
     return {
       applied: false,
@@ -385,7 +397,7 @@ export function applyCopyPermanentStep(
   const sourceCard = ((sourceObject as any)?.card || sourceObject || {}) as any;
   const sourceTypeLine = String(sourceCard?.type_line || (sourceObject as any)?.type_line || '').trim();
   const sourceOracleText = String(sourceCard?.oracle_text || (sourceObject as any)?.oracle_text || '').trim();
-  const rawRetainedAbilityText = String(step.retainAbilityText || '').trim();
+  const rawRetainedAbilityText = String(step.retainAbilityText || '').trim() || readCopyExceptionsFromSourceText(step.source);
   const copiedName = String(sourceCard?.name || (sourceObject as any)?.name || '').trim();
   const copiedPower = readCharacteristicNumber(
     (sourceObject as any)?.basePower,
@@ -409,7 +421,10 @@ export function applyCopyPermanentStep(
         ? [exceptions.keywords.map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(', '), exceptions.abilityText || ''].filter(Boolean).join('\n')
         : rawRetainedAbilityText;
     const copiedTypeLine = applyCopyTypeExceptions(sourceTypeLine, exceptions);
-    const finalName = exceptions?.name || copiedName;
+    // "except its name is this permanent": the copy keeps the copying permanent's own name.
+    const keepsOwnName = Boolean(exceptions) && /\bits name is this (?:permanent|creature)\b/i.test(rawRetainedAbilityText);
+    const ownName = String((perm as any)?.card?.name || (perm as any)?.name || '').trim();
+    const finalName = exceptions?.name || (keepsOwnName && ownName ? ownName : copiedName);
     const finalPower = exceptions?.power ?? copiedPower;
     const finalToughness = exceptions?.toughness ?? copiedToughness;
     const copiedOracleText = [sourceOracleText, retainedAbilityText].filter(Boolean).join('\n').trim();

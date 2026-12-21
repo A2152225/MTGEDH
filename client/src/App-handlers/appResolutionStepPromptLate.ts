@@ -23,6 +23,7 @@ import {
 } from "../utils/identicalTriggerTargetReuse";
 import { socket } from "../socket";
 import { applyCombatDamageAssignmentPrompt } from "../utils/combatDamageAssignment";
+import { normalizeZoneAndPlayerTargetOption } from "../utils/targetSelectionZonePresentation";
 
 export function handleAppResolutionStepPromptLate(
   step: any,
@@ -649,7 +650,7 @@ export function handleAppResolutionStepPromptLate(
           const ownerName = t.ownerName
             || (ownerId ? resolutionPlayerNames[ownerId] : undefined)
             || ownerId;
-          return {
+          const mapped: TargetOption = {
             id: t.id,
             type: (t.type as any)
               || (t.description === 'stack' || t.kind === 'stack' ? 'stack'
@@ -672,6 +673,8 @@ export function handleAppResolutionStepPromptLate(
             card,
             flagbearerRequired: Array.isArray((step as any).requiredFlagbearerIds) && (step as any).requiredFlagbearerIds.includes(t.id) ? true : undefined,
           };
+          // AM-33: exile/graveyard card targets (image, owner, 'card' type) and player targets named by raw id.
+          return normalizeZoneAndPlayerTargetOption(t, mapped, safeView, resolutionPlayerNames);
         };
         const validTargets: TargetOption[] = rawTargets.map(mapTargetOption);
 

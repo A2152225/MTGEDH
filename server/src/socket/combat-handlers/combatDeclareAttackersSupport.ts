@@ -136,6 +136,8 @@ export {
   type PendingAttackTriggerManaPayment,
 } from "./combatAttackTriggerManaPayment.js";
 
+import { isThisCombatAttackRestrictionExpired } from '../../../../rules-engine/src/oracleIRExecutorEachPlayerDieRollAndHighestResult.js';
+
 export function getOwnerAttackRestrictionReason(
   creature: any,
   defendingPlayerId?: string,
@@ -168,6 +170,11 @@ export function getOwnerAttackRestrictionReason(
     if (options?.gameState && hallsOfMistPreventsAttack(options.gameState, String(creature?.id || ''))) {
       return `${String(creature?.card?.name || 'This creature')} can't attack because it attacked during its controller's last turn.`;
     }
+  // cantAttackPlayers[defendingPlayerId]: "can't attack that player" (until that player's next turn, or this combat for Chaos Dragon).
+  const perPlayerEntry = defendingPlayerId ? creature?.cantAttackPlayers?.[String(defendingPlayerId)] : undefined;
+  if (perPlayerEntry && !(options?.gameState && isThisCombatAttackRestrictionExpired(perPlayerEntry, options.gameState, creature?.controller))) {
+    return String(creature?.card?.name || 'This creature') + " can't attack that player right now.";
+  }
   const arboria = arboriaAttackRestrictionReason(creature, defendingPlayerId, (options?.gameState as any) || { battlefield: options?.battlefield });
   if (arboria) return arboria;
   const b105Attack = batch105AttackRestrictionReason(creature, String(defendingPlayerId || ''), (options?.gameState as any) || { battlefield: options?.battlefield });

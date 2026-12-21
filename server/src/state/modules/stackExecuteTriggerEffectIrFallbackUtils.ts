@@ -158,7 +158,7 @@ export function applyOracleIRFallbackForTriggeredEffect(
     || '',
   ).trim();
   const discardedCardId = String((triggerItem as any)?.effectData?.discardedCardId || '').trim();
-  const boundGraveyardCardId = String((triggerItem as any)?.boundGraveyardCardId || '').trim();
+  const boundGraveyardCardId = String((triggerItem as any)?.boundGraveyardCardId || (triggerItem as any)?.effectData?.graveyardCardId || '').trim();
   const untappedPermanentId = String((triggerItem as any)?.effectData?.untappedPermanentId || '').trim();
   const untappedPermanentController = String(
     (triggerItem as any)?.effectData?.untappedPermanentController || '',

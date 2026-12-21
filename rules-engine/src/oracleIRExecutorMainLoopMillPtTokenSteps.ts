@@ -44,6 +44,8 @@ import {
   applySwitchPowerToughnessStep,
 } from './oracleIRExecutorModifyPtStepHandlers';
 import { applyMoveZoneStep } from './oracleIRExecutorMoveZoneStepHandlers';
+import { tryApplySameNameAsThatSpellGraveyardReturn } from './oracleIRExecutorSameNameAsThatSpellGraveyardReturn';
+import { narrowMovedCardsToThatNonlandCard } from './oracleIRExecutorThatNonlandCardCounterTarget';
 import {
   applyAddPlayerCounterStep,
   applyDoublePlayerCountersStep,
@@ -646,7 +648,14 @@ export function tryApplyMainLoopMillPtTokenSteps(
       }
       case 'add_counter': {
         const leftoverCounters = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
-        const result = leftoverCounters ?? applyAddCounterStep(nextState, step, currentCtx, {
+        const counterRuntime = narrowMovedCardsToThatNonlandCard(step, {
+          lastCreatedTokenIds,
+          lastMovedBattlefieldPermanentIds,
+          lastMovedCards,
+          lastDiscardedCards,
+          lastExiledCards,
+        });
+        const result = leftoverCounters ?? applyAddCounterStep(nextState, step, currentCtx, counterRuntime ?? {
           lastCreatedTokenIds,
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
@@ -687,10 +696,11 @@ export function tryApplyMainLoopMillPtTokenSteps(
       }
       case 'move_zone': {
         const battlefieldBeforeMove = nextState.battlefield;
-        const result = applyResolvingSpellSelfMoveFallback(applyAssimilateAfterMoveZone(settleNthFromTopLibraryPlacement(applyMoveZoneStep(nextState, step, currentCtx, {
+        const movedResult = applyResolvingSpellSelfMoveFallback(applyAssimilateAfterMoveZone(settleNthFromTopLibraryPlacement(applyMoveZoneStep(nextState, step, currentCtx, {
           lastMovedCards,
           lastExiledCards,
         }), nextState, step), step, currentCtx), nextState, step, currentCtx);
+        const result = tryApplySameNameAsThatSpellGraveyardReturn(movedResult as any, step, currentCtx, nextState) as typeof movedResult;
         applyHandledStepResult(step, result, (appliedResult) => {
           if (step.to === 'hand' && !(Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0)) {
             // Bounce handlers that only log: the permanents this step returned are the moved cards.

@@ -19,6 +19,7 @@ import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
 import { buildMoveZoneReplayMutations } from './oracleIRReplayMutations';
+import { tryApplyManifestTopCardsOfLibrary } from './oracleIRExecutorManifestTopCardsOfLibrary';
 
 function cardId(card: any): string {
   return String(card?.id || card?.card?.id || '').trim();
@@ -45,6 +46,8 @@ function putCardsOnLibraryTop(
 export function tryApplyMoveZoneGuardsFromLibraryTopPuts(
   args: MoveZoneGuardArgs,
 ): MoveZoneStepHandlerResult | undefined {
+  const manifestTopCards = tryApplyManifestTopCardsOfLibrary(args);
+  if (manifestTopCards) return manifestTopCards;
   const { step, ctx, nextState, whatText } = args;
   const what = String(whatText || '').trim();
   const chosen = getChosenObjectIds(ctx);

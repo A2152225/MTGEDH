@@ -38,7 +38,7 @@ export function resolveTriggerPreselectedObjectIds(triggerItem?: any): readonly 
     triggerItem?.interveningIfSubjectPermanentId,
     ...normalizedTargetIds,
     triggerItem?.effectData?.discardedCardId,
-    triggerItem?.boundGraveyardCardId,
+    triggerItem?.boundGraveyardCardId || triggerItem?.effectData?.graveyardCardId,
     ...(Array.isArray(triggerItem?.chosenObjectIds) ? triggerItem.chosenObjectIds : []),
   ]
     .map((id: unknown) => String(id || '').trim())
