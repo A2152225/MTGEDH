@@ -297,6 +297,44 @@ export function tryApplyExileLookedContextualStep(
     };
   }
 
+  const thatCardWithCounters = target.match(/^that card with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) ([a-z0-9/+\-]+) counters? on it$/i)
+    || raw.match(/^exile that card with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) ([a-z0-9/+\-]+) counters? on it$/i);
+  if (thatCardWithCounters) {
+    const countWords: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const rawCount = String(thatCardWithCounters[1] || '').toLowerCase();
+    const counterCount = countWords[rawCount] ?? Number.parseInt(rawCount, 10);
+    const counterType = String(thatCardWithCounters[2] || '').toLowerCase();
+    const contextual = readContextualCardsFromCtx(ctx);
+    if (contextual.length === 0) {
+      return { applied: true, state, log: ['No contextual card to exile with counters'] };
+    }
+    const ownerId = String(ctx.controllerId || 'p1').trim() as PlayerID;
+    const hitCard = contextual[contextual.length - 1];
+    const hitId = String(hitCard?.id || '').trim();
+    const restCards = contextual.filter((card: any) => String(card?.id || '').trim() !== hitId);
+    const nextCounters = { ...((hitCard as any)?.counters || {}), [counterType]: Math.max(0, Number((hitCard as any)?.counters?.[counterType] || 0)) + (Number.isFinite(counterCount) ? counterCount : 1) };
+    const exiledCard = {
+      ...hitCard,
+      zone: 'exile',
+      counters: nextCounters,
+      ...(counterType === 'time' ? { timeCounters: nextCounters[counterType] } : {}),
+    };
+    const updatedPlayers = (state.players || []).map((entry: any) => {
+      if (String(entry?.id || '').trim() !== ownerId) return entry;
+      const library = Array.isArray(entry?.library) ? [...entry.library] : [];
+      const kept = library.filter((card: any) => String(card?.id || '').trim() !== hitId);
+      const exile = Array.isArray(entry?.exile) ? [...entry.exile] : [];
+      return { ...entry, library: kept, exile: [...exile, exiledCard] };
+    });
+    return {
+      applied: true,
+      state: { ...(state as any), players: updatedPlayers as any } as GameState,
+      log: ['Exiled ' + String(hitCard?.name || 'card') + ' with ' + nextCounters[counterType] + ' ' + counterType + ' counter(s)'],
+      lastExiledCards: [exiledCard],
+      lastMovedCards: restCards,
+    };
+  }
+
   if (target === 'them again' || /^them again$/i.test(target)) {
     return { applied: true, state, log: ['Exiled returned cards again (scheduled)'] };
   }

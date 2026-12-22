@@ -13,7 +13,7 @@ import {
 } from '../../../../rules-engine/src/oracleIRExecutorZoneOpsSingleTargetMatchers.js';
 
 const TARGET_GRAVEYARD_PHRASE =
-  /\btarget\s+(.+?\bcards?)\s+(?:from|in)\s+(?:your|a|an opponent's|target player's|that player's)\s+graveyard\b/i;
+  /\btarget\s+((?:(?!\btarget\b).)+?\bcards?)\s+(?:from|in)\s+(?:your|a|an opponent's|target player's|that player's)\s+graveyard\b/i;
 const RESOLUTION_DEPENDENT = /\b(?:x|its|it|that|this|those|equal|chosen|named)\b/i;
 
 /** "... graveyard that was put there (from the battlefield) this turn" (Lobelia Sackville-Baggins, Abyssal Harvester). */

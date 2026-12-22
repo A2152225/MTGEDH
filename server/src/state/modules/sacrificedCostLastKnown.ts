@@ -81,6 +81,10 @@ export function buildSacrificedCostLastKnownSnapshot(state: any, permanentId: st
     counters: { ...(permanent.counters || {}) },
     isToken: permanent.isToken === true,
     attachedTo: String(permanent.attachedTo || '').trim() || undefined,
+    attachments: Array.from(new Set([
+      ...(Array.isArray(permanent.attachments) ? permanent.attachments.map((a: any) => String(a || '').trim()) : []),
+      ...battlefield.filter((other: any) => other && String(other.attachedTo || '').trim() === id).map((other: any) => String(other.id || '').trim()),
+    ].filter(Boolean))),
     modified: isModifiedPermanent(battlefield, permanent),
     card: {
       name: card.name,

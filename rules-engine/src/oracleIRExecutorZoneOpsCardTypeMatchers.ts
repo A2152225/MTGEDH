@@ -91,11 +91,9 @@ export function collectCardColors(card: any): readonly string[] {
   }
 
   const manaCost = String(card?.mana_cost || card?.manaCost || card?.card?.mana_cost || card?.card?.manaCost || '');
-  for (const [word, symbol] of Object.entries(COLOR_WORD_TO_SYMBOL)) {
-    if (manaCost.includes(`{${symbol}}`) && !collected.includes(symbol)) {
-      collected.push(symbol);
-    }
-    if (manaCost.toLowerCase().includes(`{${word[0]}}`) && !collected.includes(symbol)) {
+  const manaCostUpper = manaCost.toUpperCase();
+  for (const [, symbol] of Object.entries(COLOR_WORD_TO_SYMBOL)) {
+    if (manaCostUpper.includes(`{${symbol}}`) && !collected.includes(symbol)) {
       collected.push(symbol);
     }
   }

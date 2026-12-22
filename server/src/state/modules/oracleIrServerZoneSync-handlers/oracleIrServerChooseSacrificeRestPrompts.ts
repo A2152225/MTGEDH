@@ -75,7 +75,7 @@ export function queueEachPlayerChooseThenSacrificeRestPrompts(
     || state?.activePlayer
     || players[state?.activePlayerIndex || 0]?.id
     || controller;
-  const sourceId = String(options.item?.id || options.card?.id || options.effectiveCard?.id || '').trim() || undefined;
+  const sourceId = String(options.irCtx?.sourceId || options.item?.id || options.card?.id || options.effectiveCard?.id || '').trim() || undefined;
   const sourceName = String(options.effectiveCard?.name || options.card?.name || 'Spell').trim() || 'Spell';
   const batchId = `${sourceId || uid('choose_sacrifice_rest')}:choose_sacrifice_rest`;
   const mustChoose = new Set(playersWhoMustChooseForSacrificeRest(state, step, irCtx));

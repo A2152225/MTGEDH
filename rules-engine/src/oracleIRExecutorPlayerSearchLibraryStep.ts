@@ -129,13 +129,19 @@ export function applySearchLibraryStep(
     const matchById = new Map(
       matches.map((card) => [String(card?.id || card?.cardId || '').trim(), card] as const),
     );
+    const rawChosenIds = (ctx.selectorContext as { chosenObjectIds?: readonly unknown[] } | undefined)?.chosenObjectIds;
+    const explicitEmptyChoice = Array.isArray(rawChosenIds) && rawChosenIds.length === 0;
     const chosenIds = filterChosenLibraryMatchIds(matches, getNormalizedChosenIds(ctx), maxResults);
     let selected: any[];
 
-    if (chosenIds.length > 0) {
+    if (maxResults <= 0) {
+      selected = [];
+    } else if (chosenIds.length > 0) {
       selected = chosenIds
         .map((id) => matchById.get(String(id || '').trim()))
         .filter(Boolean) as any[];
+    } else if (explicitEmptyChoice && (isOptionalSearchLibraryStep(step) || step.maxResults === 'any_number')) {
+      selected = [];
     } else if (
       matches.length > 0
       && (
@@ -492,7 +498,7 @@ export function applySearchLibraryStep(
     applied: true,
     state: nextState,
     log,
-    ...(allMovedCards.length > 0 ? { lastMovedCards: allMovedCards } : {}),
+    lastMovedCards: allMovedCards,
     ...(replayMutations.length > 0 ? { replayMutations } : {}),
   }, ledgerRecordedViaBridge);
 }

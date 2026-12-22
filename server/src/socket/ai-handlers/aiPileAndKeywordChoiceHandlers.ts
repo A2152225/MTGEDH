@@ -569,6 +569,9 @@ export function chooseAIOptionalPaymentPromptSelection(
       ? { selections: [payId], cancelled: false }
       : { selections: [declineId], cancelled: true };
   }
+  if (step?.oracleIrRepeatProcessChoice === true) {
+    return { selections: [declineId], cancelled: false };
+  }
 
   const validationKind = String(step?.optionalPaymentValidationKind || 'none').trim().toLowerCase();
   if (validationKind === 'life') {

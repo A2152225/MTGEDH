@@ -87,6 +87,7 @@ export function buildSearchLibrarySelectionOptions(
   const maxResults = isAnyNumber
     ? matches.length
     : resolveSearchLibraryMaxResults(state, step, ctx);
+  if (maxResults <= 0) return null;
   const isOptional = isOptionalSearchLibraryStep(step);
   // Always surface a LIBRARY_SEARCH choice for mandatory tutors — even when only one
   // card matches — so server queue bridges (Celestial X-search, etc.) stay on the IR path

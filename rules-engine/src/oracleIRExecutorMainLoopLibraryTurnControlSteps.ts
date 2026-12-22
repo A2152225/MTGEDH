@@ -232,7 +232,7 @@ export function tryApplyMainLoopLibraryTurnControlSteps(
       case 'search_library': {
         const result = tryApplyLaterFollowNextResidualStep(nextState, step, currentCtx) ?? applySearchLibraryStep(nextState, step, currentCtx);
         if (applyHandledStepResult(step, result, (appliedResult) => {
-          if (Array.isArray(appliedResult.lastMovedCards) && appliedResult.lastMovedCards.length > 0) {
+          if (Array.isArray(appliedResult.lastMovedCards)) {
             lastMovedCards = [...appliedResult.lastMovedCards];
             currentCtx = { ...currentCtx, lastMovedCards };
           }

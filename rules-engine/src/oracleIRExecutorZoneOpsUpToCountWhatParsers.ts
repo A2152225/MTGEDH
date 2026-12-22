@@ -54,15 +54,16 @@ export function parseMoveZoneUpToTargetCountFromYourGraveyard(what: {
       if (criteria) return { maxCount: 0, criteria, useXValue: true };
     }
   }
-  const upToXCardsMatch = cleaned.match(/^up to x (.+?) cards from your graveyard$/i);
+  const upToXCardsMatch = cleaned.match(/^up to x (?:target\s+)?(?:(.+?)\s+)?cards? from your graveyard$/i);
   if (upToXCardsMatch) {
     const typeText = String(upToXCardsMatch[1] || '').trim();
-    if (typeText) {
-      const criteria =
-        parseMoveZoneSingleTargetCriteria(typeText) ||
-        (parseSimpleCardTypeFromText(typeText) ? { cardType: parseSimpleCardTypeFromText(typeText)! } : null);
-      if (criteria) return { maxCount: 0, criteria, useXValue: true };
+    if (!typeText) {
+      return { maxCount: 0, criteria: { cardType: 'any' }, useXValue: true };
     }
+    const criteria =
+      parseMoveZoneSingleTargetCriteria(typeText) ||
+      (parseSimpleCardTypeFromText(typeText) ? { cardType: parseSimpleCardTypeFromText(typeText)! } : null);
+    if (criteria) return { maxCount: 0, criteria, useXValue: true };
   }
   if (/^up to x cards from your graveyard$/i.test(cleaned)) {
     return { maxCount: 0, criteria: { cardType: 'any' }, useXValue: true };

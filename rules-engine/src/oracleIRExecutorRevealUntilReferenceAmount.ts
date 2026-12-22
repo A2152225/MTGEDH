@@ -37,6 +37,19 @@ function cardMatchesRevealUntilCriterion(
   ctx?: OracleIRExecutionContext,
 ): boolean {
   const normalized = normalizeOracleText(criterion).replace(/^an?\s+/i, '').trim();
+  const mvMatch = normalized.match(/^(.+?)\s+with mana value (\d+|x)(?:\s+(or greater|or more|or less|or fewer))?$/i);
+  if (mvMatch) {
+    const baseCriterion = String(mvMatch[1] || '').trim();
+    const rawVal = String(mvMatch[2] || '').toLowerCase();
+    const targetMv = rawVal === 'x' ? Number(ctx?.xValue) : Number.parseInt(rawVal, 10);
+    const comp = String(mvMatch[3] || '').toLowerCase();
+    if (!Number.isFinite(targetMv) || !cardMatchesRevealUntilCriterion(card, baseCriterion, ctx)) return false;
+    const cardMv = Number(card?.manaValue ?? card?.cmc ?? card?.card?.cmc ?? 0);
+    if (!Number.isFinite(cardMv)) return false;
+    if (comp === 'or greater' || comp === 'or more') return cardMv >= targetMv;
+    if (comp === 'or less' || comp === 'or fewer') return cardMv <= targetMv;
+    return cardMv === targetMv;
+  }
   if (/,|\bor\b/.test(normalized)) {
     const parts = normalized
       .split(/\s*,\s*(?:or\s+)?|\s+or\s+/)
@@ -349,7 +362,7 @@ export function resolveRevealUntilReferenceAmountForPlayer(
 
   const player = state.players.find((p) => p.id === playerId) as any;
   if (!player) return null;
-  const library: any[] = Array.isArray(player.library) ? player.library : [];
+  const library = readPlayerZoneCards(state, playerId, player, 'library');
   const criterion = String(untilMatch[1] || '').trim();
   const revealedCards: any[] = [];
 

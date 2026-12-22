@@ -175,6 +175,10 @@ export const ORACLE_IR_FALLBACK_STEP_KINDS = new Set<string>([
   'set_basic_land_type',
   // "When this creature enters, open an Attraction" (Complaints Clerk, Seasoned Buttoneer ...): was activated-only.
   'open_attraction',
+  // Executor-backed steps that previously dropped abilities via all_or_nothing_failure (Zack Fair, Sibylline Soothsayer, Labyrinth of Skophos).
+  'move_counters',
+  'put_on_bottom',
+  'remove_from_combat',
 ]);
 
 /** Optional trigger steps with explicit runtime handlers outside the spell fallback. */

@@ -7,6 +7,7 @@ import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 import { canPermanentLegallyAttachTo } from './oracleIRExecutorAttachLegality';
 import { isRecognizedMassAttachmentSelector, resolveSelfEnterTriggerAttachIt } from './oracleIRExecutorAttachSelfEnterIt';
+import { tryApplySpecialAttachStep } from './oracleIRExecutorAttachSpecialHandlers';
 import {
   attachExistingBattlefieldPermanentToTarget,
   moveTargetedCardFromGraveyard,
@@ -674,6 +675,8 @@ export function applyAttachStep(
   ctx: OracleIRExecutionContext,
   lastMovedBattlefieldPermanentIds: readonly string[]
 ): AttachStepHandlerResult {
+  const special = tryApplySpecialAttachStep(state, step, ctx);
+  if (special) return special;
   const parsed = parseAttachClauseFromStep(step);
   if (!parsed) {
     return {

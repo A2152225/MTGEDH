@@ -5,6 +5,7 @@
 
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
+import { isContextualBoundCardsReference } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { tryReturnThoseBattlefieldObjectsToOwnersHands } from './oracleIRExecutorMoveZoneThoseBattlefieldObjects';
 
 export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
@@ -566,6 +567,18 @@ export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZone
   ) {
     const returned = tryReturnThoseBattlefieldObjectsToOwnersHands(args);
     if (returned) return returned;
+    if (
+      isContextualBoundCardsReference(step.what as any)
+      && !(step as { from?: unknown }).from
+      && Array.isArray(args.runtime?.lastMovedCards)
+      && args.runtime.lastMovedCards.length === 0
+    ) {
+      return {
+        applied: true,
+        state: args.nextState,
+        log: args.log,
+      };
+    }
     return {
       applied: false,
       message: `Skipped move zone (unsupported selector): ${step.raw}`,
