@@ -679,6 +679,7 @@ export function queueCopySpellStackPushFromOracleIRResult(
       if (
         isCommanderCastFromCommandZoneCopyStep(copyStep)
         || copyStep.copies?.kind === 'spells_cast_before_this_turn'
+        || copyStep.copies?.kind === 'x'
       ) {
         forgetFulfilledServerStackCopyGap(state, gap);
         bridged = true;

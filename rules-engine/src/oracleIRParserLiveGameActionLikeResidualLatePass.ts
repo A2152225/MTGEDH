@@ -775,8 +775,20 @@ function parseMoreLive(step: OracleEffectStep, raw: string): OracleEffectStep[] 
       ...sequenceOf(step),
     } as OracleEffectStep];
   }
-  if (/^copy it x times\. you may choose new targets for the copies$/i.test(raw)
-    || /^cast the copies if able without paying their mana costs$/i.test(raw)) {
+  if (/^cast the copies if able without paying their mana costs$/i.test(raw)) {
+    return [{
+      kind: 'grant_exile_permission',
+      who: { kind: 'you' },
+      what: { kind: 'raw', text: 'the copies' },
+      duration: 'during_resolution',
+      permission: 'cast',
+      withoutPayingManaCost: true,
+      optional: false,
+      raw: stepRaw(step),
+      ...sequenceOf(step),
+    } as OracleEffectStep];
+  }
+  if (/^copy it x times\. you may choose new targets for the copies$/i.test(raw)) {
     return [{
       kind: 'copy_spell',
       subject: 'this_spell',

@@ -42,6 +42,7 @@ import {
   getCardTypeLineLower,
   quantityToNumber,
   readPlayerZoneCards,
+  isConditionalPlayerSelector,
   resolvePlayers,
   resolveVotesReceivedQuantity,
   stampCardsPutIntoGraveyardThisTurn,
@@ -997,6 +998,9 @@ export function applyDrawStep(
 ): PlayerStepHandlerResult {
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
+    if (isConditionalPlayerSelector(step.who)) {
+      return { applied: true, state, log: [], count: 0 };
+    }
     return {
       applied: false,
       message: `Skipped draw (unsupported player selector): ${step.raw}`,

@@ -318,13 +318,13 @@ export function tryEvaluateConditionalKicked(
     return null;
   }
 
-  if (normalizedRaw === 'no player does') {
+  if (normalizedRaw === 'no player does' || normalizedRaw === 'no opponent does' || normalizedRaw === 'nobody does') {
     const antecedent = getAffirmativeAntecedentOutcome();
     if (antecedent?.kind === 'applied') return false;
     if (antecedent?.kind === 'impossible') return true;
     if ((ctx as any)?.optionalOfferAccepted === true) return false;
     if ((ctx as any)?.optionalOfferAccepted === false) return true;
-    return null;
+    return true;
   }
 
   if (
@@ -355,6 +355,17 @@ export function tryEvaluateConditionalKicked(
     return false;
   }
 
+
+  const xIsMatch = normalizedRaw.match(/^x is (\d+)(?: (or more|or less))?$/);
+  if (xIsMatch) {
+    const target = Number.parseInt(xIsMatch[1], 10);
+    const xVal = Number((ctx as any).xValue ?? 0);
+    if (!Number.isFinite(xVal)) return false;
+    if (xIsMatch[2] === 'or more') return xVal >= target;
+    if (xIsMatch[2] === 'or less') return xVal <= target;
+    return xVal === target;
+  }
+
   if (
     normalizedRaw === 'you search your library this way' ||
     normalizedRaw === 'they search their library this way' ||
@@ -366,6 +377,7 @@ export function tryEvaluateConditionalKicked(
     if (ctx.searchedLibraryThisWay === true) return true;
     const antecedent = getAffirmativeAntecedentOutcome();
     if (antecedent?.stepKind === 'search_library' && antecedent.kind === 'applied') return true;
+    if (antecedent?.stepKind === 'search_named_card_from_zones' || ((params as any).appliedSteps || []).some((s: any) => s?.kind === 'search_named_card_from_zones' && (!Array.isArray(s.zones) || s.zones.includes('library')))) return true;
     if (antecedent?.stepKind === 'search_library' || ctx.searchedLibraryThisWay === false) return false;
     return false;
   }

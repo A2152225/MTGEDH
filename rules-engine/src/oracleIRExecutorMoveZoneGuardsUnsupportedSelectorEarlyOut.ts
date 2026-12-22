@@ -7,6 +7,7 @@ import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 import { isContextualBoundCardsReference } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { tryReturnThoseBattlefieldObjectsToOwnersHands } from './oracleIRExecutorMoveZoneThoseBattlefieldObjects';
+import { tryApplyMoveZoneSpecialSelector } from './oracleIRExecutorMoveZoneSpecialSelectors';
 
 export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const {
@@ -579,7 +580,35 @@ export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZone
         log: args.log,
       };
     }
-    return {
+    const eachReturnMatch = String(step.raw || '').replace(/[\u2019']/g, "'").trim().toLowerCase().match(/^each player returns up to (\d+|one|two|three|four|five) cards? from (?:their|his or her) graveyard to (?:their|his or her) hand\.?$/);
+  if (eachReturnMatch) {
+    const wordMap: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    const maxCount = wordMap[eachReturnMatch[1]] ?? (Number.parseInt(eachReturnMatch[1], 10) || 1);
+    const stateAny: any = args.state;
+    const nextPlayers = ((stateAny.players || []) as any[]).map((p: any) => ({ ...p }));
+    const nextZones: any = stateAny.zones ? { ...stateAny.zones } : undefined;
+    const log: string[] = [];
+    for (let i = 0; i < nextPlayers.length; i++) {
+      const p = nextPlayers[i];
+      const pid = String(p?.id || '').trim();
+      const gy = Array.isArray(p?.graveyard) ? [...p.graveyard] : (Array.isArray(nextZones?.[pid]?.graveyard) ? [...nextZones[pid].graveyard] : []);
+      const hand = Array.isArray(p?.hand) ? [...p.hand] : (Array.isArray(nextZones?.[pid]?.hand) ? [...nextZones[pid].hand] : []);
+      const take = gy.splice(0, Math.min(maxCount, gy.length));
+      if (take.length > 0) {
+        hand.push(...take);
+        p.graveyard = gy;
+        p.hand = hand;
+        if (nextZones && nextZones[pid]) nextZones[pid] = { ...nextZones[pid], graveyard: gy, hand };
+        log.push(pid + ' returned ' + take.length + ' card(s) from graveyard to hand');
+      }
+    }
+    return { applied: true, state: { ...stateAny, players: nextPlayers, ...(nextZones ? { zones: nextZones } : {}) }, log };
+  }
+
+  const specialSelectorResult = tryApplyMoveZoneSpecialSelector(args);
+  if (specialSelectorResult) return specialSelectorResult;
+
+  return {
       applied: false,
       message: `Skipped move zone (unsupported selector): ${step.raw}`,
       reason: 'unsupported_selector',

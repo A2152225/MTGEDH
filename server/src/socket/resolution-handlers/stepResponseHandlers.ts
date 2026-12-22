@@ -60,6 +60,7 @@ import { handleTargetSelectionResponse } from "./targetSelectionResponseHandlers
 import { handleSpecialCombatDamageAssignmentResponse } from "../resolutionSpecialCombatDamageResponseHandlers.js";
 import { processPendingOracleIrCompoundResume } from "../resolutionProcessPendingHandlers.js";
 import { clearAnsweredPlayerChoiceGaps, clearAnsweredPromptKindGaps } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js";
+import { handleOracleIrSweepChoiceResponse } from "./oracleIrSweepChoiceHandler.js";
 import { stampAnsweredCountReferenceAmount } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrAnsweredCountReference.js";
 
 export async function handleStepResponse(
@@ -106,6 +107,10 @@ async function handleStepResponseBody(
   // CR 602.2b: an activation cost deferred until its targets were chosen is paid now.
   if (!payDeferredActivationCostForStep(io, game, step, response)) {
     broadcastGame(io, game, gameId);
+    return;
+  }
+  if ((step as any)?.oracleIrSweepChoiceKind) {
+    await handleOracleIrSweepChoiceResponse(io, game, gameId, step, response);
     return;
   }
   if ((step as any)?.effectProgramPrompt === true) {

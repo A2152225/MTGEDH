@@ -666,3 +666,9 @@ export function isThoseOpponentsSelector(raw: string | undefined): boolean {
     .toLowerCase();
   return s === 'each of those opponents' || s === 'those opponents' || s === 'all of those opponents' || s === 'all those opponents';
 }
+
+export function isConditionalPlayerSelector(selector: OraclePlayerSelector | undefined): boolean {
+  if (!selector || selector.kind !== 'raw') return false;
+  const normalized = String(selector.text || '').replace(/\u2019/g, "'").trim().toLowerCase().replace(/\s+/g, ' ');
+  return /^each (?:player|opponent) (?:who|with|that)\b/.test(normalized);
+}

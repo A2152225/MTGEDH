@@ -56,7 +56,12 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
 
     let workingState = nextState;
     const combinedLog: string[] = [];
+    const keptSet = new Set([
+      ...(Array.isArray((ctx.selectorContext as any)?.keptCardIds) ? (ctx.selectorContext as any).keptCardIds : []),
+      ...(Array.isArray((nextState as any)?.oracleIrKeptCardIds) ? (nextState as any).oracleIrKeptCardIds : []),
+    ].map((id: unknown) => String(id || '').trim()).filter(Boolean));
     for (const cardId of candidateIds) {
+      if (keptSet.has(String(cardId || '').trim())) continue;
       const location = findBoundCardZoneLocation(workingState, cardId);
       if (!location || location.zone === 'graveyard') continue;
       const result =
@@ -554,7 +559,12 @@ export function tryApplyMoveZoneGuardsFromTheRestToGraveyard(args: MoveZoneGuard
 
     let workingState = nextState;
     const combinedLog: string[] = [];
+    const keptLibSet = new Set([
+      ...(Array.isArray((ctx.selectorContext as any)?.keptCardIds) ? (ctx.selectorContext as any).keptCardIds : []),
+      ...(Array.isArray((nextState as any)?.oracleIrKeptCardIds) ? (nextState as any).oracleIrKeptCardIds : []),
+    ].map((id: unknown) => String(id || '').trim()).filter(Boolean));
     for (const cardId of candidateIds) {
+      if (keptLibSet.has(String(cardId || '').trim())) continue;
       const location = findBoundCardZoneLocation(workingState, cardId);
       if (!location || location.zone === 'graveyard') continue;
       const result =

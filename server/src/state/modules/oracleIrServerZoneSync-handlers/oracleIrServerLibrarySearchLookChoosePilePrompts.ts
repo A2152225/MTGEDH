@@ -639,8 +639,23 @@ export function queueChoosePileChoicePromptsFromOracleIRResult(
     const stepSource = String((step as any).source || 'last_split_piles');
 
     if (stepSource === 'top_library') {
-      const revealCount = parseChoosePileRevealCount(String((step as any).raw || ''));
-      const revealed = revealCardsFromControllerLibrary(ctx, state, params.controller, revealCount);
+      const stepRaw = String((step as any).raw || '');
+      let revealed: any[] = [];
+      if (/\bthose cards\b/i.test(stepRaw) && !/(?:reveal|look at|looks at)\s+the\s+top/i.test(stepRaw)) {
+        const exileZone = Array.isArray(state?.zones?.[params.controller]?.exile)
+          ? state.zones[params.controller].exile
+          : [];
+        const bySource = sourceId
+          ? exileZone.filter((c: any) => String(c?.exiledBy || c?.exiledWithSourceId || '') === sourceId)
+          : [];
+        const lastMoved = Array.isArray((state as any)?.lastMovedCards) ? (state as any).lastMovedCards : [];
+        const pool = bySource.length > 0 ? bySource : lastMoved.length > 0 ? lastMoved : exileZone.slice(-5);
+        revealed = pool.map((card: any) => ({ ...card }));
+      }
+      if (revealed.length === 0) {
+        const revealCount = parseChoosePileRevealCount(stepRaw);
+        revealed = revealCardsFromControllerLibrary(ctx, state, params.controller, revealCount);
+      }
       if (revealed.length === 0) continue;
 
       const opponents = listActiveOpponentIds(state, params.controller);

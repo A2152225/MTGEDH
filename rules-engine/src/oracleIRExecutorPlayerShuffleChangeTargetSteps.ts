@@ -46,8 +46,24 @@ export function applyExileNamedCardsFromZonesStep(
       const referenced = resolveReferencedObject(state, ctx);
       return String(referenced?.card?.name || referenced?.name || '').trim();
     }
-    return String(ctx.selectorContext?.chosenCardName || '').trim();
+    const explicit = String(ctx.selectorContext?.chosenCardName || '').trim();
+    if (explicit) return explicit;
+    if (/chosen card/i.test(String(step.raw || ''))) {
+      const targetPlayers = resolvePlayers(state, step.who, ctx);
+      for (const pid of targetPlayers) {
+        const pl = state.players.find((p) => p.id === pid) as any;
+        if (!pl) continue;
+        const handCards = readPlayerZoneCards(state, pid, pl, 'hand');
+        const nonBasic = handCards.find((c: any) => !/\bbasic\b.*\bland\b/i.test(String(c?.type_line || c?.card?.type_line || '')));
+        if (nonBasic) return String(nonBasic?.name || nonBasic?.card?.name || '').trim();
+      }
+      return '__NO_ELIGIBLE_HAND_CARD__';
+    }
+    return '';
   })();
+  if (chosenCardName === '__NO_ELIGIBLE_HAND_CARD__') {
+    return { applied: true, state, log: ['No eligible non-basic card in revealed hand to exile'] };
+  }
   if (!chosenCardName) {
     return {
       applied: false,

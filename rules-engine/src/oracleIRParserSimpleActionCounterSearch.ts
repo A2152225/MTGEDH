@@ -183,6 +183,19 @@ export function tryParseSimpleActionCounterSearchClauses(args: SimpleActionClaus
   }
 
   {
+    const numberOfCountersEqualTo = clause.match(/^(?:(?:you|that player|its controller|their controller|each player|each opponent)\s+)?(?:may\s+)?put\s+a\s+number\s+of\s+(.+?)\s+counters?\s+on\s+(.+?)\s+equal\s+to\s+(.+)$/i);
+    if (numberOfCountersEqualTo) {
+      return withMeta({
+        kind: 'add_counter',
+        amount: { kind: 'reference_amount', raw: String(numberOfCountersEqualTo[3] || '').trim() },
+        counter: normalizeCounterName(String(numberOfCountersEqualTo[1] || '')),
+        target: parseObjectSelector(String(numberOfCountersEqualTo[2] || '')),
+        optional: /may/i.test(clause) || undefined,
+        raw: rawClause,
+      });
+    }
+  }
+  {
     const addCounters = clause.match(new RegExp(`^(?:otherwise,?\\s*)?${PLAYER_SUBJECT_PREFIX}(?:may\\s+)?put\\s+(${REFERENCEABLE_COUNTER_AMOUNT_PATTERN})\\s+(.+?)\\s+counters?\\s+on\\s+(.+?)(?:,\\s*where\\s+x\\s+is\\s+(.+))?\\s*$`, 'i'));
     if (addCounters && !/\bonto\s+the\s+battlefield\b/i.test(clause)) {
       const whereRaw = String(addCounters[5] || '').trim();

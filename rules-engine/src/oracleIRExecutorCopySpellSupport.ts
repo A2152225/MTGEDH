@@ -159,6 +159,28 @@ export function prepareCopiedSpellExecutionContext(params: {
     return Boolean(parseMoveZoneSingleTargetFromYourGraveyard(step.what as any));
   });
   if (!targetMoveStep) {
+    // Copied instant/sorcery damage/targeted steps (e.g. Lightning Bolt via Mnemonic Deluge / Spelltwine):
+    // if no valid player/creature target is bound, auto-bind an opponent or opponent's creature.
+    const hasTargetedDamage = replaySteps.some((s) => s.kind === 'deal_damage' && /any target|target player|target opponent|target creature/i.test(String((s as any).target?.text || s.raw || '')));
+    if (hasTargetedDamage) {
+      const ctrlId = String(ctx.controllerId || '').trim();
+      const opp = ((state.players || []) as any[]).find((p: any) => String(p?.id || '').trim() && String(p?.id || '').trim() !== ctrlId);
+      const oppId = String(opp?.id || '').trim() as PlayerID;
+      const oppCreature = ((state.battlefield || []) as any[]).find((p: any) => String(p?.controller || '') !== ctrlId && /\bcreature\b/i.test(String(p?.card?.type_line || p?.type_line || '')));
+      const needsCreatureOnly = replaySteps.some((s) => s.kind === 'deal_damage' && /target creature/i.test(String((s as any).target?.text || s.raw || '')) && !/any target|target player|target opponent/i.test(String((s as any).target?.text || s.raw || '')));
+      if (needsCreatureOnly && oppCreature?.id) {
+        return {
+          ctx: { ...copiedCtx, targetPermanentId: String(oppCreature.id), targetCreatureId: String(oppCreature.id), selectorContext: { ...(copiedCtx.selectorContext || {}), targetPermanentId: String(oppCreature.id), targetCreatureId: String(oppCreature.id) } },
+          log: ['[oracle-ir] Auto-targeted copied spell at ' + String(oppCreature.id)],
+        };
+      }
+      if (oppId) {
+        return {
+          ctx: { ...copiedCtx, targetPlayerId: oppId, targetPermanentId: undefined, targetCreatureId: undefined, selectorContext: { ...(copiedCtx.selectorContext || {}), targetPlayerId: oppId, targetOpponentId: oppId, targetPermanentId: undefined, targetCreatureId: undefined } },
+          log: ['[oracle-ir] Auto-targeted copied spell at ' + oppId],
+        };
+      }
+    }
     return { ctx: copiedCtx, log: [] };
   }
 

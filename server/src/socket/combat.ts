@@ -137,9 +137,14 @@ export function registerCombatHandlers(io: Server, socket: Socket): void {
 
       if (!targets || typeof targets !== 'object') return;
 
-      // Sanitize: allow only controlled creatures and only player-id targets.
+      // Sanitize: allow only controlled creatures and only player / planeswalker / battle targets.
       const battlefield = (game.state?.battlefield || []) as any[];
       const playerIds = new Set(players.map((p: any) => String(p?.id)));
+      const attackablePermanentIds = new Set(
+        battlefield
+          .filter((p: any) => /\b(planeswalker|battle)\b/i.test(String(p?.card?.type_line || '')))
+          .map((p: any) => String(p?.id))
+      );
       const controlledCreatureIds = new Set(
         battlefield
           .filter((p: any) => {
@@ -158,7 +163,7 @@ export function registerCombatHandlers(io: Server, socket: Socket): void {
         const creatureId = String(creatureIdRaw);
         const targetId = String(targetIdRaw);
         if (!controlledCreatureIds.has(creatureId)) continue;
-        if (!playerIds.has(targetId)) continue;
+        if (!playerIds.has(targetId) && !attackablePermanentIds.has(targetId)) continue;
         sanitized[creatureId] = targetId;
       }
 

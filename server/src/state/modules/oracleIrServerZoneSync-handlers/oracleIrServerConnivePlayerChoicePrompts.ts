@@ -25,6 +25,7 @@ import {
 import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { buildGenericPlayerChoicePrompt } from './oracleIrServerGenericPlayerChoicePrompts.js';
+import { queueSweepAndInteractiveChoicePromptsFromOracleIRResult } from './oracleIrServerSweepChoicePrompts.js';
 import { queueChooseCardNamePromptsFromOracleIRResult } from './oracleIrServerChooseCardNamePrompts.js';
 import { queueUnlessActionCostPromptsFromOracleIRResult } from './oracleIrServerUnlessActionCostPrompts.js';
 import {
@@ -44,7 +45,13 @@ function buildConniveDiscardPrompt(
   step: Extract<OracleEffectStep, { kind: 'connive' }>,
   irCtx: OracleIRExecutionContext,
 ): { playerId: PlayerID; discardCount: number; hand: any[] } | null {
-  const targetId = resolveBoundSelfOrSourceCreatureTargetId(state, step.target, irCtx);
+  const boundIds = [
+    ...(((irCtx as any)?.chosenObjectIds as unknown[]) || []),
+    ...(((irCtx?.selectorContext?.chosenObjectIds as unknown[]) || [])),
+  ].map((v) => String(v || '').trim()).filter(Boolean);
+  const targetId = resolveBoundSelfOrSourceCreatureTargetId(state, step.target, irCtx)
+    || boundIds.find((id) => (state.battlefield || []).some((perm: any) => String(perm?.id || '').trim() === id))
+    || '';
   if (!targetId) return null;
 
   const target = (state.battlefield || []).find((perm: any) => String(perm?.id || '').trim() === targetId);
@@ -339,9 +346,11 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
   queueChooseCardNamePromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
   queueUnlessActionCostPromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
 
+  const sweepHandledRaws = queueSweepAndInteractiveChoicePromptsFromOracleIRResult(ctx, state, result, params);
   for (const gap of result.automationGaps || []) {
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
     if (String(gap.stepKind || '') !== 'player_choice') continue;
+    if (sweepHandledRaws.has(String(gap.raw || '').trim().toLowerCase())) continue;
 
     const step = findSkippedOracleStep(result, gap) as Extract<OracleEffectStep, { kind: 'player_choice' }> | undefined;
     if (!step || step.kind !== 'player_choice') continue;

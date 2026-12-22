@@ -95,7 +95,7 @@ export function queueOpponentMayCastFromHandCopyOrDrawPrompts(
   if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return;
 
   const controller = String(options.controller || '').trim();
-  const sourceId = String(options.item?.id || options.card?.id || options.effectiveCard?.id || '').trim() || undefined;
+  const sourceId = String(options.irCtx?.sourceId || options.item?.id || options.card?.id || options.effectiveCard?.id || '').trim() || undefined;
   const sourceName = String(options.effectiveCard?.name || options.card?.name || 'Ability').trim() || 'Ability';
   const opponentId = resolveOpponentId(state, options.step, options.irCtx, controller);
   if (!opponentId) {

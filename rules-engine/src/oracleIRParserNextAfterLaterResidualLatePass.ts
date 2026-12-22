@@ -76,7 +76,7 @@ function previousProcessSteps(prior: readonly OracleEffectStep[]): OracleEffectS
 }
 
 function previousLoopableProcessSteps(prior: readonly OracleEffectStep[]): OracleEffectStep[] {
-  const loopable = prior.filter((step) => REPEAT_PROCESS_KINDS.has(step.kind));
+  const loopable = prior.filter((step) => REPEAT_PROCESS_KINDS.has(step.kind) || step.kind === 'conditional');
   if (loopable.length > 0) return cloneSteps(loopable.slice(-3));
   return previousProcessSteps(prior);
 }
@@ -325,6 +325,14 @@ function hydrateEmptyRepeatSteps(
       } as unknown as OracleEffectStep;
       out.push(filled);
       prior.push(filled);
+      continue;
+    }
+    if (step.kind === 'conditional' && Array.isArray((step as { steps?: readonly OracleEffectStep[] }).steps) && (step as { steps: readonly OracleEffectStep[] }).steps.length > 0) {
+      const nestedSteps = hydrateEmptyRepeatSteps((step as { steps: readonly OracleEffectStep[] }).steps, prior);
+      const nestedChanged = nestedSteps.some((s, idx) => s !== (step as { steps: readonly OracleEffectStep[] }).steps[idx]);
+      const updated = nestedChanged ? ({ ...(step as object), steps: nestedSteps } as unknown as OracleEffectStep) : step;
+      out.push(updated);
+      prior.push(updated);
       continue;
     }
     out.push(step);

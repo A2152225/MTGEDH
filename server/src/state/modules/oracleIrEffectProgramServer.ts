@@ -1,4 +1,5 @@
 import { isGenericPlayerChoiceBridgeable } from './oracleIrServerZoneSync-handlers/oracleIrServerGenericPlayerChoicePrompts.js';
+import { isSweepOrInteractivePlayerChoiceBridgeable } from './oracleIrServerZoneSync-handlers/oracleIrServerSweepChoicePrompts.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import type { OracleIRExecutionContext, OracleIRExecutionOptions } from '../../../../rules-engine/src/oracleIRExecutor.js';
@@ -290,7 +291,15 @@ export function requiresCoreEffectProgramOrchestration(
   // Vote (council / secret council) uses the ResolutionQueue VOTE bridge and
   // resume-with-tallies path on direct IR. Effect Program would otherwise claim
   // a later choose_* / player_choice compound and skip the vote step itself.
-  if (steps.some((step) => step.kind === 'vote')) return false;
+  // Dedicated direct-IR ResolutionQueue bridges own their interactive prompts and continuations;
+  // Effect Program would otherwise claim a later optional step and skip the bridged step itself.
+  if (steps.some((step) =>
+    step.kind === 'vote'
+    || step.kind === 'choose_pile'
+    || step.kind === 'look_choose_from_top'
+    || step.kind === 'connive'
+  )) return false;
+  if (isSweepOrInteractivePlayerChoiceBridgeable(steps)) return false;
 
   const hasUnresolvedChooseMode = hasUnresolvedChooseModeStep(steps)
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);

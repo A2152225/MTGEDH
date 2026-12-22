@@ -366,6 +366,7 @@ function TokenGroupsContent(props: {
         return (
           <div 
             key={g.key} 
+            data-combat-token-ids={g.ids.join(' ')}
             style={{ 
               border: `2px solid ${g.tapped ? '#666' : '#444'}`, 
               borderRadius: 8, 

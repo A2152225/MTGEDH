@@ -260,6 +260,7 @@ export function renderTableLayoutPlayerSeat({
                 return (
                   <div
                     key={pb.player.id}
+                    data-combat-seat-id={pb.player.id}
                     style={{
                       position: 'absolute',
                       left: pos.x - BOARD_W / 2,
@@ -329,7 +330,7 @@ export function renderTableLayoutPlayerSeat({
 
                         {/* Token Groups - collapsible token management when many tokens exist */}
                         {showCollapsedTokens && (
-                          <div style={{ marginBottom: 8 }}>
+                          <div style={{ marginBottom: 8 }} data-combat-token-area={pb.player.id}>
                             <TokenGroups
                               tokens={tokens}
                               groupMode="name+pt+attach"

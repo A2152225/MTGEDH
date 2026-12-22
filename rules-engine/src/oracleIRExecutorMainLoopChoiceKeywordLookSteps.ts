@@ -11,6 +11,7 @@ import { resolveSingleCreatureTargetId } from './oracleIRExecutorCreatureStepUti
 import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { getStackItems } from './stackOperations';
+import { tryApplyDeterministicPlayerChoiceStep } from './oracleIRExecutorDeterministicChoiceStep';
 import {
   applyGainClassLevelStep,
   applyMonstrosityStep,
@@ -239,6 +240,8 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
 
   switch (step.kind) {
       case 'player_choice': {
+        const det = tryApplyDeterministicPlayerChoiceStep(nextState, step, currentCtx, lastMovedCards);
+        if (det) { nextState = det.state; currentCtx = det.ctx; if (det.lastMovedCards) lastMovedCards = det.lastMovedCards; log.push(...det.log); setLastStepOutcome(step, 'applied'); appliedSteps.push(step); break; }
         if (step.choice === 'letter') {
           const chosenLetter = String(currentCtx.selectorContext?.chosenLetter || '').trim();
           if (!chosenLetter) {

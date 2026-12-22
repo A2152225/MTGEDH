@@ -48,7 +48,7 @@ export function tryApplySearchedCardPronounPut(
   // A revealed/looked-at card still in the library ("An opponent chooses a creature card from among
   // them. Put that card onto the battlefield" - Animal Magnetism) is not a searched card: let the
   // chosen-object / reveal-top handlers move it.
-  if (location && location.zone === 'library') return null;
+  if (location && (location.zone === 'library' || location.zone === 'graveyard' || location.zone === 'exile')) return null;
   if (!location || location.zone !== 'hand') {
     return {
       applied: true,

@@ -167,9 +167,9 @@ function rewriteDumpRaw(step: OracleEffectStep, raw: string): OracleEffectStep[]
         } as OracleEffectStep,
         {
           kind: 'attach',
-          attachment: { kind: 'raw', text: 'that equipment' },
+          attachment: { kind: 'raw', text: 'that card' },
           to: { kind: 'raw', text: 'target creature' },
-          raw: 'attach that equipment to target creature',
+          raw: 'attach that card to target creature',
           sequence: 'then',
         } as OracleEffectStep,
       ];

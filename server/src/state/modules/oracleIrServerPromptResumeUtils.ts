@@ -85,12 +85,19 @@ export function attachOracleIrResumeMetadata(
   const referencePayload = Number.isFinite(referenceAmount)
     ? { oracleIrReferenceAmount: Math.max(0, Math.floor(referenceAmount)) }
     : {};
+  const lastSacrificed = Array.isArray((params.irCtx as any)?.lastSacrificedPermanents)
+    ? (params.irCtx as any).lastSacrificedPermanents
+    : [];
+  const lastSacrificedPayload = lastSacrificed.length > 0
+    ? { oracleIrLastSacrificedPermanentsJson: JSON.stringify(lastSacrificed) }
+    : {};
   const pending = result.pendingContinuationSteps;
   if (!Array.isArray(pending) || pending.length === 0) {
     return {
       ...payload,
       ...xValuePayload,
       ...referencePayload,
+      ...lastSacrificedPayload,
     };
   }
 
@@ -110,6 +117,7 @@ export function attachOracleIrResumeMetadata(
     ...payload,
     ...xValuePayload,
     ...referencePayload,
+    ...lastSacrificedPayload,
     oracleIrResumeStepsJson: JSON.stringify(unwrapYouDoResumeSteps(pending)),
     oracleIrControllerId: params.controller,
     oracleIrSourceId: params.sourceId,

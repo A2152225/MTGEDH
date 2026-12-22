@@ -1,3 +1,4 @@
+import { tryResolveCardStatReferenceAmount } from './oracleIRExecutorCardStatReferenceAmount';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleClauseCondition, OracleQuantity } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -299,6 +300,8 @@ export function resolveOracleQuantity(
     }
     const halfLife = tryResolveHalfLifeAmount(state, normalized, ctx);
     if (halfLife !== null) return halfLife;
+    const cardStat = tryResolveCardStatReferenceAmount(state, normalized, ctx, runtime);
+    if (cardStat !== null) return cardStat;
 
     if (normalized === "the exiled card's power") {
       const exiled = Array.isArray(ctx.lastExiledCards) ? ctx.lastExiledCards : [];

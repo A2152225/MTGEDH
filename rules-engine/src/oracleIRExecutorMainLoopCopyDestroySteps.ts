@@ -552,14 +552,20 @@ export function tryApplyMainLoopCopyDestroySteps(
           workingState = payment.state;
           combinedLog.push(...payment.log);
 
-          const replayCtx: OracleIRExecutionContext = {
-            ...currentCtx,
-            sourceId: String(copiedCard?.id || copiedCard?.card?.id || currentCtx.sourceId || '').trim() || currentCtx.sourceId,
-            sourceName: String(copiedCard?.name || copiedCard?.card?.name || currentCtx.sourceName || '').trim() || currentCtx.sourceName,
-            castFromZone: undefined,
-            enteredFromZone: undefined,
-            copyReplaySteps: replayableSteps,
-          };
+          const preparedReplay = prepareCopiedSpellExecutionContext({
+            state: workingState,
+            replaySteps: replayableSteps,
+            ctx: {
+              ...currentCtx,
+              sourceId: String(copiedCard?.id || copiedCard?.card?.id || currentCtx.sourceId || '').trim() || currentCtx.sourceId,
+              sourceName: String(copiedCard?.name || copiedCard?.card?.name || currentCtx.sourceName || '').trim() || currentCtx.sourceName,
+              castFromZone: undefined,
+              enteredFromZone: undefined,
+              copyReplaySteps: replayableSteps,
+            },
+          });
+          const replayCtx: OracleIRExecutionContext = preparedReplay.ctx;
+          combinedLog.push(...preparedReplay.log);
 
           const replayResult = recurse(
             workingState,

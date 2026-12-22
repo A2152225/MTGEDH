@@ -20,6 +20,7 @@ import {
   logOracleIrAllOrNothingFailure,
 } from './oracleIrStepWiring.js';
 import { isOracleIrExecutionHandled } from './oracleIrSpellExecution.js';
+import { isDanceWithCalamitySpell, isLimDulsVaultSpell } from './oracleIrSpellLegacySpellShapeUtils.js';
 import { debug, debugWarn } from '../../utils/debug.js';
 import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
 import { applyInstantSorceryGraveyardConditionalTokenRider } from './stackResolveSpellPostCategorizeRidersUtils.js';
@@ -139,6 +140,9 @@ export function applyOracleIRUncategorizedSpellFallback(
     if (!text || !wouldOracleIRFallbackPrefilterMatch(text)) return 0;
 
     const textLower = text.toLowerCase();
+    if (isDanceWithCalamitySpell(spellName, textLower) || isLimDulsVaultSpell(spellName, textLower)) {
+      return 0;
+    }
 
     const allSteps = collectSpellSteps(text, spellName, sourceItem, sourceObjectType);
     let fallbackSteps = allSteps.filter(shouldIncludeUncategorizedSpellFallbackStep);

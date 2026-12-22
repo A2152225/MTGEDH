@@ -754,7 +754,7 @@ export function resolveDestroyTargets(
     });
   }
 
-  if (/^the chosen creatures$/i.test(targetText)) {
+  if (/^(?:the chosen creatures|the chosen permanents|each permanent chosen this way)$/i.test(targetText)) {
     const chosenIds = new Set(
       (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
         .map((id) => String(id || '').trim())

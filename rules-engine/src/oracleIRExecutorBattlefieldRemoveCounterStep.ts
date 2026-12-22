@@ -187,10 +187,16 @@ export function applyRemoveCounterStep(
   const removeAllCounters = step.amount.kind === 'all' || step.amount.kind === 'any_number';
   let amountValue = step.amount.kind === 'number' ? step.amount.value : null;
   if (!removeAllCounters && amountValue === null) {
-    const resolvedAmount = resolveOracleQuantity(state, controllerId, step.amount, ctx, { step });
+    const resolvedAmount = resolveOracleQuantity(state, controllerId, step.amount, ctx, {
+      whereX: (step as any).whereX,
+      step,
+    });
     amountValue = resolvedAmount === null ? null : resolvedAmount;
   }
-  if (!removeAllCounters && (amountValue === null || amountValue <= 0)) {
+  if (!removeAllCounters && amountValue === 0) {
+    return { applied: true, state, log: [] };
+  }
+  if (!removeAllCounters && (amountValue === null || amountValue < 0)) {
     return {
       applied: false,
       message: `Skipped remove counter (unsupported amount): ${step.raw}`,

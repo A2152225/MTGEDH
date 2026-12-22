@@ -153,9 +153,16 @@ export function pruneIndestructibleDestroyReminderSteps(
       || '',
     )).toLowerCase();
     const reminderAbility = /don'?t destroy/.test(abilityText)
-      || /effects that say ["']destroy["']/.test(abilityText);
+      || /effects that say ["']destroy["']/.test(abilityText)
+      || /is enough to destroy it\b/.test(abilityText);
     const filteredSteps = ability.steps.filter((step) => {
       if (isIndestructibleDestroyReminderStep(step)) return false;
+      if (step.kind === 'player_choice' || step.kind === 'unknown') {
+        const rawChoice = normalizeOracleText(String(step.raw || '')).trim().toLowerCase();
+        if (/^for each mana in this ability'?s activation cost,\s*you may tap an untapped .+ rather than pay(?:ing)? that mana\.?$/.test(rawChoice)) {
+          return false;
+        }
+      }
       if (!reminderAbility || step.kind !== 'destroy') return true;
       const raw = normalizeOracleText(String(step.raw || '')).trim().toLowerCase();
       return raw !== 'destroy it' && raw !== 'destroy them';

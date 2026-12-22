@@ -98,7 +98,8 @@ export function isSearchedLibraryThisWayLedgerFirst(
   if (!ctx) return false;
   const antecedentIndex = resolveLedgerAntecedentStepIndex(ctx, step, SEARCHED_THIS_WAY_ANTECEDENT_KINDS);
   if (antecedentIndex === null) return false;
-  if (ctx.appliedStepKinds?.get(antecedentIndex) === 'search_library') return true;
+  const appliedKind = ctx.appliedStepKinds?.get(antecedentIndex);
+  if (appliedKind === 'search_library' || appliedKind === 'search_named_card_from_zones') return true;
   const snapshots = ctx.stepLedger?.get(antecedentIndex);
   return Boolean(snapshots && snapshots.length > 0);
 }

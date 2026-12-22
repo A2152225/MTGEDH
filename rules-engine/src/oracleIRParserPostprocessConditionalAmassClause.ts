@@ -18,7 +18,7 @@ import type { OracleEffectStep, OracleIRAbility } from './oracleIR';
 import { lowerAmassReminderAbilities } from './oracleIRParserPostprocessAmassDiscoverConniveRecruitKeywords';
 
 const AMASS_LEAD = /^amass(?:\s+[a-z][a-z' -]*?)?\s+(?:\d+|x)$/i;
-const IF_AMASS_CLAUSE = /^if\s+(.+?),\s+(amass(?:\s+[a-z][a-z' -]*?)?\s+(?:\d+|x))$/i;
+const IF_AMASS_CLAUSE = /^if\s+(.+?),\s+(amass(?:\s+[a-z][a-z' -]*?)?\s+(?:\d+|x))(?:\s+instead)?$/i;
 
 function stepRaw(step: OracleEffectStep | undefined): string {
   return String((step as { raw?: unknown } | undefined)?.raw || '')
@@ -46,7 +46,7 @@ function readConditionalAmassClause(step: OracleEffectStep): { condition: string
   }
 
   // Unparsed clause, or the same clause after the residual passes filed it as static metadata.
-  const isResidual = step.kind === 'unknown' || step.kind === 'grant_static_ability';
+  const isResidual = step.kind === 'unknown' || step.kind === 'grant_static_ability' || step.kind === 'player_choice';
   if (!isResidual) return null;
   const match = stepRaw(step).match(IF_AMASS_CLAUSE);
   if (!match) return null;

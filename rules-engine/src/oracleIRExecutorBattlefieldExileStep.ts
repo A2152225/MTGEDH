@@ -13,7 +13,7 @@ import { parseContextualBattlefieldReference } from './oracleIRExecutorBattlefie
 import { DISTRIBUTE_WORD_TO_NUMBER } from './oracleIRExecutorBattlefieldDistributeWordToNumber';
 import {
   buildExileBattlefieldAppliedMetadata,
-  exileAllOpponentGraveyards,
+  tryApplyGraveyardExileTarget,
 } from './oracleIRExecutorBattlefieldExileMetadataHelpers';
 import {
   exileContextualSourceCardFromZone,
@@ -123,38 +123,8 @@ export function applyExileStep(
     } as any;
   }
 
-  if (/^each opponent(?:'s)? graveyard$/i.test(normalizedExileTargetText)) {
-    return exileAllOpponentGraveyards(state, ctx);
-  }
-
-  if (/^all opponents' graveyards$/i.test(normalizedExileTargetText)) {
-    return exileAllOpponentGraveyards(state, ctx);
-  }
-
-  if (/^then exile that player's graveyard$/i.test(normalizedExileTargetText) || /^that player's graveyard$/i.test(normalizedExileTargetText)) {
-    const playerId = String(
-      ctx.selectorContext?.targetPlayerId || ctx.selectorContext?.targetOpponentId || 'p2'
-    ).trim() as PlayerID;
-    const player = (state.players || []).find((entry: any) => String(entry?.id || '').trim() === playerId) as any;
-    const graveyard = Array.isArray(player?.graveyard) ? [...player.graveyard] : [];
-    if (graveyard.length === 0) {
-      return { applied: true, state, log: [`No graveyard cards to exile for ${playerId}`] };
-    }
-    const updatedPlayers = (state.players || []).map((entry: any) =>
-      String(entry?.id || '').trim() === playerId
-        ? {
-            ...entry,
-            graveyard: [],
-            exile: [...(Array.isArray(entry?.exile) ? entry.exile : []), ...graveyard],
-          }
-        : entry
-    );
-    return {
-      applied: true,
-      state: { ...(state as any), players: updatedPlayers as any } as GameState,
-      log: [`Exiled ${graveyard.length} card(s) from ${playerId}'s graveyard`],
-    };
-  }
+  const graveyardExileResult = tryApplyGraveyardExileTarget(state, String(step.raw || ''), normalizedExileTargetText, ctx);
+  if (graveyardExileResult) return graveyardExileResult;
 
   if (/^(?:exile )?this permanent and each creature your opponents control$/i.test(normalizedExileTargetText)) {
     const controllerId = String(ctx.controllerId || '').trim();

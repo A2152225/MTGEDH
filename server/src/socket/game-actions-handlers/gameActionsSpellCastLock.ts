@@ -9,6 +9,7 @@
  * Public entry symbols: isPlayerCompletingSpellCast, canCompleteSpellCastAtCurrentTiming,
  * findPendingSpellCastStep, restoreSuspendedLibrarySearchStep, processOracleIRInteractions.
  */
+import { isDanceWithCalamitySpell, isLimDulsVaultSpell } from "../../state/modules/oracleIrSpellLegacySpellShapeUtils.js";
 import type { Server, Socket } from "socket.io";
 import { applyOracleIRStepsToGameState } from "../../../../rules-engine/src/oracleIRExecutor.js";
 import { parseOracleTextToIR } from "../../../../rules-engine/src/oracleIRParser.js";
@@ -184,6 +185,11 @@ export async function processOracleIRInteractions(
   // (or queued EP mays for) optional steps. Re-scanning here doubles "you may".
   if (isSpellEffectOwnedByOracleIrPrimary(oracleText, cardName)) {
     debug(2, `[OracleIR] Skipping post-resolve optional may scan for ${cardName} (IR primary owns effect)`);
+    return;
+  }
+  const oracleTextLower = oracleText.toLowerCase();
+  if (isDanceWithCalamitySpell(cardName, oracleTextLower) || isLimDulsVaultSpell(cardName, oracleTextLower)) {
+    debug(2, `[OracleIR] Skipping post-resolve optional may scan for ${cardName} (dedicated prompt owns interactive loop)`);
     return;
   }
 

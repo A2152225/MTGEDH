@@ -25,7 +25,7 @@ export const REVEALED_THIS_WAY_ANTECEDENT_KINDS = [
 ] as const;
 
 /** Kinds that can satisfy "searched (your) library this way" conditional clauses. */
-export const SEARCHED_THIS_WAY_ANTECEDENT_KINDS = ['search_library'] as const;
+export const SEARCHED_THIS_WAY_ANTECEDENT_KINDS = ['search_library', 'search_named_card_from_zones'] as const;
 
 /** Abstract parser/runtime kinds → concrete `OracleEffectStep.kind` values. */
 export const ANTECEDENT_STEP_KIND_ALIASES: Readonly<Record<string, readonly string[]>> = {

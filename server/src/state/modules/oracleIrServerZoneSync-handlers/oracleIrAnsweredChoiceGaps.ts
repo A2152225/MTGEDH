@@ -19,7 +19,7 @@ function answeredStepRaws(choiceStepJson: unknown, sourceName: string): Set<stri
     if (!Array.isArray(parsed)) return raws;
     for (const entry of parsed) {
       const raw = entry && typeof entry === 'object' ? (entry as { raw?: unknown }).raw : undefined;
-      if (typeof raw === 'string' && raw.trim()) raws.add(raw.trim());
+      if (typeof raw === 'string' && raw.trim()) raws.add(raw.trim().toLowerCase());
     }
   } catch (error) {
     reportHookFailure('oracleIr.answeredChoiceGaps.parseChoiceSteps', error, {
@@ -57,16 +57,18 @@ function promptComparableRaw(raw: unknown): string {
 function clearDeclaredAnsweredGaps(holder: GapHolder, stepData: Record<string, unknown>): void {
   const declared = stepData.oracleIrAnsweredGapRaws;
   if (!Array.isArray(declared) || declared.length === 0) return;
-  const raws = new Set(declared.map((raw) => String(raw || '').trim()).filter(Boolean));
+  const raws = new Set(declared.map((raw) => String(raw || '').trim().toLowerCase()).filter(Boolean));
   const gaps = holder.oracleAutomationGaps;
   if (raws.size === 0 || !Array.isArray(gaps) || gaps.length === 0) return;
   const sourceName = String(stepData.sourceName || stepData.oracleIrSourceName || '').trim().toLowerCase();
   const sourceId = String(stepData.sourceId || stepData.oracleIrSourceId || '').trim();
   const kept = gaps.filter((gap) => !(
     gap.classification === 'player_choice'
-    && raws.has(String(gap.raw || '').trim())
-    && (!sourceName || String(gap.sourceName || '').trim().toLowerCase() === sourceName)
-    && (!sourceId || !gap.sourceId || String(gap.sourceId) === sourceId)
+    && raws.has(String(gap.raw || '').trim().toLowerCase())
+    && (
+      (!sourceId || !gap.sourceId || String(gap.sourceId) === sourceId)
+      || (Boolean(sourceName) && String(gap.sourceName || '').trim().toLowerCase() === sourceName)
+    )
   ));
   if (kept.length !== gaps.length) holder.oracleAutomationGaps = kept;
 }
@@ -145,13 +147,17 @@ export function clearAnsweredPlayerChoiceGaps(state: unknown, stepData: Record<s
   const gaps = holder.oracleAutomationGaps;
   if (!Array.isArray(gaps) || gaps.length === 0) return;
   const sourceName = String(stepData.oracleIrSourceName || stepData.sourceName || '').trim();
+  const sourceNameLower = sourceName.toLowerCase();
   const raws = answeredStepRaws(stepData.oracleIrChoiceStepJson, sourceName);
   if (raws.size === 0) return;
   const sourceId = String(stepData.oracleIrSourceId || stepData.sourceId || '').trim();
   const kept = gaps.filter((gap) => !(
     gap.classification === 'player_choice'
-    && raws.has(String(gap.raw || '').trim())
-    && (!sourceId || !gap.sourceId || String(gap.sourceId) === sourceId)
+    && raws.has(String(gap.raw || '').trim().toLowerCase())
+    && (
+      (!sourceId || !gap.sourceId || String(gap.sourceId) === sourceId)
+      || (Boolean(sourceNameLower) && String(gap.sourceName || '').trim().toLowerCase() === sourceNameLower)
+    )
   ));
   if (kept.length !== gaps.length) holder.oracleAutomationGaps = kept;
 }

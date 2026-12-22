@@ -1,3 +1,4 @@
+import { tryApplyAddCounterToExiledCard } from './oracleIRExecutorAddCounterExiledCard';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import { buildZoneObjectWithRetainedCounters } from '../../shared/src/zoneRetainedCounters';
 import type { OracleBattlefieldObjectCondition, OracleEffectStep, OracleObjectSelector } from './oracleIR';
@@ -321,6 +322,8 @@ export function applyAddCounterStep(
   const rawTargetText = String((step.target as any)?.text || '').trim().toLowerCase();
   const isAnotherCreatureYouControl = /^another target creature you control$/i.test(rawTargetText);
 
+  const exiledCounterRes = tryApplyAddCounterToExiledCard(state, step, ctx, resolveAddCounterAmount(state, step, ctx, runtime), runtime);
+  if (exiledCounterRes) return exiledCounterRes;
   const distributeResult = tryApplyDistributeCountersAmong(state, step, ctx, runtime);
   if (distributeResult) return distributeResult;
 

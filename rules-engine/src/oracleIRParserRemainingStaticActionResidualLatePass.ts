@@ -128,11 +128,16 @@ function rewriteDumpRaw(step: OracleEffectStep, rawInput: string): OracleEffectS
     } as OracleEffectStep];
   }
   if (/^remove all counters from /i.test(raw) || /^remove x counters from /i.test(raw) || /^remove a number of loyalty counters/i.test(raw) || /^remove that counter from /i.test(raw) || /^remove those counters/i.test(raw) || /^remove all of them from it$/i.test(raw)) {
+    const whereMatch = raw.match(/,?\s*where\s+x\s+is\s+(.+)$/i);
+    const bodyNoWhere = whereMatch ? raw.slice(0, whereMatch.index).trim() : raw;
+    const fromMatch = bodyNoWhere.match(/^remove\s+(?:all|x|a number of loyalty|that|those|all of them)(?:\s+counters?)?\s+from\s+(.+)$/i);
+    const targetText = fromMatch ? String(fromMatch[1] || '').trim() : bodyNoWhere.replace(/^remove\s+/i, '').trim();
     return [{
       kind: 'remove_counter',
-      target: { kind: 'raw', text: raw.replace(/^remove /i, '') },
+      target: { kind: 'raw', text: targetText },
       counter: /loyalty/i.test(raw) ? 'loyalty' : 'any',
-      amount: /all/i.test(raw) ? { kind: 'all' } : { kind: 'x' },
+      amount: /all/i.test(bodyNoWhere) ? { kind: 'all' } : { kind: 'x' },
+      ...(whereMatch ? { whereX: { kind: 'where', raw: 'X is ' + String(whereMatch[1] || '').trim() } } : {}),
       raw: stepRaw(step),
       ...sequenceOf(step),
     } as OracleEffectStep];

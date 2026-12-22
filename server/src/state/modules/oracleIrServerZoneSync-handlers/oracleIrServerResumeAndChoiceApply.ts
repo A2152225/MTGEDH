@@ -355,6 +355,7 @@ export function resumeOracleIRRemainingStepsFromResolution(
     voteChoiceCounts?: Readonly<Record<string, number>>;
     winningVoteChoice?: string | null;
     lastMovedCards?: readonly unknown[];
+    lastSacrificedPermanents?: readonly unknown[];
   },
 ): OracleIRExecutionResult | null {
   if (!Array.isArray(params.steps) || params.steps.length === 0) {
@@ -403,6 +404,9 @@ export function resumeOracleIRRemainingStepsFromResolution(
       ...(boundBattlefieldIds.length > 0 ? { lastMovedBattlefieldPermanentIds: boundBattlefieldIds } : {}),
       ...(Array.isArray(params.lastMovedCards) && params.lastMovedCards.length > 0
         ? { lastMovedCards: params.lastMovedCards }
+        : {}),
+      ...(Array.isArray(params.lastSacrificedPermanents) && params.lastSacrificedPermanents.length > 0
+        ? { lastSacrificedPermanents: params.lastSacrificedPermanents }
         : {}),
       ...(params.voteChoiceCounts ? { voteChoiceCounts: params.voteChoiceCounts } : {}),
       ...(typeof params.winningVoteChoice !== 'undefined'
@@ -478,6 +482,7 @@ export function resumeOracleIRStepWithChoiceFromResolution(
     xValue?: number;
     referenceAmount?: number;
     lastMovedCards?: readonly unknown[];
+    lastSacrificedPermanents?: readonly unknown[];
     lastMovedCountByPlayer?: Readonly<Record<string, number>>;
   },
 ): OracleIRExecutionResult | null {
@@ -524,6 +529,9 @@ export function resumeOracleIRStepWithChoiceFromResolution(
         : {}),
       ...(Array.isArray(params.lastMovedCards) && params.lastMovedCards.length > 0
         ? { lastMovedCards: params.lastMovedCards }
+        : {}),
+      ...(Array.isArray(params.lastSacrificedPermanents) && params.lastSacrificedPermanents.length > 0
+        ? { lastSacrificedPermanents: params.lastSacrificedPermanents }
         : {}),
       ...(params.lastMovedCountByPlayer && Object.keys(params.lastMovedCountByPlayer).length > 0
         ? { lastMovedCountByPlayer: params.lastMovedCountByPlayer }

@@ -210,25 +210,11 @@ export function useAppPlaySocketEffects(deps: AppPlaySocketEffectDeps) {
           setCombatModalOpen(true);
         }
       } else {
-        const battlefield = (safeView.battlefield || []) as BattlefieldPermanent[];
-        const anyPreviewTargets = !!combatPreviewAttackTargets && Object.keys(combatPreviewAttackTargets).length > 0;
-        const anyAttackersDeclared = battlefield.some((p: any) => !!p?.attacking);
-        const activePlayerHasCombatCreatures = battlefield.some((p: BattlefieldPermanent) => {
-          if (p.controller !== turnPlayer) return false;
-          if (!isCurrentlyCreature(p)) return false;
-          return canCreatureAttack(p) || !!(p as any).attacking;
-        });
-
-        if (anyPreviewTargets || anyAttackersDeclared || activePlayerHasCombatCreatures) {
-          setCombatMode('attackers');
-          setCombatModalReadOnly(true);
-          setCombatModalError(null);
-          setCombatModalOpen(true);
-        } else {
-          setCombatModalOpen(false);
-          setCombatModalError(null);
-          setCombatModalReadOnly(false);
-        }
+        // Other players no longer get a popup while attackers are chosen: it covered the
+        // pass-priority controls. Red attack lines (CombatAttackLinesOverlay) show it instead.
+        setCombatModalOpen(false);
+        setCombatModalError(null);
+        setCombatModalReadOnly(false);
       }
     }
     // Show blocker modal when you're being attacked during declare blockers step
@@ -242,18 +228,12 @@ export function useAppPlaySocketEffects(deps: AppPlaySocketEffectDeps) {
         return;
       }
 
-      // Spectators (or clients without an assigned player id) only ever get a read-only view.
+      // Spectators (or clients without an assigned player id) get no popup: attack / block
+      // lines (CombatAttackLinesOverlay) show the combat instead.
       if (!you) {
-        const anyAttackersDeclared = (safeView.battlefield || []).some((p: any) => !!p?.attacking);
-        if (anyAttackersDeclared) {
-          setCombatMode('blockers');
-          setCombatModalReadOnly(true);
-          setCombatModalOpen(true);
-        } else {
-          setCombatModalOpen(false);
-          setCombatModalError(null);
-          setCombatModalReadOnly(false);
-        }
+        setCombatModalOpen(false);
+        setCombatModalError(null);
+        setCombatModalReadOnly(false);
         return;
       }
 
@@ -298,18 +278,11 @@ export function useAppPlaySocketEffects(deps: AppPlaySocketEffectDeps) {
         setCombatModalError(null);
         setCombatModalReadOnly(false);
       } else {
-        // Not the defending player (or not being attacked): keep a read-only blockers view open
-        // so everyone can see attackers during the blockers window.
-        const anyAttackersDeclared = (safeView.battlefield || []).some((p: any) => !!p?.attacking);
-        if (anyAttackersDeclared) {
-          setCombatMode('blockers');
-          setCombatModalReadOnly(true);
-          setCombatModalOpen(true);
-        } else {
-          setCombatModalOpen(false);
-          setCombatModalError(null);
-          setCombatModalReadOnly(false);
-        }
+        // Not the defending player (or not being attacked): no popup. Attack / block lines
+        // (CombatAttackLinesOverlay) show attackers and blockers without covering priority controls.
+        setCombatModalOpen(false);
+        setCombatModalError(null);
+        setCombatModalReadOnly(false);
       }
     }
     else {

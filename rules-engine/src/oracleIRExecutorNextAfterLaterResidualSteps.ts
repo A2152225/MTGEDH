@@ -64,11 +64,38 @@ export function evaluateNextAfterLaterCondition(
   const milled = Array.isArray((ctx as any).lastMilledCards) ? (ctx as any).lastMilledCards : [];
   const exiled = Array.isArray((ctx as any).lastExiledCards) ? (ctx as any).lastExiledCards : [];
   const moved = Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : [];
-  if (raw === 'two nonland cards that share a color were milled this way') {
-    const nonlands = milled.filter((card: any) => !/\bland\b/.test(typeLineOf(card)));
-    if (nonlands.length < 2) return false;
-    const first = colorsOf(nonlands[0]);
-    return first.some((color) => nonlands.every((card: any) => colorsOf(card).includes(color)));
+  if (raw === 'two nonland cards that share a color were milled this way' || raw === 'two cards that share a color were milled this way') {
+    const pool = raw.includes('nonland')
+      ? milled.filter((card: any) => !/\bland\b/.test(typeLineOf(card)))
+      : milled;
+    if (pool.length < 2) return false;
+    for (let i = 0; i < pool.length; i += 1) {
+      const ci = colorsOf(pool[i]);
+      if (ci.length === 0) continue;
+      for (let j = i + 1; j < pool.length; j += 1) {
+        const cj = colorsOf(pool[j]);
+        if (ci.some((color) => cj.includes(color))) return true;
+      }
+    }
+    return false;
+  }
+  const diffNamesMatch = raw.match(/^you reveal (a|an|one|two|three|four|five|\d+) cards? with different names$/);
+  if (diffNamesMatch) {
+    const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+    const needed = wordMap[diffNamesMatch[1]] ?? Number(diffNamesMatch[1]);
+    const pool = moved.length > 0 ? moved : (Array.isArray((ctx as any).lastRevealedCards) ? (ctx as any).lastRevealedCards : []);
+    const distinct = new Set(pool.map((c: any) => String(c?.name || c?.card?.name || '').trim().toLowerCase()).filter(Boolean));
+    return Number.isFinite(needed) && distinct.size >= needed;
+  }
+  if (raw === 'it has the same name as a permanent' || raw === 'that card has the same name as a permanent') {
+    const bfNames = new Set(((_state.battlefield || []) as any[]).map((p: any) => String(p?.card?.name || p?.name || '').trim().toLowerCase()).filter(Boolean));
+    const pool = moved.length > 0 ? moved : (Array.isArray((ctx as any).lastRevealedCards) ? (ctx as any).lastRevealedCards : []);
+    if (pool.length === 0) return bfNames.size > 0;
+    return pool.some((c: any) => bfNames.has(String(c?.name || c?.card?.name || '').trim().toLowerCase()));
+  }
+  if (raw === 'repeat this process') {
+    const condEval = (ctx as any).lastRepeatConditionalEvaluation;
+    return typeof condEval === 'boolean' ? condEval : true;
   }
   if (raw === 'the exiled card is a land card' || raw === "the last card exiled isn't a land card") {
     const last = exiled[exiled.length - 1] || moved[moved.length - 1];
@@ -153,18 +180,26 @@ export function evaluateNextAfterLaterCondition(
   return null;
 }
 
-const REPEAT_KINDS = new Set(['mill', 'exile_top', 'sacrifice', 'move_zone', 'create_token', 'draw', 'lose_life', 'clash', 'flip_coin', 'deal_damage']);
+const REPEAT_KINDS = new Set(['mill', 'exile_top', 'sacrifice', 'move_zone', 'create_token', 'draw', 'lose_life', 'clash', 'flip_coin', 'deal_damage', 'conditional']);
 
 function mergeLoopCtx(ctx: OracleIRExecutionContext, result: any): OracleIRExecutionContext {
   return {
     ...ctx,
     ...(Array.isArray(result?.lastMilledCards) && result.lastMilledCards.length > 0 ? { lastMilledCards: result.lastMilledCards } : {}),
-    ...(Array.isArray(result?.lastExiledCards) && result.lastExiledCards.length > 0 ? { lastExiledCards: result.lastExiledCards } : {}),
+    ...(() => {
+      const ex = Array.isArray(result?.lastExiledCards) && result.lastExiledCards.length > 0
+        ? result.lastExiledCards
+        : (Array.isArray(result?.exiledCards) && result.exiledCards.length > 0 ? result.exiledCards : null);
+      return ex ? { lastExiledCards: ex, lastMovedCards: ex } : {};
+    })(),
     ...(Array.isArray(result?.lastMovedCards) && result.lastMovedCards.length > 0 ? { lastMovedCards: result.lastMovedCards } : {}),
     ...(Array.isArray(result?.lastSacrificedPermanents) && result.lastSacrificedPermanents.length > 0
       ? { lastSacrificedPermanents: result.lastSacrificedPermanents }
       : {}),
     ...(typeof result?.lastClashWon === 'boolean' ? { lastClashWon: result.lastClashWon } : {}),
+    ...(typeof result?.lastRepeatConditionalEvaluation === 'boolean'
+      ? { lastRepeatConditionalEvaluation: result.lastRepeatConditionalEvaluation }
+      : {}),
   };
 }
 
@@ -176,7 +211,12 @@ function applyRepeatInner(
   if (step.kind === 'mill') return applyMillStep(state, step, ctx);
   if (step.kind === 'exile_top') return applyExileTopStep(state, step, ctx);
   if (step.kind === 'sacrifice') return applySacrificeStep(state, step, ctx);
-  if (step.kind === 'move_zone') return applyMoveZoneStep(state, step, ctx);
+  if (step.kind === 'move_zone') {
+    return applyMoveZoneStep(state, step, ctx, {
+      lastExiledCards: Array.isArray((ctx as any).lastExiledCards) ? (ctx as any).lastExiledCards : undefined,
+      lastMovedCards: Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : undefined,
+    });
+  }
   if (step.kind === 'create_token') return applyCreateTokenStep(state, step, ctx);
   if (step.kind === 'clash') return applyClashStep(state, step, ctx);
   if (step.kind === 'draw') return applyDrawStep(state, step, ctx);
@@ -184,6 +224,43 @@ function applyRepeatInner(
     return applyLoseLifeStep(state, step, ctx, String(ctx.controllerId || 'p1') as PlayerID, {});
   }
   if (step.kind === 'deal_damage') return applyDealDamageStep(state, step, ctx);
+  if (step.kind === 'conditional') {
+    const condRaw = String(step.condition?.raw || step.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
+    let condMet: boolean | null = null;
+    if (condRaw === "it's a permanent card" || condRaw === 'that card is a permanent card') {
+      const exiled = Array.isArray((ctx as any).lastExiledCards) ? (ctx as any).lastExiledCards : [];
+      const moved = Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : [];
+      const last = exiled[exiled.length - 1] || moved[moved.length - 1];
+      const tl = typeLineOf(last);
+      condMet = Boolean(last) && /\b(artifact|battle|creature|enchantment|land|planeswalker)\b/.test(tl) && !/\b(instant|sorcery)\b/.test(tl);
+    } else {
+      condMet = evaluateNextAfterLaterCondition(step, state, String(ctx.controllerId || ''), ctx);
+    }
+    if (condMet !== true) {
+      return { applied: true, state, log: [], lastRepeatConditionalEvaluation: false } as any;
+    }
+    let st = state;
+    let subCtx = ctx;
+    const subLog: string[] = [];
+    let subMoved: readonly any[] | undefined;
+    for (const sub of step.steps || []) {
+      const subRes = applyRepeatInner(st, sub, subCtx);
+      if (!subRes || subRes.applied === false || !subRes.state) {
+        return { applied: true, state: st, log: subLog, lastRepeatConditionalEvaluation: false } as any;
+      }
+      st = subRes.state;
+      subLog.push(...(subRes.log || []));
+      subCtx = mergeLoopCtx(subCtx, subRes);
+      if (Array.isArray((subRes as any).lastMovedCards)) subMoved = (subRes as any).lastMovedCards;
+    }
+    return {
+      applied: true,
+      state: st,
+      log: subLog,
+      ...(subMoved ? { lastMovedCards: subMoved } : {}),
+      lastRepeatConditionalEvaluation: true,
+    } as any;
+  }
   if (step.kind === 'flip_coin') {
     const players = resolvePlayers(state, step.who, ctx);
     if (players.length === 0) return { applied: false };
@@ -226,7 +303,7 @@ export function tryApplyNextAfterLaterResidualStep(
     for (const innerStep of inner) {
       const result = applyRepeatInner(nextState, innerStep, loopCtx);
       if (!result || result.applied === false || !result.state) {
-        return appliedAny ? { applied: true, state: nextState, log, replayMutations, ...loopCarry(loopCtx) } : undefined;
+        return { applied: true, state: nextState, log, replayMutations, ...loopCarry(loopCtx) };
       }
       nextState = result.state;
       log.push(...(result.log || []));

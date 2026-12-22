@@ -27,6 +27,7 @@ import {
 import { queueMoveZoneChoicePromptsFromOracleIRResult } from './oracleIrServerCopyPermanentMoveZonePrompts.js';
 import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
 import { queueExilePermissionCastPrompt } from './oracleIrServerExilePermissionCastPrompts.js';
+import { tryQueueOptionalAnyNumberPhaseOutPrompt } from './oracleIrServerSweepChoicePrompts.js';
 import {
   collectGrantGraveyardPermissionModifyMetadata,
   resolveGrantGraveyardCastChoiceCard,
@@ -145,6 +146,7 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
       stepKind !== 'move_zone'
       && stepKind !== 'grant_graveyard_permission'
       && stepKind !== 'attach'
+      && stepKind !== 'phase_out'
     ) {
       continue;
     }
@@ -261,6 +263,11 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
         }
         continue;
       }
+    }
+
+    if (stepKind === 'phase_out' && tryQueueOptionalAnyNumberPhaseOutPrompt(ctx, state, step, { controller: params.controller, sourceName, sourceId, irCtx: params.irCtx })) {
+      queuedKeys.add(queueKey);
+      continue;
     }
 
     queuedKeys.add(queueKey);

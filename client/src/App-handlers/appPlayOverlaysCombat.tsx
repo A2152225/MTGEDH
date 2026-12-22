@@ -14,6 +14,7 @@ import { CastSpellModal } from "../components/CastSpellModal";
 import { AssistRequestButton } from "../components/AssistRequestButton";
 import { CombatSelectionModal, type AttackerSelection, type BlockerSelection } from "../components/CombatSelectionModal";
 import { CombatControlModal } from "../components/CombatControlModal";
+import { CombatAttackLinesOverlay } from "../components/CombatAttackLinesOverlay";
 import { expandGroupedTokensForDisplay } from "../utils/expandGroupedTokens";
 import { ReturnControlledPermanentChoiceModal, type ReturnControlledPermanentOption } from "../components/ReturnControlledPermanentChoiceModal";
 import { CardSelectionModal } from "../components/CardSelectionModal";
@@ -335,6 +336,15 @@ export function renderAppPlayOverlaysCombat(p: Record<string, any>) {
         onClose={() => setAppearanceModalOpen(false)}
         onApply={handleAppearanceSettingsApply}
       />
+
+      {/* Red attack lines (replaces the read-only attacker popup for non-active players) */}
+      {safeView && (
+        <CombatAttackLinesOverlay
+          battlefield={(safeView.battlefield || []) as BattlefieldPermanent[]}
+          players={(safeView.players || []) as PlayerRef[]}
+          previewTargets={combatPreviewAttackTargets}
+        />
+      )}
 
       {/* Combat Selection Modal */}
       <CombatSelectionModal

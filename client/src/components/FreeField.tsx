@@ -696,6 +696,7 @@ export function FreeField(props: {
         return (
           <div
             key={id}
+            data-combat-perm-id={id}
             draggable={false}
             onDragStart={(e) => e.preventDefault()}
             onPointerDown={(e) => onPointerDown(id, e)}

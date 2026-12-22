@@ -484,6 +484,14 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       (firstStep as { optional?: boolean })?.optional === true
       || /^you may\b/i.test(String((firstStep as any)?.raw || '')),
     ...(readOracleIrLastMovedCards(step) ? { lastMovedCards: readOracleIrLastMovedCards(step) } : {}),
+    ...(() => {
+      try {
+        const parsed = JSON.parse(String(step?.oracleIrLastSacrificedPermanentsJson || '[]'));
+        return Array.isArray(parsed) && parsed.length > 0 ? { lastSacrificedPermanents: parsed } : {};
+      } catch {
+        return {};
+      }
+    })(),
   });
 }
 

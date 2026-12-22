@@ -476,6 +476,7 @@ export function resolveUnknownMillUntilAmountForPlayer(
 
 export { resolveRevealUntilReferenceAmountForPlayer } from './oracleIRExecutorRevealUntilReferenceAmount.js';
 export {
+  isConditionalPlayerSelector,
   resolvePlayers,
   countControlledLands,
   listEligibleChooseOpponentIds,

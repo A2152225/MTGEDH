@@ -152,5 +152,66 @@ export function tryApplySpecialAttachStep(
     };
   }
 
+  // 3. 'attach that card to target creature' after search_named_card_from_zones (e.g., Arachnus Spinner)
+  if (
+    /^(?:that card|that aura|that equipment)$/.test(attachmentText)
+    && /^target creature\b/.test(toText)
+  ) {
+    const moved = Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : [];
+    const targetId = String(
+      ctx.targetCreatureId
+      || ctx.selectorContext?.targetCreatureId
+      || ctx.lastReferencedPermanentId
+      || ''
+    ).trim();
+    if (moved.length === 0) {
+      return { applied: true, state, log: ['No searched card entered the battlefield to attach'] };
+    }
+    const movedId = String(moved[0]?.id || moved[0]?.card?.id || '').trim();
+    const attachmentPerm = battlefield.find(
+      (p: any) => String(p?.id || '').trim() === movedId || String(p?.card?.id || '').trim() === movedId
+    );
+    if (!attachmentPerm || !targetId) {
+      return { applied: true, state, log: ['Searched attachment or target creature not on battlefield'] };
+    }
+    const attached = attachExistingBattlefieldPermanentToTarget(state, String((attachmentPerm as any).id), targetId);
+    if (attached.kind !== 'applied') {
+      return { applied: true, state, log: ['Could not attach searched card to target creature'] };
+    }
+    return { applied: true, state: attached.state, log: attached.log };
+  }
+
+  // 4. 'You may attach an Equipment you control to it' (Nahiri, Heir of the Ancients / Nahiri, the Lithomancer)
+  if (
+    /^(?:an? )?equipment you control$/.test(attachmentText)
+    && /^(?:it|that creature|that token)$/.test(toText)
+  ) {
+    const createdIds = Array.isArray((ctx as any).lastCreatedTokenIds) ? (ctx as any).lastCreatedTokenIds : [];
+    const createdTokens = Array.isArray((ctx as any).lastCreatedTokens) ? (ctx as any).lastCreatedTokens : [];
+    const tokenFallbackId = String(
+      createdIds[0]
+      || createdTokens[0]?.id
+      || ctx.lastReferencedPermanentId
+      || ctx.targetCreatureId
+      || ctx.selectorContext?.targetCreatureId
+      || ''
+    ).trim();
+    const targetPerm = tokenFallbackId
+      ? battlefield.find((p: any) => String(p?.id || '').trim() === tokenFallbackId)
+      : [...battlefield].reverse().find((p: any) => String(p?.controller || '').trim() === controllerId && p?.isToken);
+    const controlledEquips = battlefield.filter(
+      (p: any) => String(p?.controller || '').trim() === controllerId && isEquipmentPermanent(p)
+    );
+    if (!targetPerm || controlledEquips.length === 0) {
+      return { applied: true, state, log: ['No controlled Equipment or target creature to attach'] };
+    }
+    const chosenEquip = controlledEquips.find((p: any) => !p?.attachedTo) || controlledEquips[0];
+    const attached = attachExistingBattlefieldPermanentToTarget(state, String((chosenEquip as any).id), String((targetPerm as any).id));
+    if (attached.kind !== 'applied') {
+      return { applied: true, state, log: ['Could not attach Equipment to target creature'] };
+    }
+    return { applied: true, state: attached.state, log: attached.log };
+  }
+
   return null;
 }

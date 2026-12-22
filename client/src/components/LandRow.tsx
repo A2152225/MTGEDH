@@ -282,6 +282,7 @@ export function LandRow(props: {
         return (
           <div
             key={it.id}
+            data-combat-perm-id={it.id}
             onMouseEnter={(e) => { setHovered(it.id); showCardPreview(e.currentTarget as HTMLElement, (it.perm.card as any), { prefer: 'above', anchorPadding: 0 }); }}
             onMouseLeave={(e) => { setHovered(prev => prev === it.id ? null : prev); hideCardPreview(e.currentTarget as HTMLElement); }}
             onClick={onCardClick ? () => onCardClick(it.id) : undefined}
