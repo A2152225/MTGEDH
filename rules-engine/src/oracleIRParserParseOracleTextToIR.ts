@@ -246,6 +246,9 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
     || /\(as a siege enters\b/i.test(normalizedOracleText)
     // Role token reminder: its lines describe the Aura token, not effects of this spell.
     || /\(if you control another role on it\b/i.test(normalizedOracleText)
+    || /\(enchanted creature has\b[^)]*\brole\b/i.test(normalizedOracleText)
+    || /\(you and planeswalkers you control can['\u2019]?t be targeted\b/i.test(normalizedOracleText)
+    || /\(it['\u2019]?s a [^)]{0,80}?\b(?:creature|artifact|enchantment)\b/i.test(normalizedOracleText)
     || /\([^)]*(?:this creature|this card|it's an artifact|it's an enchantment|it's an creature)\b[^)]*\)/i.test(normalizedOracleText)
     // Populate / keyword reminders bleed a fake create_token step if left in parens.
     || /\b(?:populate|proliferate|investigate|surveil|scry|connive)\b(?:\s+(?:\d+|x))?[\s.]*\(/i.test(normalizedOracleText)

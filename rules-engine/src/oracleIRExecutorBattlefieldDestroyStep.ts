@@ -96,6 +96,33 @@ export function applyDestroyStep(
     ) {
       return { applied: true, state, committedSubjects: [], log: ['Destroy mana-value condition not met or artifact already gone'] };
     }
+    const normDest = targetText.replace(/\u2019/g, "'").trim().toLowerCase();
+    if (normDest === 'those creatures' || normDest === 'the chosen permanents') {
+      const ids = new Set([
+        ...(Array.isArray((ctx as any).thoseCreatureIds) ? (ctx as any).thoseCreatureIds : []),
+        ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
+        ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ].map((id: unknown) => String(id || '').trim()).filter(Boolean));
+      const matched = battlefield.filter((perm: any) => ids.has(String(perm?.id || '').trim()));
+      if (matched.length === 0) return { applied: true, state, committedSubjects: [], log: ['No matching permanents to destroy'] };
+      const matchedIds = new Set(matched.map((p: any) => String(p?.id || '').trim()));
+      const keptNow = battlefield.filter((p: any) => !matchedIds.has(String(p?.id || '').trim()));
+      const res = finalizeBattlefieldRemoval(state, matched, matchedIds, keptNow, 'graveyard', 'destroyed', oracleIrBattlefieldRemovalOptions(ctx, 'destroy'));
+      return bridgedZoneStepResult(ctx, { applied: true, committedSubjects: [], state: res.state, log: res.log });
+    }
+    const nLands = normDest.match(/^(one|two|three|four|five|\d+) lands you control$/);
+    if (nLands) {
+      const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+      const need = words[nLands[1]!] ?? Number(nLands[1]);
+      const myLands = battlefield.filter((p: any) => String(p?.controller || '').trim() === String(ctx.controllerId || '').trim() && /\bland\b/i.test(String(p?.card?.type_line || p?.type_line || '')));
+      if (myLands.length <= need) {
+        if (myLands.length === 0) return { applied: true, state, committedSubjects: [], log: ['No lands controlled to destroy'] };
+        const landIds = new Set(myLands.map((p: any) => String(p?.id || '').trim()));
+        const keptNow = battlefield.filter((p: any) => !landIds.has(String(p?.id || '').trim()));
+        const res = finalizeBattlefieldRemoval(state, myLands, landIds, keptNow, 'graveyard', 'destroyed', oracleIrBattlefieldRemovalOptions(ctx, 'destroy'));
+        return bridgedZoneStepResult(ctx, { applied: true, committedSubjects: [], state: res.state, log: res.log });
+      }
+    }
     return {
       applied: false,
       message: `Skipped destroy (unsupported target): ${step.raw}`,

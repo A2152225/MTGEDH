@@ -251,6 +251,9 @@ export function applyTapOrUntapStep(
         lastTappedMatchingPermanentIds: [],
       };
     }
+    if (/^(?:equipped creature|enchanted (?:creature|land|permanent))$/i.test(targetText.trim())) {
+      return { applied: true, state, log: ['Attachment has no attached permanent to tap/untap'], lastTappedMatchingPermanentCount: 0, lastTappedMatchingPermanentIds: [] };
+    }
     return {
       applied: false,
       message: `Skipped tap/untap (no deterministic target): ${step.raw}`,

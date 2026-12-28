@@ -59,8 +59,10 @@ function manaCostToParsedCost(manaCost: ManaCost, original: ParsedManaCost): Par
 }
 
 export function isActivatedManaAbilityText(abilityText: string): boolean {
-  const text = String(abilityText || '');
-  return /add\s+(\{[wubrgc]\}(?:\s+or\s+\{[wubrgc]\})?|\{[wubrgc]\}\{[wubrgc]\}|one mana|two mana|three mana|mana of any|any color|[xX] mana|an amount of|mana in any combination)/i.test(text)
+  const text = String(abilityText || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/["“][^"”]*["”]/g, ' ');
+  return /add\s+(\{[wubrgc]\}(?:\s+or\s+\{[wubrgc]\})?|\{[wubrgc]\}\{[wubrgc]\}|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+mana|mana of any|any color|[xX] mana|an amount of|mana in any combination)/i.test(text)
     && !/target/i.test(text);
 }
 

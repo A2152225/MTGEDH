@@ -17,6 +17,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { tryApplyMassDamageRecipients } from './oracleIRExecutorDamageMassRecipientFallback';
 import { tryApplyLooseBoundDamageTargets } from './oracleIRExecutorDamageBoundTargetFallback';
 import { tryApplyEachDealsDamageToItself, tryApplyQualifiedMassDamage } from './oracleIRExecutorDamageQualifiedMassRecipients';
+import { tryApplyWaveDamageTargetFallback } from './oracleIRExecutorDamageWaveTargetFallback';
 
 type DealDamageStep = Extract<OracleEffectStep, { kind: 'deal_damage' }>;
 
@@ -290,6 +291,8 @@ export function resolveDamageTargetFallback(args: {
   if (qualifiedMass) return qualifiedMass;
   const selfDamage = tryApplyEachDealsDamageToItself({ state, step, ctx, applyBoundTarget });
   if (selfDamage) return selfDamage;
+  const waveFallback = tryApplyWaveDamageTargetFallback({ state, step, ctx, amount: args.amount, applyBoundTarget });
+  if (waveFallback) return waveFallback;
 
   return unsupportedOrChoice(step);
 }

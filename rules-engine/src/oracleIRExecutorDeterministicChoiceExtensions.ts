@@ -532,5 +532,72 @@ export function tryApplyExtendedDeterministicPlayerChoiceStep(
     };
   }
 
+  // O. Disciple of Caelus Nin and similar: 'starting with you, each player chooses up to <N> permanents they control'
+  const eachUpToPerms = norm.match(/^(?:starting with you,\s+)?each player chooses up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+) permanents? they control$/);
+  if (eachUpToPerms) {
+    const wMap: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const maxPerPlayer = wMap[eachUpToPerms[1]] ?? (Number.parseInt(eachUpToPerms[1], 10) || 1);
+    const battlefield = (state.battlefield || []) as any[];
+    const players = (state.players || []) as any[];
+    const ordered = [
+      ...players.filter((p) => String(p?.id || '').trim() === controllerId),
+      ...players.filter((p) => String(p?.id || '').trim() !== controllerId),
+    ];
+    const chosenIds: string[] = [];
+    for (const p of ordered) {
+      const pid = String(p?.id || '').trim();
+      if (!pid) continue;
+      const own = battlefield.filter((perm) => String(perm?.controller || '').trim() === pid);
+      const preferred = own.filter((perm) => boundChosen.includes(String(perm?.id || '').trim()));
+      const rest = own.filter((perm) => !boundChosen.includes(String(perm?.id || '').trim()));
+      for (const perm of [...preferred, ...rest].slice(0, maxPerPlayer)) {
+        const id = String(perm?.id || '').trim();
+        if (id && !chosenIds.includes(id)) chosenIds.push(id);
+      }
+    }
+    return {
+      applied: true,
+      state,
+      ctx: {
+        ...ctx,
+        selectorContext: { ...(ctx.selectorContext || {}), chosenObjectIds: chosenIds },
+      } as OracleIRExecutionContext,
+      log: ['Each player chose up to ' + maxPerPlayer + ' permanent(s) they control (' + chosenIds.length + ' total)'],
+    };
+  }
+
+  // P. Druid of Purification and similar: 'starting with you, each player may choose an artifact or enchantment you don't control'
+  if (/^(?:starting with you,\s+)?each player (?:may )?chooses? an? artifact or enchantment you don't control$/.test(norm)) {
+    const battlefield = (state.battlefield || []) as any[];
+    const players = (state.players || []) as any[];
+    const ordered = [
+      ...players.filter((p) => String(p?.id || '').trim() === controllerId),
+      ...players.filter((p) => String(p?.id || '').trim() !== controllerId),
+    ];
+    const eligible = battlefield.filter((perm) => {
+      if (String(perm?.controller || '').trim() === controllerId) return false;
+      const tl = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
+      return tl.includes('artifact') || tl.includes('enchantment');
+    });
+    const chosenIds: string[] = [];
+    for (const _p of ordered) {
+      const pick =
+        eligible.find((perm) => boundChosen.includes(String(perm?.id || '').trim()) && !chosenIds.includes(String(perm?.id || '').trim())) ||
+        eligible.find((perm) => !chosenIds.includes(String(perm?.id || '').trim())) ||
+        eligible[0];
+      const id = String(pick?.id || '').trim();
+      if (id && !chosenIds.includes(id)) chosenIds.push(id);
+    }
+    return {
+      applied: true,
+      state,
+      ctx: {
+        ...ctx,
+        selectorContext: { ...(ctx.selectorContext || {}), chosenObjectIds: chosenIds },
+      } as OracleIRExecutionContext,
+      log: ['Each player chose artifact/enchantment not controlled by ' + controllerId + ' (' + chosenIds.length + ' total)'],
+    };
+  }
+
   return null;
 }

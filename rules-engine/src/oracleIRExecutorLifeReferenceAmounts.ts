@@ -513,5 +513,69 @@ export function resolveLifeReferenceAmount(
     return gained === null ? 0 : gained;
   }
 
+  // Milled-card mana value totals and maximums (Heretic's Punishment, Fateful Tempest)
+  if (/^the greatest mana value among the milled cards$/i.test(normalized) || /^the total mana value of cards milled this way$/i.test(normalized)) {
+    const milled = [
+      ...(Array.isArray((ctx as any).lastMilledCards) ? (ctx as any).lastMilledCards : []),
+      ...(Array.isArray((runtime as any)?.lastMilledCards) ? (runtime as any).lastMilledCards : []),
+      ...(Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : []),
+    ];
+    const mvs = milled.map((c: any) => getCardManaValue(c)).filter((v: number | null): v is number => v !== null);
+    if (mvs.length === 0) return 0;
+    return /^the greatest\b/i.test(normalized) ? Math.max(...mvs) : mvs.reduce((a: number, b: number) => a + b, 0);
+  }
+
+  // Devoured count multiplier (Voracious Dragon)
+  const devoured = normalized.match(/^(?:(twice) )?the number of [a-z]+ it devoured$/i);
+  if (devoured) {
+    const sid = String(ctx.sourceId || '').trim();
+    const perm = ((state.battlefield || []) as any[]).find((p) => String(p?.id || '').trim() === sid);
+    const cnt = Number((perm as any)?.devouredCount ?? (perm as any)?.counters?.['+1/+1'] ?? 0);
+    const mult = devoured[1] ? 2 : 1;
+    return Math.max(0, Math.floor((Number.isFinite(cnt) ? cnt : 0) * mult));
+  }
+
+  // Counter count on referenced creature/permanent (Study the Classics)
+  const counterOnRef = normalized.match(/^the number of ([a-z0-9/+ -]+?) counters on (?:that|the) (?:creature|permanent)$/);
+  if (counterOnRef) {
+    const cName = counterOnRef[1]!.trim();
+    const tid = String(ctx.targetCreatureId ?? ctx.targetPermanentId ?? ctx.selectorContext?.targetCreatureId ?? ctx.selectorContext?.targetPermanentId ?? '').trim();
+    const perm = ((state.battlefield || []) as any[]).find((p) => String(p?.id || '').trim() === tid);
+    const count = Number((perm as any)?.counters?.[cName] ?? 0);
+    return Number.isFinite(count) ? Math.max(0, count) : 0;
+  }
+
+  // Snow mana spent (Search for Glory)
+  const snowLife = normalized.match(/^(\d+) life for each \{s\} spent to cast this spell$/i);
+  if (snowLife) {
+    const mult = Number(snowLife[1]) || 1;
+    const snow = Number((ctx as any).snowManaSpent ?? (ctx.selectorContext as any)?.snowManaSpent ?? 0);
+    return Math.max(0, (Number.isFinite(snow) ? snow : 0) * mult);
+  }
+
+  // Colored mana symbols in revealed cards (Phosphorescent Feast)
+  const symLife = normalized.match(/^(\d+) life for each (white|blue|black|red|green) mana symbol in those cards' mana costs$/i);
+  if (symLife) {
+    const mult = Number(symLife[1]) || 1;
+    const codeMap: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const code = codeMap[symLife[2]!.toLowerCase()] || 'G';
+    const cards = Array.isArray((ctx as any).lastRevealedCards) ? (ctx as any).lastRevealedCards : [];
+    let total = 0;
+    for (const c of cards) {
+      const mc = String(c?.mana_cost || c?.card?.mana_cost || '');
+      const matches = mc.match(new RegExp('\\{' + code + '\\}', 'gi'));
+      total += matches ? matches.length : 0;
+    }
+    return total * mult;
+  }
+
+  if (/^the number of cards in (?:their|that player's) hand$/i.test(normalized)) {
+    const tid = String(ctx.targetPlayerId ?? ctx.selectorContext?.targetPlayerId ?? ctx.targetOpponentId ?? ctx.selectorContext?.targetOpponentId ?? '').trim();
+    if (tid) { const hs = handSize(state, tid); if (hs !== null) return hs; }
+    const opp = ((state.players || []) as any[]).map((p) => String(p?.id || '').trim()).find((pid) => pid && pid !== controllerId);
+    if (opp) { const hs = handSize(state, opp); if (hs !== null) return hs; }
+    return 0;
+  }
+
   return null;
 }

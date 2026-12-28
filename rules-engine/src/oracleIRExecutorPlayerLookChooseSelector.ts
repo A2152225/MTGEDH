@@ -61,6 +61,7 @@ function cardMatchesLookChooseTerm(card: any, term: string): boolean {
     .replace(/\s+cards?$/i, '')
     .trim();
   if (!normalizedTerm) return false;
+  if (normalizedTerm === 'the top') return true;
   if (/doctor'?s companion/.test(normalizedTerm)) {
     const oracle = String(card?.oracle_text || card?.card?.oracle_text || '');
     return /doctor'?s companion/i.test(oracle);
@@ -117,10 +118,17 @@ export function cardMatchesLookChooseSelector(
   selectorText: string,
   manaValueLimitOverride?: number | null,
   chosenCreatureType?: string,
+  chosenCardName?: string,
 ): boolean {
   const normalizedSelector = normalizeLookChooseManaValueSelector(selectorText);
   if (!normalizedSelector) return false;
   if (/^(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+|any) of )?(?:them|those(?: cards?)?)$|^cards?$/i.test(normalizedSelector)) return true;
+  if (/^(?:a\s+)?(?:cards?\s+)?with\s+the\s+chosen\s+name$/i.test(normalizedSelector)) {
+    const wanted = String(chosenCardName || '').trim().toLowerCase();
+    if (!wanted) return false;
+    const cardName = String(card?.name || card?.card?.name || '').trim().toLowerCase();
+    return Boolean(cardName && cardName === wanted);
+  }
 
   const structuredCriteria = parseMoveZoneSingleTargetCriteria(normalizedSelector);
   if (structuredCriteria?.usesChosenCreatureType) {
@@ -146,6 +154,7 @@ export function cardMatchesLookChooseSelector(
       String(powerOrLess[1] || '').trim(),
       manaValueLimitOverride,
       chosenCreatureType,
+      chosenCardName,
     );
   }
 

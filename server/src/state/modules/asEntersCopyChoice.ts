@@ -18,7 +18,18 @@ export function permanentIdsWaitingToEnterAsCopy(gameId: string): Set<string> {
   if (!trimmed || trimmed === 'unknown') return ids;
   const steps = ResolutionQueueManager.getQueue(trimmed).steps || [];
   for (const step of steps) {
-    if ((step as any)?.asEntersCopyChoice !== true) continue;
+    if ((step as any)?.status === 'completed') continue;
+    const stepType = (step as any)?.type;
+    const isPendingAsEntersChoice =
+      (step as any)?.asEntersCopyChoice === true
+      || (Boolean((step as any)?.permanentId) && (
+        stepType === ResolutionStepType.COLOR_CHOICE
+        || stepType === ResolutionStepType.PLAYER_CHOICE
+        || stepType === ResolutionStepType.CREATURE_TYPE_CHOICE
+        || stepType === ResolutionStepType.BASIC_LAND_TYPE_CHOICE
+        || (stepType === ResolutionStepType.NUMBER_CHOICE && (step as any)?.asEntersPayAnyLife === true)
+      ));
+    if (!isPendingAsEntersChoice) continue;
     const id = String(
       (step as any).selfBecomeCopySourcePermanentId
       || (step as any).permanentId

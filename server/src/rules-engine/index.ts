@@ -392,7 +392,7 @@ function applyStateBasedActionsUnmemoized(state: Readonly<GameState>): EngineSBA
         ).trim();
         const oracle = String((perm.card as any)?.oracle_text || '');
         const waitingOnGraveyardCreature = pendingCardId
-          && /enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracle)
+          && /enchant\s+(?:[a-z0-9'-]+\s+)*card\s+in\s+a\s+graveyard/i.test(oracle)
           && graveyardStillHasCard(state, pendingCardId);
         if (!waitingOnGraveyardCreature) pushDestroy(perm.id);
         continue;

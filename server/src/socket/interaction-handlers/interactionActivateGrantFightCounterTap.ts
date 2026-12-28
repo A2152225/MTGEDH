@@ -401,7 +401,9 @@ export async function tryHandleActivateGrantFightCounterTap(
   // Pattern: "{Cost}: This creature fights target creature you don't control"
   // Pattern: "{Cost}: This creature fights another target creature" (can target any creature)
   const hasFightAbility = scopedAbilityFullText.includes("fights") || scopedAbilityFullText.includes("fight");
-  const isFightAbility = hasFightAbility && /\{[^}]+\}[^:]*:\s*[^.]*fights?/i.test(scopedAbilityFullText);
+  const isTwoTargetFight = /\btarget\b[^.]*\bfights?\b[^.]*\btarget\b/i.test(scopedAbilityFullText);
+  const sourceIsCreatureForFight = String(card?.type_line || "").toLowerCase().includes("creature");
+  const isFightAbility = hasFightAbility && sourceIsCreatureForFight && !isTwoTargetFight && /\{[^}]+\}[^:]*:\s*[^.]*fights?/i.test(scopedAbilityFullText);
   
   if (isFightAbility) {
     // Parse the cost

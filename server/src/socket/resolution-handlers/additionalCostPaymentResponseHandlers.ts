@@ -26,6 +26,7 @@ import {
   type ResolutionStepResponse,
 } from "../../state/resolution/index.js";
 import { tryHandlePayLifeAdditionalCostPayment } from "./payLifeAdditionalCostPaymentHandler.js";
+import { tryHandleCyclingSacrificeAdditionalCostPayment } from "../interaction-handlers/cyclingSacrificeCost.js";
 import { appendQueuedResolutionPromptEvent } from "../resolutionCloneQueuedPromptUtils.js";
 import {
   appendCastSpellContinuationEvent,
@@ -53,6 +54,7 @@ export async function handleAdditionalCostPaymentResponse(
   response: ResolutionStepResponse,
 ): Promise<void> {
   if (await tryHandlePayLifeAdditionalCostPayment(io, game, gameId, step, response)) return;
+  if (await tryHandleCyclingSacrificeAdditionalCostPayment(io, game, gameId, step, response)) return;
   const pid = response.playerId;
   const stepData = step as any;
   const mandatory = Boolean(stepData.mandatory);

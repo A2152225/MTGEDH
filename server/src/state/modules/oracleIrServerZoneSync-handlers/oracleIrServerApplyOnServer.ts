@@ -240,13 +240,15 @@ export function applyOracleIRStepsOnServer(
     haltState: transitionHaltState,
     ctx,
   });
-  const deferOptionalLookChoices = gameId !== 'unknown'
+  const deferOptionalLookChoices = irCtx.deferOptionalLookChoices ?? (
+    gameId !== 'unknown'
     && !(ctx as any).isReplaying
     && (
       Boolean((ctx as any).io)
       || isOracleIrTriggerPrimaryEnabled()
       || irCtx.interactivePlayerChoices !== false
-    );
+    )
+  );
   const deferOptionalGrantGraveyardChoices = deferOptionalLookChoices;
   const deferOptionalPerPlayerChoices = deferOptionalLookChoices;
 

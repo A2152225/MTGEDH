@@ -213,5 +213,126 @@ export function tryApplySpecialAttachStep(
     return { applied: true, state: attached.state, log: attached.log };
   }
 
+  const rawNorm = norm(step.raw);
+
+  // 4. "For each Aura and Equipment you control, you may attach it to a creature you control" (Inventory Management)
+  if (
+    /^for each (?:aura|equipment)(?: and (?:aura|equipment))? you control,\s*(?:you may\s+)?attach it to a creature you control$/.test(rawNorm)
+    || (/^(?:each|all) auras? and equipment you control$/.test(attachmentText) && /^a creature you control$/.test(toText))
+  ) {
+    const wantsAura = /\baura\b/.test(rawNorm) || /\baura\b/.test(attachmentText);
+    const wantsEquip = /\bequipment\b/.test(rawNorm) || /\bequipment\b/.test(attachmentText);
+    const attachments = battlefield.filter((p: any) => {
+      if (String(p?.controller || '').trim() !== controllerId) return false;
+      return (wantsAura && isAuraPermanent(p)) || (wantsEquip && isEquipmentPermanent(p));
+    });
+    const creatures = battlefield.filter((p: any) => {
+      if (String(p?.controller || '').trim() !== controllerId) return false;
+      return /\bcreature\b/i.test(String(p?.card?.type_line || p?.type_line || ''));
+    });
+    if (attachments.length === 0 || creatures.length === 0) {
+      return { applied: true, state, log: ['No matching Aura/Equipment or controlled creature to attach'] };
+    }
+    const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const preferredCreature = creatures.find((c: any) =>
+      String(c?.id || '').trim() === String(ctx.targetCreatureId || '').trim()
+      || chosenIds.includes(String(c?.id || '').trim())
+    ) || creatures[0];
+    let nextState = state;
+    const logs: string[] = [];
+    for (const att of attachments) {
+      const res = attachExistingBattlefieldPermanentToTarget(nextState, String((att as any).id), String((preferredCreature as any).id));
+      if (res.kind === 'applied') {
+        nextState = res.state;
+        logs.push(...res.log);
+      }
+    }
+    return { applied: true, state: nextState, log: logs.length > 0 ? logs : ['No Auras or Equipment reattached'] };
+  }
+
+  // 5. "Attach any number of Equipment you control to it" (Armed and Armored)
+  if (/^(?:you may\s+)?attach any number of equipment you control to (?:it|that creature|target creature)$/.test(rawNorm)) {
+    const equips = battlefield.filter((p: any) => String(p?.controller || '').trim() === controllerId && isEquipmentPermanent(p));
+    if (equips.length === 0) {
+      return { applied: true, state, log: ['No controlled Equipment to attach'] };
+    }
+    const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const hostId = String(ctx.targetCreatureId || ctx.targetPermanentId || ctx.lastReferencedPermanentId || chosenIds[0] || '').trim();
+    const host = hostId ? battlefield.find((p: any) => String(p?.id || '').trim() === hostId) : undefined;
+    if (!host) {
+      return { applied: true, state, log: ['No target creature available to attach Equipment to'] };
+    }
+    let nextState = state;
+    const logs: string[] = [];
+    for (const eq of equips) {
+      const res = attachExistingBattlefieldPermanentToTarget(nextState, String((eq as any).id), String((host as any).id));
+      if (res.kind === 'applied') {
+        nextState = res.state;
+        logs.push(...res.log);
+      }
+    }
+    return { applied: true, state: nextState, log: logs.length > 0 ? logs : ['No Equipment attached'] };
+  }
+
+  // 6. "attach target Equipment you control with mana value N [or M | or less] to this permanent" (Frodo, Determined Hero)
+  const mvEquipMatch = rawNorm.match(/^(?:you may\s+)?attach target equipment you control with mana value (\d+)(?:\s+or\s+(\d+)|\s+or\s+(less))? to (?:this permanent|this creature|it)$/);
+  if (mvEquipMatch) {
+    const mv1 = Number(mvEquipMatch[1]);
+    const mv2 = mvEquipMatch[2] ? Number(mvEquipMatch[2]) : null;
+    const orLess = Boolean(mvEquipMatch[3]);
+    const sourceId = String(ctx.sourceId || '').trim();
+    const host = sourceId ? battlefield.find((p: any) => String(p?.id || '').trim() === sourceId) : undefined;
+    const eligible = battlefield.filter((p: any) => {
+      if (String(p?.controller || '').trim() !== controllerId || !isEquipmentPermanent(p)) return false;
+      const cmc = Number(p?.card?.cmc ?? p?.cmc ?? p?.card?.mana_value ?? 0);
+      if (orLess) return cmc <= mv1;
+      return mv2 !== null ? (cmc === mv1 || cmc === mv2) : cmc === mv1;
+    });
+    if (!host || eligible.length === 0) {
+      return { applied: true, state, log: ['No eligible Equipment to attach to source'] };
+    }
+    const chosenIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const picked = eligible.find((p: any) => chosenIds.includes(String(p?.id || '').trim())) || eligible[0];
+    const res = attachExistingBattlefieldPermanentToTarget(state, String((picked as any).id), String((host as any).id));
+    if (res.kind !== 'applied') {
+      return { applied: true, state, log: ['Could not attach Equipment to source'] };
+    }
+    return { applied: true, state: res.state, log: res.log };
+  }
+
+  // 7. "attach them to another creature" (Fumble)
+  if (/^attach them to another creature$/.test(rawNorm)) {
+    const excludedId = String(ctx.targetCreatureId || ctx.targetPermanentId || '').trim();
+    const unattached = battlefield.filter((p: any) =>
+      String(p?.controller || '').trim() === controllerId
+      && (isAuraPermanent(p) || isEquipmentPermanent(p))
+      && (!p?.attachedTo || String(p.attachedTo).trim() === excludedId)
+    );
+    const otherCreatures = battlefield.filter((p: any) =>
+      String(p?.id || '').trim() !== excludedId
+      && /\bcreature\b/i.test(String(p?.card?.type_line || p?.type_line || ''))
+    );
+    if (unattached.length === 0 || otherCreatures.length === 0) {
+      return { applied: true, state, log: ['No Auras/Equipment or other creature available to attach'] };
+    }
+    const host = otherCreatures[0];
+    let nextState = state;
+    const logs: string[] = [];
+    for (const att of unattached) {
+      const res = attachExistingBattlefieldPermanentToTarget(nextState, String((att as any).id), String((host as any).id));
+      if (res.kind === 'applied') {
+        nextState = res.state;
+        logs.push(...res.log);
+      }
+    }
+    return { applied: true, state: nextState, log: logs.length > 0 ? logs : ['No Auras or Equipment attached'] };
+  }
+
   return null;
 }

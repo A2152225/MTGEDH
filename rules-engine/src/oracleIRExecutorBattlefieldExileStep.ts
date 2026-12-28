@@ -33,6 +33,7 @@ import {
   exileSpellFromStackById,
   isNamedSelfSacrificeReference,
   isStackSpellExileTarget,
+  resolveStackExileTargetId,
 } from './oracleIRExecutorBattlefieldStackExileHelpers';
 import { resolveSubtypeOrCompoundBattlefieldPermanents } from './oracleIRExecutorBattlefieldSubtypeCompoundResolvers';
 import { resolveMassBattlefieldSelector } from './oracleIRExecutorMassBattlefieldSelectorResolver';
@@ -452,7 +453,7 @@ export function applyExileStep(
   // (Ugin Eye of the Storms / similar). Empty bound set => legal no-op.
   {
     const upToExileMatch = normalizedExileTargetText.match(
-      /^up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+) target permanents?(?:\s+that(?:'s| is) one or more colors)?$/i,
+      /^up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+) target (?:(nonland)\s+)?permanents?(?:\s+that(?:'s| is) one or more colors)?$/i,
     );
     if (upToExileMatch) {
       const wordToNumber: Record<string, number> = {
@@ -461,6 +462,7 @@ export function applyExileStep(
       };
       const rawCount = String(upToExileMatch[1] || '').toLowerCase();
       const maxCount = wordToNumber[rawCount] ?? Number.parseInt(rawCount, 10);
+      const requiresNonland = Boolean(upToExileMatch[2]);
       const requiresOneOrMoreColors = /one or more colors/i.test(normalizedExileTargetText);
       const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
       const boundIds = collectBoundBattlefieldIds(ctx);
@@ -478,6 +480,7 @@ export function applyExileStep(
         .filter((perm: any) => {
           const permanentId = String((perm as any)?.id || '').trim();
           if (!boundIds.includes(permanentId)) return false;
+          if (requiresNonland && /\bland\b/i.test(String(perm?.card?.type_line || perm?.type_line || ''))) return false;
           if (requiresOneOrMoreColors && !permanentHasColor(perm)) return false;
           return true;
         })
@@ -582,7 +585,7 @@ export function applyExileStep(
     if (contextualExile) return contextualExile;
   }
 
-  const targetSpellId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim();
+  const targetSpellId = resolveStackExileTargetId(state, ctx);
   if (isStackSpellExileTarget({ kind: 'raw', text: normalizedExileTargetText }) && targetSpellId) {
     const stackExile = exileSpellFromStackById(state, targetSpellId, ctx);
     if (stackExile) {

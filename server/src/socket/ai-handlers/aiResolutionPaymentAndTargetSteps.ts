@@ -18,6 +18,7 @@ import { chooseAIJoinForcesContribution } from "./aiJoinForcesDecision.js";
 import { getAIHandlerDeps } from "../aiHandlerDeps.js";
 import { chooseAIPayLifeAdditionalCost } from "./aiPayLifeAdditionalCost.js";
 import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
+import { getCreatureTypesNow } from '../../state/creatureTypeNow.js';
 import { aiCostOptionsAwayFromLockedTargets } from "./aiSpellCostsAfterTargetsChoice.js";
 import { chooseAIDiscardCostCards } from "./aiDiscardCostChoice.js";
 
@@ -41,8 +42,11 @@ export async function handleAIResolutionPaymentAndTargetSteps(
       case 'mana_color_selection': {
         const stepAny = step as any;
         const selectionKind = String(stepAny.selectionKind || 'any_color');
-        const allowedCodes = Array.isArray(stepAny.allowedColors)
-          ? stepAny.allowedColors
+        const rawAllowedColors = Array.isArray(stepAny.availableColors) && stepAny.availableColors.length > 0
+          ? stepAny.availableColors
+          : (Array.isArray(stepAny.allowedColors) ? stepAny.allowedColors : null);
+        const allowedCodes = rawAllowedColors
+          ? rawAllowedColors
               .map((color: any) => String(color || '').toUpperCase())
               .filter((color: string) => ['W', 'U', 'B', 'R', 'G', 'C'].includes(color))
           : ['W', 'U', 'B', 'R', 'G'];
@@ -255,7 +259,7 @@ export async function handleAIResolutionPaymentAndTargetSteps(
         const minToughness = targetFilter.minToughness !== undefined ? Number(targetFilter.minToughness) : undefined;
         const maxToughness = targetFilter.maxToughness !== undefined ? Number(targetFilter.maxToughness) : undefined;
 
-        const chosenIds = battlefield
+        const eligibleTapPerms = battlefield
           .filter((perm: any) => {
             if (!perm || typeof perm.id !== 'string') return false;
             if (excludeSource && String(perm.id) === sourceId) return false;
@@ -286,9 +290,24 @@ export async function handleAIResolutionPaymentAndTargetSteps(
             if (tapStatus === 'untapped' && perm.tapped) return false;
 
             return true;
-          })
-          .slice(0, targetCount)
-          .map((perm: any) => String(perm.id));
+          });
+        let chosenPerms = eligibleTapPerms.slice(0, targetCount);
+        if (stepData.tapCostShareCreatureType === true && targetCount > 1) {
+          const byType = new Map<string, any[]>();
+          for (const perm of eligibleTapPerms) {
+            const types = getCreatureTypesNow(perm);
+            for (const ct of types) {
+              const key = String(ct || '').toLowerCase();
+              if (!key) continue;
+              const list = byType.get(key) || [];
+              list.push(perm);
+              byType.set(key, list);
+            }
+          }
+          const sharedGroup = Array.from(byType.values()).find((group) => group.length >= targetCount);
+          chosenPerms = sharedGroup ? sharedGroup.slice(0, targetCount) : [];
+        }
+        const chosenIds = chosenPerms.map((perm: any) => String(perm.id));
 
         const tapResponse = createResponse(
           { targetIds: chosenIds, action: stepData.action === 'untap' ? 'untap' : 'tap' },

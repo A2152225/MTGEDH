@@ -24,6 +24,7 @@ import { isSplitSecondLockActive } from "./interactionActivateBattlefieldAbility
 import { getCyclingDefinitionForActivation, resolveCyclingCostX } from "./interactionCyclingActivationDefinitions.js";
 import { canPayLifeAmount } from "../../state/modules/batch97PayLife.js";
 import { completeCyclingAfterCostPaid, parseCyclingPayLifeAmount, queueCyclingPayLifePrompt } from "./cyclingPayLifeCost.js";
+import { parseCyclingSacrificeCost, queueCyclingSacrificePrompt } from "./cyclingSacrificeCost.js";
 import { getGrantedCyclingCost, cardHasPrintedCycling } from "../../state/modules/handCyclingGrants.js";
 import { cyclingProhibitionReason } from "../../state/modules/cycleRestrictionFamilies.js";
 
@@ -360,6 +361,29 @@ export function registerReplacementAndCyclingSocketHandlers(io: Server, socket: 
         amount: cyclingPayLifeAmount,
         xValue: cyclingXValue,
       });
+      if (typeof game.bumpSeq === 'function') game.bumpSeq();
+      broadcastGame(io, game, gameId);
+      return;
+    }
+    const cyclingSacrificeCost = parseCyclingSacrificeCost(cyclingCostStr);
+    if (cyclingSacrificeCost) {
+      const queued = queueCyclingSacrificePrompt({
+        game,
+        gameId,
+        playerId: String(pid),
+        card,
+        cardId: String(cardId),
+        abilityId: normalizedAbilityId,
+        sacrificeCost: cyclingSacrificeCost,
+        xValue: cyclingXValue,
+      });
+      if (!queued) {
+        socket.emit('error', {
+          code: 'INSUFFICIENT_SACRIFICE_TARGETS',
+          message: `You control no ${cyclingSacrificeCost.filter} to sacrifice to cycle ${cardName}.`,
+        });
+        return;
+      }
       if (typeof game.bumpSeq === 'function') game.bumpSeq();
       broadcastGame(io, game, gameId);
       return;

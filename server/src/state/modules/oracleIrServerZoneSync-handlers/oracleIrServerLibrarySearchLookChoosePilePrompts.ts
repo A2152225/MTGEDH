@@ -181,8 +181,8 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
         searchCriteria: built.destination === 'battlefield' && built.contextValue !== undefined
           ? `Top ${built.lookedCount} cards - creature card with mana value ${built.contextValue} or less`
           : String((step as any).raw || 'Look at the top cards of your library'),
-        minSelections: built.minSelections,
-        maxSelections: built.maxSelections,
+        minSelections: Math.min(built.minSelections, selectableIds.size),
+        maxSelections: Math.min(built.maxSelections, selectableIds.size),
         destination: built.destination === 'exile'
           ? 'exile'
           : built.destination === 'battlefield'

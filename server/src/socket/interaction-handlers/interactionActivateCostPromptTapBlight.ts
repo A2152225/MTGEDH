@@ -345,10 +345,21 @@ export async function tryHandleActivateCostPromptTapBlight(
           return true;
         });
 
-        if (validNow.length < targetCount) {
+        let hasEnoughTapCandidates = validNow.length >= targetCount;
+        if (hasEnoughTapCandidates && tapOtherRestrictions.shareCreatureType && targetCount > 1) {
+          const countsByType = new Map<string, number>();
+          for (const p of validNow) {
+            for (const rawCt of getCreatureTypesNow(p)) {
+              const ct = String(rawCt || '').toLowerCase();
+              if (ct) countsByType.set(ct, (countsByType.get(ct) || 0) + 1);
+            }
+          }
+          hasEnoughTapCandidates = Array.from(countsByType.values()).some((n) => n >= targetCount);
+        }
+        if (!hasEnoughTapCandidates) {
           socket.emit('error', {
             code: 'INSUFFICIENT_TARGETS',
-            message: `Need ${targetCount} untapped ${rawTypePhrase}${targetCount === 1 ? '' : 's'} you control, but you only have ${validNow.length}.`,
+            message: `Need ${targetCount} untapped ${rawTypePhrase}${targetCount === 1 ? '' : 's'} you control${tapOtherRestrictions.shareCreatureType ? ' that share a creature type' : ''}, but you only have ${validNow.length}.`,
           });
           return true;
         }

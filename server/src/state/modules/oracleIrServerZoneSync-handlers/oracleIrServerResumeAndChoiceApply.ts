@@ -127,8 +127,47 @@ function queueSacrificeChoicePromptsFromOracleIRResult(
     if (queuedKeys.has(queueKey)) continue;
     queuedKeys.add(queueKey);
 
-    const choosingPlayerId =
-      resolvePlayers(state, (step as any).who, params.irCtx)[0] || params.controller;
+    const resolvedPlayers = resolvePlayers(state, (step as any).who, params.irCtx);
+    const rawPriorChosen = [
+      ...(Array.isArray(params.irCtx?.chosenObjectIds) ? params.irCtx.chosenObjectIds : []),
+      ...(Array.isArray((params.irCtx as any)?.selectorContext?.chosenObjectIds)
+        ? (params.irCtx as any).selectorContext.chosenObjectIds
+        : []),
+    ];
+    const priorChosenIds = Array.from(
+      new Set(rawPriorChosen.map((id) => String(id || '').trim()).filter(Boolean)),
+    );
+    const priorChosenSet = new Set(priorChosenIds);
+    let choosingPlayerId: PlayerID = (resolvedPlayers[0] || params.controller) as PlayerID;
+    let playerValidTargets = built.options;
+    if (resolvedPlayers.length > 1) {
+      const bfControllerById = new Map<string, string>();
+      for (const perm of Array.isArray(state?.battlefield) ? state.battlefield : []) {
+        const pid = String(perm?.id || '').trim();
+        if (pid) bfControllerById.set(pid, String(perm?.controller || '').trim());
+      }
+      const optionsByPlayer = new Map<string, typeof built.options>();
+      for (const pid of resolvedPlayers) {
+        optionsByPlayer.set(
+          String(pid),
+          built.options.filter((opt) => bfControllerById.get(String(opt?.id || '').trim()) === String(pid)),
+        );
+      }
+      const nextNeedingChoice = resolvedPlayers.find((pid) => {
+        const opts = optionsByPlayer.get(String(pid)) || [];
+        const pickedCount = opts.filter((opt) => priorChosenSet.has(String(opt?.id || '').trim())).length;
+        return opts.length > built.minTargets && pickedCount < built.minTargets;
+      }) || resolvedPlayers.find((pid) => {
+        const opts = optionsByPlayer.get(String(pid)) || [];
+        const pickedCount = opts.filter((opt) => priorChosenSet.has(String(opt?.id || '').trim())).length;
+        return opts.length > 0 && pickedCount < built.minTargets;
+      });
+      if (nextNeedingChoice) {
+        choosingPlayerId = nextNeedingChoice as PlayerID;
+        const scoped = optionsByPlayer.get(String(nextNeedingChoice)) || [];
+        if (scoped.length > 0) playerValidTargets = scoped;
+      }
+    }
 
     const stepRaw = String((step as any).raw || '');
     const sacrificeWhatText = String((step as any)?.what?.text || (step as any)?.what?.raw || '').trim();
@@ -147,7 +186,8 @@ function queueSacrificeChoicePromptsFromOracleIRResult(
       mandatory: true,
       sourceId,
       sourceName,
-      validTargets: built.options,
+      validTargets: playerValidTargets,
+      ...(resolvedPlayers.length > 1 ? { oracleIrAccumulatedChoiceIds: priorChosenIds } : {}),
       targetTypes: ['permanent'],
       minTargets: built.minTargets,
       maxTargets: built.maxTargets,
@@ -471,6 +511,7 @@ export function resumeOracleIRStepWithChoiceFromResolution(
   ctx: GameContext,
   params: {
     controller: PlayerID;
+    answeringPlayerId?: string;
     sourceId?: string;
     sourceName?: string;
     steps: readonly OracleEffectStep[];
@@ -562,11 +603,42 @@ export function resumeOracleIRStepWithChoiceFromResolution(
     },
   );
 
+  let finalIrCtx = irCtx;
+  if (
+    explicitObjectChoice
+    && chosenObjectIds.length === 0
+    && params.steps.length === 1
+    && (params.steps[0]?.kind === 'look_choose_from_top' || params.steps[0]?.kind === 'look_select_top')
+  ) {
+    const lookStep = params.steps[0] as any;
+    const lookPlayers = resolvePlayers(state, lookStep.who || { kind: 'you' }, irCtx);
+    let forceNonInteractiveLookResume = lookPlayers.length <= 1;
+    if (lookPlayers.length > 1 && params.answeringPlayerId) {
+      const answerKey = `${String(params.sourceId || params.sourceName || '').trim()}:${String(lookStep.raw || '').trim()}`;
+      const bag = ((state as any).oracleIrLookChooseAnsweredPlayers ||= {});
+      const listed = new Set(
+        (Array.isArray(bag[answerKey]) ? bag[answerKey] : [])
+          .map((id: unknown) => String(id || '').trim())
+          .filter(Boolean),
+      );
+      listed.add(String(params.answeringPlayerId).trim());
+      bag[answerKey] = [...listed];
+      forceNonInteractiveLookResume = lookPlayers.every((pid) => listed.has(String(pid)));
+    }
+    if (forceNonInteractiveLookResume) {
+      finalIrCtx = {
+        ...irCtx,
+        interactivePlayerChoices: false,
+        deferOptionalLookChoices: true,
+      };
+    }
+  }
+
   return applyOracleIRStepsOnServer(
     ctx,
     state,
     params.steps,
-    irCtx,
+    finalIrCtx,
     { allowOptional: params.allowOptional === true },
     {
       controller: params.controller,

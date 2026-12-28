@@ -138,7 +138,7 @@ export function propagateCastMetadataToEnteringPermanent(item: any, effectiveCar
     || (item as any)?.card?.oracle_text
     || '',
   );
-  if (/enchant\s+creature\s+card\s+in\s+a\s+graveyard/i.test(oracle)) {
+  if (/enchant\s+(?:[a-z0-9'-]+\s+)*card\s+in\s+a\s+graveyard/i.test(oracle)) {
     const rawTarget = Array.isArray((item as any)?.targets) ? (item as any).targets[0] : undefined;
     const targetId = String(
       typeof rawTarget === 'string' ? rawTarget : rawTarget?.id || '',

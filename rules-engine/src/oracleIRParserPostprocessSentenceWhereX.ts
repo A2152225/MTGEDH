@@ -255,7 +255,7 @@ function repairDrawDamageAndGainWhereX(abilities: readonly OracleIRAbility[]): O
 export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbility[]): OracleIRAbility[] {
   const shared = attachFollowingWhereXSentence(abilities).map((ability) => {
     const steps = Array.isArray(ability.steps) ? ability.steps : [];
-    if (steps.length < 2 || !steps.some((step: any) => step?.whereX)) return ability;
+    if (!steps.some(usesXWithoutDefinition)) return ability;
     const sentences = sentencesOf(String((ability as any).effectText || (ability as any).text || ''));
     if (sentences.length === 0) return ability;
     let changed = false;
@@ -265,9 +265,16 @@ export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbili
       if (sentence < 0) return step;
       const definer = steps.slice(index + 1).find((later: any) =>
         later?.whereX && sentenceIndexOf(sentences, later.raw) === sentence) as any;
-      if (!definer) return step;
-      changed = true;
-      return { ...step, whereX: definer.whereX };
+      if (definer) {
+        changed = true;
+        return { ...step, whereX: definer.whereX };
+      }
+      const fromSentence = extractTrailingWhereX(sentences[sentence]);
+      if (fromSentence) {
+        changed = true;
+        return { ...step, whereX: stripWhereXDuration(fromSentence) };
+      }
+      return step;
     });
     return changed ? ({ ...ability, steps: next } as OracleIRAbility) : ability;
   });

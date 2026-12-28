@@ -117,7 +117,8 @@ export function detectActivatedAbilityConditionRequirement(
   }
 
   const prefix = normalizedOracleText.slice(Math.max(0, matchIndex - 160), matchIndex);
-  const lastLinePrefix = prefix.split(/\r?\n/).pop() || prefix;
+  const prefixLines = prefix.split(/\r?\n/);
+  const lastLinePrefix = prefixLines[prefixLines.length - 1] ?? '';
   return ACTIVATED_ABILITY_CONDITION_REQUIREMENTS.find(requirement =>
     requirement.matches(lastLinePrefix),
   ) || null;

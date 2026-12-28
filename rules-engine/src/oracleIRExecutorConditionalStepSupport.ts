@@ -30,6 +30,7 @@ import {
   tryEvaluateConditionalCastHistoryClause,
 } from './oracleIRExecutorConditionalStepCastHistoryClauses.js';
 import { tryEvaluateConditionalReferentPredicateClause } from './oracleIRExecutorConditionalStepReferentPredicateClauses.js';
+import { tryEvaluateConditionalWaveClause } from './oracleIRExecutorConditionalStepWaveClauses.js';
 import { tryEvaluateSourceCounterThreshold } from './oracleIRExecutorSourceCounterThreshold.js';
 import { tryEvaluateDiscardedThisTurnCondition } from './oracleIRExecutorDiscardedThisTurnCondition.js';
 
@@ -70,7 +71,11 @@ export function evaluateConditionalWrapperCondition(
   const referent = tryEvaluateConditionalReferentPredicateClause({
     normalizedRaw, nextState, controllerId, ctx, lastMovedCards, lastDiscardedCards,
   });
-  return referent === undefined ? null : referent;
+  if (referent !== undefined) return referent;
+  const wave = tryEvaluateConditionalWaveClause({
+    normalizedRaw, nextState, controllerId, ctx, lastActionOutcome: params.lastActionOutcome, lastMovedCards, lastDiscardedCards,
+  });
+  return wave === undefined ? null : wave;
 }
 
 function evaluateConditionalWrapperConditionCore(

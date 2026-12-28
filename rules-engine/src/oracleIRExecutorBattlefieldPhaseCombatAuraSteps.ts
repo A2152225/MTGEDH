@@ -73,7 +73,22 @@ export function applyRemoveFromCombatStep(
       .map((id) => String(id || '').trim())
       .filter(Boolean),
   );
-  if (selectedIds.size === 0) {
+  const rawTargetText = String((step.target as any)?.text || '').trim().toLowerCase();
+  const isCollectiveCombatSelector = /^(?:all|each)\b/.test(rawTargetText);
+  if (selectedIds.size === 0 && isCollectiveCombatSelector) {
+    const wantsAttacking = /\battacking\b/.test(rawTargetText);
+    const wantsBlocking = /\bblocking\b/.test(rawTargetText);
+    for (const permanent of battlefield as any[]) {
+      const id = String(permanent?.id || '').trim();
+      if (!id) continue;
+      const isAtt = Boolean(permanent?.attacking || permanent?.attackingPlayerId || permanent?.isAttacking);
+      const isBlk = Boolean((Array.isArray(permanent?.blocking) && permanent.blocking.length > 0) || permanent?.isBlocking);
+      if ((wantsAttacking && isAtt) || (wantsBlocking && isBlk) || (!wantsAttacking && !wantsBlocking && (isAtt || isBlk))) {
+        selectedIds.add(id);
+      }
+    }
+  }
+  if (selectedIds.size === 0 && !isCollectiveCombatSelector) {
     for (const id of [
       ctx.targetCreatureId,
       ctx.targetPermanentId,
@@ -84,6 +99,13 @@ export function applyRemoveFromCombatStep(
     }
   }
   if (selectedIds.size === 0) {
+    if (isCollectiveCombatSelector) {
+      return {
+        applied: true,
+        state,
+        log: [`No matching creatures in combat to remove: ${step.raw}`],
+      };
+    }
     return {
       applied: false,
       message: `Skipped remove-from-combat (no bound creature): ${step.raw}`,
@@ -108,6 +130,7 @@ export function applyRemoveFromCombatStep(
   const nextBattlefield = battlefield.map((permanent: any) => {
     const id = String(permanent?.id || '').trim();
     if (selectedIds.has(id)) {
+      const shouldUntap = /\band untap (?:them|it)\b/i.test(String(step.raw || ''));
       return {
         ...permanent,
         attacking: undefined,
@@ -115,6 +138,7 @@ export function applyRemoveFromCombatStep(
         isAttacking: false,
         blocking: [],
         blockedBy: [],
+        ...(shouldUntap ? { tapped: false } : {}),
       };
     }
 
@@ -183,12 +207,22 @@ export function applyPhaseOutStep(
     };
   }
 
-  let targetIds = resolveTapOrUntapTargetIds(state, step.target as any, ctx);
-  if (targetIds.length === 0) {
-    const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
-    targetIds = resolveDirectBattlefieldPermanents(battlefield, step.target as any, ctx)
+  let targetIds: string[] = [];
+  const rawPhaseTarget = String((step.target as any)?.text || step.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
+  if (/all permanents other than this (?:creature|permanent) that weren't chosen this way/.test(rawPhaseTarget)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const chosenSet = new Set((ctx.selectorContext?.chosenObjectIds || []).map((id) => String(id || '').trim()).filter(Boolean));
+    targetIds = ((state.battlefield || []) as any[])
       .map((perm: any) => String(perm?.id || '').trim())
-      .filter(Boolean);
+      .filter((id) => id && id !== sourceId && !chosenSet.has(id));
+  } else {
+    targetIds = resolveTapOrUntapTargetIds(state, step.target as any, ctx);
+    if (targetIds.length === 0) {
+      const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
+      targetIds = resolveDirectBattlefieldPermanents(battlefield, step.target as any, ctx)
+        .map((perm: any) => String(perm?.id || '').trim())
+        .filter(Boolean);
+    }
   }
   if (targetIds.length === 0) {
     return {
@@ -221,7 +255,16 @@ export function applyPutStickerStep(
   step: Extract<OracleEffectStep, { kind: 'put_sticker' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
-  const targetIds = resolveTapOrUntapTargetIds(state, step.target, ctx);
+  let targetIds = resolveTapOrUntapTargetIds(state, step.target, ctx);
+  if (targetIds.length === 0) {
+    const rawT = String((step.target as any)?.text || '').trim().toLowerCase();
+    const sid = String(ctx.sourceId || '').trim();
+    if (sid && /^(?:it|this (?:permanent|enchantment|creature|artifact|aura))$/.test(rawT)) {
+      if (((state.battlefield || []) as any[]).some((p: any) => String(p?.id || '').trim() === sid)) {
+        targetIds = [sid];
+      }
+    }
+  }
   if (targetIds.length === 0) {
     return {
       applied: false,

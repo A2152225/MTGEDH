@@ -47,6 +47,7 @@ export function continuePlaneswalkerAbilityAfterChosenX(args: {
     controllerId: String(playerId),
     sourceName: cardName,
     sourcePermanent: permanent,
+    xValue,
   });
 
   if (targetReqs.needsTargets) {

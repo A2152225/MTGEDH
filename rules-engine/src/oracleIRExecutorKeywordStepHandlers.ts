@@ -272,6 +272,19 @@ export function applyBlightStep(
     };
   }
 
+  if (configs.every((config) => config.validTargets.length === 1)) {
+    let nextBattlefield = [...(state.battlefield || [])];
+    const autoLog: string[] = [];
+    for (const config of configs) {
+      const tid = String(config.validTargets[0]?.id || '').trim();
+      if (!tid) continue;
+      nextBattlefield = nextBattlefield.map((permanent) =>
+        String((permanent as any)?.id || '').trim() === tid ? applyMinusOneCountersToPermanent(permanent, amount) : permanent,
+      );
+      autoLog.push(`${config.playerId} blighted ${config.validTargets[0]?.label || tid} with ${amount} -1/-1 counter${amount === 1 ? '' : 's'}`);
+    }
+    return { applied: true, state: { ...state, battlefield: nextBattlefield }, log: autoLog };
+  }
   return createChoiceRequiredResult(`Skipped blight (requires player choice): ${step.raw}`, {
     blightPlayerIds: configs.map((config) => config.playerId),
     blightAmount: amount,

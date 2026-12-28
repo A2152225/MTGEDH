@@ -141,14 +141,19 @@ export function resolveTriggerTargetBinding(
 
   let targetPermanentId: string | undefined;
   let targetSpellId: string | undefined;
+  const rawTriggerEffectForSpell = String(triggerItem?.effect || triggerItem?.description || '').replace(/\([^()]*\)/g, ' ');
+  const targetsOpponentSpellOnly = normalizedTargetIds.length === 0
+    && /\btarget\s+(?:[a-z-]+\s+)*spell\s+(?:an opponent controls|you don't control|you do not control)\b/i.test(rawTriggerEffectForSpell);
   if (triggeringStackItemId) {
     const stamped = stack.find((stackItem: any) => (
       stackObjectIdsMatch(String(stackItem?.id || ''), triggeringStackItemId)
       || stackObjectIdsMatch(String(stackItem?.card?.id || ''), triggeringStackItemId)
     ));
     if (stamped) {
-      targetSpellId = String(stamped.id || '').trim() || undefined;
-    } else {
+      if (!targetsOpponentSpellOnly || String(stamped.controller || '').trim() !== String(controller)) {
+        targetSpellId = String(stamped.id || '').trim() || undefined;
+      }
+    } else if (!targetsOpponentSpellOnly) {
       // Keep the bound id even if the object already left the stack so copy
       // effects (Hive Mind) use last-known information instead of another spell.
       targetSpellId = triggeringStackItemId;
@@ -156,7 +161,7 @@ export function resolveTriggerTargetBinding(
   }
   if (!targetSpellId) {
     const boundSpell = findTriggeringSpellOnStack(state, triggerItem);
-    if (boundSpell) {
+    if (boundSpell && (!targetsOpponentSpellOnly || String(boundSpell.controller || '').trim() !== String(controller))) {
       targetSpellId = String(boundSpell.id || '').trim() || undefined;
       const boundCaster = String(boundSpell.controller || '').trim();
       if (!targetPlayerId && boundCaster) {
@@ -215,11 +220,19 @@ export function resolveTriggerTargetBinding(
   // "attach up to one target Equipment you control to it" (Cloud, Ex-SOLDIER; Kemba): the pronoun is where the target
   // goes, so the entering source still binds as "it".
   const pronounIsAttachRecipient = /\battach\b[^.]*\btarget\b[^.]*\bto (?:it|that creature|him|her)\b/i.test(triggerEffectText);
+  const strippedTriggerEffectText = triggerEffectText.replace(/\([^()]*\)/g, ' ');
+  const selectsNonSelfObjectOnOwnEtb =
+    /\btargets?\b/i.test(strippedTriggerEffectText)
+    || /\breturn\s+(?:a|an|one|two|three|four|\d+|any\s+number\s+of)\s+(?!this\b)/i.test(strippedTriggerEffectText)
+    || /\bsacrifice\s+(?:a|an|one|two|three|four|\d+)\s+(?!this\b)/i.test(strippedTriggerEffectText)
+    || /\bexile\s+(?:the\s+top|a|an|one|two|three|four|\d+|any\s+number\s+of|up\s+to|each|them|those)\b/i.test(strippedTriggerEffectText)
+    || /\b(?:each\s+player|for\s+each\s+opponent|an\s+opponent)\s+chooses?\b/i.test(strippedTriggerEffectText)
+    || /\bdestroy\s+(?:one\s+of\s+them|those|a|an|all|each)\b/i.test(strippedTriggerEffectText);
   const sourceIsOwnSubject = Boolean(interveningSubjectPermanentId)
     && interveningSubjectPermanentId === sourcePermanentId
     && normalizedTargetIds.length === 0
     && !pronounIsAttachRecipient
-    && /\btarget\b/i.test(triggerEffectText.replace(/\([^()]*\)/g, ' '));
+    && selectsNonSelfObjectOnOwnEtb;
   const bindEnteringCreatureAsTarget = !sourceIsOwnSubject && shouldBindEnteringCreatureAsChosenObject(
     triggerEffectText,
     normalizedTargetIds,

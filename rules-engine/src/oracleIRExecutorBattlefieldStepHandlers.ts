@@ -1,4 +1,5 @@
 import { tryApplyAddCounterToExiledCard } from './oracleIRExecutorAddCounterExiledCard';
+import { tryApplyWaveAddCounterTarget } from './oracleIRExecutorAddCounterWaveTargets';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import { buildZoneObjectWithRetainedCounters } from '../../shared/src/zoneRetainedCounters';
 import type { OracleBattlefieldObjectCondition, OracleEffectStep, OracleObjectSelector } from './oracleIR';
@@ -360,11 +361,7 @@ export function applyAddCounterStep(
       return { applied: true, state, log: [`Chose no commander creature for: ${step.raw}`] };
     }
     if (!target) {
-      return {
-        applied: false,
-        message: `Skipped add counter (no deterministic target): ${step.raw}`,
-        reason: 'no_deterministic_target',
-      };
+      return { applied: true, state, log: [`No commander creature controlled for: ${step.raw}`] };
     }
     const targetId = String((target as any)?.id || '').trim();
     const nextBattlefield = ((state.battlefield || []) as any[]).map((perm: any) => {
@@ -826,6 +823,8 @@ export function applyAddCounterStep(
     // "Put a quest counter on this enchantment" after it left the battlefield (Quest for Ancient Secrets).
     const sourceGone = sourceLeftBattlefieldNoop(state, ctx, normalizedTargetText || rawTargetText, String(step.raw || ''));
     if (sourceGone) return sourceGone;
+    const waveRes = tryApplyWaveAddCounterTarget({ state, step, ctx, targetText: normalizedTargetText || rawTargetText, counterName, amountValue, runtime });
+    if (waveRes) return waveRes;
 
     return {
       applied: false,

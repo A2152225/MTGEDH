@@ -33,6 +33,7 @@ import { preferTargetsControlledByDifferentPlayers } from "../ai-handlers/aiTarg
 import { canPermanentBeTargetedByPlayer } from "../../rules-engine/targeting";
 import { getEffectivePower, getEffectiveToughness } from "../util.js";
 import { permanentMatchesTargetTypes } from '../permanentTargetTypeFilter.js';
+import { getCreatureTypesNow } from '../../state/creatureTypeNow.js';
 import { chooseAICounterDistributionSelection } from "../ai-handlers/aiCounterDistributionChoice.js";
 import { chooseAIDamageDivisionSelection } from "../ai-handlers/aiDamageDivisionChoice.js";
 import { chooseAIOpponentChosenTargets } from "../opponentChosenTargets.js";
@@ -173,11 +174,34 @@ export function buildAiTargetSelectionStepResponse(
         if (String(perm.card?.type_line || '').toLowerCase().includes('creature')) score += 1;
         return score;
       };
-      const chosen = candidates
+      const ranked = candidates
         .map((perm: any, index: number) => ({ perm, index, score: scoreTarget(perm) }))
         .sort((left, right) => right.score - left.score || left.index - right.index)
-        .slice(0, targetCount)
         .map((entry) => entry.perm);
+      let chosen = ranked.slice(0, targetCount);
+      if (stepData.tapCostShareCreatureType === true && targetCount > 1) {
+        const byType = new Map<string, any[]>();
+        for (const perm of ranked) {
+          for (const ct of getCreatureTypesNow(perm)) {
+            const key = String(ct || '').toLowerCase();
+            if (!key) continue;
+            const list = byType.get(key) || [];
+            list.push(perm);
+            byType.set(key, list);
+          }
+        }
+        const sharedGroup = Array.from(byType.values()).find((group) => group.length >= targetCount);
+        if (!sharedGroup) {
+          return {
+            stepId: step.id,
+            playerId: step.playerId,
+            selections: { targetIds: [], action: stepAction === 'untap' ? 'untap' : 'tap' },
+            cancelled: true,
+            timestamp: Date.now(),
+          };
+        }
+        chosen = sharedGroup.slice(0, targetCount);
+      }
       const chosenIds = chosen.map((p: any) => String(p.id));
       const chosenAction: 'tap' | 'untap' = stepAction === 'untap' || (stepAction === 'both' && wantsUntap(chosen[0]))
         ? 'untap'

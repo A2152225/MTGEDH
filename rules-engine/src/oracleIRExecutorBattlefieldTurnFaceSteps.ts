@@ -17,7 +17,12 @@ import { trySpecialTurnFaceDownStep } from './oracleIRExecutorSpecialTargetHandl
 import { faceDownBattlefieldPermanent } from './oracleIRExecutorSpecialTargetCombatStatusHandlers';
 import { effectiveStepTarget } from './oracleIRExecutorExtendedTargetResolution';
 
+function isLinkedExileFaceUpTarget(normalizedTargetText: string): boolean {
+  return /^(?:the exiled cards?|that card|(?:all )?cards? exiled with (?:this (?:creature|permanent|artifact|enchantment)|it))$/i.test(normalizedTargetText);
+}
+
 function collectZoneFaceUpCandidateCardIds(
+  state: GameState,
   targetText: string,
   ctx: OracleIRExecutionContext
 ): string[] {
@@ -25,12 +30,32 @@ function collectZoneFaceUpCandidateCardIds(
   const chosenObjectIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
     ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)
     : [];
-  if (/^(?:the exiled card|that card)$/i.test(normalized)) {
+  if (isLinkedExileFaceUpTarget(normalized)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const linkedExileIds: string[] = [];
+    if (sourceId) {
+      for (const player of (state.players || []) as any[]) {
+        const exile = Array.isArray(player?.exile) ? player.exile : [];
+        for (const card of exile) {
+          const cid = String(card?.id || '').trim();
+          if (!cid) continue;
+          if (
+            String(card?.exiledWithSourceId || '').trim() === sourceId
+            || String(card?.exiledBySourceId || '').trim() === sourceId
+            || String(card?.imprintedOn || '').trim() === sourceId
+            || String(card?.linkedSourceId || '').trim() === sourceId
+          ) {
+            linkedExileIds.push(cid);
+          }
+        }
+      }
+    }
     return Array.from(
       new Set(
         [
           'exile-linked-1',
           'exile-linked-2',
+          ...linkedExileIds,
           ...chosenObjectIds.filter(id => id.startsWith('exile-')),
         ].filter(Boolean)
       )
@@ -232,7 +257,7 @@ export function applyTurnFaceUpStep(
   if (turnedCount === 0) {
     const zoneResult = turnFaceDownCardsFaceUpInPlayerZones(
       nextState,
-      collectZoneFaceUpCandidateCardIds(normalizedTargetText, ctx)
+      collectZoneFaceUpCandidateCardIds(nextState, normalizedTargetText, ctx)
     );
     if (zoneResult.turnedCount > 0) {
       nextState = zoneResult.state;
@@ -257,6 +282,13 @@ export function applyTurnFaceUpStep(
         message: `Skipped turn face up (target is not face down): ${step.raw}`,
         reason: 'impossible_action',
         options: { persist: false },
+      };
+    }
+    if (isLinkedExileFaceUpTarget(normalizedTargetText)) {
+      return {
+        applied: true,
+        state: nextState,
+        log: [`No face-down linked exiled cards to turn face up: ${step.raw}`],
       };
     }
     return {

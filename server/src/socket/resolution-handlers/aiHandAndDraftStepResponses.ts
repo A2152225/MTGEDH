@@ -60,8 +60,11 @@ export function buildAiHandAndDraftStepResponse(
     case ResolutionStepType.MANA_COLOR_SELECTION: {
       const stepData = step as any;
       const selectionKind = String(stepData.selectionKind || 'any_color');
-      const allowedCodes = Array.isArray(stepData.allowedColors)
-        ? stepData.allowedColors
+      const rawAllowedColors = Array.isArray(stepData.availableColors) && stepData.availableColors.length > 0
+        ? stepData.availableColors
+        : (Array.isArray(stepData.allowedColors) ? stepData.allowedColors : null);
+      const allowedCodes = rawAllowedColors
+        ? rawAllowedColors
             .map((color: any) => String(color || '').toUpperCase())
             .filter((color: string) => ['W', 'U', 'B', 'R', 'G', 'C'].includes(color))
         : ['W', 'U', 'B', 'R', 'G'];

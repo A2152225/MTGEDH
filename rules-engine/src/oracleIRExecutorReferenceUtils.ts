@@ -203,6 +203,16 @@ export function resolveReferencedObjectPlayerIds(
       const playerId = getPlayerIdFromObject(chosenObject, role);
       if (playerId && allPlayerIds.has(playerId)) return [playerId as PlayerID];
     }
+    for (const player of state.players || []) {
+      const playerId = normalizeId((player as any)?.id);
+      if (!playerId || !allPlayerIds.has(playerId)) continue;
+      for (const zone of ['graveyard', 'exile', 'hand', 'library'] as const) {
+        const cards = Array.isArray((player as any)?.[zone]) ? (player as any)[zone] : [];
+        if (cards.some((card: any) => normalizeId(card?.id) === singleChosenId)) {
+          return [playerId as PlayerID];
+        }
+      }
+    }
   }
 
   // targetPlayerId is the targeted permanent's controller. Owner-of-referenced-object

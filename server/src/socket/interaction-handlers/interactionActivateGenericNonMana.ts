@@ -312,6 +312,7 @@ export async function tryHandleActivateGenericNonMana(
       controllerId: String(pid),
       sourceName: cardName,
       sourcePermanent: permanent,
+      xValue: selectedXValue,
     });
     const adjectiveCreatureTarget = parsedFromOracle.needsTargets ? null : parseAdjectiveCreatureTarget(resolvedAbilityText);
     const parsedGraveyardTargetReqs = adjectiveCreatureTarget

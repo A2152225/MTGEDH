@@ -5,6 +5,7 @@ import { debug, debugWarn } from '../../utils/debug.js';
 import { appendEvent } from '../../db/index.js';
 import { mergeRetainedCountersForBattlefieldEntry } from '../../../../shared/src/zoneRetainedCounters.js';
 import { detectEntersWithCounters } from './detectEntersWithCounters.js';
+import { applyAsEntersOtherPermanentCounters, computeDynamicEntryCounters } from './dynamicEntryCounters.js';
 import { deriveSelfEntryCountersFromOracleIR } from '../../../../rules-engine/src/oracleIRSelfEntryCounters.js';
 import { resolveCommanderCastsFromCommandZoneThisGame } from '../../../../rules-engine/src/oracleIRExecutorCommanderCastCount.js';
 import { checkPermanentEntersTapped } from './triggerPermanentEntersTapped.js';
@@ -230,6 +231,18 @@ export function resolvePermanentSpellBattlefieldEntry(
 
   // Check for "enters with counters" patterns (Zack Fair, modular creatures, sagas, kicked ETB, etc.)
   const etbCounters = detectEntersWithCounters(effectiveCard, wasCastKicked);
+  const dynamicCounters = computeDynamicEntryCounters({
+    state,
+    controller: String(controller),
+    card: effectiveCard,
+    stackItem: item,
+    xValue: Number.isFinite(spellXValue) ? spellXValue : undefined,
+    rng: typeof (ctx as any)?.rng === 'function' ? (ctx as any).rng : undefined,
+  });
+  for (const [counterType, count] of Object.entries(dynamicCounters)) {
+    if (count > 0) initialCounters[counterType] = Math.max(Number(initialCounters[counterType] || 0), count);
+  }
+  applyAsEntersOtherPermanentCounters(state, String(controller), effectiveCard, String(options.preferredPermanentId || (item as any)?.id || ''));
   for (const [counterType, count] of Object.entries(etbCounters)) {
     initialCounters[counterType] = (initialCounters[counterType] || 0) + count;
     debug(2, `[resolveTopOfStack] ${effectiveCard.name} enters with ${count} ${counterType} counter(s)`);

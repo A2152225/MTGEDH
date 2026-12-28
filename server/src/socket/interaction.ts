@@ -656,8 +656,7 @@ export function registerInteractionHandlers(io: Server, socket: Socket) {
     // activateBattlefieldAbility event can rebuild that exact stack identity on replay.
     let persistedStackItemId: string | undefined;
 
-    let isManaAbility = /add\s+(\{[wubrgc]\}(?:\s+or\s+\{[wubrgc]\})?|\{[wubrgc]\}\{[wubrgc]\}|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+mana(?:\s+of\s+(?:the\s+chosen\s+colou?r|any(?:\s+one)?\s+colou?r))?|mana of any|any color|[xX] mana|an amount of|mana in any combination)/i.test(abilityText) && 
-                          !/target/i.test(abilityText);
+    let isManaAbility = isActivatedManaAbilityText(abilityText);
     // Restore/replay can leave basic lands without oracle_text. The client still
     // sends `-ability-0`; type-line native mana must still tap immediately.
     if (!isManaAbility && !String(abilityText || '').trim()) {

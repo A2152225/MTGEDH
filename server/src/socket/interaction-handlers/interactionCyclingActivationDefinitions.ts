@@ -123,6 +123,19 @@ function getCyclingDefinitions(oracleTextRaw: string): CyclingActivationDefiniti
       continue;
     }
 
+    const sacrificeCyclingMatch = line.match(/^cycling\s*[\u2014\u2013-]\s*(sacrifice\s+(?:a|an|one)\s+[a-z][a-z\s-]{1,30})(?:\.|\s*\(|$)/i);
+    if (sacrificeCyclingMatch) {
+      const rawCost = String(sacrificeCyclingMatch[1] || '').trim();
+      const pretty = rawCost.replace(/^sacrifice/i, 'Sacrifice');
+      definitions.push({
+        kind: 'cycling',
+        keywordLabel: 'Cycling',
+        cost: pretty,
+        stackDescription: 'Draw a card',
+      });
+      continue;
+    }
+
     const typeCyclingMatch = line.match(/^(.+?)cycling\s*(\{[^}]+\}(?:\s*\{[^}]+\})*)/i);
     if (!typeCyclingMatch) {
       continue;

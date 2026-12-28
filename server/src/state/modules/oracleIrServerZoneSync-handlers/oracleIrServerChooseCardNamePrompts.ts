@@ -59,7 +59,7 @@ export function queueChooseCardNamePromptsFromOracleIRResult(
       mandatory: true,
       sourceId: permanentId,
       sourceName: params.sourceName,
-      permanentId,
+      ...(permanent ? { permanentId } : {}),
       reason: 'Choose a ' + label + ' for ' + params.sourceName,
       restrictionText: criteria.restrictionText,
       ...(candidateNames && candidateNames.length > 0 ? { candidateNames } : {}),

@@ -410,6 +410,53 @@ export function resolveTokenAmount(
   }
   const numericAmount = quantityToNumber(step.amount, ctx);
   if (numericAmount !== null) return numericAmount;
+  if ((step.amount as any)?.kind === 'votes_for_choice') {
+    const choice = String((step.amount as any).choice || '').trim().toLowerCase();
+    const counts = (ctx as any)?.voteChoiceCounts ?? (state as any)?.lastVoteResults ?? (state as any)?.councilVoteResults;
+    if (counts && typeof counts === 'object') {
+      for (const [k, v] of Object.entries(counts)) {
+        if (k.trim().toLowerCase() === choice) return Math.max(0, Math.floor(Number(v) || 0));
+      }
+    }
+    return 0;
+  }
+  if ((step.amount as any)?.kind === 'reference_amount') {
+    const refRaw = String((step.amount as any).raw || '').trim().toLowerCase();
+    if (refRaw === 'damage_prevented_this_way') {
+      return Math.max(0, Math.floor(Number((ctx as any).damagePreventedThisWay ?? ctx.referenceAmount ?? runtime?.lastReferenceAmount ?? 0) || 0));
+    }
+    if (refRaw === 'that many' || refRaw === 'that much') {
+      const n = Number(runtime?.lastReferenceAmount ?? (ctx as any).lastReferenceAmount ?? ctx.referenceAmount ?? (Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards.length : NaN));
+      if (Number.isFinite(n)) return Math.max(0, Math.floor(n));
+    }
+  }
+  if ((step.amount as any)?.kind === 'x') {
+    const rawLower = String(step.raw || '').toLowerCase();
+    if (/\bfor each nonland card revealed this way\b/.test(rawLower)) {
+      const rev = Array.isArray((ctx as any).lastRevealedCards) ? (ctx as any).lastRevealedCards : [];
+      return rev.filter((c: any) => !/\bland\b/.test(String(c?.type_line || c?.card?.type_line || '').toLowerCase())).length;
+    }
+    const oppPoison = rawLower.match(/\bfor each opponent with (three|\d+) or more poison counters\b/);
+    if (oppPoison) {
+      const need = oppPoison[1] === 'three' ? 3 : Number(oppPoison[1]);
+      return ((state.players || []) as any[]).filter((p) => {
+        const pid = String(p?.id || '').trim();
+        if (!pid || pid === String(ctx.controllerId || '').trim()) return false;
+        const poison = Number(p?.poisonCounters ?? p?.counters?.poison ?? (state as any)?.poisonCounters?.[pid] ?? 0);
+        return poison >= need;
+      }).length;
+    }
+    const enteredTypes = rawLower.match(/where x is the number of ([a-z]+(?:\s+and\/or\s+[a-z]+)?) that entered the battlefield under your control this turn/);
+    if (enteredTypes) {
+      const wanted = enteredTypes[1]!.split(/\s+and\/or\s+/).map((w) => w.trim().replace(/s$/, ''));
+      return ((state.battlefield || []) as any[]).filter((p) => {
+        if (String(p?.controller || '').trim() !== String(ctx.controllerId || '').trim()) return false;
+        if (p?.enteredThisTurn !== true) return false;
+        const tokens = String(p?.card?.type_line || p?.type_line || '').toLowerCase().split(/[\s\u2014-]+/);
+        return wanted.some((w) => tokens.includes(w));
+      }).length;
+    }
+  }
   if (step.amount.kind === 'reference_amount') {
     const referenced = tryResolveForEachReferenceAmount(
       state,
@@ -465,6 +512,18 @@ export function resolveTokenAmount(
 
   const forEachAmount = resolveForEachTokenAmount(state, controllerId, raw, ctx, runtime, step);
   if (forEachAmount !== null) return forEachAmount;
+
+  const forEachSubtype = raw.toLowerCase().match(/\bfor each ([a-z][a-z-]{1,24}) you control\b/);
+  if (forEachSubtype) {
+    const sub = forEachSubtype[1]!.trim().replace(/s$/, '');
+    if (sub && sub !== 'permanent' && sub !== 'card' && sub !== 'spell') {
+      return ((state.battlefield || []) as any[]).filter((p) => {
+        if (String(p?.controller || '').trim() !== String(controllerId || '').trim()) return false;
+        const tl = String(p?.card?.type_line || p?.type_line || '').toLowerCase();
+        return tl.split(/[\s\u2014-]+/).includes(sub);
+      }).length;
+    }
+  }
 
   const equalToAmount = resolveEqualToTokenAmount(state, controllerId, raw, ctx, runtime, step);
   if (equalToAmount !== null) return equalToAmount * twiceXMultiplier;

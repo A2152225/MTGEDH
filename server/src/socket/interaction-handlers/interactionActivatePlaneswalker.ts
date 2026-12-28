@@ -39,10 +39,16 @@ export async function tryHandleActivatePlaneswalker(
     oracleText,
   } = ctx;
 
-  // Handle planeswalker abilities (pw-ability-N)
-  if (/^pw-ability-\d+$/i.test(abilityId)) {
+  // Handle planeswalker loyalty abilities (pw-ability-N or generic <card>-ability-N when the selected ability is a loyalty line)
+  const pwMatchId = abilityId.match(/^pw-ability-(\d+)$/i);
+  const isGenericPlaneswalkerLoyalty = !pwMatchId
+    && ctx.isGenericActivatedAbilityId
+    && /\bplaneswalker\b/i.test(String(ctx.typeLine || card?.type_line || ''))
+    && /^\[?[+−–—-]?(?:\d+|[Xx])\]?:\s*/.test(String(ctx.scopedAbilityFullText || '').trim());
+  const genericAbilityIdxMatch = isGenericPlaneswalkerLoyalty ? abilityId.match(/-ability-(\d+)$/i) : null;
+  if (pwMatchId || genericAbilityIdxMatch) {
     // Parse ability index
-    const abilityIndex = parseInt(abilityId.replace("pw-ability-", ""), 10);
+    const abilityIndex = parseInt((pwMatchId || genericAbilityIdxMatch)![1], 10);
     const pwLock = permanentActivatedAbilitiesLockedByAttachment(permanent, game.state, false);
     if (pwLock.locked) {
       socket.emit("error", { code: "CANNOT_ACTIVATE_LOCKED", message: `${cardName}'s activated abilities can't be activated${pwLock.sourceName ? ` (${pwLock.sourceName})` : ''}.`, sourceName: pwLock.sourceName });

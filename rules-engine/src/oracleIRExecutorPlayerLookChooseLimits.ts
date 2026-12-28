@@ -62,7 +62,11 @@ export function parseLookChooseSelectionLimits(
 export function buildLookChooseLibrarySearchFilter(
   selectorText: string
 ): { readonly types?: readonly string[]; readonly subtypes?: readonly string[] } {
-  const terms = splitLookChooseSelectorTerms(normalizeLookChooseSelectorText(selectorText));
+  const normalizedSelector = normalizeLookChooseSelectorText(selectorText);
+  if (/^(?:a\s+)?(?:cards?\s+)?with\s+the\s+chosen\s+name$/i.test(normalizedSelector)) {
+    return {};
+  }
+  const terms = splitLookChooseSelectorTerms(normalizedSelector);
   const types: string[] = [];
   const subtypes: string[] = [];
 

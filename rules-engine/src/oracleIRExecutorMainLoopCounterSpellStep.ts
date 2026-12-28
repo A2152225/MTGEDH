@@ -466,7 +466,12 @@ export function applyCounterSpellStep(
       };
     } {
   const stackItems = readCounterSpellStackItems(state);
-  const directTargetId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim();
+  const stackIdSet = new Set(stackItems.map(item => String((item as any)?.id || '').trim()).filter(Boolean));
+  const chosenStackId = [
+    ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+    ...(Array.isArray((ctx as any).chosenObjectIds) ? (ctx as any).chosenObjectIds : []),
+  ].map(id => String(id || '').trim()).find(id => id && stackIdSet.has(id)) || '';
+  const directTargetId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || chosenStackId || '').trim();
   const targetKind = inferCounterStackTargetKind(step);
   const combined = counterSpellStepCombinedText(step);
   const eachOpponentStack = /\beach\s+spell and ability your opponents control\b/i.test(combined)

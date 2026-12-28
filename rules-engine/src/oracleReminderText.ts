@@ -133,7 +133,10 @@ function shouldStripParenthetical(source: string, openIndex: number): boolean {
 
   // Token-type reminders (Treasure/Lander/Vibranium/Powerstone style) must strip even though
   // they begin with "It's an artifact with ...".
-  if (/^(?:it['\u2019]?s|they['\u2019]?re)\s+(?:an\s+)?(?:artifacts?|enchantments?|creatures?)(?:\s+with)\b/i.test(inner)) {
+  if (/^(?:it['\u2019]?s|they['\u2019]?re)\s+(?:an?\s+)(?:[^.]{0,80}?\s+)?(?:artifacts?|enchantments?|creatures?)(?:\s+with\b|[.,])/i.test(inner)) {
+    return true;
+  }
+  if (/^enchanted\s+creature\s+has\b[\s\S]*\brole\b/i.test(inner) || /^you\s+and\s+planeswalkers\s+you\s+control\s+can['\u2019]?t\s+be\s+targeted\b/i.test(inner)) {
     return true;
   }
 

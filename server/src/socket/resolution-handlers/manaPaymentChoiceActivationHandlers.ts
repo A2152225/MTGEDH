@@ -63,6 +63,7 @@ import {
   extractResolutionPaymentItems,
 } from "./resolutionManaPaymentApplication.js";
 import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js';
+import { parseAnyCombinationManaEffectAmount } from "./tapCostAnyCombinationManaOffStack.js";
 
 /** MANA_PAYMENT_CHOICE: activated-ability payment prompt plus its post-payment continuation. */
 export async function tryHandleManaPaymentChoiceActivation(
@@ -573,6 +574,49 @@ export async function tryHandleManaPaymentChoiceActivation(
               }
             : null),
         } as any);
+        broadcastGame(io, game, gameId);
+        return true;
+      }
+
+      const anyComboEffectText = abilityText
+        || (activatedAbilityText.includes(':') ? activatedAbilityText.split(':').slice(1).join(':') : activatedAbilityText);
+      const anyComboBaseAmount = parseAnyCombinationManaEffectAmount(anyComboEffectText);
+      if (anyComboBaseAmount !== null && anyComboBaseAmount > 0) {
+        const combinationFields = buildAnyCombinationManaSelectionFields({
+          totalAmount: anyComboBaseAmount * effectiveMultiplier,
+          cardName,
+          allowedColors: ['W', 'U', 'B', 'R', 'G'],
+        });
+        ResolutionQueueManager.addStep(gameId, {
+          type: ResolutionStepType.MANA_COLOR_SELECTION,
+          playerId: pid as PlayerID,
+          sourceId: permanentId,
+          sourceName: cardName,
+          sourceImage: (permanent.card as any)?.image_uris?.small || (permanent.card as any)?.image_uris?.normal,
+          mandatory: true,
+          ...combinationFields,
+          permanentId,
+          abilityId,
+          cardName,
+          abilityText,
+          activatedAbilityText,
+          tappedPermanentsForCost: requiresTap ? [permanentId] : [],
+        } as any);
+        try {
+          appendEvent(gameId, (game as any).seq ?? 0, 'activateBattlefieldAbility', {
+            playerId: pid,
+            permanentId,
+            abilityId: abilityId || undefined,
+            cardName,
+            abilityText,
+            activatedAbilityText: activatedAbilityText || undefined,
+            tappedPermanents: requiresTap ? [permanentId] : undefined,
+            paymentMutationsPersistedSeparately: true,
+            ...(paymentManaDelta && Object.keys(paymentManaDelta).length > 0 ? { paymentManaDelta } : {}),
+          });
+        } catch {
+          // ignore persistence failures
+        }
         broadcastGame(io, game, gameId);
         return true;
       }

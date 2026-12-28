@@ -415,8 +415,19 @@ export function trySetupActivateBattlefieldAbilityParse(
   }
   
   // Check for activation conditions (e.g., Minas Tirith: "Activate only if you attacked with two or more creatures this turn")
+  let abilityHasCondition = false;
+  let abilityConditionText = '';
+  if (selectedAbilityIndex >= 0 && abilities.length > selectedAbilityIndex) {
+    const costRegex = new RegExp(`${abilities[selectedAbilityIndex].cost.replace(/[{}]/g, '\\$&').replace(/[[\]\\^$.|?*+()]/g, '\\$&')}[^\\n]+`, 'i');
+    const fullAbilityMatch = oracleText.match(costRegex);
+    abilityConditionText = fullAbilityMatch ? fullAbilityMatch[0] : abilityText;
+  } else {
+    abilityConditionText = oracleText;
+  }
+
+  // Check utility-land activation conditions only when the selected ability carries the condition
   const utilityLandAbility = detectUtilityLandAbility(card, permanent);
-  if (utilityLandAbility?.activationCondition) {
+  if (utilityLandAbility?.activationCondition && (selectedAbilityIndex < 0 || /activate only if/i.test(abilityConditionText))) {
     if (utilityLandAbility.activationCondition === 'attacked_with_two_or_more') {
       const creaturesAttacked = (game.state as any).creaturesAttackedThisTurn?.[pid] || 0;
       if (creaturesAttacked < 2) {
@@ -428,28 +439,7 @@ export function trySetupActivateBattlefieldAbilityParse(
       }
     }
   }
-  
-  // Also check oracle text for "activate only if" patterns dynamically
-  // IMPORTANT: Check the specific ability text (abilityText) for the condition,
-  // as the card may have multiple abilities and only some have restrictions.
-  // For Minas Tirith:
-  // - Ability 0: "{T}: Add {W}" - no restriction
-  // - Ability 1: "{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn."
-  // The condition check should match against the full oracle text for ability index, or the specific ability text
-  let abilityHasCondition = false;
-  let abilityConditionText = '';
-  
-  // First, check if we're activating a specific ability that has the condition
-  if (selectedAbilityIndex >= 0 && abilities.length > selectedAbilityIndex) {
-    // Get the full ability text including any conditions following it in oracle text
-    // Since the parsing might not capture the full line, look for the ability cost pattern in oracle text
-    const costRegex = new RegExp(`${abilities[selectedAbilityIndex].cost.replace(/[{}]/g, '\\$&').replace(/[[\]\\^$.|?*+()]/g, '\\$&')}[^\\n]+`, 'i');
-    const fullAbilityMatch = oracleText.match(costRegex);
-    abilityConditionText = fullAbilityMatch ? fullAbilityMatch[0] : abilityText;
-  } else {
-    abilityConditionText = oracleText;
-  }
-  
+
   const activateOnlyIfMatch = abilityConditionText.match(/activate only if you attacked with (\w+) or more creatures this turn/i);
   if (activateOnlyIfMatch && !utilityLandAbility?.activationCondition) {
     const requiredCount = activateOnlyIfMatch[1] === 'two' ? 2 : 

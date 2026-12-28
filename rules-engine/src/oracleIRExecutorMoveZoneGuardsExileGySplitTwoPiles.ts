@@ -152,16 +152,9 @@ export function tryApplyMoveZoneGuardsFromExileGySplitTwoPiles(args: MoveZoneGua
         log: combinedLog.length > 0 ? combinedLog : [`No graveyard cards matched: ${step.raw}`],
       });
     }
-    const playerIds = new Set(matches.map(match => match.playerId));
-    if (playerIds.size > 1) {
-      return {
-        applied: false,
-        message: `Skipped move zone (single graveyard constraint): ${step.raw}`,
-        reason: 'player_choice_required',
-        options: { classification: 'player_choice' },
-      };
-    }
-    for (const match of matches.slice(0, parsedThisPermanentAndUpToFromSingleGy.count)) {
+    const singlePlayerId = matches[0]?.playerId;
+    const singleGyMatches = singlePlayerId ? matches.filter(match => match.playerId === singlePlayerId) : matches;
+    for (const match of singleGyMatches.slice(0, parsedThisPermanentAndUpToFromSingleGy.count)) {
       const result = moveTargetedCardFromGraveyard(
         workingState,
         match.playerId,

@@ -84,6 +84,17 @@ export function exileSourceStackObject(
   };
 }
 
+export function resolveStackExileTargetId(state: GameState, ctx: OracleIRExecutionContext): string {
+  const direct = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim();
+  if (direct) return direct;
+  const stackIds = new Set(((state.stack || []) as any[]).map(s => String(s?.id || '').trim()).filter(Boolean));
+  const chosen = [
+    ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+    ...(Array.isArray((ctx as any).chosenObjectIds) ? (ctx as any).chosenObjectIds : []),
+  ].map(id => String(id || '').trim()).find(id => id && stackIds.has(id));
+  return chosen || '';
+}
+
 export function isStackSpellExileTarget(
   target: { readonly kind: string; readonly text?: string; readonly raw?: string }
 ): boolean {

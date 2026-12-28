@@ -32,6 +32,7 @@ import { latestDiscardedCostCard, sumManaValueOfDiscardedCards, sumManaValueOfOt
 import { tryResolveHalfLifeAmount } from './oracleIRExecutorLifeFractionAmount';
 import { readBoundCreaturePower } from './oracleIRExecutorZoneObjectLookup';
 import { tryResolveCanaryHoleAmount } from './oracleIRExecutorCanaryHoleAmounts';
+import { resolveXQuantityFallback, tryResolveExtendedQuantity } from './oracleIRExecutorQuantityExtensions';
 
 import type { OracleEffectStep } from './oracleIR';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
@@ -187,6 +188,8 @@ export function resolveOracleQuantity(
       '',
     );
     if (!raw) return null;
+    const ext = tryResolveExtendedQuantity(state, controllerId, raw, ctx, runtime as any);
+    if (ext !== null) return ext;
     const fromCombat = tryEvaluateCombatDamageReferenceCount(state, controllerId, raw, ctx);
     if (fromCombat !== null) return Math.max(0, fromCombat);
     const fromRevealedMv = resolveGreatestManaValueAmongRevealedThisWay(raw, ctx, runtime as any);
@@ -252,13 +255,7 @@ export function resolveOracleQuantity(
     return resolveVotesReceivedQuantity(state, String(controllerId || ''), qty);
   }
 
-  if (qty.kind === 'x') {
-    const xValue = Number(ctx.xValue);
-    if (Number.isFinite(xValue)) return Math.max(0, Math.floor(xValue));
-    const fromReference = Number(runtime?.lastReferenceAmount ?? ctx.referenceAmount);
-    if (Number.isFinite(fromReference)) return Math.max(0, Math.floor(fromReference));
-    return null;
-  }
+  if (qty.kind === 'x') return resolveXQuantityFallback(state, ctx, runtime, options);
 
   if (qty.kind === 'source_power') {
     const sourcePermanent = getSourceBattlefieldPermanent(state, ctx);
@@ -287,6 +284,8 @@ export function resolveOracleQuantity(
 
   if (qty.kind === 'reference_amount') {
     const normalized = normalizeOracleText(String(qty.raw || ''));
+    const extRef = tryResolveExtendedQuantity(state, controllerId, normalized, ctx, runtime as any);
+    if (extRef !== null) return extRef;
     const canaryHoleAmount = tryResolveCanaryHoleAmount(state, controllerId, normalized, ctx);
     if (canaryHoleAmount !== null) return canaryHoleAmount;
     if (normalized === 'their total mana value' || normalized === 'the total mana value of those cards') {

@@ -79,9 +79,12 @@ export function buildLookChooseFromTopSelectionOptions(
   const chosenCreatureType = String(
     ctx.selectorContext?.chosenCreatureType || ctx.chosenCreatureType || '',
   ).trim();
+  const chosenCardName = String(
+    ctx.selectorContext?.chosenCardName || (ctx as any).chosenCardName || '',
+  ).trim();
   const manaValueLimit = resolveLookChooseManaValueLimit(state, playerId, step.selectorText, ctx);
   const selectableCardIds = lookedCards
-    .filter(card => cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType))
+    .filter(card => cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType, chosenCardName))
     .map(card => String(card?.id || '').trim())
     .filter(Boolean);
   const limits = parseLookChooseSelectionLimits(step.selectorText, step.optional === true);
@@ -112,6 +115,8 @@ function lookChooseFromTopRequiresPlayerChoice(
   if (ctx.interactivePlayerChoices === false) return false;
   // "You put that card onto the battlefield under your control": the first match is deterministic.
   if (step.putUnderYourControl) return false;
+  // Deterministic top-card action (e.g. "cloaks the top card of their library"): no selection to make.
+  if (step.optional !== true && /^the top cards?$/i.test(String(step.selectorText || '').trim())) return false;
 
   if (
     usedOracleIrServerBridge(ctx)
@@ -305,10 +310,14 @@ export function applyLookChooseFromTopStep(
     const chosenCreatureType = String(
       ctx.selectorContext?.chosenCreatureType || ctx.chosenCreatureType || '',
     ).trim();
+    const chosenCardName = String(
+      ctx.selectorContext?.chosenCardName || (ctx as any).chosenCardName || '',
+    ).trim();
     const manaValueLimit = resolveLookChooseManaValueLimit(nextState, playerId, step.selectorText, ctx);
     const nonMatchRest = (step as { nonMatchRest?: string }).nonMatchRest || 'library_bottom';
 
-    if (multiPlayerInteractive) {
+    const isDeterministicTopCard = step.optional !== true && /^the top cards?$/i.test(String(step.selectorText || '').trim());
+    if (multiPlayerInteractive && !isDeterministicTopCard) {
       const built = buildLookChooseFromTopSelectionOptions(nextState, step, ctx, runtime, playerId);
       const selectable = built?.selectableCardIds || [];
       const chosenForPlayer = lookedCards.some((card) => chosenIds.has(String(card?.id || '').trim()));
@@ -319,7 +328,7 @@ export function applyLookChooseFromTopStep(
       for (const card of lookedCards) {
         const cardId = String(card?.id || '').trim();
         if (!cardId || !chosenIds.has(cardId)) continue;
-        if (!cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType)) continue;
+        if (!cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType, chosenCardName)) continue;
         chosenCards.push(card);
       }
       const chosenCardIds = new Set(chosenCards.map(card => String(card?.id || '').trim()).filter(Boolean));
@@ -327,7 +336,7 @@ export function applyLookChooseFromTopStep(
     } else if (step.optional !== true || ctx.deferOptionalLookChoices !== true) {
       const limits = parseLookChooseSelectionLimits(step.selectorText, step.optional === true);
       const matching = lookedCards.filter((card) =>
-        cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType),
+        cardMatchesLookChooseSelector(card, step.selectorText, manaValueLimit, chosenCreatureType, chosenCardName),
       );
       const take = Math.min(Math.max(limits.maxSelections, 0), matching.length);
       for (let i = 0; i < take; i += 1) chosenCards.push(matching[i]);

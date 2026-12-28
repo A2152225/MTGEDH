@@ -336,7 +336,7 @@ function applySacrificeStepUnprotected(
   if (
     players.length === 0
     && (step.who as any)?.kind === 'raw'
-    && /^each (?:player|opponent) who\b/i.test(String((step.who as any)?.text || '').trim())
+    && /^each (?:player|opponent) who(?:se)?\b/i.test(String((step.who as any)?.text || '').trim())
   ) {
     return { applied: true, state, log: ['No player matches: ' + step.raw] };
   }

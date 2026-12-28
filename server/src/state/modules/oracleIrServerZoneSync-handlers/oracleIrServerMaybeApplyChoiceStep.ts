@@ -360,7 +360,12 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     if (selectionIds.length === 0 && (firstStep as { optional?: boolean }).optional !== true) {
       return null;
     }
-    chosenObjectIds = selectionIds;
+    const accumulatedChoiceIds = firstStep?.kind === 'sacrifice' && Array.isArray(step?.oracleIrAccumulatedChoiceIds)
+      ? step.oracleIrAccumulatedChoiceIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    chosenObjectIds = accumulatedChoiceIds.length > 0
+      ? Array.from(new Set([...accumulatedChoiceIds, ...selectionIds]))
+      : selectionIds;
     const splitAssignments = (response as { splitAssignments?: { toBattlefield?: string[]; toHand?: string[] } }).splitAssignments;
     if (splitAssignments && typeof splitAssignments === 'object' && !Array.isArray(splitAssignments)) {
       selectorContext = { chosenObjectIds: selectionIds, splitAssignments };
@@ -441,7 +446,10 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     if (!selectionIds[0]) return null;
     selectorContext = { chosenCreatureType: selectionIds[0] };
   } else if (firstStep?.kind === 'look_choose_from_top' || firstStep?.kind === 'look_select_top') {
-    if (selectionIds.length === 0 && (firstStep as { optional?: boolean }).optional !== true) {
+    const allowsEmptyLook = (firstStep as { optional?: boolean }).optional === true
+      || Number(step?.minSelections) === 0
+      || Number(step?.maxSelections) === 0;
+    if (selectionIds.length === 0 && !allowsEmptyLook) {
       return null;
     }
     chosenObjectIds = selectionIds;
@@ -471,6 +479,7 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
 
   return resumeOracleIRStepWithChoiceFromResolution(ctx, {
     controller,
+    answeringPlayerId: String(step?.playerId || '').trim() || undefined,
     sourceId: String(step?.oracleIrSourceId || step?.sourceId || '').trim() || undefined,
     sourceName: String(step?.oracleIrSourceName || step?.sourceName || '').trim() || undefined,
     steps: choiceSteps,
