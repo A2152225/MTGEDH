@@ -7,6 +7,7 @@
  * Public entry symbols: tryHandleActivatePlaneswalker.
  */
 
+import { getGraveyardManaValueXBounds } from "../../state/modules/spellXCastUtils.js";
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { appendEvent } from "../../db";
 import { parseTargetRequirements } from "../../rules-engine/targeting.js";
@@ -97,6 +98,8 @@ export async function tryHandleActivatePlaneswalker(
         });
         return true;
       }
+      const maxLoyaltyX = Math.max(0, currentLoyalty);
+      const gyXBounds = getGraveyardManaValueXBounds(game, String(pid), ability.text, 0, maxLoyaltyX);
       ResolutionQueueManager.addStep(gameId, {
         type: ResolutionStepType.X_VALUE_SELECTION,
         playerId: pid as PlayerID,
@@ -105,8 +108,8 @@ export async function tryHandleActivatePlaneswalker(
         sourceId: permanentId,
         sourceName: cardName,
         sourceImage: (permanent as any).card?.image_uris?.small || (permanent as any).card?.image_uris?.normal,
-        minValue: 0,
-        maxValue: Math.max(0, currentLoyalty),
+        minValue: gyXBounds ? gyXBounds.min : 0,
+        maxValue: gyXBounds ? gyXBounds.max : maxLoyaltyX,
         planeswalkerLoyaltyX: true,
         planeswalkerAbility: {
           abilityIndex,

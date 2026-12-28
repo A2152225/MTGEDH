@@ -23,6 +23,7 @@ import {
   shuffleTypedCardsFromPlayerGraveyardIntoLibrary,
   selectRandomMatchingCardIdFromGraveyard,
   exileCountFromTopOfLibrary,
+  graveyardExcludeIdsForAllOther,
   returnAllMatchingCriteriaFromGraveyardToHand,
   putAllMatchingFromExileOntoBattlefield,
   putAllMatchingFromExileOntoBattlefieldWithController,
@@ -111,13 +112,17 @@ export function tryApplyMoveZoneGuardsFromGraveyardSelectors(args: MoveZoneGuard
     }
 
     if (step.to === 'battlefield') {
+      const excludeCardIds = graveyardExcludeIdsForAllOther(
+        String((step.what as { text?: string } | undefined)?.text || step.raw || ''),
+        ctx.lastSacrificedPermanents,
+      );
       const result = useCriteriaGyMove
         ? putAllMatchingCriteriaFromGraveyardOntoBattlefield(
             nextState,
             controllerId,
             controllerId,
             effectiveParsedFromGraveyard,
-            [],
+            excludeCardIds,
             step.entersTapped, step.entersFaceDown, effectiveWithCounters, step.entersTransformed
           )
         : putAllMatchingFromGraveyardOntoBattlefield(

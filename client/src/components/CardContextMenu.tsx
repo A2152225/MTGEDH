@@ -147,8 +147,8 @@ export function CardContextMenu({
   const isTapped = !!permanent.tapped;
   
   const parsedAbilities = useMemo(
-    () => (card ? parseAbilitiesFull(card, permanent.grantedAbilities) : []),
-    [card, permanent.grantedAbilities],
+    () => (card ? parseAbilitiesFull(card, permanent.grantedAbilities, { permanent, battlefield }) : []),
+    [card, permanent, permanent.grantedAbilities, battlefield],
   );
   const isOwnPermanent = !playerId || String(permanent.controller || '') === String(playerId);
   const abilities = (isOwnPermanent

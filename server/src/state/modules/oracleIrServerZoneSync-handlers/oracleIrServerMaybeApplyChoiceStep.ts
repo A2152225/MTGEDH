@@ -440,6 +440,11 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
   } else if (firstStep?.kind === 'choose_creature_type') {
     if (!selectionIds[0]) return null;
     selectorContext = { chosenCreatureType: selectionIds[0] };
+  } else if (firstStep?.kind === 'look_choose_from_top' || firstStep?.kind === 'look_select_top') {
+    if (selectionIds.length === 0 && (firstStep as { optional?: boolean }).optional !== true) {
+      return null;
+    }
+    chosenObjectIds = selectionIds;
   } else if (firstStep?.kind === 'choose_card_name') {
     if (!selectionIds[0]) return null;
     selectorContext = { chosenCardName: selectionIds[0] };

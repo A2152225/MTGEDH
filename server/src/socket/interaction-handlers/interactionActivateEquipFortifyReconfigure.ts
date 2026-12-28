@@ -75,8 +75,24 @@ export async function tryHandleActivateEquipFortifyReconfigure(
     const abilityIndexMatch = abilityId.match(/-equip-(\d+)$/i);
     if (abilityIndexMatch) {
       selectedAbilityIndex = parseInt(abilityIndexMatch[1], 10);
+    } else if (equipAbilities.length > 1 && scopedAbilityFullText) {
+      const strippedScope = String(scopedAbilityFullText)
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      const matchedIdx = equipAbilities.findIndex((eq) => {
+        const labelNorm = String(eq.label || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (labelNorm && strippedScope.includes(labelNorm)) return true;
+        if (eq.qualifier?.kind === 'any' && /^equip\s+(?:\{|—|-)/.test(strippedScope)) {
+          const costNorm = String(eq.cost || '').trim().toLowerCase();
+          return !costNorm || strippedScope.includes(costNorm);
+        }
+        return false;
+      });
+      if (matchedIdx >= 0) selectedAbilityIndex = matchedIdx;
     }
-    
+
     const selectedEquip = equipAbilities[selectedAbilityIndex] || equipAbilities[0] || null;
     const equipOnceEachTurn = equipAbilityIsOnceEachTurn(permanent, selectedEquip);
     if (equipOnceEachTurn) {

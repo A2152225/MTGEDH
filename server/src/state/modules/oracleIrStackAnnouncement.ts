@@ -100,11 +100,67 @@ export function forkStackCopy(copy: any): void {
 
 /** A changed position gets a fresh identity but keeps its original assignment.
  * An unchanged target must not silently follow a blinked permanent. */
+function stackTargetDetailsFromIds(state: any, targets: readonly unknown[]): Array<{
+  id: string;
+  type: 'permanent' | 'player' | 'spell' | 'ability';
+  name?: string;
+  controllerId?: string;
+  controllerName?: string;
+}> {
+  const details: Array<{
+    id: string;
+    type: 'permanent' | 'player' | 'spell' | 'ability';
+    name?: string;
+    controllerId?: string;
+    controllerName?: string;
+  }> = [];
+  for (const target of targets) {
+    const targetId = getStackTargetId(target);
+    if (!targetId) continue;
+    const player = (state?.players || []).find((entry: any) => String(entry?.id || '') === targetId);
+    if (player) {
+      details.push({ id: targetId, type: 'player', name: player?.name || targetId });
+      continue;
+    }
+    const stackItem = (state?.stack || []).find((entry: any) => String(entry?.id || '') === targetId);
+    if (stackItem) {
+      const isAbility = stackItem.type === 'ability' || stackItem.type === 'triggered_ability';
+      const controllerId = stackItem?.controller;
+      const controllerPlayer = controllerId
+        ? (state?.players || []).find((entry: any) => String(entry?.id || '') === String(controllerId))
+        : undefined;
+      details.push({
+        id: targetId,
+        type: isAbility ? 'ability' : 'spell',
+        name: stackItem?.card?.name || stackItem?.sourceName || stackItem?.description,
+        controllerId,
+        controllerName: controllerPlayer?.name,
+      });
+      continue;
+    }
+    const permanent = (state?.battlefield || []).find((entry: any) => String(entry?.id || '') === targetId);
+    const controllerId = permanent?.controller;
+    const controllerPlayer = controllerId
+      ? (state?.players || []).find((entry: any) => String(entry?.id || '') === String(controllerId))
+      : undefined;
+    details.push({
+      id: targetId,
+      type: 'permanent',
+      name: permanent?.card?.name || (permanent?.card as any)?.card_faces?.[0]?.name,
+      controllerId,
+      controllerName: controllerPlayer?.name,
+    });
+  }
+  return details;
+}
+
 export function retargetStackItem(state: any, item: any, targets: readonly unknown[], saved?: ResolutionInputs): void {
   const original: ResolutionInputs = item.oracleIrAnnouncement ?? announceStackTargets(state, item);
   item.targets = [...targets];
   const next = saved ?? announceStackTargets(state, item, original);
   item.oracleIrAnnouncement = next;
+  const details = stackTargetDetailsFromIds(state, item.targets);
+  item.targetDetails = details.length > 0 ? details : undefined;
   const shares = next.targets?.flatMap(t => t.share == null ? [] : [[t.id, t.share] as const]) ?? [];
   if (item.card) item.card = { ...item.card };
   if (shares.length) stampDamageDivisionOnHost(item, Object.fromEntries(shares));

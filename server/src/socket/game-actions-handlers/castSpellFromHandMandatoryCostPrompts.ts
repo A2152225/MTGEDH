@@ -13,6 +13,7 @@ import { getDeclarativeLeaveBattlefieldReplacementHint as getLeaveBattlefieldRep
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { debug } from "../../utils/debug.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
+import { getAvailableMana } from "../../state/modules/mana-check.js";
 import { paymentAlreadyResolvedPayLifeCost, queuePayLifeAdditionalCostPrompt } from "./gameActionsPayLifeAdditionalCostPrompt.js";
 import type { AdditionalCost, CastSpellFromHandCostPromptContext } from "./castSpellFromHandAdditionalCostState.js";
 
@@ -262,6 +263,8 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
           cardId,
           cardName: cardInHand.name,
           squadCost: additionalCost.cost,
+          spellManaCost: String((cardInHand as any)?.mana_cost || ''),
+          availableMana: getAvailableMana(game.state, playerId as any),
           imageUrl: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
           castSpellFromHandArgs: {
             cardId,

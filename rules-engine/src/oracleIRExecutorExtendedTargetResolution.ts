@@ -183,6 +183,14 @@ export function resolveMassCreatureRestrictionTargets(
   const controlledByOpponents = (perm: any) =>
     Boolean(controllerId) && String(perm?.controller || '').trim() !== controllerId;
 
+  // Own the Day: "Untap all creatures that attacked this turn."
+  if (/^(?:all |each )?creatures that attacked this turn$/i.test(text)) {
+    return battlefield.filter((perm: any) => {
+      if (!isCreature(perm)) return false;
+      return Boolean(perm?.attacking || perm?.attackedThisTurn || perm?.attackingPlayerId || perm?.isAttacking);
+    });
+  }
+
   if (
     /^all non-wall creatures that player controls that (?:didn't|did not) attack(?: this turn)?$/i.test(text)
   ) {

@@ -21,6 +21,7 @@
 import type { Server } from "socket.io";
 import { parseTargetRequirements } from "../../rules-engine/targeting.js";
 import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
+import { getGraveyardManaValueXBounds } from "../../state/modules/spellXCastUtils.js";
 import {
   ResolutionQueueManager,
   ResolutionStepType,
@@ -117,6 +118,7 @@ export function tryHandleActivatePayXEnergyCost(
     return true;
   }
   const energy = Math.max(0, Math.floor(Number(game.state?.energy?.[pid] || 0)));
+  const gyXBounds = getGraveyardManaValueXBounds(game, String(pid), String(abilityText || ''), 0, energy);
   ResolutionQueueManager.addStep(gameId, {
     type: ResolutionStepType.X_VALUE_SELECTION,
     playerId: pid,
@@ -124,8 +126,8 @@ export function tryHandleActivatePayXEnergyCost(
     mandatory: false,
     sourceId: permanentId,
     sourceName: cardName,
-    minValue: 0,
-    maxValue: energy,
+    minValue: gyXBounds ? gyXBounds.min : 0,
+    maxValue: gyXBounds ? gyXBounds.max : energy,
     payXEnergyActivation: {
       permanentId: String(permanentId),
       abilityId: String(abilityId || ''),

@@ -511,12 +511,22 @@ function parseSearchAttachSac(step: OracleEffectStep, raw: string): OracleEffect
 
 function parseMoreLive(step: OracleEffectStep, raw: string): OracleEffectStep[] | null {
   if (/^remove all counters from all permanents and exile all tokens$/i.test(raw)) {
-    return [{
-      kind: 'exile',
-      target: { kind: 'raw', text: 'all tokens' },
-      raw: stepRaw(step),
-      ...sequenceOf(step),
-    } as OracleEffectStep];
+    return [
+      {
+        kind: 'remove_counter',
+        target: { kind: 'raw', text: 'all permanents' },
+        counter: 'all',
+        amount: { kind: 'all' },
+        raw: 'Remove all counters from all permanents',
+        ...sequenceOf(step),
+      } as OracleEffectStep,
+      {
+        kind: 'exile',
+        target: { kind: 'raw', text: 'all tokens' },
+        raw: 'exile all tokens',
+        ...sequenceOf(step),
+      } as OracleEffectStep,
+    ];
   }
   if (/^each player on your team may discard a card$/i.test(raw)) {
     return [{
@@ -524,6 +534,15 @@ function parseMoreLive(step: OracleEffectStep, raw: string): OracleEffectStep[] 
       who: { kind: 'raw', text: 'each player on your team' },
       amount: { kind: 'number', value: 1 },
       optional: true,
+      raw: stepRaw(step),
+      ...sequenceOf(step),
+    } as OracleEffectStep];
+  }
+  if (/^(?:then\s+)?each player who discarded a card this way draws a card$/i.test(raw)) {
+    return [{
+      kind: 'draw',
+      who: { kind: 'raw', text: 'each player who discarded a card this way' },
+      amount: { kind: 'number', value: 1 },
       raw: stepRaw(step),
       ...sequenceOf(step),
     } as OracleEffectStep];

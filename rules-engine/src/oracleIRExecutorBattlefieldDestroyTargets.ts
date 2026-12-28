@@ -754,7 +754,7 @@ export function resolveDestroyTargets(
     });
   }
 
-  if (/^(?:the chosen creatures|the chosen permanents|each permanent chosen this way)$/i.test(targetText)) {
+  if (/^(?:the chosen creatures|the chosen permanents|each permanent chosen this way|each creature chosen this way)$/i.test(targetText)) {
     const chosenIds = new Set(
       (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
         .map((id) => String(id || '').trim())
@@ -762,6 +762,26 @@ export function resolveDestroyTargets(
     );
     if (chosenIds.size === 0) return [];
     return battlefield.filter((perm: any) => chosenIds.has(String((perm as any)?.id || '').trim()));
+  }
+  if (/^each creature not chosen this way$/i.test(targetText)) {
+    const chosenIds = new Set(
+      (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean)
+    );
+    return battlefield.filter((perm: any) => permanentMatchesType(perm, 'creature') && !chosenIds.has(String((perm as any)?.id || '').trim()));
+  }
+  if (/^all creatures that aren't of a type chosen this way$/i.test(targetText)) {
+    const chosenTypes = [
+      ...(((ctx as any).chosenCreatureTypes || []) as string[]),
+      String((ctx as any).chosenCreatureType || ''),
+    ].map((t) => String(t || '').trim().toLowerCase()).filter(Boolean);
+    if (chosenTypes.length === 0) return [];
+    return battlefield.filter((perm: any) => {
+      if (!permanentMatchesType(perm, 'creature')) return false;
+      const tl = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+      return !chosenTypes.some((t) => new RegExp('\\b' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(tl));
+    });
   }
 
   if (/^(?:destroy )?any number of target creatures$/i.test(targetText)) {

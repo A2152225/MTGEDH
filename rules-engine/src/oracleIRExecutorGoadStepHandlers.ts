@@ -24,7 +24,12 @@ export function applyGoadStep(
   ctx: OracleIRExecutionContext,
   controllerId: PlayerID
 ): GoadStepHandlerResult {
-  const targetCreatureIds = resolveGoadTargetCreatureIds(state, step.target, ctx);
+  const targetText = String((step.target as any)?.text || '').trim().toLowerCase();
+  const targetCreatureIds = /^the chosen creatures$/i.test(targetText) && Array.isArray(ctx.selectorContext?.chosenObjectIds) && ctx.selectorContext.chosenObjectIds.length > 0
+    ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter((id) =>
+        ((state.battlefield || []) as any[]).some((p) => String(p?.id || '').trim() === id),
+      )
+    : resolveGoadTargetCreatureIds(state, step.target, ctx);
   if (targetCreatureIds.length === 0) {
     return {
       applied: false,

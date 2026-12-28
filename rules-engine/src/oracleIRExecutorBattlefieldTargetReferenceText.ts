@@ -22,7 +22,15 @@ export function normalizeBattlefieldTargetReferenceText(value: string): string {
     .replace(/\s+or if it would leave the battlefield.*$/i, '')
     .replace(/\s+instead$/i, '')
     .replace(/\s+at end of combat$/i, '')
-    .replace(/\s+this turn$/i, '')
+    .replace(/\s+this turn$/i, (match, offset, whole) => {
+      // Keep history qualifiers such as "attacked this turn" (Own the Day).
+      // Bare trailing "this turn" is a duration and can still be stripped.
+      const before = String(whole || '').slice(0, offset);
+      if (/\b(?:attacked|attack|entered|blocked|dealt|drawn|cast|cycled|sacrificed|discarded)$/i.test(before.trim())) {
+        return match;
+      }
+      return '';
+    })
     .replace(/\s+doesn['']t untap during its controller(?:'s)? next untap step$/i, '')
     // Banisher Priest / Palace Jailer / Oblivion Ring style linked-exile duration.
     .replace(/\s+until (?:this (?:permanent|creature|artifact|enchantment|aura|vehicle)|it|[^.]+?) leaves the battlefield\b.*$/i, '')

@@ -7,7 +7,11 @@
  */
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
+import type { PlayerID } from '../../shared/src';
 import { moveTopCardFromLibrary } from './oracleIRExecutorZoneOps';
+import { readPlayerZoneCards } from './oracleIRExecutorPlayerZoneAccess';
+import { findBoundCardZoneLocation, getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
+import { moveContextualCardToDestination } from './oracleIRExecutorMoveZoneContextualCardResolvers';
 import { buildAppliedResult } from './oracleIRExecutorMoveZoneStepResultBuilders';
 import { getControllerId } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { getSourceLastKnownPermanent, sourceIdsReferToSamePermanent } from './oracleIRExecutorSourceLastKnown';
@@ -45,8 +49,46 @@ function sourceCounterTotal(state: any, ctx: any): number | null {
 
 export function tryApplyManifestTopCardsOfLibrary(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const { step, ctx, nextState } = args;
-  if (step.to !== 'battlefield' || step.entersFaceDown !== true) return undefined;
+  if (step.to !== 'battlefield') return undefined;
   const raw = String(step.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
+  if (/^manifest a card from your hand\.?$/.test(raw)) {
+    const playerId = getControllerId(ctx) as PlayerID;
+    const player = (nextState.players || []).find((entry: any) => String(entry?.id || '') === String(playerId)) as any;
+    const hand = readPlayerZoneCards(nextState, playerId, player, 'hand');
+    if (hand.length === 0) {
+      return buildAppliedResult({ state: nextState, log: [String(playerId) + ' has no card in hand to manifest'] });
+    }
+    const chosen = getChosenObjectIds(ctx);
+    const preferred = chosen.find((id) => hand.some((card: any) => String(card?.id || card?.card?.id || '').trim() === id));
+    if (!preferred && hand.length > 1 && ctx.interactivePlayerChoices === true) {
+      return {
+        applied: false,
+        message: `Skipped move zone (needs a hand card to manifest): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
+    const targetCard = hand.find((card: any) => String(card?.id || card?.card?.id || '').trim() === preferred) || hand[0]!;
+    const targetId = String(targetCard?.id || targetCard?.card?.id || '').trim();
+    const location = findBoundCardZoneLocation(nextState, targetId) || { zone: 'hand' as const, playerId };
+    const result = moveContextualCardToDestination(nextState, location, targetId, 'battlefield', {
+      controllerId: playerId,
+      cardType: 'any',
+      entersFaceDown: true,
+      ctx,
+      stepKind: 'move_zone',
+    });
+    if (result.kind !== 'applied') {
+      return buildAppliedResult({ state: nextState, log: [`Could not manifest card from hand: ${step.raw}`] });
+    }
+    return buildAppliedResult({
+      state: result.state,
+      log: result.log || [`${String(playerId)} manifested a card from hand`],
+      lastMovedCards: [targetCard],
+      movedBattlefieldPermanentIds: result.movedPermanentIds,
+    });
+  }
+  if (step.entersFaceDown !== true) return undefined;
   const fixed = raw.match(/^manifest the top (two|three|four|five|six|seven|eight|nine|ten|\d+) cards of your library\.?$/);
   const byCounters = /^manifest a number of cards from the top of your library equal to the number of counters on (?:it|this [a-z]+)\.?$/.test(raw);
   if (!fixed && !byCounters) return undefined;

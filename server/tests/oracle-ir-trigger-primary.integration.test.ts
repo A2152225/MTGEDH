@@ -345,6 +345,7 @@ describe('oracle IR trigger execution', () => {
         && /put a land card from their hand onto the battlefield/i.test(String((step as any).description || '')),
     );
     expect(duplicateLandOptionChoices).toHaveLength(0);
+    expect(queue.steps.filter((step) => step.type === ResolutionStepType.GRAVEYARD_SELECTION)).toHaveLength(0);
 
     ResolutionQueueManager.removeQueue(gameId);
   });

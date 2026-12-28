@@ -15,18 +15,22 @@ export type OptionalEntersAsCopyFallback = {
   copyTypes: string[];
   controllerOnly: boolean;
   enterTappedIfCopied: boolean;
+  copyFromGraveyard?: boolean;
 };
 
 const COPY_RE =
   /you may have (?:this (?:artifact|enchantment|creature|permanent|land|planeswalker)|.+?) enter(?:s)?(?:\s+tapped)? as a copy of (?:any )?([^.]+?)\./i;
 
-function classify(raw: string): { copyType: string; copyTypes: string[]; controllerOnly: boolean; noun: string } | null {
+function classify(raw: string): { copyType: string; copyTypes: string[]; controllerOnly: boolean; noun: string; copyFromGraveyard?: boolean } | null {
   const text = normalizeOraclePatternText(String(raw || '')).replace(/\u2019/g, "'").toLowerCase().trim();
   if (!text) return null;
   // Type words in "except ..." are the copy exception, not the thing being copied.
   const sourcePhrase = text.split(/,\s*except\b/)[0];
-  // "a creature card in a graveyard" is not a battlefield permanent (Body Double).
-  if (/\b(?:graveyard|exile|hand|library)\b/.test(sourcePhrase)) return null;
+  // Body Double / Voq: copy a creature card in a graveyard. Exile/hand/library stay unsupported here.
+  if (/\bgraveyard\b/.test(sourcePhrase) && /\bcreature\b/.test(sourcePhrase)) {
+    return { copyType: 'creature', copyTypes: ['creature'], controllerOnly: false, noun: 'creature card', copyFromGraveyard: true };
+  }
+  if (/\b(?:exile|hand|library)\b/.test(sourcePhrase)) return null;
   const controllerOnly = /\byou control\b/.test(sourcePhrase);
   const nonland = /\bnonland\b/.test(sourcePhrase);
   const hasArtifact = /\bartifact\b/.test(sourcePhrase);
@@ -62,7 +66,11 @@ export function parseOptionalEntersAsCopyOracle(oracleText: string): OptionalEnt
   const classified = classify(match[1] || '');
   if (!classified) return null;
   const enterTappedIfCopied = /enter(?:s)?\s+tapped\s+as\s+a\s+copy/i.test(text);
-  const scope = classified.controllerOnly ? `${classified.noun} you control` : `${classified.noun} on the battlefield`;
+  const scope = classified.copyFromGraveyard
+    ? `${classified.noun} in a graveyard`
+    : classified.controllerOnly
+      ? `${classified.noun} you control`
+      : `${classified.noun} on the battlefield`;
   return {
     kind: 'copy_permanent',
     mandatory: false,
@@ -73,6 +81,7 @@ export function parseOptionalEntersAsCopyOracle(oracleText: string): OptionalEnt
     copyTypes: classified.copyTypes,
     controllerOnly: classified.controllerOnly,
     enterTappedIfCopied,
+    ...(classified.copyFromGraveyard ? { copyFromGraveyard: true } : {}),
   };
 }
 

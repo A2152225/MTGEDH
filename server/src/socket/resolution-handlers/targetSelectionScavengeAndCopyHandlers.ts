@@ -20,7 +20,7 @@ import type { Server } from "socket.io";
 import { appendEvent } from "../../db/index.js";
 import type { GameContext } from "../../state/context.js";
 import { runSBA, updateCounters } from "../../state/modules/counters_tokens.js";
-import { applyPermanentBecomeCopyOfTargetPermanent } from "../../state/modules/permanent-copy.js";
+import { applyPermanentBecomeCopyOfCardData, applyPermanentBecomeCopyOfTargetPermanent, findGraveyardCardById } from "../../state/modules/permanent-copy.js";
 import type { ResolutionStep, ResolutionStepResponse } from "../../state/resolution/index.js";
 import { debugWarn } from "../../utils/debug.js";
 import { markCardLeftGraveyardLive } from "../interaction-handlers/interactionGraveyardCastCostAndTimingRules.js";
@@ -209,12 +209,16 @@ export async function handleBecomeCopyOfCreatureTargetSelection(
     return;
   }
 
-  const result = applyPermanentBecomeCopyOfTargetPermanent(
-    game.state,
-    copyOntoPermanentId,
-    selectedTargetId,
-    retainedAbilityText,
-  );
+  const copyFromGraveyard = stepAny?.copyFromGraveyard === true;
+  const graveyardCard = copyFromGraveyard ? findGraveyardCardById(game.state, selectedTargetId) : null;
+  const result = copyFromGraveyard
+    ? applyPermanentBecomeCopyOfCardData(game.state, copyOntoPermanentId, graveyardCard, retainedAbilityText)
+    : applyPermanentBecomeCopyOfTargetPermanent(
+      game.state,
+      copyOntoPermanentId,
+      selectedTargetId,
+      retainedAbilityText,
+    );
 
   if (!result.applied) {
     emitToPlayer(io, pid as any, 'error', { code: 'COPY_FAILED', message: 'Could not apply copy effect' });
@@ -232,7 +236,8 @@ export async function handleBecomeCopyOfCreatureTargetSelection(
       playerId: pid,
       resolvedStepId: String(step.id || '').trim(),
       copyOntoPermanentId,
-      copyFromPermanentId: selectedTargetId,
+      copyFromPermanentId: copyFromGraveyard ? undefined : selectedTargetId,
+      copyFromCardId: copyFromGraveyard ? selectedTargetId : undefined,
       sourceName,
       retainedAbilityText,
       targetName: result.targetName,

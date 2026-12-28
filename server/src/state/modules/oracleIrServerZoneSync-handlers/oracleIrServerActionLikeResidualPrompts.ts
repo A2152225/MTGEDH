@@ -16,6 +16,7 @@ import type {
 import { resolvePlayers } from '../../../../../rules-engine/src/oracleIRExecutorPlayerResolvePlayers.js';
 import {
   isEachPlayerMayPutFromHandOracleStep,
+  isEachPlayerMayPutLandFromHandOracleStep,
 } from '../../../../../rules-engine/src/oracleIRPerPlayerOptional.js';
 import { cardMatchesEachPlayerPutFromHand } from '../../../../../rules-engine/src/oracleIRExecutorMoveZoneGuardsEachPlayerPutFromHand.js';
 import { buildSacrificeTargetSelectionOptions } from '../../../../../rules-engine/src/oracleIRExecutorBattlefieldStepHandlers.js';
@@ -83,6 +84,11 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
   const queued = new Set<string>();
 
   for (const step of collectCandidateSteps(result)) {
+    // Kynaios-style land puts already queue KYNAIOS_CHOICE. A second
+    // GRAVEYARD_SELECTION of the same hand lands doubles the prompt and land plays.
+    if (isEachPlayerMayPutLandFromHandOracleStep(step)) {
+      continue;
+    }
     if (isEachPlayerMayPutFromHandOracleStep(step) && step.kind === 'move_zone') {
       const key = `may_put:${String(step.raw || '')}`;
       if (queued.has(key)) continue;

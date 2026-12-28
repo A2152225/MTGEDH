@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { isCreatureTypeWord, isValidCreatureType } from '../../shared/src/creatureTypes';
+import { CREATURE_TYPES, getCreatureTypesByLetter, isCreatureTypeWord, isValidCreatureType } from '../../shared/src/creatureTypes';
 import {
   beamMeUp,
   canCastWithBeamMeUpFromZone,
@@ -56,6 +56,18 @@ describe('CR 20261106 keyword and type mapping', () => {
     expect(isCreatureTypeWord('Qu')).toBe(true);
     expect(isValidCreatureType('Qu')).toBe(true);
     expect(isCreatureTypeWord('Q') && isCreatureTypeWord('Qu')).toBe(true);
+  });
+
+  it('lists Klingon with the other K creature types in alphabetical order', () => {
+    const sorted = [...CREATURE_TYPES].sort((a, b) => a.localeCompare(b));
+    expect([...CREATURE_TYPES]).toEqual(sorted);
+    expect(getCreatureTypesByLetter('K')).toEqual([
+      'Kangaroo', 'Kavu', 'Kelpien', 'Kirin', 'Kithkin', 'Klingon', 'Knight', 'Kobold', 'Kor', 'Kraken', 'Kree', 'Kwejian',
+    ]);
+    const cr = readFileSync(path.join(repoRoot, 'docs', 'rules', 'MagicCompRules_20261106.txt'), 'utf8');
+    const line = cr.split(/\r?\n/).find((entry) => entry.startsWith('205.3m ')) || '';
+    expect(line).toMatch(/\bKlingon\b/);
+    expect(isValidCreatureType('Klingon')).toBe(true);
   });
 });
 

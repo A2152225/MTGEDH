@@ -600,6 +600,23 @@ export function resolvePlayersFromDamageTarget(
   }
   if (isThoseOpponentsSelector(t)) return resolvePlayers(state, { kind: 'each_of_those_opponents' }, ctx);
   if (t === 'each player') return resolvePlayers(state, { kind: 'each_player' }, ctx);
+  if (t === 'each player on your team') {
+    const controller = (state.players || []).find((p: any) => String(p?.id || '') === String(ctx.controllerId || '')) as any;
+    const team = controller?.team;
+    if (team !== undefined && team !== null && team !== '') {
+      return (state.players || [])
+        .filter((p: any) => p && !p.eliminated && p.team === team)
+        .map((p: any) => String(p.id) as PlayerID);
+    }
+    return ctx.controllerId ? [ctx.controllerId] : [];
+  }
+  if (t === 'each opponent with no cards in hand') {
+    return resolvePlayers(state, { kind: 'each_opponent' }, ctx).filter((pid) => {
+      const player = (state.players || []).find((p: any) => String(p?.id || '') === String(pid)) as any;
+      const hand = Array.isArray(player?.hand) ? player.hand : [];
+      return hand.length === 0;
+    });
+  }
   if (t === 'each player whose coin comes up tails') {
     return resolvePlayersFromRawSelectorText(state, t, ctx);
   }

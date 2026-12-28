@@ -7,6 +7,7 @@ import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { MainLoopStepFamilyCtx } from './oracleIRExecutorMainLoopStepTypes';
 import { adjustLife, resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { applyTemporarySetBasePowerToughness, getProcessedBattlefield, readPermanentPower, readPermanentToughness } from './oracleIRExecutorCreatureStepUtils';
 
 const HANDLED = new Set(['double_life', 'triple_life', 'exchange_life', 'behold', 'harness', 'waterbend']);
 
@@ -84,6 +85,62 @@ export function tryApplyKeywordActionLifeDesignation(
   }
 
   if (kind === 'exchange_life') {
+    const rawExchange = String(anyStep.raw || '').replace(/\u2019/g, "'").trim();
+    const statExchange = rawExchange.match(
+      /^exchange\s+(your|target opponent's|target player's)\s+life total\s+with\s+(?:this (?:permanent|creature)|[a-z0-9 ,'-]+)'s\s+(power|toughness)\.?$/i,
+    ) || rawExchange.match(
+      /^exchange\s+(?:this (?:permanent|creature)|[a-z0-9 ,'-]+)'s\s+(power|toughness)\s+with\s+(your|target opponent's|target player's)\s+life total\.?$/i,
+    );
+    if (statExchange) {
+      const firstIsPlayer = /^(?:your|target opponent's|target player's)$/i.test(String(statExchange[1] || ''));
+      const playerPhrase = String(firstIsPlayer ? statExchange[1] : statExchange[2]).toLowerCase();
+      const statKind = String(firstIsPlayer ? statExchange[2] : statExchange[1]).toLowerCase() as 'power' | 'toughness';
+      const playerSelector = playerPhrase === 'your'
+        ? { kind: 'you' as const }
+        : playerPhrase === "target opponent's"
+          ? { kind: 'target_opponent' as const }
+          : { kind: 'target_player' as const };
+      const players = resolvePlayers(loop.nextState, playerSelector, ctx);
+      const sourceId = String(ctx.sourceId || '').trim();
+      const processed = getProcessedBattlefield(loop.nextState as any);
+      const perm = processed.find((entry: any) => String(entry?.id || '').trim() === sourceId)
+        || (loop.nextState.battlefield || []).find((entry: any) => String((entry as any)?.id || '').trim() === sourceId);
+      if (players.length !== 1 || !perm) {
+        loop.applyHandledStepResult(step, {
+          applied: true,
+          state: loop.nextState,
+          log: [`Skipped life/${statKind} exchange (missing player or source permanent on battlefield)`],
+        });
+        return true;
+      }
+      const targetPlayerId = players[0]!;
+      const prevLife = lifeOf(loop.nextState, targetPlayerId);
+      const prevStat = statKind === 'power' ? readPermanentPower(perm) : readPermanentToughness(perm);
+      if (typeof prevStat !== 'number' || !Number.isFinite(prevStat)) {
+        loop.applyHandledStepResult(step, {
+          applied: true,
+          state: loop.nextState,
+          log: [`Skipped life/${statKind} exchange (could not determine ${statKind})`],
+        });
+        return true;
+      }
+      const lifeRes = becomeLife(loop.nextState, targetPlayerId, prevStat);
+      const ptState = applyTemporarySetBasePowerToughness(
+        lifeRes.state,
+        sourceId,
+        ctx,
+        statKind === 'power' ? prevLife : null,
+        statKind === 'toughness' ? prevLife : null,
+        'static',
+      ) || lifeRes.state;
+      loop.applyHandledStepResult(step, {
+        applied: true,
+        state: ptState,
+        log: [...lifeRes.log, `Exchanged ${targetPlayerId}'s life total (${prevLife}) with ${sourceId}'s ${statKind} (${prevStat})`],
+        replayMutations: lifeRes.replayMutations,
+      });
+      return true;
+    }
     if (/two target players exchange life totals/i.test(String(anyStep.raw || ''))) {
       const ids = (loop.nextState.players || [])
         .map((entry: any) => String(entry?.id || '').trim())

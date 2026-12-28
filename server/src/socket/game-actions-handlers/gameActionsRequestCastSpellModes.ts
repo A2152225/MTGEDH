@@ -16,6 +16,7 @@ import { freerunningAlternateCost, queueFreerunningChoice } from "../../state/mo
 import { parseKeywordAlternateManaCost, parseMadnessCost, parseMutateCost } from "../../state/modules/alternate-costs.js";
 import { stampGrantedCastKeywords } from "../../state/modules/batch96GrantedKeywordHooks.js";
 import { spellOracleUsesTeamworkChooseBoth } from "../../state/modules/marvelMechanicsHelpers.js";
+import { getGraveyardManaValueXBounds } from "../../state/modules/spellXCastUtils.js";
 import {
   expandManaCostWithMultikicker,
   getMultikickerChargeEntryCounters,
@@ -35,7 +36,7 @@ import {
   expandManaCostWithChosenX,
 } from "./gameActionsCastCostFormatting.js";
 import { checkMiracle } from "./gameActionsCastFaceAndMiracleSelection.js";
-import { restrictModalModesToLegalTargets } from "./castModalModeTargetAvailability.js";
+import { restrictAdditionalCostModesToLegalTargets, restrictModalModesToLegalTargets } from "./castModalModeTargetAvailability.js";
 import {
   abandonedCastModeCardUpdates,
   adjustModalSpellInfoForCurrentCast,
@@ -465,6 +466,8 @@ export function tryPromptRequestCastSpellModes(
         .find((step: any) => step?.type === ResolutionStepType.X_VALUE_SELECTION && step?.spellCastXSelection === true && String(step?.spellCardId || '') === String(cardId));
 
       if (!existingXStep) {
+        const rawXMax = computeSpellCastXUpperBound(game, String(playerId), cardForCast, manaCost, xCount, castSourceZone);
+        const gyXBounds = getGraveyardManaValueXBounds(game, String(playerId), baseOracleText, 0, rawXMax);
         const xSelectionStep = ResolutionQueueManager.addStep(gameId, {
           type: ResolutionStepType.X_VALUE_SELECTION,
           playerId: playerId as any,
@@ -473,8 +476,8 @@ export function tryPromptRequestCastSpellModes(
           sourceId: String(cardId),
           sourceName: cardName,
           sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-          minValue: 0,
-          maxValue: computeSpellCastXUpperBound(game, String(playerId), cardForCast, manaCost, xCount, castSourceZone),
+          minValue: gyXBounds ? gyXBounds.min : 0,
+          maxValue: gyXBounds ? gyXBounds.max : rawXMax,
           xCount,
           spellCastXSelection: true,
           spellCardId: String(cardId),
@@ -540,7 +543,14 @@ export function tryPromptRequestCastSpellModes(
       return;
     }
 
-    const additionalCostModeInfo = isInstantOrSorcery ? extractAdditionalCostModesFromOracleText(baseOracleText) : undefined;
+    const additionalCostModeInfo = isInstantOrSorcery
+      ? restrictAdditionalCostModesToLegalTargets(
+        extractAdditionalCostModesFromOracleText(baseOracleText),
+        game.state,
+        String(playerId),
+        cardName,
+      )
+      : undefined;
     if (additionalCostModeInfo && (!Array.isArray(selectedAdditionalCostModes) || selectedAdditionalCostModes.length === 0)) {
       const existing = ResolutionQueueManager
         .getStepsForPlayer(gameId, playerId as any)

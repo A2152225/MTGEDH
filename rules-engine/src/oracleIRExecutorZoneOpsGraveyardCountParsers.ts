@@ -80,6 +80,18 @@ export function parseMoveZoneAllFromYourGraveyard(what: { readonly kind: string;
 
   if (!lower.startsWith('all ')) return null;
   if (!/\bfrom your graveyard\b/i.test(lower)) return null;
+  // "all other Klingon and Warrior creature cards" (Promise of Kahless): union of subtypes.
+  const withoutOtherPrefix = cleaned.replace(/^all\s+other\s+/i, 'all ');
+  const subtypeUnionMatch = withoutOtherPrefix.match(
+    /^all\s+([A-Za-z][A-Za-z'-]*)\s+(?:and|or)\s+([A-Za-z][A-Za-z'-]*)\s+creature\s+cards?\s+from\s+your\s+graveyard$/i,
+  );
+  if (subtypeUnionMatch) {
+    const left = parseCreatureSubtypeWord(String(subtypeUnionMatch[1] || '').trim());
+    const right = parseCreatureSubtypeWord(String(subtypeUnionMatch[2] || '').trim());
+    if (left && right) {
+      return { cardType: 'creature', creatureTypesAnyOf: [left, right], ...turnFlags };
+    }
+  }
   if (/^all\s+instant\s+and\s+sorcery\s+cards?\s+from\s+your\s+graveyard$/i.test(lower)) {
     return { cardType: 'instant_or_sorcery', ...turnFlags };
   }

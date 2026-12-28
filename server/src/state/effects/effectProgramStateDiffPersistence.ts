@@ -35,6 +35,7 @@ import {
   snapshotDelayedTriggerIds,
 } from '../modules/oracleIrDelayedTriggerReplayPersistence.js';
 import { persistThisTurnDamageBecomesFromOracleIR } from '../modules/thisTurnDamageBecomesReplayPersistence.js';
+import { persistExtraCombatDiffsFromOracleIR } from '../modules/extraCombatReplayPersistence.js';
 
 export interface EffectProgramReplayBaseline {
   readonly counters: Map<string, Record<string, number>>;
@@ -101,6 +102,17 @@ export function persistEffectProgramStateDiffs(
       }),
     },
     state,
+    mutationBridge,
+  );
+  persistExtraCombatDiffsFromOracleIR(
+    ctx,
+    {
+      appliedSteps: events.flatMap((event) => {
+        const typed = event as Partial<OracleIRCommandExecutionEvent> | null;
+        if (!typed || typed.type !== 'oracle_ir_execution' || !typed.execution) return [];
+        return [...(typed.execution.appliedSteps || [])];
+      }),
+    },
     mutationBridge,
   );
 }

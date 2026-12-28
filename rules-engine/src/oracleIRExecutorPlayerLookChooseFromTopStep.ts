@@ -139,7 +139,7 @@ function lookChooseFromTopRequiresPlayerChoice(
     for (const playerId of players) {
       if (answered.has(String(playerId))) continue;
       const built = buildLookChooseFromTopSelectionOptions(state, step, ctx, runtime, playerId);
-      if (!built || built.selectableCardIds.length === 0) continue;
+      if (!built || built.availableCards.length === 0) continue;
       const chosenForPlayer = built.availableCards.some((card) => chosenIds.has(String(card?.id || '').trim()));
       if (chosenForPlayer) {
         chosenAnswersWaitingPlayer = true;
@@ -153,7 +153,8 @@ function lookChooseFromTopRequiresPlayerChoice(
 
   const built = buildLookChooseFromTopSelectionOptions(state, step, ctx, runtime);
   if (!built) return false;
-  if (built.selectableCardIds.length === 0) return false;
+  // Herald's Horn: the player still looks at the top card when it is not the chosen type.
+  if (built.selectableCardIds.length === 0) return built.availableCards.length > 0;
 
   const chosenLookedIds = getNormalizedChosenIds(ctx).filter((id) =>
     built.availableCards.some((card) => String(card?.id || '').trim() === id)

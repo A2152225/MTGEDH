@@ -57,44 +57,69 @@ export function checkAsEntersCopyChoiceForNewPermanents(game: any, gameId: strin
       ? copyReq.copyTypes
       : (copyType === 'artifact-or-enchantment' ? ['artifact', 'enchantment'] : [copyType]);
     const controllerOnly = copyReq.controllerOnly === true;
-    const validTargets = battlefield
-      .filter((candidate: any) => {
-        const candidateId = String(candidate?.id || '').trim();
-        if (!candidateId || candidateId === permanentId) return false;
-        if (controllerOnly && String(candidate?.controller || '') !== String(permanent.controller || '')) return false;
-        const typeLine = String(candidate?.card?.type_line || candidate?.type_line || '').toLowerCase();
-        if (copyTypes.includes('permanent')) return Boolean(typeLine);
-        return copyTypes.some((type) => typeLine.includes(type));
+    const copyFromGraveyard = copyReq.copyFromGraveyard === true;
+    const validTargets = copyFromGraveyard
+      ? Object.entries(game.state?.zones || {}).flatMap(([ownerId, zoneState]: [string, any]) => {
+        const graveyard = Array.isArray(zoneState?.graveyard) ? zoneState.graveyard : [];
+        return graveyard
+          .filter((card: any) => {
+            const cardId = String(card?.id || '').trim();
+            if (!cardId) return false;
+            const typeLine = String(card?.type_line || '').toLowerCase();
+            return copyTypes.some((type) => typeLine.includes(type));
+          })
+          .map((card: any) => ({
+            id: String(card.id),
+            label: String(card.name || 'Card'),
+            description: String(card.type_line || ''),
+            image: card.image_uris?.small || card.image_uris?.normal,
+            zone: 'graveyard',
+            controller: ownerId,
+          }));
       })
-      .map((candidate: any) => ({
-        id: String(candidate.id),
-        label: String(candidate.card?.name || 'Permanent'),
-        description: String(candidate.card?.type_line || candidate.type_line || ''),
-        image: candidate.card?.image_uris?.small || candidate.card?.image_uris?.normal,
-      }));
+      : battlefield
+        .filter((candidate: any) => {
+          const candidateId = String(candidate?.id || '').trim();
+          if (!candidateId || candidateId === permanentId) return false;
+          if (controllerOnly && String(candidate?.controller || '') !== String(permanent.controller || '')) return false;
+          const typeLine = String(candidate?.card?.type_line || candidate?.type_line || '').toLowerCase();
+          if (copyTypes.includes('permanent')) return Boolean(typeLine);
+          return copyTypes.some((type) => typeLine.includes(type));
+        })
+        .map((candidate: any) => ({
+          id: String(candidate.id),
+          label: String(candidate.card?.name || 'Permanent'),
+          description: String(candidate.card?.type_line || candidate.type_line || ''),
+          image: candidate.card?.image_uris?.small || candidate.card?.image_uris?.normal,
+          controller: candidate.controller,
+        }));
     if (validTargets.length === 0) continue;
 
     const controller = String(permanent.controller || permanent.controllerId || permanent.owner || '').trim() as PlayerID;
     if (!controller) continue;
     const cardName = String(permanent.card?.name || 'Permanent');
     const copyNoun = copyTypes.includes('permanent') ? 'permanent' : copyTypes.join(' or ');
+    const copyScope = copyFromGraveyard ? `${copyNoun} card in a graveyard` : `${copyNoun} on the battlefield`;
 
     ResolutionQueueManager.addStep(gameId, {
       type: ResolutionStepType.TARGET_SELECTION,
       playerId: controller,
-      description: copyReq.reason || `You may have ${cardName} enter as a copy of any ${copyNoun} on the battlefield (cancel to skip)`,
+      description: copyReq.reason || `You may have ${cardName} enter as a copy of any ${copyScope} (cancel to skip)`,
       mandatory: false,
       sourceId: permanentId,
       sourceName: cardName,
       sourceImage: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
       validTargets,
-      targetTypes: copyTypes.includes('permanent') ? ['creature', 'artifact', 'enchantment', 'land', 'planeswalker'] : copyTypes.filter((type) => type !== 'artifact-or-enchantment'),
+      targetTypes: copyFromGraveyard
+        ? ['graveyard_card']
+        : copyTypes.includes('permanent') ? ['creature', 'artifact', 'enchantment', 'land', 'planeswalker'] : copyTypes.filter((type) => type !== 'artifact-or-enchantment'),
       minTargets: 0,
       maxTargets: 1,
-      targetDescription: `any ${copyNoun} on the battlefield`,
+      targetDescription: `any ${copyScope}`,
       action: 'self_become_copy_of_creature',
       selfBecomeCopySourcePermanentId: permanentId,
       asEntersCopyChoice: true,
+      copyFromGraveyard,
       enterTappedIfCopied: copyReq.enterTappedIfCopied === true,
       permanentId,
     } as any);

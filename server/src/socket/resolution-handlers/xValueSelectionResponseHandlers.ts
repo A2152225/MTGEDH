@@ -266,6 +266,80 @@ export async function handleXValueSelectionResponse(
     return;
   }
 
+  if (stepAny?.keywordBlight === true && String(stepAny?.keywordBlightStage || '') === 'cast_additional_cost_choose_x') {
+    const controllerId = String(stepAny?.keywordBlightController || pid);
+    const effectId = String(stepAny?.keywordBlightEffectId || step.sourceId || '').trim();
+    const cardName = String(stepAny?.keywordBlightCardName || step.sourceName || 'Spell');
+    const blightIsOptional = Boolean(stepAny?.keywordBlightOptional);
+
+    if (!effectId) return;
+    if (response.cancelled) {
+      if ((game.state as any)?.pendingSpellCasts?.[effectId]) {
+        delete (game.state as any).pendingSpellCasts[effectId];
+      }
+      io.to(gameId).emit('chat', {
+        id: `m_${Date.now()}`,
+        gameId,
+        from: 'system',
+        message: `${cardName}: ${getPlayerName(game, controllerId)} cancelled casting.`,
+        ts: Date.now(),
+      });
+      return;
+    }
+
+    const xValue = selectedXValue;
+    if (xValue == null) return;
+    const pendingCast = (game.state as any)?.pendingSpellCasts?.[effectId];
+    if (!pendingCast) return;
+    pendingCast.xValue = xValue;
+
+    const battlefield = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
+    const validTargets = battlefield
+      .filter((p: any) => p && String(p.controller || '') === controllerId)
+      .filter((p: any) => String(p.card?.type_line || '').toLowerCase().includes('creature'))
+      .map((p: any) => ({
+        id: p.id,
+        label: p.card?.name || 'Creature',
+        description: p.card?.type_line || 'creature',
+        imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
+      }));
+
+    if (validTargets.length === 0) {
+      delete (game.state as any).pendingSpellCasts[effectId];
+      emitToPlayer(io, controllerId, 'error', {
+        code: 'CANNOT_PAY_COST',
+        message: `Cannot pay Blight ${xValue} for ${cardName} (you control no creatures).`,
+      });
+      return;
+    }
+
+    ResolutionQueueManager.addStep(gameId, {
+      type: ResolutionStepType.TARGET_SELECTION,
+      playerId: controllerId as any,
+      description: `Additional cost for ${cardName}: Blight ${xValue}${blightIsOptional ? ' (optional)' : ''}`,
+      mandatory: !blightIsOptional,
+      sourceId: effectId,
+      sourceName: cardName,
+      sourceImage: stepAny?.sourceImage,
+      validTargets,
+      targetTypes: ['creature'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: 'creature you control',
+      keywordBlight: true,
+      keywordBlightStage: 'cast_additional_cost',
+      keywordBlightController: controllerId,
+      keywordBlightN: xValue,
+      keywordBlightSourceName: `${cardName} - Additional Cost (Blight ${xValue})`,
+      keywordBlightEffectId: effectId,
+      keywordBlightOptional: blightIsOptional,
+    } as any);
+
+    if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
+    broadcastGame(io, game, gameId);
+    return;
+  }
+
   // Currently only used for deterministic Blight X activation costs.
   if (stepAny?.keywordBlight === true && String(stepAny?.keywordBlightStage || '') === 'ability_activation_cost_choose_x') {
     const controllerId = String(stepAny?.keywordBlightController || pid);

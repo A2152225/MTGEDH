@@ -32,6 +32,8 @@ export interface AsEntersChoiceRequirement {
   copyTypes?: string[];
   controllerOnly?: boolean;
   enterTappedIfCopied?: boolean;
+  /** Body Double / Voq: copy a creature card from a graveyard rather than a battlefield permanent. */
+  copyFromGraveyard?: boolean;
   /** Permanent enters under the chosen opponent's control (Xantcha-style replacement). */
   appliesControlChange?: boolean;
   /** Opponent chooses (Callous Oppressor), not the permanent's controller. */

@@ -54,9 +54,12 @@ export function CreatureTypeSelectModal({
   const filteredTypes = useMemo(() => {
     if (restrictedTypes) {
       const query = searchQuery.trim().toLowerCase();
-      return restrictedTypes.filter((type) => !query || type.toLowerCase().includes(query));
+      return restrictedTypes
+        .filter((type) => !query || type.toLowerCase().includes(query))
+        .slice()
+        .sort((a, b) => a.localeCompare(b));
     }
-    return searchCreatureTypes(searchQuery);
+    return searchCreatureTypes(searchQuery).slice().sort((a, b) => a.localeCompare(b));
   }, [searchQuery, restrictedTypes]);
   
   // Focus search input when modal opens

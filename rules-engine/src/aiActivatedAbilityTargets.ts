@@ -83,16 +83,50 @@ export function reviewActivatedAbilityTargets(
   if (!requiresTarget) return empty;
 
   const board = battlefield || ((gameState.battlefield || []) as BattlefieldPermanent[]);
-  const legal = board.filter((perm) => {
-    if (!perm?.card) return false;
-    const controller = String(perm.controller || '');
-    const mine = controller === String(playerId);
-    if (youControl && !mine) return false;
-    if (opponentControls && mine) return false;
-    if (!mine && hasHexproofOrShroud(perm)) return false;
-    if (sourceId && /\banother\b/.test(effect) && String(perm.id || '') === sourceId) return false;
-    return matchesTypeClause(perm, effect);
-  });
+  const filterForClause = (clause: string, requireMine: boolean, requireOpp: boolean) =>
+    board.filter((perm) => {
+      if (!perm?.card) return false;
+      const controller = String(perm.controller || '');
+      const mine = controller === String(playerId);
+      if (requireMine && !mine) return false;
+      if (requireOpp && mine) return false;
+      if (!mine && hasHexproofOrShroud(perm)) return false;
+      if (sourceId && /\banother\b/.test(clause) && String(perm.id || '') === sourceId) return false;
+      return matchesTypeClause(perm, clause);
+    });
+
+  // Multi-target clauses (e.g. Oko -5 "target artifact or creature you control and target creature
+  // an opponent controls", Rikku "from target creature an opponent controls onto target creature you control")
+  // must validate each target segment's controller scope independently rather than requiring one permanent
+  // to be both yours and an opponent's.
+  const targetSegments = targetPhrase
+    .split(/(?=\btarget\b)/)
+    .map((segment) => segment.trim())
+    .filter((segment) => /^target\b/.test(segment));
+  let legal: BattlefieldPermanent[];
+  if (targetSegments.length > 1) {
+    const perSegment = targetSegments.map((segment) => {
+      const segMine = /\byou control\b/.test(segment);
+      const segOpp = /\ban opponent controls\b/.test(segment) || /\bopponents? control\b/.test(segment);
+      return filterForClause(segment, segMine, segOpp);
+    });
+    if (perSegment.some((list) => list.length === 0)) {
+      legal = [];
+    } else {
+      const seen = new Set<string>();
+      legal = [];
+      for (const list of perSegment) {
+        for (const perm of list) {
+          const id = String(perm.id || '');
+          if (id && seen.has(id)) continue;
+          if (id) seen.add(id);
+          legal.push(perm);
+        }
+      }
+    }
+  } else {
+    legal = filterForClause(effect, youControl, opponentControls);
+  }
 
   let bestThreat: ActivatedAbilityTargetReview['bestThreat'] = null;
   if (removal && !youControl) {

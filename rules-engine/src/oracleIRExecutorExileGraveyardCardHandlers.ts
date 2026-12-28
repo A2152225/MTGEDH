@@ -197,6 +197,101 @@ export function tryApplyExileTargetCardFromGraveyard(
     .filter(Boolean)
     .join(' ')
     .trim();
+  if (/its controller may exile it with (?:a|an) ([a-z0-9+/ -]+?) counter on it/i.test(targetText)) {
+    const counterMatch = targetText.match(/with (?:a|an) ([a-z0-9+/ -]+?) counter on it/i);
+    const counterName = String(counterMatch?.[1] || 'aegis').trim().toLowerCase();
+    const boundIds = collectBoundCardIds(ctx);
+    const targetId = String(ctx.targetCreatureId || ctx.targetPermanentId || boundIds[0] || '').trim();
+    const battlefield = [...((state.battlefield || []) as any[])];
+    const idx = battlefield.findIndex((p) => String(p?.id || '').trim() === targetId);
+    if (idx < 0) {
+      return { applied: true, state, log: ['No target creature to exile with ' + counterName + ' counter'] };
+    }
+    const perm = battlefield.splice(idx, 1)[0];
+    const ownerId = String(perm?.owner || perm?.controller || ctx.controllerId || '').trim() as PlayerID;
+    const exiledCard = { ...(perm?.card || perm), zone: 'exile', counters: { ...((perm?.card?.counters || {})), [counterName]: 1 } };
+    const nextPlayers = ((state.players || []) as any[]).map((p) =>
+      String(p?.id || '').trim() === ownerId ? { ...p, exile: [...(Array.isArray(p.exile) ? p.exile : []), exiledCard] } : p,
+    );
+    return {
+      applied: true,
+      state: { ...(state as any), battlefield, players: nextPlayers } as GameState,
+      log: [`Exiled ${String(perm?.name || targetId)} with a ${counterName} counter on it`],
+      lastMovedCards: [exiledCard],
+      lastExiledCards: [exiledCard],
+      lastExiledCardCount: 1,
+    };
+  }
+  if (/for each isolation counter on it, exile up to one target nonland permanent an opponent controls/i.test(targetText)) {
+    const sourceId = String(ctx.sourceId || '').trim();
+    const controllerId = String(ctx.controllerId || '').trim();
+    const battlefield = [...((state.battlefield || []) as any[])];
+    const src = battlefield.find((p) => String(p?.id || '').trim() === sourceId);
+    const maxExile = Math.max(0, Number(src?.counters?.isolation ?? 0) || 0);
+    if (maxExile <= 0) {
+      return { applied: true, state, log: ['No isolation counters on Quarantine Field'] };
+    }
+    const boundIds = new Set(collectBoundCardIds(ctx));
+    const eligible = battlefield.filter((p) =>
+      String(p?.controller || '').trim() !== controllerId && !/\bland\b/i.test(String(p?.type_line || p?.card?.type_line || '')),
+    );
+    const ordered = [
+      ...eligible.filter((p) => boundIds.has(String(p?.id || '').trim())),
+      ...eligible.filter((p) => !boundIds.has(String(p?.id || '').trim())),
+    ].slice(0, maxExile);
+    const exileIdSet = new Set(ordered.map((p) => String(p?.id || '').trim()));
+    const remainingBf = battlefield.filter((p) => !exileIdSet.has(String(p?.id || '').trim()));
+    const exiledCards = ordered.map((p) => ({ ...(p?.card || p), zone: 'exile', exiledBySourceId: sourceId }));
+    const nextPlayers = ((state.players || []) as any[]).map((pl) => {
+      const pid = String(pl?.id || '').trim();
+      const added = ordered.filter((p) => String(p?.owner || p?.controller || '').trim() === pid).map((p) => ({ ...(p?.card || p), zone: 'exile', exiledBySourceId: sourceId }));
+      return added.length > 0 ? { ...pl, exile: [...(Array.isArray(pl.exile) ? pl.exile : []), ...added] } : pl;
+    });
+    return {
+      applied: true,
+      state: { ...(state as any), battlefield: remainingBf, players: nextPlayers } as GameState,
+      log: [`Exiled ${ordered.length} nonland permanent(s) with Quarantine Field`],
+      lastMovedCards: exiledCards,
+      lastExiledCards: exiledCards,
+      lastExiledCardCount: exiledCards.length,
+    };
+  }
+  const keepRestMatch = targetText.replace(/\u2019/g, "'").match(
+    /(?:all but (one|two|three|four|five|\d+) cards? in each opponent's graveyard|each opponent chooses (one|two|three|four|five|\d+) cards? in their graveyard and exiles the rest)/i,
+  );
+  if (keepRestMatch) {
+    const wordMap: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    const tok = String(keepRestMatch[1] || keepRestMatch[2] || '0').toLowerCase();
+    const keepCount = wordMap[tok] ?? Number(tok);
+    const controllerId = String(ctx.controllerId || '').trim();
+    const boundIds = new Set(collectBoundCardIds(ctx));
+    let working = state;
+    const exiledCards: any[] = [];
+    for (const player of working.players || []) {
+      const pid = String(player?.id || '').trim() as PlayerID;
+      if (!pid || pid === controllerId) continue;
+      const gy = Array.isArray((player as any)?.graveyard) ? [...(player as any).graveyard] : [];
+      if (gy.length <= keepCount) continue;
+      const kept = [
+        ...gy.filter((c: any) => boundIds.has(String(c?.id || '').trim())),
+        ...gy.filter((c: any) => !boundIds.has(String(c?.id || '').trim())),
+      ].slice(0, keepCount);
+      const keptIds = new Set(kept.map((c: any) => String(c?.id || '').trim()));
+      const toExile = gy.filter((c: any) => !keptIds.has(String(c?.id || '').trim()));
+      for (const card of toExile) {
+        const r = exileFoundGraveyardCard(working, { playerId: pid, card });
+        if (r && r.applied) { working = r.state; exiledCards.push(card); }
+      }
+    }
+    return {
+      applied: true,
+      state: working,
+      log: [`Exiled ${exiledCards.length} card(s) from opponents' graveyards`],
+      lastMovedCards: exiledCards,
+      lastExiledCards: exiledCards,
+      lastExiledCardCount: exiledCards.length,
+    };
+  }
   if (!isTargetCardFromGraveyardText(targetText)) return null;
 
   const opponentOnly = /\b(?:from|in)\s+(?:an|target)\s+opponent'?s\s+graveyard\b/i.test(

@@ -386,10 +386,22 @@ export function applyGainControlStep(
   }
 
   if (/each player gains control of the creature they chose/.test(raw)) {
+    const byPlayer = ((ctx as any).chosenObjectIdByPlayer || {}) as Record<string, string>;
+    const newControllerByPerm = new Map<string, string>();
+    for (const [pid, permId] of Object.entries(byPlayer)) {
+      if (pid && permId) newControllerByPerm.set(String(permId), String(pid));
+    }
+    if (newControllerByPerm.size === 0) {
+      return { applied: true, state, log: ['No chosen creatures to change control'] };
+    }
+    const nextBattlefield = ((state.battlefield || []) as any[]).map((perm) => {
+      const nextCtrl = newControllerByPerm.get(String(perm?.id || '').trim());
+      return nextCtrl ? { ...perm, controller: nextCtrl, summoningSickness: true } : perm;
+    });
     return {
       applied: true,
-      state,
-      log: ['Each player gained control of the creature they chose'],
+      state: { ...(state as any), battlefield: nextBattlefield } as GameState,
+      log: [`Transferred control of ${newControllerByPerm.size} chosen creature(s)`],
     };
   }
 

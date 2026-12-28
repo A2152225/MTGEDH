@@ -358,6 +358,23 @@ describe('parseActivatedAbilities station parsing', () => {
     expect(abilities[0]?.effect).toBe('Discard this card, then draw a card');
   });
 
+  it('hides cycling on the battlefield (CR 702.29a)', () => {
+    const card: KnownCardRef = {
+      id: 'cycler-card-1',
+      name: 'Test Cycler',
+      type_line: 'Creature - Beast',
+      oracle_text: 'Cycling {2}',
+    };
+    const permanent = {
+      id: 'perm-cycler',
+      controller: 'p1',
+      owner: 'p1',
+      card,
+    } as any;
+
+    expect(parseActivatedAbilities(card, undefined, { permanent })).toHaveLength(0);
+  });
+
   it('parses basic landcycling as a cycling-routed library search ability', () => {
     const card: KnownCardRef = {
       id: 'landcycler-card-1',

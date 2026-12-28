@@ -125,13 +125,13 @@ export function parseQualifiedTargetPhrase(lowerText: string): {
   let sawOr = false;
   let orPending = false;
   let sawNoun = false;
-  let prevFlag: keyof TargetQualifiers | null = null;
+  let flagRun: (keyof TargetQualifiers)[] = [];
   for (const token of tokens) {
     const wasOr = orPending;
-    const priorFlag = prevFlag;
+    const priorFlags = flagRun;
     orPending = false;
-    prevFlag = null;
-    if (token === 'or' || token === 'and/or') { sawOr = true; orPending = true; prevFlag = priorFlag; continue; }
+    flagRun = [];
+    if (token === 'or' || token === 'and/or') { sawOr = true; orPending = true; flagRun = priorFlags; continue; }
     if (BAIL_WORDS.test(token)) return null;
     // "Forest, green enchantment, or green planeswalker": a qualifier after a noun starts a new union item with its
     // own qualifiers, which a single flat qualifier set can't express.
@@ -148,12 +148,15 @@ export function parseQualifiedTargetPhrase(lowerText: string): {
     }
     const flag = FLAG_WORDS[token];
     if (flag) {
-      // "tapped or blocking", "attacking or blocking": either status qualifies.
-      if (wasOr && priorFlag) {
-        delete (q as any)[priorFlag];
-        q.statusAny = push(push(q.statusAny, priorFlag), flag);
+      // "tapped or blocking", "attacking, blocking, or tapped": any listed status qualifies.
+      if (wasOr && priorFlags.length > 0) {
+        for (const pf of priorFlags) {
+          delete (q as any)[pf];
+          q.statusAny = push(q.statusAny, pf);
+        }
+        q.statusAny = push(q.statusAny, flag);
       } else if (!q.statusAny?.includes(flag)) (q as any)[flag] = true;
-      prevFlag = flag;
+      flagRun = [...priorFlags, flag];
       continue;
     }
     if (CARD_TYPES.has(token)) { sawNoun = true; if (!types.includes(token)) types.push(token); continue; }

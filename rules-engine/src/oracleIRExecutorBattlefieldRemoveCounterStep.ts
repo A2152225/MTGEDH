@@ -335,32 +335,41 @@ export function applyRemoveCounterStep(
   }
 
   const battlefieldTarget = targets[0] as any;
-  if ((counterName.toLowerCase() === 'any' || counterName.toLowerCase() === 'all') && battlefieldTarget) {
-    const counters = { ...(((battlefieldTarget as any).counters || {}) as Record<string, number>) };
-    // "remove all of them from it": "them" is the counter kind the source uses (charge counters on Lightning Coils).
+  if ((counterName.toLowerCase() === 'any' || counterName.toLowerCase() === 'all') && (battlefieldTarget || removeAllMassTargets)) {
+    const activeTargets = allowMultipleDeterministicTargets ? targets : (battlefieldTarget ? [battlefieldTarget] : []);
+    if (activeTargets.length === 0) {
+      return { applied: true, state, count: 0, log: ['No permanents to remove counters from'] };
+    }
     const themFromIt = /\bthem from (?:it|this permanent|this artifact|this creature|itself)\b/i.test(String(step.raw || ''));
-    const onlyCharge = themFromIt && Object.prototype.hasOwnProperty.call(counters, 'charge');
+    const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
     let removedTotal = 0;
-    for (const [key, value] of Object.entries(counters)) {
-      if (onlyCharge && key !== 'charge') continue;
-      const n = Number(value);
-      if (Number.isFinite(n) && n > 0) {
-        removedTotal += n;
-        counters[key] = 0;
+    for (const targetPerm of activeTargets) {
+      const targetId = String((targetPerm as any)?.id || '').trim();
+      const idx = battlefield.findIndex((p) => String((p as any)?.id || '').trim() === targetId);
+      if (idx < 0) continue;
+      const counters = { ...(((battlefield[idx] as any).counters || {}) as Record<string, number>) };
+      const onlyCharge = themFromIt && Object.prototype.hasOwnProperty.call(counters, 'charge');
+      let permRemoved = 0;
+      for (const [key, value] of Object.entries(counters)) {
+        if (onlyCharge && key !== 'charge') continue;
+        const n = Number(value);
+        if (Number.isFinite(n) && n > 0) {
+          permRemoved += n;
+          counters[key] = 0;
+        }
+      }
+      if (permRemoved > 0) {
+        battlefield[idx] = { ...(battlefield[idx] as any), counters } as BattlefieldPermanent;
+        removedTotal += permRemoved;
       }
     }
-    const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
-    const idx = battlefield.findIndex((p) => String((p as any)?.id || '').trim() === String((battlefieldTarget as any).id || '').trim());
-    if (idx >= 0) {
-      battlefield[idx] = { ...(battlefield[idx] as any), counters } as BattlefieldPermanent;
-      (ctx as any).countersRemovedThisWay = Number((ctx as any).countersRemovedThisWay || 0) + removedTotal;
-      return {
-        applied: true,
-        state: { ...(state as any), battlefield } as GameState,
-        count: removedTotal,
-        log: [`Removed ${removedTotal} counter(s) from ${String((battlefieldTarget as any).id || 'permanent')}`],
-      };
-    }
+    (ctx as any).countersRemovedThisWay = Number((ctx as any).countersRemovedThisWay || 0) + removedTotal;
+    return {
+      applied: true,
+      state: { ...(state as any), battlefield } as GameState,
+      count: removedTotal,
+      log: [`Removed ${removedTotal} counter(s) from ${activeTargets.length} permanent(s)`],
+    };
   }
 
   if (counterName.toLowerCase() === 'counter' && battlefieldTarget && !allowMultipleDeterministicTargets) {

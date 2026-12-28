@@ -37,7 +37,7 @@ const TARGET_GAP_REASONS = new Set([
   'player_choice_required',
 ]);
 
-type TargetOption = { id: string; label: string; type: string; description?: string; life?: number };
+type TargetOption = { id: string; label: string; type: string; description?: string; life?: number; controller?: string };
 
 function typeLineOf(obj: any): string {
   return String(obj?.type_line || obj?.card?.type_line || '').toLowerCase();
@@ -95,7 +95,7 @@ function collectCreatureOrPermanentOptions(
     const ctrl = controllerOf(perm);
     if (youControl && ctrl !== controller) continue;
     if (opponentControls && (!ctrl || ctrl === controller)) continue;
-    options.push({ id, label: nameOf(perm, id), type: wantType === 'land' ? 'permanent' : wantType });
+    options.push({ id, label: nameOf(perm, id), type: wantType === 'land' ? 'permanent' : wantType, controller: ctrl });
   }
   return options;
 }

@@ -1,4 +1,7 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { matchesGraveyardCardTargetType, parseTargetRequirements } from '../../rules-engine/targeting.js';
+import { graveyardOwnerIdsForCardScope } from '../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js';
+import { cardManaValue } from '../utils.js';
 import { canPayManaCostWithAvailableSources, parseManaCost } from './mana-check.js';
 
 export function applyChosenXToManaCost(manaCost: string, xValue: number): string {
@@ -131,6 +134,59 @@ export function isSpellWorthCastingAtX(oracleText: string, xValue: number): bool
   return true;
 }
 
+/**
+ * For spells or activated abilities targeting a graveyard card "with mana value X"
+ * (exact MV = X, e.g. Postmortem Lunge, Chthonian Nightmare, Sorin, Tamiyo, Geth),
+ * pick the largest X in [minValue, maxValue] that matches a legal card in the scoped graveyard(s).
+ */
+export function getGraveyardManaValueXBounds(
+  game: any,
+  playerId: PlayerID | string,
+  text: string,
+  minValue: number,
+  maxValue: number,
+): { min: number; max: number } | null {
+  const raw = String(text || '');
+  if (!/\btarget\b[^.;]*\bcards?\s+with\s+mana\s+value\s+x\b(?!\s+or\s+(?:less|greater))/i.test(raw)) {
+    return null;
+  }
+  if (!/\bgraveyards?\b/i.test(raw)) return null;
+  const reqs = parseTargetRequirements(raw, { gameState: game?.state, controllerId: String(playerId) });
+  const gyTypes = (reqs?.targetTypes || []).filter((t) => String(t || '').toLowerCase().startsWith('graveyard_'));
+  if (gyTypes.length === 0) return null;
+  const players: any[] = Array.isArray(game?.state?.players) ? game.state.players : [];
+  const ownerIds = graveyardOwnerIdsForCardScope(
+    reqs.graveyardScope,
+    players.filter((p: any) => p?.id).map((p: any) => String(p.id)),
+    String(playerId),
+  );
+  let minFound: number | null = null;
+  let maxFound: number | null = null;
+  for (const ownerId of ownerIds) {
+    const gy = Array.isArray(game?.state?.zones?.[ownerId]?.graveyard) ? game.state.zones[ownerId].graveyard : [];
+    for (const card of gy) {
+      if (!gyTypes.some((t) => matchesGraveyardCardTargetType(card, t))) continue;
+      const mv = cardManaValue(card);
+      if (mv >= minValue && mv <= maxValue) {
+        if (minFound === null || mv < minFound) minFound = mv;
+        if (maxFound === null || mv > maxFound) maxFound = mv;
+      }
+    }
+  }
+  return minFound !== null && maxFound !== null ? { min: minFound, max: maxFound } : null;
+}
+
+export function chooseBestGraveyardManaValueX(
+  game: any,
+  playerId: PlayerID | string,
+  text: string,
+  minValue: number,
+  maxValue: number,
+): number | null {
+  const bounds = getGraveyardManaValueXBounds(game, playerId, text, minValue, maxValue);
+  return bounds ? bounds.max : null;
+}
+
 export function chooseSpellXValueFromStep(game: any, playerId: PlayerID, step: any): number {
   const minValue = Number.isFinite(Number(step?.minValue))
     ? Math.max(0, Math.floor(Number(step.minValue)))
@@ -157,10 +213,26 @@ export function chooseSpellXValueFromStep(game: any, playerId: PlayerID, step: a
         excludedHandCardIds: exactManaOptions?.excludedHandCardIds,
       });
       const oracleText = String(spellCard?.oracle_text || spellCard?.oracleText || '');
+      const gyMvX = chooseBestGraveyardManaValueX(game, playerId, oracleText, minValue, chosenX);
+      if (gyMvX !== null) {
+        return gyMvX;
+      }
       if (isSpellWorthCastingAtX(oracleText, chosenX)) {
         return chosenX;
       }
       return minValue;
+    }
+  }
+
+  const activationText = String(
+    step?.payXEnergyActivation?.abilityText
+    || step?.planeswalkerAbility?.abilityText
+    || '',
+  );
+  if (activationText) {
+    const gyMvX = chooseBestGraveyardManaValueX(game, playerId, activationText, minValue, maxValue);
+    if (gyMvX !== null) {
+      return gyMvX;
     }
   }
 

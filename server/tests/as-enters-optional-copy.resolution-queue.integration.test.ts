@@ -90,7 +90,7 @@ describe('optional enters-as-copy picker (Clone family type filters)', () => {
 
     expect(parseOptionalEntersAsCopyOracle(
       'You may have this creature enter as a copy of any creature card in a graveyard.',
-    )).toBeNull();
+    )).toMatchObject({ copyFromGraveyard: true, copyType: 'creature' });
   });
 
   it('queues an optional picker and allows declining (cancel to skip)', async () => {

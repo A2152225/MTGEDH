@@ -801,7 +801,7 @@ export function applyLoseLifeStep(
 ): PlayerStepHandlerResult {
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
-    if (isAppliedEmptyLifeLossSelector(step.who)) {
+    if (isAppliedEmptyLifeLossSelector(step.who) || isConditionalPlayerSelector(step.who)) {
       return {
         applied: true,
         state,

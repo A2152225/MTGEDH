@@ -37,6 +37,7 @@ import {
   getPendingCastPaymentFields,
 } from "./gameActionsCommandZoneAndAlternateCastCosts.js";
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
+import { queueSpellBlightXAdditionalCost } from "./castSpellBlightXAdditionalCost.js";
 import { pendingReplicateCountFields } from "../../state/modules/replicateCastUtils.js";
 import { getOwnMainPhaseExtraTargetAugmentation } from "./gameActionsSpellTargetSelection.js";
 import { tryQueueOnCastKeywordPrompts } from "./gameActionsOnCastKeywordPrompts.js";
@@ -533,10 +534,8 @@ export function tryQueueRequestCastSpellWithTargets(
             const blightIsOptional = Boolean((additionalCost as any).blightIsOptional);
 
             if (blightIsX) {
-              delete (game.state as any).pendingSpellCasts[effectId];
-              socket.emit('error', {
-                code: 'UNSUPPORTED_ADDITIONAL_COST',
-                message: `Additional cost "Blight X" is not supported yet for ${cardName}.`,
+              queueSpellBlightXAdditionalCost({
+                game, gameId, socket, playerId, cardId, effectId, cardName, cardForCast, cardInHand, oracleText, blightIsOptional,
               });
               return;
             }

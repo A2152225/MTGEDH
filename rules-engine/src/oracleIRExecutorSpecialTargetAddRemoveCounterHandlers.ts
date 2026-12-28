@@ -332,17 +332,21 @@ export function trySpecialRemoveCounterStep(
 
   if (target === 'among creatures you control') {
     const controllerId = String(ctx.controllerId || 'p1').trim();
+    let removedTotal = 0;
     const battlefield = ((state.battlefield || []) as any[]).map((perm: any) => {
       if (String(perm?.controller || '').trim() !== controllerId) return perm;
       if (!permanentMatchesType(perm, 'creature')) return perm;
       const counters = { ...((perm?.counters || {}) as Record<string, number>) };
-      if (Number(counters[counterName] ?? 0) > 0) delete counters[counterName];
+      const n = Number(counters[counterName] ?? 0);
+      if (Number.isFinite(n) && n > 0) { removedTotal += n; delete counters[counterName]; }
       return { ...perm, counters };
     });
+    (ctx as any).countersRemovedThisWay = Number((ctx as any).countersRemovedThisWay || 0) + removedTotal;
     return {
       applied: true,
       state: { ...(state as any), battlefield } as GameState,
-      log: [`Removed ${counterName} counters from controlled creatures`],
+      count: removedTotal,
+      log: [`Removed ${removedTotal} ${counterName} counter(s) from controlled creatures`],
     };
   }
 

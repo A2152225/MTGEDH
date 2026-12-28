@@ -441,6 +441,7 @@ export function tryDeferTriggeredAbilityTargetSelection(
             label: permanent.card?.name || 'Permanent',
             description: permanent.card?.type_line || 'Permanent',
             image: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
+            controller: permanent.controller,
           }))
       : [], battlefield, qualifiedTargetReqs, String(triggerController), Boolean(targetType || inferredTargetCounts.targetType || twoSlots?.[0]?.targetType));
     const validPlayerTargets = targetsPlayers
@@ -514,6 +515,7 @@ export function tryDeferTriggeredAbilityTargetSelection(
             label: permanent.card?.name || 'Permanent',
             description: permanent.card?.type_line || 'Permanent',
             image: permanent.card?.image_uris?.small || permanent.card?.image_uris?.normal,
+            controller: permanent.controller,
           }));
         if (slotTargets.length < 1) {
           slotsLegal = false;

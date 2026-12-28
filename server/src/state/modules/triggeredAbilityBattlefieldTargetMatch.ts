@@ -1,4 +1,5 @@
 import { getEffectiveColors } from './effectiveColors.js';
+import { isCreatureNow } from '../creatureTypeNow.js';
 
 export const PERMANENT_TRIGGER_TARGET_TYPES = new Set([
   'creature',
@@ -103,7 +104,9 @@ export function matchesTriggeredBattlefieldTarget(
         || normalizedTypeLine.includes('battle');
       break;
     case 'creature':
-      matchesBaseTargetType = normalizedTypeLine.includes('creature');
+      matchesBaseTargetType = permanent
+        ? isCreatureNow({ ...permanent, card: { ...(permanent.card || {}), type_line: typeLine } })
+        : normalizedTypeLine.includes('creature');
       break;
     case 'artifact':
       matchesBaseTargetType = normalizedTypeLine.includes('artifact');

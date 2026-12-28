@@ -154,6 +154,7 @@ export function tryDeferTriggeredAbilitySpecialPrompts(
             label: p.card?.name || 'Creature',
             description: p.card?.type_line,
             image: p.card?.image_uris?.small || p.card?.image_uris?.normal,
+            controller: p.controller,
           }));
 
         if (validTargets.length > 0) {

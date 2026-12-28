@@ -8,69 +8,36 @@
  * effects that require choosing a creature type.
  */
 
-// Full list of creature types from the official MTG rules
+// Full list of creature types from CR 205.3m (2026-11-06), kept in alphabetical order
+// so the type picker shows Klingon with the other K types. Extra printed types still
+// on cards (Cephalid, Naga, Viashino) stay selectable.
 export const CREATURE_TYPES = [
-  // A
-  'Advisor', 'Aetherborn', 'Alien', 'Ally', 'Angel', 'Antelope', 'Ape', 'Archer', 'Archon', 'Armadillo', 'Army', 'Artificer', 'Assassin', 'Assembly-Worker', 'Astartes', 'Atog', 'Aurochs', 'Avatar',
-  // B
-  'Badger', 'Balloon', 'Barbarian', 'Bard', 'Basilisk', 'Bat', 'Bear', 'Beast', 'Beeble', 'Beholder', 'Berserker', 'Bird', 'Blinkmoth', 'Boar', 'Bringer', 'Brushwagg',
-  // C
-  'Camarid', 'Camel', 'Capybara', 'Caribou', 'Carrier', 'Cat', 'Centaur', 'Cephalid', 'Child', 'Chimera', 'Citizen', 'Cleric', 'Clown', 'Cockatrice', 'Construct', 'Coward', 'Crab', 'Crocodile', 'Ctan', 'Custodes', 'Cyberman', 'Cyclops',
-  // D
-  'Dalek', 'Dauthi', 'Demigod', 'Demon', 'Deserter', 'Detective', 'Devil', 'Dinosaur', 'Djinn', 'Doctor', 'Dog', 'Dragon', 'Drake', 'Dreadnought', 'Drone', 'Druid', 'Dryad', 'Dwarf',
-  // E
-  'Efreet', 'Egg', 'Elder', 'Eldrazi', 'Elemental', 'Elephant', 'Elf', 'Elk', 'Employee', 'Eye',
-  // F
-  'Faerie', 'Ferret', 'Fish', 'Flagbearer', 'Fox', 'Fractal', 'Frog', 'Fungus',
-  // G
-  'Gamer', 'Gargoyle', 'Germ', 'Giant', 'Gith', 'Gnoll', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Gorgon', 'Graveborn', 'Gremlin', 'Griffin', 'Guest',
-  // H
-  'Hag', 'Halfling', 'Hamster', 'Harpy', 'Hellion', 'Hero', 'Hippo', 'Hippogriff', 'Homarid', 'Homunculus', 'Horror', 'Horse', 'Human', 'Hydra', 'Hyena',
-  // I
-  'Illusion', 'Imp', 'Incarnation', 'Inkling', 'Inquisitor', 'Insect',
-  // J
-  'Jackal', 'Jellyfish',
-  // K
-  'Kavu', 'Kirin', 'Kithkin', 'Knight', 'Kobold', 'Kor', 'Kraken',
-  // L
-  'Lamia', 'Lammasu', 'Leech', 'Leviathan', 'Lhurgoyf', 'Licid', 'Lizard', 'Llama',
-  // M
-  'Manticore', 'Masticore', 'Mercenary', 'Merfolk', 'Metathran', 'Minion', 'Minotaur', 'Mite', 'Mole', 'Monger', 'Mongoose', 'Monk', 'Monkey', 'Moonfolk', 'Mount', 'Mouse', 'Mutant', 'Myr', 'Mystic',
-  // N
-  'Naga', 'Nautilus', 'Necron', 'Nephilim', 'Nightmare', 'Nightstalker', 'Ninja', 'Noble', 'Noggle', 'Nomad', 'Nymph',
-  // O
-  'Octopus', 'Ogre', 'Ooze', 'Orb', 'Orc', 'Orgg', 'Otter', 'Ouphe', 'Ox', 'Oyster',
-  // P-R
-  'Pangolin', 'Peasant', 'Pegasus', 'Pentavite', 'Performer', 'Pest', 'Phelddagrif',
-  'Phoenix', 'Phyrexian', 'Pilot', 'Pincher', 'Pirate', 'Plant', 'Praetor', 'Primarch',
-  'Prism', 'Processor', 'Rabbit', 'Raccoon', 'Ranger', 'Rat', 'Rebel', 'Reflection',
-  'Rhino', 'Rigger', 'Robot', 'Rogue',
-  // S
-  'Sable', 'Salamander', 'Samurai', 'Sand', 'Saproling', 'Satyr', 'Scarecrow',
-  'Scientist', 'Scion', 'Scorpion', 'Scout', 'Sculpture', 'Serf', 'Serpent', 'Servo',
-  'Shade', 'Shaman', 'Shapeshifter', 'Shark', 'Sheep', 'Siren', 'Skeleton', 'Slith',
-  'Sliver', 'Sloth', 'Slug', 'Snail', 'Snake', 'Soldier', 'Soltari', 'Spawn', 'Specter',
-  'Spellshaper', 'Sphinx', 'Spider', 'Spike', 'Spirit', 'Splinter', 'Sponge', 'Squid',
-  'Squirrel', 'Starfish', 'Surrakar', 'Survivor',
-  // T
-  'Tentacle', 'Tetravite', 'Thalakos', 'Thopter', 'Thrull', 'Tiefling', 'Time Lord',
-  'Treefolk', 'Trilobite', 'Triskelavite', 'Troll', 'Turtle', 'Tyranid',
-  // U
+  'Advisor', 'Aenar', 'Aetherborn', 'Alien', 'Ally', 'Andorian', 'Android', 'Angel', 'Antelope', 'Ape', 'Archer', 'Archon', 'Armadillo', 'Army', 'Artificer', 'Assassin', 'Assembly-Worker', 'Astartes', 'Atog', 'Aurochs', 'Avatar', 'Azra',
+  'Badger', 'Bajoran', 'Balloon', 'Barbarian', 'Bard', 'Basilisk', 'Bat', 'Bear', 'Beast', 'Beaver', 'Beeble', 'Beholder', 'Berserker', 'Betazoid', 'Bird', 'Bison', 'Blinkmoth', 'Boar', 'Bolian', 'Borg', 'Brikar', 'Bringer', 'Brushwagg',
+  "C'tan", 'Caitian', 'Camarid', 'Camel', 'Capybara', 'Cardassian', 'Caribou', 'Carrier', 'Cat', 'Centaur', 'Cephalid', 'Child', 'Chimera', 'Citizen', 'Cleric', 'Clown', 'Cockatrice', 'Construct', 'Coward', 'Coyote', 'Crab', 'Crocodile', 'Custodes', 'Cyberman', 'Cyclops',
+  'Dalek', 'Dauthi', 'Demigod', 'Demon', 'Denobulan', 'Deserter', 'Detective', 'Devil', 'Dinosaur', 'Djinn', 'Doctor', 'Dog', 'Dragon', 'Drake', 'Dreadnought', 'Drix', 'Drone', 'Druid', 'Dryad', 'Dwarf',
+  'Echidna', 'Edosian', 'Efreet', 'Egg', 'El-Aurian', 'Elder', 'Eldrazi', 'Elemental', 'Elephant', 'Elf', 'Elk', 'Employee', 'Eternal', 'Excalbian', 'Eye',
+  'Faerie', 'Ferengi', 'Ferret', 'Fish', 'Flagbearer', 'Fox', 'Fractal', 'Frog', 'Fungus',
+  'Gamer', 'Gamma', 'Gargoyle', 'Germ', 'Giant', 'Giraffe', 'Gith', 'Glimmer', 'Gnoll', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Gorgon', 'Gorn', 'Graveborn', 'Gremlin', 'Griffin', 'Guest',
+  'Hag', 'Halfling', 'Hamster', 'Harpy', 'Hedgehog', 'Hellion', 'Hero', 'Hippo', 'Hippogriff', 'Hirogen', 'Homarid', 'Homunculus', 'Horror', 'Horse', 'Human', 'Hydra', 'Hyena',
+  'Illusion', 'Illyrian', 'Imp', 'Incarnation', 'Inhuman', 'Inkling', 'Inquisitor', 'Insect',
+  'Jackal', 'Jellyfish', "Jem'Hadar", 'Juggernaut',
+  'Kangaroo', 'Kavu', 'Kelpien', 'Kirin', 'Kithkin', 'Klingon', 'Knight', 'Kobold', 'Kor', 'Kraken', 'Kree', 'Kwejian',
+  'Lamia', 'Lammasu', 'Lanthanite', 'Leech', 'Lemur', 'Leviathan', 'Lhurgoyf', 'Licid', 'Lizard', 'Llama', 'Lobster',
+  'Manticore', 'Masticore', 'Medusan', 'Melkotian', 'Mercenary', 'Merfolk', 'Metathran', 'Minion', 'Minotaur', 'Mite', 'Mole', 'Monger', 'Mongoose', 'Monk', 'Monkey', 'Moogle', 'Moonfolk', 'Mount', 'Mouse', 'Mutant', 'Myr', 'Mystic',
+  "Na'kuhl", 'Naga', 'Nautilus', 'Necron', 'Nephilim', 'Nightmare', 'Nightstalker', 'Ninja', 'Noble', 'Noggle', 'Nomad', 'Nymph',
+  'Ocampa', 'Octopus', 'Officer', 'Ogre', 'Ooze', 'Orb', 'Orc', 'Orgg', 'Orion', 'Otter', 'Ouphe', 'Ox', 'Oyster',
+  'Pangolin', 'Peasant', 'Pegasus', 'Pentavite', 'Performer', 'Pest', 'Phelddagrif', 'Phoenix', 'Phyrexian', 'Pilot', 'Pincher', 'Pirate', 'Plant', 'Platypus', 'Porcupine', 'Possum', 'Praetor', 'Primarch', 'Prism', 'Processor',
+  'Q', 'Qu',
+  'Rabbit', 'Raccoon', 'Ranger', 'Rat', 'Rebel', 'Reflection', 'Rhino', 'Rigger', 'Robot', 'Rogue', 'Romulan',
+  'Sable', 'Salamander', 'Samurai', 'Sand', 'Saproling', 'Satyr', 'Scarecrow', 'Scientist', 'Scion', 'Scorpion', 'Scout', 'Sculpture', 'Seal', 'Serf', 'Serpent', 'Servo', 'Shade', 'Shaman', 'Shapeshifter', 'Shark', 'Sheep', "Shi'ar", 'Siren', 'Skeleton', 'Skrull', 'Skunk', 'Slith', 'Sliver', 'Sloth', 'Slug', 'Snail', 'Snake', 'Soldier', 'Soltari', 'Sorcerer', 'Spawn', 'Specter', 'Spellshaper', 'Sphinx', 'Spider', 'Spike', 'Spirit', 'Splinter', 'Sponge', 'Spy', 'Squid', 'Squirrel', 'Starfish', 'Surrakar', 'Survivor', 'Symbiote', 'Synth',
+  'Talaxian', 'Talosian', 'Tamarian', 'Tellarite', 'Tentacle', 'Tetravite', 'Thalakos', 'Tholian', 'Thopter', 'Thrull', 'Tiefling', 'Time Lord', 'Tosk', 'Toy', 'Treefolk', 'Tribble', 'Trill', 'Trilobite', 'Triskelavite', 'Troll', 'Turtle', 'Tyranid',
   'Unicorn', 'Utrom',
-  // V
-  'Vampire', 'Vedalken', 'Viashino', 'Villain', 'Volver',
-  // W
+  'Vampire', 'Varmint', "Vau-N'Akat", 'Vedalken', 'Viashino', 'Villain', 'Volver', 'Vorta', 'Vulcan',
   'Wall', 'Walrus', 'Warlock', 'Warrior', 'Weasel', 'Weird', 'Werewolf', 'Whale', 'Wizard', 'Wolf', 'Wolverine', 'Wombat', 'Worm', 'Wraith', 'Wurm',
-  // Y-Z
-  'Yeti', 'Zombie', 'Zubera',
-  // Round 37b: CR 205.3m (2026-09-25) types missing from the list above.
-  'Azra', 'Beaver', 'Bison', "C'tan", 'Coyote', 'Drix', 'Echidna', 'Eternal', 'Gamma', 'Giraffe', 'Glimmer', 'Hedgehog', 'Inhuman', 'Juggernaut', 'Kangaroo', 'Kree', 'Lemur', 'Lobster', 'Moogle', 'Platypus', 'Porcupine', 'Possum', 'Qu', 'Seal', "Shi'ar", 'Skrull', 'Skunk', 'Sorcerer', 'Spy', 'Symbiote', 'Synth', 'Toy', 'Varmint',
-  // Round 37: Star Trek (trk/trc) races and roles.
-  'Aenar', 'Andorian', 'Android', 'Bajoran', 'Betazoid', 'Bolian', 'Borg', 'Brikar', 'Caitian', 'Cardassian', 'Denobulan', 'Edosian', 'El-Aurian', 'Excalbian',
-  'Ferengi', 'Gorn', 'Hirogen', 'Illyrian', "Jem'Hadar", 'Kelpien', 'Klingon', 'Kwejian', 'Lanthanite', 'Medusan', 'Melkotian', "Na'kuhl", 'Ocampa', 'Officer', 'Orion',
-  'Romulan', 'Talaxian', 'Talosian', 'Tamarian', 'Tellarite', 'Tholian', 'Tosk', 'Tribble', 'Trill', "Vau-N'Akat", 'Vorta', 'Vulcan', 'Xindi',
-  // Round 38: CR 205.3m (2026-11-06) creature type Q, distinct from Qu.
-  'Q',
+  'Xindi',
+  'Yeti',
+  'Zombie', 'Zubera',
 ] as const;
 
 export type CreatureType = typeof CREATURE_TYPES[number];

@@ -37,7 +37,10 @@ export function shouldPreferParsedTargetReqs(
   // Adjective qualifiers ("that's black or red", nonbasic, enchanted) that the categorize SpellSpec drops.
   if (targetReqs.targetQualifiers) return true;
   return Array.isArray(targetReqs.targetTypes)
-    && targetReqs.targetTypes.some((targetType) => String(targetType || '').toLowerCase().startsWith('graveyard_'));
+    && targetReqs.targetTypes.some((targetType) => {
+      const lower = String(targetType || '').toLowerCase();
+      return lower.startsWith('graveyard_') || lower.startsWith('exile_');
+    });
 }
 
 export function parsedTargetReqsCoverCastTargets(

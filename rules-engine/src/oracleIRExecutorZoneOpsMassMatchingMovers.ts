@@ -42,6 +42,18 @@ export type MassGraveyardMatchOptions = {
   readonly requiredNamed?: string;
 };
 
+/** "Return all other … from your graveyard" excludes cards just sacrificed this way. */
+export function graveyardExcludeIdsForAllOther(
+  whatText: string,
+  lastSacrificedPermanents: readonly unknown[] | undefined,
+): string[] {
+  if (!/\ball other\b/i.test(String(whatText || ''))) return [];
+  return (Array.isArray(lastSacrificedPermanents) ? lastSacrificedPermanents : [])
+    .flatMap((permanent: any) => [permanent?.id, permanent?.card?.id, permanent?.cardId])
+    .map((id: unknown) => String(id || '').trim())
+    .filter(Boolean);
+}
+
 function cardMatchesMassGraveyardMove(
   card: any,
   cardType: SimpleCardType,

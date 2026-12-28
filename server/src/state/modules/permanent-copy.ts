@@ -207,3 +207,15 @@ export function findExiledCardById(state: any, cardId: string, sourcePermanentId
   }
   return null;
 }
+
+export function findGraveyardCardById(state: any, cardId: string): any | null {
+  const normalizedId = String(cardId || '').trim();
+  if (!normalizedId) return null;
+  const zones = state?.zones || {};
+  for (const zoneState of Object.values(zones)) {
+    const graveyard = Array.isArray((zoneState as any)?.graveyard) ? (zoneState as any).graveyard : [];
+    const match = graveyard.find((card: any) => String(card?.id || '').trim() === normalizedId);
+    if (match) return match;
+  }
+  return null;
+}

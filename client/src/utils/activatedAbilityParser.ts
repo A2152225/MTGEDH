@@ -28,14 +28,23 @@ export type {
 } from './activatedAbilityParser-handlers/activatedAbilityParserTypes';
 export { parseStationThreshold, parseTimingRestrictionFromText };
 
+function isCyclingAbilityId(abilityId: unknown): boolean {
+  return /-cycling-\d+$/i.test(String(abilityId || ''));
+}
+
 export function parseActivatedAbilities(
   ...args: Parameters<typeof parseActivatedAbilitiesFromOracle>
 ): ReturnType<typeof parseActivatedAbilitiesFromOracle> {
-  const [card, grantedAbilities] = args;
+  const [card, grantedAbilities, options] = args;
   const oracleForStamp = [card?.oracle_text, ...(grantedAbilities || [])]
     .filter(Boolean)
     .join('\n');
-  return stampAnyPlayerMayActivate(parseActivatedAbilitiesFromOracle(...args), oracleForStamp);
+  const parsed = stampAnyPlayerMayActivate(parseActivatedAbilitiesFromOracle(...args), oracleForStamp);
+  // Cycling is a hand ability (CR 702.29a). Battlefield parsers still see the printed line.
+  if (options?.permanent) {
+    return parsed.filter((ability) => !isCyclingAbilityId(ability?.id));
+  }
+  return parsed;
 }
 
 const COLOR_SYMBOL_ORDER = ['W', 'U', 'B', 'R', 'G'] as const;

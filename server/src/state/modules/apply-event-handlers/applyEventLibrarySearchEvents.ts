@@ -9,7 +9,7 @@ import type { GameContext } from "../../context";
 import type { PlayerID, GameEvent } from "../../types";
 import { applyArcaneAdaptationToControllerCreatures } from "../chosen-creature-type.js";
 import { runSBA } from "../counters_tokens.js";
-import { applyPermanentBecomeCopyOfTargetPermanent } from "../permanent-copy.js";
+import { applyPermanentBecomeCopyOfCardData, applyPermanentBecomeCopyOfTargetPermanent, findGraveyardCardById } from "../permanent-copy.js";
 import { buildDurablePlayableFromExilePermission, upsertDurablePermission } from "../durable-permissions.js";
 import { generateDeterministicId, clearReplayQueuedSteps } from "../applyEventReplayZoneCommanderManaHelpers.js";
 import {
@@ -469,6 +469,7 @@ export function applyLibrarySearchEvents(ctx: GameContext, e: GameEvent): boolea
       case "permanentBecomeCopyResolve": {
         const copyOntoPermanentId = String((e as any).copyOntoPermanentId || '').trim();
         const copyFromPermanentId = String((e as any).copyFromPermanentId || '').trim();
+        const copyFromCardId = String((e as any).copyFromCardId || '').trim();
         const retainedAbilityText = String((e as any).retainedAbilityText || '').trim() || undefined;
         const playerId = (e as any).playerId;
         try {
@@ -494,13 +495,22 @@ export function applyLibrarySearchEvents(ctx: GameContext, e: GameEvent): boolea
             });
           }
 
-          if (copyOntoPermanentId && copyFromPermanentId) {
-            applyPermanentBecomeCopyOfTargetPermanent(
-              ctx.state,
-              copyOntoPermanentId,
-              copyFromPermanentId,
-              retainedAbilityText,
-            );
+          if (copyOntoPermanentId && (copyFromPermanentId || copyFromCardId)) {
+            if (copyFromCardId) {
+              applyPermanentBecomeCopyOfCardData(
+                ctx.state,
+                copyOntoPermanentId,
+                findGraveyardCardById(ctx.state, copyFromCardId),
+                retainedAbilityText,
+              );
+            } else {
+              applyPermanentBecomeCopyOfTargetPermanent(
+                ctx.state,
+                copyOntoPermanentId,
+                copyFromPermanentId,
+                retainedAbilityText,
+              );
+            }
             if ((e as any).enterTappedIfCopied === true) {
               const copiedPermanent = (Array.isArray(ctx.state?.battlefield) ? ctx.state.battlefield : [])
                 .find((permanent: any) => String(permanent?.id || '') === copyOntoPermanentId);

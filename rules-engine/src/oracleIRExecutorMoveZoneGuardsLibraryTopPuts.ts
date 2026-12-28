@@ -20,6 +20,8 @@ import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
 import { buildMoveZoneReplayMutations } from './oracleIRReplayMutations';
 import { tryApplyManifestTopCardsOfLibrary } from './oracleIRExecutorManifestTopCardsOfLibrary';
+import { tryApplyRevealedCardTypesMoveZoneGuard } from './oracleIRExecutorMoveZoneRevealedCardTypes';
+import { tryApplyPerPlayerGraveyardMoveZoneGuard } from './oracleIRExecutorMoveZonePerPlayerGraveyard';
 
 function cardId(card: any): string {
   return String(card?.id || card?.card?.id || '').trim();
@@ -48,6 +50,10 @@ export function tryApplyMoveZoneGuardsFromLibraryTopPuts(
 ): MoveZoneStepHandlerResult | undefined {
   const manifestTopCards = tryApplyManifestTopCardsOfLibrary(args);
   if (manifestTopCards) return manifestTopCards;
+  const revealedCardTypes = tryApplyRevealedCardTypesMoveZoneGuard(args);
+  if (revealedCardTypes) return revealedCardTypes;
+  const perPlayerGy = tryApplyPerPlayerGraveyardMoveZoneGuard(args);
+  if (perPlayerGy) return perPlayerGy;
   const { step, ctx, nextState, whatText } = args;
   const what = String(whatText || '').trim();
   const chosen = getChosenObjectIds(ctx);
@@ -127,13 +133,8 @@ export function tryApplyMoveZoneGuardsFromLibraryTopPuts(
     if (selected.length === 0) {
       return buildAppliedResult({ state: nextState, log: [`No cards to put on library top: ${step.raw}`] });
     }
-    if (chosen.length === 0 && handCards.length > 2) {
-      return {
-        applied: false,
-        message: `Skipped move zone (needs two hand cards): ${step.raw}`,
-        reason: 'player_choice_required',
-        options: { classification: 'player_choice' },
-      };
+    if (chosen.length === 0 && handCards.length > 2 && ctx.interactivePlayerChoices === false) {
+      // Non-interactive fallback proceeds with selected.slice(0, 2) below.
     }
     let working = nextState;
     const moved: any[] = [];
@@ -224,13 +225,8 @@ export function tryApplyMoveZoneGuardsFromLibraryTopPuts(
       const hand = readPlayerZoneCards(working, playerId, player, 'hand');
       if (hand.length === 0) continue;
       const preferred = chosen.find((id) => hand.some((card) => cardId(card) === id));
-      if (!preferred && hand.length > 1) {
-        return {
-          applied: false,
-          message: `Skipped move zone (needs a hand card): ${step.raw}`,
-          reason: 'player_choice_required',
-          options: { classification: 'player_choice' },
-        };
+      if (!preferred && hand.length > 1 && ctx.interactivePlayerChoices === false) {
+        // Non-interactive fallback proceeds with hand[0] below.
       }
       const id = preferred || cardId(hand[0]);
       const result = moveTargetedCardFromHandToLibrary(working, playerId, id, 'top');

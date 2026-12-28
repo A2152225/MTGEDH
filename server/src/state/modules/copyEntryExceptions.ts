@@ -34,9 +34,13 @@ export function parseCopyEntryExceptions(sourceOracle: string): CopyEntryExcepti
   let lastHas = false;
   for (const raw of rest.split(/,\s*(?:and\s+)?|\s+and\s+/)) {
     const prevHas = lastHas; lastHas = false;
-    const part = raw.trim().replace(/^(?:it|this creature)\s+/i, '').replace(/^(?:'s|is)\s+/i, "it's ").trim();
+    const part = raw.trim()
+      .replace(/^(?:it|he|she)'s\s+/i, "it's ")
+      .replace(/^(?:it|he|she|this creature)\s+/i, '')
+      .replace(/^(?:'s|is)\s+/i, "it's ")
+      .trim();
     let p: RegExpMatchArray | null;
-    if ((p = part.match(/^it's (?:an? )?([A-Za-z]+(?: [A-Za-z]+)*?) in addition to its other (?:creature )?types$/i))) {
+    if ((p = part.match(/^it's (?:an? )?([A-Za-z]+(?: [A-Za-z]+)*?) in addition to (?:its|his|her) other (?:creature )?types$/i))) {
       for (const w of p[1].split(/\s+/)) {
         const lw = w.toLowerCase();
         if (CARD_TYPES.has(lw)) out.addCardTypes.push(lw[0].toUpperCase() + lw.slice(1));

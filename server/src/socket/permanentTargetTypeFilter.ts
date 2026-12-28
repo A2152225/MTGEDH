@@ -46,6 +46,7 @@ function matchesWord(perm: any, word: string): boolean {
   if (w === 'monocolored') return permanentColors(perm).length === 1;
   if (w === 'token') return isTokenPermanent(perm);
   const words = typeLineWords(perm);
+  if (w === 'historic') return words.includes('artifact') || words.includes('legendary') || words.includes('saga');
   const singular = w.endsWith('s') && !words.includes(w) ? w.slice(0, -1) : w;
   return words.includes(w) || words.includes(singular);
 }

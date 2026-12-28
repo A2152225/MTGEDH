@@ -14,6 +14,7 @@ import { tryCategorizeTapBounceGenericTargets } from './targeting-handlers/targe
 import { protectionKeywordIgnoredForTargeting } from './targeting-handlers/targetingProtectionKeywordStaticOverride.js';
 import { canPlayerBeTargetedByPlayer } from './targeting-handlers/targetingPlayerProtectionKeyword.js';
 import { isBlockedByColorSourceTargetingRestriction } from './targeting-handlers/colorSourceTargetingRestriction.js';
+import { isStationPermanentCreatureNow } from '../../../rules-engine/src/stationPermanentUtils.js';
 
 export { canPlayerBeTargetedByPlayer };
 
@@ -162,6 +163,7 @@ function isCreature(p: BattlefieldPermanent) {
     return true;
   }
   if (permAny?.animated === true || permAny?.isCreature === true) return true;
+  if (isStationPermanentCreatureNow(p as any, String((p.card as any)?.oracle_text || ''))) return true;
   const typeLine = (((p.card as any)?.type_line) || '').toLowerCase();
   if (/\bvehicle\b/.test(typeLine) && !/\bcreature\b/.test(typeLine)) return false;
   return typeLine.includes('creature');

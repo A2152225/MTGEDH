@@ -267,7 +267,7 @@ export function resolveAddCounterAmount(
     }
     if (referenceRaw === 'twice that many') {
       const runtimeAmount = Number((runtime as { lastReferenceAmount?: number } | undefined)?.lastReferenceAmount);
-      const ctxAmount = Number((ctx as { lastReferenceAmount?: number } | undefined)?.lastReferenceAmount ?? ctx?.referenceAmount);
+      const ctxAmount = Number((ctx as { lastReferenceAmount?: number } | undefined)?.lastReferenceAmount ?? ctx?.referenceAmount ?? (ctx as any)?.countersRemovedThisWay);
       const amount = Number.isFinite(runtimeAmount) ? runtimeAmount : ctxAmount;
       if (Number.isFinite(amount)) return Math.max(0, Math.floor(amount * 2));
     }

@@ -370,6 +370,7 @@ export {
 } from './oracleIRExecutorZoneOpsStackAndEachPlayerWhatParsers';
 export {
   exileAllMatchingFromGraveyard,
+  graveyardExcludeIdsForAllOther,
   exileUpToCountFromHand,
   moveAllMatchingFromExile,
   moveAllMatchingFromHand,

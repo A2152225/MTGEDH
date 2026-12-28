@@ -11,6 +11,7 @@ import {
   type SimplePermanentType,
 } from './oracleIRExecutorBattlefieldParser';
 import { parseQuantity } from './oracleIRParserUtils';
+import { isCreatureTypeWord } from '../../shared/src/creatureTypes';
 import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
@@ -172,6 +173,7 @@ export function parseSacrificeWhat(what: { readonly kind: string; readonly text?
       readonly type: ReturnType<typeof parseSimplePermanentTypeFromText> extends infer T ? Exclude<T, null> : never;
       readonly types?: readonly (ReturnType<typeof parseSimplePermanentTypeFromText> extends infer T ? Exclude<T, null> : never)[];
       readonly subtype?: string;
+      readonly subtypesAny?: readonly string[];
       readonly excludeSubtype?: string;
       readonly tokenOnly?: boolean;
       readonly excludeSource?: boolean;
@@ -449,6 +451,21 @@ export function parseSacrificeWhat(what: { readonly kind: string; readonly text?
     return { mode: 'count', count: Math.max(1, count | 0), type };
   }
 
+  // "a Klingon or Warrior" (Promise of Kahless): either creature subtype qualifies.
+  const subtypeOrMatch = rest.match(/^([A-Za-z][A-Za-z'-]*)\s+or\s+([A-Za-z][A-Za-z'-]*)(?:\s+creatures?)?$/i);
+  if (subtypeOrMatch) {
+    const left = normalizeSubtypeWord(String(subtypeOrMatch[1] || ''));
+    const right = normalizeSubtypeWord(String(subtypeOrMatch[2] || ''));
+    if (isCreatureTypeWord(left) && isCreatureTypeWord(right)) {
+      return {
+        mode: 'count',
+        count: Math.max(1, count | 0),
+        type: 'creature',
+        subtypesAny: [left, right],
+      };
+    }
+  }
+
   const tokenSubtypeMatch = rest.match(/^([a-z][a-z'-]*)\s+tokens?$/i);
   if (tokenSubtypeMatch) {
     return {
@@ -588,6 +605,7 @@ function buildSacrificeTargetSelectionOptionsUnprotected(
     filter: {
       readonly types: readonly SimplePermanentType[];
       readonly subtype?: string;
+      readonly subtypesAny?: readonly string[];
       readonly tokenOnly?: boolean;
       readonly excludeSource?: boolean;
     }
@@ -602,6 +620,14 @@ function buildSacrificeTargetSelectionOptionsUnprotected(
           const typeLineLower = getExecutorTypeLineLower(permanent);
           const subtypePattern = filter.subtype.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           if (!new RegExp(`(^|[^a-z])${subtypePattern}(?:s)?($|[^a-z])`, 'i').test(typeLineLower)) continue;
+        }
+        if (Array.isArray(filter.subtypesAny) && filter.subtypesAny.length > 0) {
+          const typeLineLower = getExecutorTypeLineLower(permanent);
+          const matchesAny = filter.subtypesAny.some((subtype) => {
+            const subtypePattern = String(subtype || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return subtypePattern && new RegExp(`(^|[^a-z])${subtypePattern}(?:s)?($|[^a-z])`, 'i').test(typeLineLower);
+          });
+          if (!matchesAny) continue;
         }
         if (sacrificeRequiresAttackingCreature(sacrificeWhatText) && !isPermanentAttackingForSacrifice(permanent)) {
           continue;
@@ -636,6 +662,7 @@ function buildSacrificeTargetSelectionOptionsUnprotected(
     pushCandidateMatches({
       types: allowedTypes,
       subtype: parsed.subtype,
+      subtypesAny: parsed.mode === 'count' ? parsed.subtypesAny : undefined,
       tokenOnly: parsed.tokenOnly,
       excludeSource: parsed.excludeSource,
     });

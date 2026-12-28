@@ -19,6 +19,7 @@ import {
   oracleTextHasOwnKeyword,
 } from '../../../rules-engine/src/oracleOwnKeywordText';
 import { permanentHasKeywordAbility, permanentLosesKeyword } from '../../../rules-engine/src/permanentKeywordAbilities';
+import { isStationPermanentCreatureNow } from '../../../rules-engine/src/stationPermanentUtils';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -199,6 +200,7 @@ export function isCurrentlyCreature(perm: BattlefieldPermanent): boolean {
     return true;
   }
   if (permAny.animated === true || permAny.isCreature === true) return true;
+  if (isStationPermanentCreatureNow(permAny, oracleText)) return true;
   
   // Check for Equipment with Reconfigure or Enchantment with Bestow
   // These can be creatures OR equipment/auras depending on attachment state

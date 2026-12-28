@@ -86,3 +86,38 @@ export function restrictModalModesToLegalTargets(
     return modalSpellInfo;
   }
 }
+
+/** Offer only Spree/Tiered additional-cost modes whose targets are currently legal (CR 700.2a / 601.2c). */
+export function restrictAdditionalCostModesToLegalTargets<T extends {
+  options?: Array<{ id?: string; label?: string; effect?: string; cost?: string }>;
+  minModes?: number;
+  maxModes?: number;
+}>(
+  modeInfo: T | undefined,
+  state: any,
+  playerId: string,
+  cardName: string,
+): T | undefined {
+  if (!modeInfo || !Array.isArray(modeInfo.options) || modeInfo.options.length === 0) return modeInfo;
+  if (!state || !Array.isArray(state.battlefield)) return modeInfo;
+  try {
+    const game = { state };
+    const legal = modeInfo.options.filter((option) => {
+      const effectText = String(option?.effect || '').toLowerCase();
+      if (!/\btargets?\b/.test(effectText)) return true;
+      return modeHasLegalTargets(game, playerId, cardName, effectText);
+    });
+    if (legal.length === modeInfo.options.length) return modeInfo;
+    const minModes = Number(modeInfo.minModes ?? 1);
+    if (legal.length === 0 || legal.length < minModes) return modeInfo;
+    const maxModes = Number(modeInfo.maxModes);
+    return {
+      ...modeInfo,
+      options: legal,
+      ...(Number.isFinite(maxModes) && maxModes > legal.length ? { maxModes: legal.length } : {}),
+    };
+  } catch (err) {
+    reportHookFailure('cast.additionalCostModeTargetAvailability', err, { source: 'castModalModeTargetAvailability', cardName });
+    return modeInfo;
+  }
+}

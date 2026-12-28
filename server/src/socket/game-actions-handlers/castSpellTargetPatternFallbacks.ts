@@ -177,7 +177,8 @@ function parseAdjectiveSingleTarget(text: string): any | null {
   if (new RegExp(String.raw`\btarget (?:${ADJECTIVE} )*${noun} cards?\b`).test(text)) return null;
   const adjectives = String(m[3] || '').trim().split(/\s+/).filter(Boolean);
   const entryWords = adjectives.filter((word) => !STATUS_ADJECTIVES.has(word));
-  const singularNoun = noun.endsWith('s') && CORE_TYPES.has(noun.slice(0, -1)) ? noun.slice(0, -1) : noun;
+  const cleanNoun = noun.replace(/'s$/, '');
+  const singularNoun = cleanNoun.endsWith('s') && CORE_TYPES.has(cleanNoun.slice(0, -1)) ? cleanNoun.slice(0, -1) : cleanNoun;
   const baseType = CORE_TYPES.has(singularNoun) ? singularNoun : 'permanent';
   const unionType = String((m as any).unionType || '');
   if (!unionType && (baseType !== singularNoun || entryWords.length > 0)) entryWords.push(singularNoun);

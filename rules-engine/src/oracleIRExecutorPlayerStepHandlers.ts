@@ -625,6 +625,45 @@ export function evaluateUnlessPaysLifeStep(
   step: Extract<OracleEffectStep, { kind: 'unless_pays_life' }>,
   ctx: OracleIRExecutionContext
 ): UnlessPaysLifeResult {
+  if (/^for each creature, its controller sacrifices it unless they pay (?:x|\d+) life\.?$/i.test(String(step.raw || '').trim())) {
+    const rawCost = Number((ctx as any)?.xValue ?? step.amount ?? 0);
+    const cost = Number.isFinite(rawCost) && rawCost > 0 ? Math.floor(rawCost) : 0;
+    const explicitPay = ctx.unlessPaysLifeChoice === 'pay' || ctx.selectorContext?.unlessPaysLifeChoice === 'pay';
+    let working = state;
+    const battlefield = [...((working.battlefield || []) as any[])];
+    const survivors: any[] = [];
+    const sacrificed: any[] = [];
+    const logLines: string[] = [];
+    for (const perm of battlefield) {
+      const tl = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
+      if (!/\bcreature\b/i.test(tl)) { survivors.push(perm); continue; }
+      const ctrlId = String(perm?.controller || '').trim() as PlayerID;
+      const ownerId = String(perm?.owner || ctrlId).trim() as PlayerID;
+      const ctrl = ((working.players || []) as any[]).find((p) => String(p?.id || '').trim() === ctrlId);
+      const life = Number(ctrl?.life ?? 0);
+      if (cost === 0 || (explicitPay && Number.isFinite(life) && life >= cost)) {
+        if (cost > 0) { const paid = adjustLife(working, ctrlId, -cost); working = paid.state; logLines.push(...paid.log); }
+        survivors.push(perm);
+      } else {
+        sacrificed.push({ perm, ownerId });
+      }
+    }
+    if (sacrificed.length > 0) {
+      const nextPlayers = ((working.players || []) as any[]).map((p) => {
+        const pid = String(p?.id || '').trim();
+        const added = sacrificed.filter((s) => s.ownerId === pid && !s.perm?.isToken).map((s) => ({ ...(s.perm.card || s.perm), zone: 'graveyard' }));
+        if (added.length === 0) return p;
+        return { ...p, graveyard: [...(Array.isArray(p.graveyard) ? p.graveyard : []), ...added] };
+      });
+      working = { ...(working as any), battlefield: survivors, players: nextPlayers } as GameState;
+    }
+    return {
+      applied: true,
+      shouldApplyNestedSteps: false,
+      state: working,
+      log: [...logLines, `Killing Wave: sacrificed ${sacrificed.length} creature(s)`],
+    };
+  }
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length !== 1) {
     return {

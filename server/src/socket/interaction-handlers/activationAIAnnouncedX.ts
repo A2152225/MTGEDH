@@ -15,6 +15,7 @@
  */
 
 import { cardManaValue } from "../../state/utils.js";
+import { chooseBestGraveyardManaValueX } from "../../state/modules/spellXCastUtils.js";
 import { parseManaCost } from "../util.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
 
@@ -85,6 +86,10 @@ export function chooseAIAnnouncedX(game: any, pid: string, permanent: any, costT
   if (caps.length === 0) return null;
   let x = Math.min(...caps);
   if (x > 0 && /\bsearch your library\b[^.]*\bmana value x\b/i.test(abilityText)) x = largestSearchableX(game, pid, abilityText, x);
+  if (x >= 0) {
+    const gyMvX = chooseBestGraveyardManaValueX(game, pid, abilityText, 0, x);
+    if (gyMvX !== null) x = gyMvX;
+  }
   return x;
 }
 

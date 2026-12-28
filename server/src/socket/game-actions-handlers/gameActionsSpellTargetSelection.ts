@@ -26,6 +26,7 @@ import { resolveCastSpellParsedTargeting } from "./gameActionsCastSpellParsedTar
 import { stripCastTargetReminderText } from "./castTargetReminderText.js";
 import { permanentMatchesCastTargetPatternExtras, splitMultiTargetClauseWithChoosers } from "./castSpellTargetPatternFallbacks.js";
 import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
+import { isCreatureNow } from "../../state/creatureTypeNow.js";
 
 export { shouldPreferParsedTargetReqs } from "./gameActionsCastSpellParsedTargeting.js";
 
@@ -388,7 +389,8 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         let typeMatches = false;
         if (targetTypeLower === 'permanent') typeMatches = true;
         else if (targetTypeLower.includes('nonland')) typeMatches = !typeLine.includes('land');
-        else if (targetTypeLower.includes('noncreature')) typeMatches = !typeLine.includes('creature');
+        else if (targetTypeLower.includes('noncreature')) typeMatches = !isCreatureNow(permanent);
+        else if (targetTypeLower === 'creature') typeMatches = isCreatureNow(permanent);
         else typeMatches = typeLine.includes(targetTypeLower);
         if (!typeMatches) return false;
         return permanentMatchesTargetRequirementStatKeywordFilters(permanent, game.state, targetReqs, playerId)
@@ -489,6 +491,29 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
           validTargetList.push({
             id: String(card.id),
             kind: 'graveyard_card',
+            name: card.name || 'Card',
+            imageUrl: card.image_uris?.small || card.image_uris?.normal,
+            controller: ownerId,
+            isOpponent: ownerId !== playerId,
+            typeLine: card.type_line,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (targetTypeLower.startsWith('exile_')) {
+      const requireFaceUp = targetTypeLower.includes('face_up');
+      const exileOwnerIds = (game.state.players || []).filter((player: any) => player?.id).map((player: any) => String(player.id));
+      for (const ownerId of exileOwnerIds) {
+        const exileZone = Array.isArray((game.state?.zones || {})?.[ownerId]?.exile)
+          ? game.state.zones[ownerId].exile
+          : [];
+        for (const card of exileZone) {
+          if (requireFaceUp && (card?.faceDown || card?.isFaceDown)) continue;
+          validTargetList.push({
+            id: String(card.id),
+            kind: 'exile_card',
             name: card.name || 'Card',
             imageUrl: card.image_uris?.small || card.image_uris?.normal,
             controller: ownerId,

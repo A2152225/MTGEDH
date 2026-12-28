@@ -25,6 +25,7 @@ import { permanentHasTriggeredAbilities, type TriggerEventKind } from './trigger
 import { resolveEnchantedControllerId, resolveEnchantedPlayerId } from './phaseWhoseTurn.js';
 import { getPermanentPowerMaybe, getPermanentToughnessMaybe } from './intervening-if-permanent-and-player.js';
 import { getEffectiveColors } from '../effectiveColors.js';
+import { isCreatureNow } from '../../creatureTypeNow.js';
 import { oracleTextWithGrantedTriggers } from './grantedOracleTriggerScan.js';
 import { reportHookFailure } from '../../../../../shared/src/hookFailureReporter.js';
 
@@ -92,7 +93,12 @@ function keywordRelevantBattlefield(permanent: any, battlefield: readonly any[])
 }
 
 export function permanentToTriggerMatch(permanent: any, controllerId?: string, state?: any): TriggerMatchPermanent {
-  const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '');
+  const printedTypeLine = String(permanent?.card?.type_line || permanent?.type_line || '');
+  // Stationed Spacecraft / crewed Vehicles / animated permanents are creatures now,
+  // even when the printed type line still says Artifact — Spacecraft.
+  const typeLine = isCreatureNow(permanent) && !/\bcreature\b/i.test(printedTypeLine)
+    ? `${printedTypeLine} Creature`.trim()
+    : printedTypeLine;
   const oracleText = String(permanent?.card?.oracle_text || permanent?.oracle_text || '');
   const statContext = state ? { state } as any : undefined;
   const match: TriggerMatchPermanent = {

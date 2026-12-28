@@ -29,6 +29,53 @@ export function trySpecialDoubleCountersStep(
   const counterName = String(step.counter || '').trim();
   const controllerId = String(ctx.controllerId || 'p1').trim();
 
+  if (/for each kind of counter on target permanent or player, give that permanent or player another counter of that kind/i.test(raw)) {
+    const boundIds = collectBoundIds(ctx);
+    const targetPermId = String(ctx.targetPermanentId || ctx.targetCreatureId || ctx.selectorContext?.targetPermanentId || boundIds[0] || '').trim();
+    const permIdx = targetPermId ? battlefield.findIndex((p: any) => String(p?.id || '').trim() === targetPermId) : -1;
+    if (permIdx >= 0) {
+      const perm: any = battlefield[permIdx];
+      const counters = { ...((perm.counters || {}) as Record<string, number>) };
+      let added = 0;
+      for (const [k, v] of Object.entries(counters)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) { counters[k] = n + 1; added += 1; }
+      }
+      if (added > 0) battlefield[permIdx] = { ...perm, counters };
+      return {
+        applied: true,
+        state: { ...(state as any), battlefield } as GameState,
+        log: [added > 0 ? `Added 1 counter of each of ${added} kind(s) on ${targetPermId}` : 'Target permanent has no counters'],
+      };
+    }
+    const targetPlayerId = String(ctx.targetPlayerId || ctx.selectorContext?.targetPlayerId || '').trim();
+    if (targetPlayerId) {
+      const players = [...((state.players || []) as any[])];
+      const pIdx = players.findIndex((p) => String(p?.id || '').trim() === targetPlayerId);
+      if (pIdx >= 0) {
+        const pl = { ...players[pIdx] };
+        const counters = { ...((pl.counters || {}) as Record<string, number>) };
+        let added = 0;
+        for (const [k, v] of Object.entries(counters)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) { counters[k] = n + 1; added += 1; }
+        }
+        pl.counters = counters;
+        for (const field of ['poisonCounters', 'energyCounters', 'experienceCounters', 'radCounters']) {
+          const n = Number(pl[field] || 0);
+          if (n > 0) { pl[field] = n + 1; added += 1; }
+        }
+        players[pIdx] = pl;
+        return {
+          applied: true,
+          state: { ...(state as any), players } as GameState,
+          log: [added > 0 ? `Added 1 counter of each of ${added} kind(s) on ${targetPlayerId}` : 'Target player has no counters'],
+        };
+      }
+    }
+    return { applied: true, state, log: ['No target permanent or player with counters'] };
+  }
+
   const doubleOnTargets = (targets: readonly BattlefieldPermanent[]): GameState => {
     const targetIds = new Set(targets.map((perm) => String((perm as any)?.id || '').trim()).filter(Boolean));
     const nextBattlefield = battlefield.map((perm: any) => {

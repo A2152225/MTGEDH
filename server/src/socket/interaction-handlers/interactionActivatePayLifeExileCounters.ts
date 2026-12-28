@@ -482,7 +482,7 @@ export async function tryHandleActivatePayLifeExileCounters(
       // no-op
     } else if (costLower.includes('remove') && costLower.includes('counter')) {
       const removeMatch = costStr.match(
-        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+([^,]+?)\s+counters?(?:\s+from\s+((?:(?!\s+and\s)[^,])+))?\b/i
+        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+([^,]+?)\s+counters?(?:\s+from\s+((?:(?!\s+and\s)[^,])+))?\b/i
       );
 
       if (removeMatch) {
@@ -515,7 +515,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         const refersToSource =
           !srcRefLower ||
           srcRefLower.includes('~') ||
-          (nameLower && srcRefLower.includes(nameLower)) ||
+          (nameLower && (srcRefLower.includes(nameLower) || (nameLower.includes(',') && srcRefLower.includes(nameLower.split(',')[0].trim())))) ||
           /\b(this|this permanent|this artifact|this creature|this land|this enchantment|it|source)\b/i.test(srcRefLower);
         if (!refersToSource) {
           // Support "Remove N <counter> counters from (another/other)? (permanent type) you control".
@@ -557,7 +557,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           // Ensure no other non-mana cost components besides this remove-counters clause.
           const remainingNonManaCostText = costStr
             .replace(/\{[^}]+\}/g, ' ')
-            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
+            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
             .replace(/[\s,]+/g, ' ')
             .trim();
           if (remainingNonManaCostText.length > 0) {
@@ -686,7 +686,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         // Ensure no other non-mana cost components besides this remove-counters clause.
         const remainingNonManaCostText = costStr
           .replace(/\{[^}]+\}/g, ' ')
-          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
+          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
           .replace(/[\s,]+/g, ' ')
           .trim();
         // "Remove an oil counter from this creature, Discard a card" (Axiom Engraver): the discard prompt
@@ -726,7 +726,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         try {
           manaCost = String(manaCost || '')
             .replace(
-              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi,
+              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi,
               ' '
             )
             .replace(/^[\s,]+|[\s,]+$/g, '')

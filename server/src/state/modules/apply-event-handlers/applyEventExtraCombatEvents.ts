@@ -12,6 +12,7 @@ export function applyExtraCombatEvents(ctx: GameContext, e: GameEvent): boolean 
     ctx,
     String((e as any).source || 'Unknown'),
     (e as any).untapAttackers === true,
+    (e as any).followedByAdditionalMain === true,
   );
   return true;
 }

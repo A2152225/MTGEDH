@@ -23,6 +23,7 @@ import {
 } from '../../effects/effectProgramReplayMutationPersistence.js';
 import { persistDelayedTriggerDiffsFromOracleIR } from '../oracleIrDelayedTriggerReplayPersistence.js';
 import { persistThisTurnDamageBecomesFromOracleIR } from '../thisTurnDamageBecomesReplayPersistence.js';
+import { persistExtraCombatDiffsFromOracleIR } from '../extraCombatReplayPersistence.js';
 
 export function persistOracleIrApplyReplayDiffs(
   ctx: GameContext,
@@ -78,5 +79,9 @@ export function persistOracleIrApplyReplayDiffs(
         sourceName: String(irCtx.sourceName || '').trim() || undefined,
       });
     }
+    persistExtraCombatDiffsFromOracleIR(ctx, result, {
+      sourceId: String(irCtx.sourceId || '').trim() || undefined,
+      sourceName: String(irCtx.sourceName || '').trim() || undefined,
+    });
   }
 }

@@ -126,7 +126,7 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
         for (const playerId of resolvePlayers(state, (step as any).who || { kind: 'you' }, params.irCtx)) {
           if (answered.has(String(playerId))) continue;
           const playerBuilt = buildLookChooseFromTopSelectionOptions(state, step, params.irCtx, undefined, playerId);
-          if (!playerBuilt || playerBuilt.selectableCardIds.length === 0) continue;
+          if (!playerBuilt || playerBuilt.availableCards.length === 0) continue;
           built = playerBuilt;
           break;
         }
@@ -144,6 +144,7 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
       const isRevealUntil = (step as any).amount?.kind === 'reference_amount';
       const remainderIsGraveyard = String((step as any).nonMatchRest || '') === 'graveyard';
       const remainderIsHand = String((step as any).nonMatchRest || '') === 'hand';
+      const remainderIsLibraryTop = String((step as any).nonMatchRest || '') === 'library_top';
       const destinationFaceDown = built.destination === 'exile' && /face down/i.test(stepRaw);
       const grantPlayableFromExileToController = built.destination === 'exile'
         && /you may play the exiled card/i.test(stepRaw);
@@ -189,9 +190,9 @@ export function queueLookChooseChoicePromptsFromOracleIRResult(
             : 'hand',
         reveal: Boolean((step as any).reveal),
         shuffleAfter: false,
-        remainderDestination: remainderIsGraveyard ? 'graveyard' : remainderIsHand ? 'hand' : 'bottom',
-        remainderRandomOrder: remainderIsGraveyard || remainderIsHand ? false : built.restOrder !== 'any',
-        remainderPlayerChoosesOrder: !remainderIsGraveyard && !remainderIsHand && built.restOrder === 'any',
+        remainderDestination: remainderIsGraveyard ? 'graveyard' : remainderIsHand ? 'hand' : remainderIsLibraryTop ? 'top' : 'bottom',
+        remainderRandomOrder: remainderIsGraveyard || remainderIsHand || remainderIsLibraryTop ? false : built.restOrder !== 'any',
+        remainderPlayerChoosesOrder: !remainderIsGraveyard && !remainderIsHand && !remainderIsLibraryTop && built.restOrder === 'any',
         destinationFaceDown,
         ...(grantPlayableFromExileToController
           ? {

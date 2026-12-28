@@ -8,6 +8,7 @@
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { tryApplyExtendedDeterministicPlayerChoiceStep } from './oracleIRExecutorDeterministicChoiceExtensions';
 
 export interface DeterministicChoiceResult {
   readonly applied: true;
@@ -227,5 +228,5 @@ export function tryApplyDeterministicPlayerChoiceStep(
     };
   }
 
-  return null;
+  return tryApplyExtendedDeterministicPlayerChoiceStep(state, step, ctx, lastMovedCards);
 }

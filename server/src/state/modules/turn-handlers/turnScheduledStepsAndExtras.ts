@@ -135,7 +135,12 @@ export function getExtraTurns(ctx: GameContext): Array<{ playerId: string; sourc
  * @param untapAttackers - Whether to untap attacking creatures (Aurelia does this)
  */
 /** Push one extra combat. Does not write the event log; replay calls this directly. */
-export function recordExtraCombat(ctx: GameContext, source?: string, untapAttackers?: boolean): void {
+export function recordExtraCombat(
+  ctx: GameContext,
+  source?: string,
+  untapAttackers?: boolean,
+  followedByAdditionalMain?: boolean,
+): void {
   try {
     const state = (ctx as any).state;
     if (!state) return;
@@ -145,6 +150,7 @@ export function recordExtraCombat(ctx: GameContext, source?: string, untapAttack
     state.extraCombats.push({
       source: source || 'Unknown',
       untapAttackers: untapAttackers || false,
+      ...(followedByAdditionalMain === true ? { followedByAdditionalMain: true } : {}),
       createdAt: Date.now(),
     });
 
@@ -155,8 +161,13 @@ export function recordExtraCombat(ctx: GameContext, source?: string, untapAttack
   }
 }
 
-export function addExtraCombat(ctx: GameContext, source?: string, untapAttackers?: boolean): void {
-  recordExtraCombat(ctx, source, untapAttackers);
+export function addExtraCombat(
+  ctx: GameContext,
+  source?: string,
+  untapAttackers?: boolean,
+  followedByAdditionalMain?: boolean,
+): void {
+  recordExtraCombat(ctx, source, untapAttackers, followedByAdditionalMain);
   if ((ctx as any).isReplaying) return;
   const gameId = String((ctx as any).gameId || '').trim();
   if (!gameId || gameId === 'unknown') return;
@@ -164,6 +175,8 @@ export function addExtraCombat(ctx: GameContext, source?: string, untapAttackers
     appendEvent(gameId, Number((ctx as any).seq?.value ?? (ctx as any).seq ?? (ctx as any).state?.seq ?? 0), 'scheduleExtraCombat', {
       source: source || 'Unknown',
       untapAttackers: untapAttackers === true,
+      ...(followedByAdditionalMain === true ? { followedByAdditionalMain: true } : {}),
+      oracleIrReplayMutation: true,
     });
   } catch (err) {
     debugWarn(1, `${ts()} addExtraCombat appendEvent failed:`, err);

@@ -500,12 +500,25 @@ export function resumeOracleIRStepWithChoiceFromResolution(
   )
     .map((id) => String(id || '').trim())
     .filter(Boolean);
-  const selectorContext = {
+  const selectorContext: Record<string, unknown> = {
     ...(params.selectorContext || {}),
     ...(explicitObjectChoice ? { chosenObjectIds } : {}),
   };
 
   const state = (ctx as any).state;
+  if (!String(selectorContext.chosenCreatureType || '').trim()) {
+    const sourceId = String(params.sourceId || '').trim();
+    const sourcePermanent = (Array.isArray(state?.battlefield) ? state.battlefield : []).find((permanent: any) => {
+      const permanentId = String(permanent?.id || '').trim();
+      return Boolean(sourceId) && (permanentId === sourceId || String(permanent?.card?.id || '').trim() === sourceId);
+    });
+    const chosenCreatureType = String(
+      sourcePermanent?.chosenCreatureType
+      || sourcePermanent?.card?.chosenCreatureType
+      || '',
+    ).trim();
+    if (chosenCreatureType) selectorContext.chosenCreatureType = chosenCreatureType;
+  }
   clearResumedPlayerChoiceGaps(state, params.steps, { sourceId: params.sourceId, sourceName: params.sourceName });
   const choiceStepIndex = resolveOracleIrChoiceStepIndex(state);
   const xValue = Number(params.xValue);

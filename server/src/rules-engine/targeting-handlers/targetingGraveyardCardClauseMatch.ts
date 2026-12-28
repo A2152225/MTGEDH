@@ -17,7 +17,7 @@ const CLAUSE_LOCAL_TYPE_WORDS =
   String.raw`((?:(?!\b(?:if|where|when(?:ever)?|unless|return|who|whose|number\s+of|equal\s+to|players?|opponents?|loses?|gains?|exiles?|sacrifices?|discards?|draws?|mills?|shuffles?|reveals?|searche?s?)\b)[^.;])+?)`;
 
 const GRAVEYARD_CARD_TAIL =
-  String.raw`\s+)?cards?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:(your|a|any|an\s+opponent['’]?s?|that\s+player['’]?s?|their)\s+)?graveyards?`;
+  String.raw`\s+)?cards?(?:\s+and\s+all\s+other\s+cards\s+with\s+the\s+same\s+name\s+as\s+that\s+card)?((?:\s+with\s+mana\s+value\s+.+?)?)(?:\s+with\s+different\s+mana\s+values)?\s+(?:from|in)\s+(?:(your|a\s+single|a|any|an\s+opponent['’]?s?|that\s+player['’]?s?|their)\s+)?graveyards?`;
 
 const ANY_GRAVEYARD_UP_TO_TARGET = new RegExp(
   String.raw`up\s+to\s+(\w+)\s+target\s+(?:` + CLAUSE_LOCAL_TYPE_WORDS + GRAVEYARD_CARD_TAIL,
@@ -37,6 +37,17 @@ export function matchAnyGraveyardUpToTargetClause(text: string): RegExpMatchArra
 /** [1]=type words, [2]=mana value clause, [3]=scope word. */
 export function matchAnyGraveyardTargetClause(text: string): RegExpMatchArray | null {
   return String(text || '').match(ANY_GRAVEYARD_TARGET);
+}
+
+/** Matches "target [face-up] [type] exiled card(s)" (e.g. Pull from Eternity). */
+export function matchExiledCardTargetClause(text: string): { targetType: string; description: string } | null {
+  const m = String(text || '').match(/\btarget\s+(face-up\s+)?(?:exiled\s+card|card\s+in\s+exile)\b/i);
+  if (!m) return null;
+  const faceUp = Boolean(m[1]);
+  return {
+    targetType: faceUp ? 'exile_face_up_card' : 'exile_card',
+    description: faceUp ? 'target face-up exiled card' : 'target exiled card',
+  };
 }
 
 export type GraveyardCardTargetScope = 'your' | 'opponent' | 'any';

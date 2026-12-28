@@ -53,8 +53,8 @@ export function trySpecialMoveCountersStep(
 
   // Daghatar / Bioshift: "move <a|N|any number of> <kind> counter(s) from target creature onto
   // <a second|another> target creature [with the same controller]" -> first bound target gives.
-  const twoTargetMove = raw.match(/move (a|an|one|two|three|\d+|any number of|all) (\S+) counters? from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3( with the same controller)?/i)
-    || raw.match(/move (all) (counters?) from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3( with the same controller)?/i);
+  const twoTargetMove = raw.match(/move (a|an|one|two|three|\d+|any number of|all) (\S+) counters? from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3(?: you control)?( with the same controller)?/i)
+    || raw.match(/move (a|an|one|two|three|\d+|any number of|all) (counters?) from target (creature|permanent)(?: you control)? onto (?:a second|another) target \3(?: you control)?( with the same controller)?/i);
   if (twoTargetMove) {
     const boundIds = collectBoundIds(ctx);
     const fromId = boundIds[0] || String(ctx.targetCreatureId || '').trim();
@@ -71,20 +71,30 @@ export function trySpecialMoveCountersStep(
       return { applied: true, state, log: ['Counter move targets no longer share a controller'] };
     }
     const rawCounterName = String(step.counter || twoTargetMove[2]).trim();
-    const moveAllKinds = /^(?:all)$/i.test(String(twoTargetMove[1] || '')) && /^(?:counters?)$/i.test(rawCounterName);
+    const anyKind = /^(?:counters?)$/i.test(rawCounterName);
     const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
     const amountWord = twoTargetMove[1].toLowerCase();
     const chosen = Number((ctx as any)?.chosenNumber ?? (ctx as any)?.selectorContext?.chosenNumber);
     const fromCounters = { ...((from.counters || {}) as Record<string, number>) };
     const toCounters = { ...((to.counters || {}) as Record<string, number>) };
-    if (moveAllKinds) {
+    if (anyKind) {
+      const unlimited = amountWord === 'all' || (amountWord === 'any number of' && !Number.isFinite(chosen));
+      let remaining = unlimited
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, amountWord === 'any number of' ? chosen : (words[amountWord] ?? Number(amountWord)));
       let moved = 0;
       for (const [counterName, rawCount] of Object.entries(fromCounters)) {
+        if (remaining <= 0) break;
         const available = Math.max(0, Number(rawCount) || 0);
         if (available <= 0) continue;
-        delete fromCounters[counterName];
-        toCounters[counterName] = (Number(toCounters[counterName] ?? 0) || 0) + available;
-        moved += available;
+        const take = Math.min(available, remaining);
+        if (take <= 0) continue;
+        const left = available - take;
+        if (left <= 0) delete fromCounters[counterName];
+        else fromCounters[counterName] = left;
+        toCounters[counterName] = (Number(toCounters[counterName] ?? 0) || 0) + take;
+        moved += take;
+        if (Number.isFinite(remaining)) remaining -= take;
       }
       if (moved <= 0) return { applied: true, state, log: ['No counters to move'] };
       battlefield[fromIndex] = { ...from, counters: fromCounters };

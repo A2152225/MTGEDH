@@ -685,6 +685,9 @@ function applySacrificeStepUnprotected(
         ? (parsed as any).types
         : [parsed.type];
       const subtype = String((parsed as any).subtype || '').trim().toLowerCase();
+      const subtypesAny = Array.isArray((parsed as any).subtypesAny)
+        ? (parsed as any).subtypesAny.map((entry: unknown) => String(entry || '').trim().toLowerCase()).filter(Boolean)
+        : [];
       const excludeSubtype = String((parsed as any).excludeSubtype || '').trim().toLowerCase();
       const tokenOnly = Boolean((parsed as any).tokenOnly);
       const candidates = battlefield.filter(p => {
@@ -696,6 +699,13 @@ function applySacrificeStepUnprotected(
           if (!new RegExp(`(^|[^a-z])${subtype.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s)?($|[^a-z])`, 'i').test(typeLineLower)) {
             return false;
           }
+        }
+        if (subtypesAny.length > 0) {
+          const typeLineLower = getExecutorTypeLineLower(p);
+          const matchesAny = subtypesAny.some((entry: string) =>
+            new RegExp(`(^|[^a-z])${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s)?($|[^a-z])`, 'i').test(typeLineLower),
+          );
+          if (!matchesAny) return false;
         }
         if (excludeSubtype) {
           const typeLineLower = getExecutorTypeLineLower(p);

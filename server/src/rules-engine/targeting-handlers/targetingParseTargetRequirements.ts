@@ -19,7 +19,7 @@ import {
   parseTargetRequirementStatKeywordFilters,
   stripTargetTypeRestrictionSuffix,
 } from './targetingParseTargetRequirementRestrictions.js';
-import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause, normalizeGraveyardCardScope as normalizeGraveyardScope } from './targetingGraveyardCardClauseMatch.js';
+import { matchAnyGraveyardTargetClause, matchAnyGraveyardUpToTargetClause, matchExiledCardTargetClause, normalizeGraveyardCardScope as normalizeGraveyardScope } from './targetingGraveyardCardClauseMatch.js';
 import { matchCountedGraveyardCardTargets } from './targetingGraveyardCountedTargets.js';
 import { matchSpellOrPermanentUnionTarget } from './targetingSpellOrPermanentUnion.js';
 import { parseEachOfCountedTargets } from './targetingEachOfCountedTargets.js';
@@ -74,8 +74,13 @@ function matchesCompoundGraveyardCardTargetType(typeLine: string, rawRequirement
         return !/\bcreature\b/i.test(typeLine);
       case 'historic':
         return /\bartifact\b/i.test(typeLine) || /\blegendary\b/i.test(typeLine) || /\bsaga\b/i.test(typeLine);
-      default:
+      default: {
+        const nonMatch = requirement.match(/^non(legendary|artifact|enchantment|aura|basic|planeswalker|saga|battle|instant|sorcery|historic)$/);
+        if (nonMatch) {
+          return !matchesCompoundGraveyardCardTargetType(typeLine, nonMatch[1]);
+        }
         return new RegExp(`\\b${escapeTargetTypeWord(requirement)}\\b`, 'i').test(typeLine);
+      }
     }
   });
 }
@@ -411,11 +416,11 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
       });
     }
 
-    const anyNumberGraveyardCards = normalizedTargetPhrase.match(/^(?:(creature|artifact|enchantment|land|instant|sorcery|planeswalker|nonland|noncreature|permanent)\s+)?cards?\b[^.]*?\b(?:from|in)\s+(your|a|any|an opponent's|target player's)\s+graveyards?\b/i);
+    const anyNumberGraveyardCards = normalizedTargetPhrase.match(/^(?:([a-z/\s-]+?)\s+)?cards?\b[^.]*?\b(?:from|in)\s+(?:(your|a\s+single|a|any|an opponent's|target player's)\s+)?graveyards?\b/i);
     if (anyNumberGraveyardCards) {
-      const rawType = String(anyNumberGraveyardCards[1] || '').toLowerCase();
+      const rawType = String(anyNumberGraveyardCards[1] || '').trim().toLowerCase();
       const scope = normalizeGraveyardScope(anyNumberGraveyardCards[2]);
-      targetTypes.push(buildGraveyardCardTargetType(rawType));
+      targetTypes.push(...buildGraveyardCardTargetTypes(rawType));
       targetDescription = buildGraveyardCardTargetDescription(rawType, scope, 'any number of target').replace(/ card in /, ' cards in ');
       return finish({ needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope });
     }
@@ -582,7 +587,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: 'your', ...manaValueConstraint };
   }
 
-  const graveyardMatch = t.match(/target\s+(?:(.+?)\s+)?card((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:your\s+)?graveyard\s+to\s+your\s+hand/i);
+  const graveyardMatch = t.match(/target\s+(?:(.+?)\s+)?card(?:\s+and\s+all\s+other\s+cards\s+with\s+the\s+same\s+name\s+as\s+that\s+card)?((?:\s+with\s+mana\s+value\s+.+?)?)\s+(?:from|in)\s+(?:your\s+)?graveyard\s+to\s+your\s+hand/i);
   if (graveyardMatch) {
     const rawTargetType = String(graveyardMatch[1] || '').trim().toLowerCase();
     const manaValueConstraint = buildManaValueConstraintFromClause(graveyardMatch[2], manaValueContext);
@@ -612,11 +617,18 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     const rawTargetType = String(anyGraveyardMatch[1] || '').trim().toLowerCase();
     const manaValueConstraint = buildManaValueConstraintFromClause(anyGraveyardMatch[2], manaValueContext);
     const scope = normalizeGraveyardScope(anyGraveyardMatch[3]);
-    const counted = matchCountedGraveyardCardTargets(t);
-    minTargets = maxTargets = counted?.count ?? 1;
+    const isXCount = typeof anyGraveyardMatch.index === 'number' && /\bx\s+$/i.test(t.slice(0, anyGraveyardMatch.index));
+    const counted = isXCount ? null : matchCountedGraveyardCardTargets(t);
+    minTargets = maxTargets = isXCount ? 0 : (counted?.count ?? 1);
     targetTypes.push(...buildGraveyardCardTargetTypes(rawTargetType));
-    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, scope, counted ? `${counted.countWord} target` : 'target') + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
-    return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope, ...manaValueConstraint };
+    const prefix = isXCount ? 'x target' : (counted ? `${counted.countWord} target` : 'target');
+    targetDescription = buildGraveyardCardTargetDescription(rawTargetType, scope, prefix) + buildManaValueConstraintSuffix(manaValueConstraint.targetFilterExactManaValue, manaValueConstraint.targetFilterMaxManaValue, manaValueConstraint.targetFilterMinManaValue);
+    return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription, graveyardScope: scope, ...(isXCount ? { minTargetsIsX: true, maxTargetsIsX: true } : {}), ...manaValueConstraint };
+  }
+
+  const exiledCardMatch = matchExiledCardTargetClause(t);
+  if (exiledCardMatch) {
+    return { needsTargets: true, targetTypes: [exiledCardMatch.targetType], minTargets: 1, maxTargets: 1, targetDescription: exiledCardMatch.description };
   }
   
   const eachOfCountedTargets = parseEachOfCountedTargets(t);
@@ -669,7 +681,7 @@ export function parseTargetRequirements(oracleText?: string, options?: DynamicMa
     return { needsTargets: true, targetTypes, minTargets, maxTargets, targetDescription };
   }
 
-  const nonSubtypeCreatureTargetMatch = t.match(/target\s+non-([a-z0-9'-]+(?:\s+[a-z0-9'-]+)*)\s+creature(?:\s+(you\s+control|an\s+opponent\s+controls))?/i);
+  const nonSubtypeCreatureTargetMatch = t.match(/target\s+non-([a-z0-9'-]+(?:\s+(?!enchantment\b|artifact\b|land\b|permanent\b|planeswalker\b|you\b|an\b|becomes?\b|gets?\b|gains?\b|is\b)[a-z0-9'-]+)?)\s+creature(?:\s+(you\s+control|an\s+opponent\s+controls))?/i);
   if (nonSubtypeCreatureTargetMatch) {
     minTargets = 1;
     maxTargets = 1;
