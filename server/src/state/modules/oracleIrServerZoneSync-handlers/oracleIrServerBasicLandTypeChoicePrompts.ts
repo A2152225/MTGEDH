@@ -53,14 +53,29 @@ export function queueBasicLandTypeChoicePromptsFromOracleIRResult(
 
   const queued = new Set<string>();
   for (const gap of result.automationGaps || []) {
-    if (!isOracleIrPlayerChoiceGap(gap) || String(gap.stepKind || '') !== 'set_basic_land_type') continue;
+    const stepKind = String(gap.stepKind || '');
+    if (!isOracleIrPlayerChoiceGap(gap) || (stepKind !== 'set_basic_land_type' && stepKind !== 'choose_basic_land_type')) continue;
     const raw = String(gap.raw || '').trim();
     if (!raw || queued.has(raw)) continue;
     const step = (result.skippedSteps || []).find(
-      (candidate) => candidate.kind === 'set_basic_land_type' && String((candidate as { raw?: string }).raw || '').trim() === raw,
+      (candidate) => candidate.kind === stepKind && String((candidate as { raw?: string }).raw || '').trim() === raw,
     ) as OracleEffectStep | undefined;
-    if (!step || (step as { landType?: string }).landType !== 'choice') continue;
+    if (!step) continue;
+    if (stepKind === 'set_basic_land_type' && (step as { landType?: string }).landType !== 'choice') continue;
     queued.add(raw);
+    const existingQueue = ResolutionQueueManager.getQueue(gameId);
+    if (Array.isArray(existingQueue?.steps)) {
+      for (let i = existingQueue.steps.length - 1; i >= 0; i--) {
+        const cand = existingQueue.steps[i] as any;
+        if (
+          cand?.type === ResolutionStepType.BASIC_LAND_TYPE_CHOICE
+          && !cand?.oracleIrChoiceStepJson
+          && (!sourceId || String(cand?.sourceId || '') === sourceId)
+        ) {
+          existingQueue.steps.splice(i, 1);
+        }
+      }
+    }
     ResolutionQueueManager.addStep(gameId, {
       type: ResolutionStepType.OPTION_CHOICE,
       playerId: controller as PlayerID,

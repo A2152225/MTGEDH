@@ -415,6 +415,25 @@ export function applyRevealHandStep(
   if (anyNumberFromHand) {
     return applyRevealAnyNumberFromHand(state, step, ctx, String(anyNumberFromHand[1] || '').trim());
   }
+  if (/^reveal a card from your hand or the top card of your library.?$/i.test(String(step.raw || '').trim())) {
+    const controllerId = String(ctx.controllerId || '').trim() as PlayerID;
+    const player = state.players.find(entry => String(entry.id || '').trim() === controllerId) as any;
+    if (player) {
+      const hand = readPlayerZoneCards(state, controllerId, player, 'hand');
+      const lib = readPlayerZoneCards(state, controllerId, player, 'library');
+      const chosenIds = new Set(getNormalizedChosenIds(ctx));
+      const picked =
+        hand.find((c: any) => chosenIds.has(String(c?.id || c?.card?.id || '').trim()))
+        || hand.find((c: any) => /\bcreature\b/i.test(String(c?.type_line || c?.card?.type_line || '')))
+        || hand[0]
+        || lib[0];
+      if (!picked) {
+        return { applied: true, state, log: [controllerId + ' has no card to reveal'], lastRevealedCardCount: 0, lastMovedCards: [] };
+      }
+      const pickedName = String(picked?.name || picked?.card?.name || picked?.id || 'card');
+      return { applied: true, state, log: [controllerId + ' reveals ' + pickedName], lastRevealedCardCount: 1, lastMovedCards: [picked] };
+    }
+  }
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
     const opponentCount = (state.players || []).filter(

@@ -113,6 +113,38 @@ export function applyGrantTemporaryAbilityStep(
     }
   }
 
+  const namedMassMatch = normalizedTargetText.match(/^(?:each |all )?(creatures?|permanents?) named (.+)$/i);
+  if (namedMassMatch) {
+    const wantsCreature = /^creatures?$/i.test(String(namedMassMatch[1] || ''));
+    const wantedName = String(namedMassMatch[2] || '').replace(/[’']/g, "'").trim().toLowerCase();
+    const massTargets = battlefield.filter((perm: any) => {
+      if (wantsCreature && !permanentMatchesType(perm, 'creature')) return false;
+      const pName = String(perm?.card?.name || perm?.name || '').replace(/[’']/g, "'").trim().toLowerCase();
+      return Boolean(wantedName) && pName === wantedName;
+    });
+    const grantedAbilities = (Array.isArray(step.abilities) ? step.abilities : [])
+      .map(value => String(value || '').trim())
+      .filter(Boolean);
+    const effectText = (Array.isArray(step.effectText) ? step.effectText : [])
+      .map(value => String(value || '').trim())
+      .filter(Boolean);
+    const descriptions = [...grantedAbilities, ...effectText].filter(Boolean);
+    if (descriptions.length > 0) {
+      const nextState = massTargets.length > 0
+        ? applyTemporaryEffectToPermanents(state, massTargets, ctx, {
+            descriptions,
+            grantedAbilities,
+            expiresAt: grantExpiresAt(step.duration),
+          })
+        : state;
+      return {
+        applied: true,
+        state: nextState,
+        log: ['Granted temporary ability text to ' + massTargets.length + ' permanent(s) named ' + String(namedMassMatch[2] || '').trim()],
+      };
+    }
+  }
+
   if (/^(?:up to )?x target creatures$/i.test(normalizedTargetText)) {
     const boundIds = collectBoundBattlefieldIds(ctx);
     const xCount = Number.isFinite(Number(ctx.xValue))

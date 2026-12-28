@@ -7,6 +7,7 @@ import {
   oracleIrTargetBindingToEventHint,
 } from '../../../../rules-engine/src/oracleIrTargetBinding.js';
 import { parseOracleTextToIR } from '../../../../rules-engine/src/oracleIRParser.js';
+import { enrichOracleIrTargetBindingWithStackTarget } from './triggeredAbilityStackTargets.js';
 import { collectOracleEffectStepsWithOverlay } from '../../../../rules-engine/src/oracleIRCompilerEnvelope.js';
 import { isRecognizedActivatedAbilityCostText } from '../../../../rules-engine/src/stationPermanentUtils.js';
 import { parseStationKeywordActivatedAbility } from '../../../../rules-engine/src/oracleTextParserKeywordCosts.js';
@@ -441,7 +442,7 @@ export function tryApplyOracleIRToActivatedAbility(
     ]
       .map((id) => String(id || '').trim())
       .filter(Boolean);
-    const targetBinding = inferOracleIrTargetBinding(state, mergedTargetIds, params.controller);
+    const targetBinding = enrichOracleIrTargetBindingWithStackTarget(state, mergedTargetIds, inferOracleIrTargetBinding(state, mergedTargetIds, params.controller));
     // Prefer the battlefield permanent that activated (item.source / sourcePermanentId). Stack item
     // ids are not permanents — using them as sourceId makes "Exile this creature" / flicker fail
     // with no_steps_applied_or_queued (Aethergeode Miner and similar).

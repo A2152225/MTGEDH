@@ -15,6 +15,7 @@ import {
 } from './oracleIRExecutorPlayerUtils';
 import { resolveControllerSpellCastCountThisTurn } from './oracleIRExecutorResolveQuantity';
 import { sumManaValueOfReferencedCards } from './oracleIRExecutorReferencedCardsManaValue';
+import { tryResolveExtendedQuantity } from './oracleIRExecutorQuantityExtensions';
 
 export function resolveVariableAmount(
   state: GameState,
@@ -61,6 +62,13 @@ export function resolveVariableAmount(
   if (amount.kind === 'x') {
     const xValue = Number(ctx?.xValue);
     return Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : null;
+  }
+  if (amount.kind === 'unknown' || amount.kind === 'reference_amount') {
+    const rawExt = normalizeOracleText(String((amount as any)?.raw || ''));
+    if (rawExt && rawExt !== 'that many' && rawExt !== 'that much') {
+      const earlyExt = tryResolveExtendedQuantity(state, controllerId, rawExt, ctx, runtime as any);
+      if (earlyExt !== null) return earlyExt;
+    }
   }
   if (amount.kind === 'unknown') {
     const normalized = normalizeOracleText(String(amount.raw || ''));
@@ -288,6 +296,9 @@ export function resolveVariableAmount(
       return readFinite((moved[0] as any)?.toughness ?? (moved[0] as any)?.card?.toughness);
     }
   }
+
+  const extended = tryResolveExtendedQuantity(state, controllerId, raw, ctx, runtime as any);
+  if (extended !== null) return extended;
 
   return null;
 }

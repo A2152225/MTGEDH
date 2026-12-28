@@ -31,9 +31,9 @@ import { queueEachPlayerChooseThenSacrificeRestPrompts } from './oracleIrServerC
 import { queueOpponentMayCastFromHandCopyOrDrawPrompts } from './oracleIrServerOpponentMayCastFromHandPrompts.js';
 import { queueSecretEachPlayerNumberPrompts } from './oracleIrServerSecretEachPlayerNumberPrompts.js';
 import { queueTargetedPlayerActionPromptsFromOracleIRResult } from './oracleIrServerTargetedPlayerActionPrompts.js';
-import { queueActionLikeResidualPromptsFromOracleIRResult } from './oracleIrServerActionLikeResidualPrompts.js';
 import { queueVentureRingLearnPromptsFromOracleIRResult } from './oracleIrServerVentureRingLearnPrompts.js';
 import { queueBasicLandTypeChoicePromptsFromOracleIRResult } from './oracleIrServerBasicLandTypeChoicePrompts.js';
+import { queuePutStickerChoicePromptsFromOracleIRResult } from './oracleIrServerPutStickerChoicePrompts.js';
 
 function resolveMaxManaValue(amount: OracleQuantity | undefined, irCtx?: OracleIRExecutionContext): number {
   if (!amount) return Number.NaN;
@@ -66,8 +66,8 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
   const sourceId = String(params.sourceId || '').trim();
   queueVentureRingLearnPromptsFromOracleIRResult(ctx, _state, result, params);
   queueBasicLandTypeChoicePromptsFromOracleIRResult(ctx, result, params);
+  queuePutStickerChoicePromptsFromOracleIRResult(ctx, _state, result, params);
   queueTargetedPlayerActionPromptsFromOracleIRResult(ctx, _state, result, params);
-  queueActionLikeResidualPromptsFromOracleIRResult(ctx, _state, result, params);
   const queuedKinds = new Set<string>();
 
   for (const gap of result.automationGaps || []) {

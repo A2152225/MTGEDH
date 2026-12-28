@@ -460,7 +460,13 @@ export function tryApplyMainLoopMillPtTokenSteps(
           },
           evaluateModifyPtWhereX
         );
-        applyHandledStepResult(step, result);
+        applyHandledStepResult(step, result, (appliedResult) => {
+          if (typeof appliedResult.lastReferenceAmount === 'number' && Number.isFinite(appliedResult.lastReferenceAmount)) {
+            lastReferenceAmount = Math.max(0, Number(appliedResult.lastReferenceAmount) || 0);
+          } else if (typeof appliedResult.count === 'number' && Number.isFinite(appliedResult.count)) {
+            lastReferenceAmount = Math.max(0, Number(appliedResult.count) || 0);
+          }
+        });
         break;
       }
       case 'set_life': {

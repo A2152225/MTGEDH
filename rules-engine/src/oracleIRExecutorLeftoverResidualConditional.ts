@@ -7,6 +7,7 @@
 import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { tryApplyRepeatKeywordCounterProcess } from './oracleIRExecutorKeywordCounterGraveyard';
 import type { OracleIRReplayMutation } from './oracleIRReplayMutations';
 import { evaluateLaterFollowNextCondition } from './oracleIRExecutorLaterFollowNextResidualSteps';
 import { evaluateAfterLaterNextCondition } from './oracleIRExecutorAfterLaterNextResidualSteps';
@@ -46,6 +47,16 @@ export function applyLeftoverResidualConditional(
     lastExiledCards: last.lastExiledCards,
     lastSacrificedPermanents: last.lastSacrificedPermanents,
   };
+  const repeatKw = tryApplyRepeatKeywordCounterProcess(state, step, merged);
+  if (repeatKw?.applied) {
+    return {
+      repeatApplied: true,
+      state: repeatKw.state,
+      log: repeatKw.log,
+      condition: true,
+      appliedSteps: [step],
+    };
+  }
   const leftoverRepeat = tryApplyNextAfterLaterResidualStep(state, step, merged);
   if (leftoverRepeat?.applied) {
     return {

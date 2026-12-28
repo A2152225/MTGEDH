@@ -84,6 +84,7 @@ import {
   queueVotePromptsFromOracleIRResult,
 } from './oracleIrServerVoteJoinForcesPrompts.js';
 import { queueChoiceFamilyPromptsFromOracleIRResult } from './oracleIrServerChoiceFamilyPrompts.js';
+import { queueActionLikeResidualPromptsFromOracleIRResult } from './oracleIrServerActionLikeResidualPrompts.js';
 import {
   queueTapMatchingPermanentsChoicePromptsFromOracleIRResult,
   queueTapOrUntapChoicePromptsFromOracleIRResult,
@@ -792,6 +793,13 @@ export function applyOracleIRStepsOnServer(
     irCtx,
     sourceItem: params?.sourceItem ?? resolutionTriggerItem,
     oracleText: params?.oracleText,
+  });
+  // Generic action-like residual fallback runs last so specialized bridges claim their IR steps first.
+  queueActionLikeResidualPromptsFromOracleIRResult(ctx, state, result, {
+    controller,
+    sourceName: String(irCtx.sourceName || '').trim() || 'Ability',
+    sourceId: String(irCtx.sourceId || '').trim() || undefined,
+    irCtx,
   });
   };
   if (gameId && gameId !== 'unknown' && !(ctx as any).isReplaying) {

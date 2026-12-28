@@ -69,6 +69,9 @@ export function queueBlightChoicePromptsFromOracleIRResult(
         keywordBlightController: config.playerId,
         keywordBlightN: config.count,
         keywordBlightSourceName: `${sourceName}: Blight ${config.count}`,
+        oracleIrAnsweredGapRaws: [String((step as any).raw || '').trim()].filter(Boolean),
+        oracleIrSourceId: sourceId,
+        oracleIrSourceName: sourceName,
       } as any, result, params) as any;
     }).filter(Boolean) as any[];
 

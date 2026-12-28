@@ -2,6 +2,7 @@ import { inferManaValueConstraintFromText, type DynamicManaValueContext } from '
 import { parseBattlefieldCounterClause } from './triggerDelayedEffectUtils.js';
 import { evaluateModifyPtWhereX } from '../../../../rules-engine/src/oracleIRExecutorModifyPtWhereEvaluator.js';
 import { normalizeCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
+import { inferStackTriggerTargetType } from './triggeredAbilityStackTargets.js';
 
 export interface TriggerTargetSlot {
   readonly targetType: string;
@@ -383,7 +384,9 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
       }
     }
 
-    if (lower.includes('target creature or planeswalker')) targetType = 'creature or planeswalker';
+    const stackTargetType = targetZone !== 'graveyard' ? inferStackTriggerTargetType(lower) : undefined;
+    if (stackTargetType) targetType = stackTargetType;
+    else if (lower.includes('target creature or planeswalker')) targetType = 'creature or planeswalker';
     else if (/\btarget aura or equipment\b/.test(lower) || /\btarget equipment or aura\b/.test(lower)) targetType = 'aura or equipment';
     else if (lower.includes('target artifact or enchantment')) targetType = 'artifact or enchantment';
     else if (/target artifact, enchantment, or land\b/.test(lower) || /target artifact, land, or enchantment\b/.test(lower) || /target enchantment, artifact, or land\b/.test(lower)) {

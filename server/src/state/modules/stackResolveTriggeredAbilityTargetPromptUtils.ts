@@ -21,6 +21,7 @@ import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
 import { permanentWithinReflexiveTargetBounds } from './reflexiveTargetBounds.js';
 import { filterTriggerTargetsByQualifiedPhrase, qualifiedTriggerTargetType, readQualifiedTriggerTarget } from './triggeredAbilityQualifiedTargetFilter.js';
 import { buildExiledCardTriggerTargets } from './triggeredAbilityExiledCardTargets.js';
+import { buildStackTriggerTargets } from './triggeredAbilityStackTargets.js';
 import { filterGraveyardTargetsByEffectPhrase } from './triggerGraveyardTargetTextFilter.js';
 
 /** Damage the trigger will deal, for the target prompt ("deals 3 damage", "deals damage equal to its power"). */
@@ -372,6 +373,31 @@ export function tryDeferTriggeredAbilityTargetSelection(
         minTargets: 1,
         maxTargets: 1,
         targetDescription: 'target card in exile',
+        targetedTriggeredAbility: true,
+        triggerItem: item,
+        action: (item as any).action,
+        targetedTriggeredAbilitySourceName: sourceName,
+        targetedTriggeredAbilityDescription: description,
+        targetedTriggeredAbilityController: String(triggerController),
+        triggerStackItemId: String((item as any).id || ''),
+      } as any);
+      return true;
+    }
+    const stackTargetSpec = buildStackTriggerTargets(state, item, String((item as any).effect || description || ''), String(triggerController));
+    if (stackTargetSpec) {
+      if (stackTargetSpec.validTargets.length === 0 || stackTargetSpec.validTargets.length < stackTargetSpec.minTargets) return false;
+      queueResolveTopOfStackPrompt(ctx, {
+        type: ResolutionStepType.TARGET_SELECTION,
+        playerId: triggerController as PlayerID,
+        description: sourceName + ': Choose ' + stackTargetSpec.targetDescription,
+        mandatory: stackTargetSpec.minTargets > 0,
+        sourceId,
+        sourceName,
+        validTargets: stackTargetSpec.validTargets,
+        targetTypes: ['stack'],
+        minTargets: stackTargetSpec.minTargets,
+        maxTargets: stackTargetSpec.maxTargets,
+        targetDescription: stackTargetSpec.targetDescription,
         targetedTriggeredAbility: true,
         triggerItem: item,
         action: (item as any).action,

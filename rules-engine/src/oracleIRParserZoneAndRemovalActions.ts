@@ -610,14 +610,16 @@ export function tryParseZoneAndRemovalClause(args: {
     }
 
     const ownerPutsOnLibraryMatch = clause.match(
-      /^(?:(?:the\s+)?owner\s+of\s+)?(?:target\s+spell,\s+nonland\s+permanent,\s+or\s+card\s+in\s+a\s+graveyard|that card|it|its owner)\s+puts?\s+(it|that card|the exiled card)?\s*(?:on|onto)\s+the\s+(top|bottom)(?:\s+or\s+(bottom|top))?\s+of\s+(?:their|his or her|its owner's|that player's|your)\s+library$/i
+      /^(?:(?:the\s+)?owner\s+of\s+)?(target\s+spell,\s+nonland\s+permanent,\s+or\s+card\s+in\s+a\s+graveyard|that card|it|its owner)\s+puts?\s+(it|that card|the exiled card)?\s*(?:on|onto)\s+(?:their\s+choice\s+of\s+)?the\s+(top|bottom)(?:\s+or\s+(bottom|top))?\s+of\s+(?:their|his or her|its owner's|that player's|your)\s+library$/i
     );
     if (ownerPutsOnLibraryMatch) {
-      const placement = ownerPutsOnLibraryMatch[3]
-        ? `${String(ownerPutsOnLibraryMatch[2] || '').trim()} or ${String(ownerPutsOnLibraryMatch[3] || '').trim()}`
-        : String(ownerPutsOnLibraryMatch[2] || '').trim();
+      const subjectWhat = String(ownerPutsOnLibraryMatch[1] || '').trim();
+      const objWhat = String(ownerPutsOnLibraryMatch[2] || '').trim();
+      const placement = ownerPutsOnLibraryMatch[4]
+        ? `${String(ownerPutsOnLibraryMatch[3] || '').trim()} or ${String(ownerPutsOnLibraryMatch[4] || '').trim()}`
+        : String(ownerPutsOnLibraryMatch[3] || '').trim();
       return parseMoveZoneStep({
-        whatRaw: String(ownerPutsOnLibraryMatch[1] || 'it').trim(),
+        whatRaw: /^target\s+/i.test(subjectWhat) ? subjectWhat : (objWhat || 'it'),
         toRaw: `${placement} of its owner's library`,
         rawClause,
         withMeta,

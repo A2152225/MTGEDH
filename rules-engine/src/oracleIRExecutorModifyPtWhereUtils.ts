@@ -65,6 +65,8 @@ export const MODIFY_PT_WHERE_ALIASES: Record<string, string> = {
   "x is the number of permanents opponents sacrificed this turn": "x is the number of permanents your opponents sacrificed this turn",
   "x is the amount of mana spent to cast this creature": "x is the amount of mana spent to cast this spell",
   "x is the amount of mana spent to cast that creature": "x is the amount of mana spent to cast that spell",
+  "x is the amount of mana spent to cast this permanent": "x is the amount of mana spent to cast that spell",
+  "x is the amount of mana spent to cast that permanent": "x is the amount of mana spent to cast that spell",
   "x is the number of bobbleheads you control as you activate this ability": "x is the number of bobbleheads you control",
   "x is the number of cards in target opponent's hand": "x is the number of cards in their hand",
   "x is the number of cards in target opponent\u2019s hand": "x is the number of cards in their hand",

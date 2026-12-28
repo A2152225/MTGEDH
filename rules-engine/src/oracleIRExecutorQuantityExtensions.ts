@@ -41,7 +41,7 @@ export function tryResolveExtendedQuantity(
   controllerId: PlayerID,
   normalizedExpr: string,
   ctx: OracleIRExecutionContext,
-  runtime?: { readonly lastMilledCards?: readonly any[]; readonly lastMovedCards?: readonly any[]; readonly lastDiscardedCardCount?: number; readonly lastDiscardedCards?: readonly any[]; readonly lastReferenceAmount?: number },
+  runtime?: { readonly lastMilledCards?: readonly any[]; readonly lastMovedCards?: readonly any[]; readonly lastDiscardedCardCount?: number; readonly lastDiscardedCards?: readonly any[]; readonly lastExiledCardCount?: number; readonly lastExiledCards?: readonly any[]; readonly lastSacrificedPermanents?: readonly any[]; readonly lastReferenceAmount?: number },
 ): number | null {
   const expr = String(normalizedExpr || '').replace(/[\u2019']/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
   if (!expr) return null;
@@ -107,18 +107,61 @@ export function tryResolveExtendedQuantity(
   // 5. "that many" / "that much" from discard/exile/mill/reference counts (Scrounging Skyray, Marauding Mako, Magmakin Artillerist)
   if (expr === 'that many' || expr === 'that much') {
     const candidates = [
-      runtime?.lastDiscardedCardCount,
-      (ctx as any)?.lastDiscardedCardCount,
-      Array.isArray(runtime?.lastDiscardedCards) && runtime!.lastDiscardedCards.length > 0 ? runtime!.lastDiscardedCards.length : undefined,
-      Array.isArray((ctx as any)?.lastDiscardedCards) && (ctx as any).lastDiscardedCards.length > 0 ? (ctx as any).lastDiscardedCards.length : undefined,
       runtime?.lastReferenceAmount,
       ctx.referenceAmount,
+      typeof runtime?.lastDiscardedCardCount === 'number' && runtime.lastDiscardedCardCount > 0 ? runtime.lastDiscardedCardCount : undefined,
+      typeof (ctx as any)?.lastDiscardedCardCount === 'number' && (ctx as any).lastDiscardedCardCount > 0 ? (ctx as any).lastDiscardedCardCount : undefined,
+      Array.isArray(runtime?.lastDiscardedCards) && runtime!.lastDiscardedCards.length > 0 ? runtime!.lastDiscardedCards.length : undefined,
+      Array.isArray((ctx as any)?.lastDiscardedCards) && (ctx as any).lastDiscardedCards.length > 0 ? (ctx as any).lastDiscardedCards.length : undefined,
       (ctx as any)?.eventData?.discardedCount,
       (ctx as any)?.triggerEventData?.count,
     ];
     for (const val of candidates) {
       const n = Number(val);
       if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+    }
+  }
+
+  // 6. "[N] [life] for each of the exiled cards" / "for each card exiled this way" (Spoils of the Vault, etc.)
+  const exiledEachMatch = expr.match(/^(?:(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:life\s+)?for each (?:of the exiled cards?|cards? exiled this way)$/);
+  if (exiledEachMatch) {
+    const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const rawUnit = String(exiledEachMatch[1] || '1').trim();
+    const unit = wordMap[rawUnit] ?? Number(rawUnit);
+    if (Number.isFinite(unit) && unit >= 0) {
+      const exiledCount = Math.max(
+        Number(runtime?.lastExiledCardCount) || 0,
+        Array.isArray(runtime?.lastExiledCards) ? runtime.lastExiledCards.length : 0,
+        Number((ctx as any)?.lastExiledCardCount) || 0,
+        Array.isArray((ctx as any)?.lastExiledCards) ? (ctx as any).lastExiledCards.length : 0,
+      );
+      return Math.max(0, Math.floor(unit * Math.max(0, exiledCount)));
+    }
+  }
+
+  // 7. "N [life] plus M [life] for each <thing> sacrificed/exiled/discarded this way" (Devouring Greed, etc.)
+  const plusForEachMatch = expr.match(/^(\d+)\s*(?:life\s+)?plus\s+(\d+)\s*(?:life\s+)?for each (.+?) (sacrificed|exiled|discarded) this way$/);
+  if (plusForEachMatch) {
+    const base = Number(plusForEachMatch[1]);
+    const unit = Number(plusForEachMatch[2]);
+    const noun = String(plusForEachMatch[3] || '').trim().toLowerCase();
+    const verb = String(plusForEachMatch[4] || '').trim().toLowerCase();
+    if (Number.isFinite(base) && Number.isFinite(unit)) {
+      const pickPool = (r: readonly any[] | undefined, c: readonly any[] | undefined): any[] =>
+        Array.isArray(r) && r.length > 0 ? [...r] : (Array.isArray(c) ? [...c] : []);
+      const pool: any[] = verb === 'sacrificed'
+        ? pickPool(runtime?.lastSacrificedPermanents, (ctx as any)?.lastSacrificedPermanents)
+        : verb === 'exiled'
+          ? pickPool(runtime?.lastExiledCards, (ctx as any)?.lastExiledCards)
+          : pickPool(runtime?.lastDiscardedCards, (ctx as any)?.lastDiscardedCards);
+      const genericNoun = /^(?:card|cards|permanent|permanents|creature|creatures)$/.test(noun);
+      const matchedCount = genericNoun
+        ? pool.length
+        : pool.filter((item: any) => {
+            const tl = String(item?.card?.type_line || item?.type_line || '').toLowerCase();
+            return tl.includes(noun);
+          }).length;
+      return Math.max(0, Math.floor(base + unit * matchedCount));
     }
   }
 

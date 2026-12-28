@@ -20,6 +20,7 @@ import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTy
 import { tryApplyChosenNameRevealLibrarySplit } from './oracleIRExecutorChosenNameRevealLibrarySplit';
 import { tryApplySearchedCardPronounPut } from './oracleIRExecutorMoveZoneSearchedCardPut';
 import { tryApplyAm34CanarySpellMoveZoneSelectors } from './oracleIRExecutorMoveZoneAm34CanarySpellSelectors';
+import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 
 export function tryApplyMoveZoneEarlyGuardSteps(
   state: GameState,
@@ -34,6 +35,172 @@ export function tryApplyMoveZoneEarlyGuardSteps(
 
   const am34CanarySelectors = tryApplyAm34CanarySpellMoveZoneSelectors(state, step, ctx);
   if (am34CanarySelectors) return am34CanarySelectors;
+
+  if (step.to === 'hand' && (step.who?.kind === 'each_player' || step.who?.kind === 'each_opponent')) {
+    const whatNorm = String((step.what as any)?.text || '').replace(/[’']/g, "'").trim().toLowerCase();
+    const eachBounceMatch = whatNorm.match(/^(?:a|an|one)\s+(?:(nonland|noncreature|tapped|untapped)\s+)?(creature|permanent|artifact|enchantment|land|planeswalker)\s+they\s+control$/);
+    if (eachBounceMatch) {
+      const qual = String(eachBounceMatch[1] || '').trim();
+      const kindWord = String(eachBounceMatch[2] || '').trim();
+      const players = resolvePlayers(state, step.who, ctx);
+      const chosenSet = new Set(
+        (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean),
+      );
+      const bf = [...((state.battlefield || []) as any[])];
+      const toBounceIds = new Set<string>();
+      for (const pid of players) {
+        const candidates = bf.filter((perm: any) => {
+          if (String(perm?.controller || '').trim() !== String(pid)) return false;
+          const tl = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
+          if (kindWord !== 'permanent' && !new RegExp('\\b' + kindWord + '\\b').test(tl)) return false;
+          if (qual === 'nonland' && /\bland\b/.test(tl)) return false;
+          if (qual === 'noncreature' && /\bcreature\b/.test(tl)) return false;
+          if (qual === 'tapped' && !perm?.tapped) return false;
+          if (qual === 'untapped' && perm?.tapped) return false;
+          return true;
+        });
+        if (candidates.length === 0) continue;
+        const picked = candidates.find((c: any) => chosenSet.has(String(c?.id || '').trim())) || candidates[0];
+        const pickedId = String(picked?.id || '').trim();
+        if (pickedId) toBounceIds.add(pickedId);
+      }
+      if (toBounceIds.size === 0) {
+        return { applied: true, state, log: ['No matching permanents to return to hand: ' + step.raw] };
+      }
+      const bouncedPerms = bf.filter((p: any) => toBounceIds.has(String(p?.id || '').trim()));
+      const nextBf = bf.filter((p: any) => !toBounceIds.has(String(p?.id || '').trim()));
+      const movedCards: any[] = [];
+      const byOwner = new Map<string, any[]>();
+      for (const perm of bouncedPerms) {
+        const ownerId = String(perm?.owner || perm?.controller || ctx.controllerId || '').trim();
+        const card = {
+          ...(perm?.card && typeof perm.card === 'object' ? perm.card : {}),
+          id: String(perm?.card?.id || perm?.id || ''),
+          name: String(perm?.card?.name || perm?.name || 'Permanent'),
+          owner: ownerId,
+          zone: 'hand',
+        };
+        movedCards.push(card);
+        if (!byOwner.has(ownerId)) byOwner.set(ownerId, []);
+        byOwner.get(ownerId)!.push(card);
+      }
+      const nextPlayers = (state.players || []).map((pl: any) => {
+        const pid = String(pl?.id || '').trim();
+        const added = byOwner.get(pid);
+        if (!added || added.length === 0) return pl;
+        return { ...pl, hand: [...(Array.isArray(pl?.hand) ? pl.hand : []), ...added] };
+      });
+      const existingZones = (state as any).zones && typeof (state as any).zones === 'object' ? { ...(state as any).zones } : undefined;
+      if (existingZones) {
+        for (const [ownerId, added] of byOwner.entries()) {
+          if (existingZones[ownerId]) {
+            existingZones[ownerId] = {
+              ...existingZones[ownerId],
+              hand: [...(Array.isArray(existingZones[ownerId].hand) ? existingZones[ownerId].hand : []), ...added],
+            };
+          }
+        }
+      }
+      return {
+        applied: true,
+        state: { ...(state as any), battlefield: nextBf, players: nextPlayers, ...(existingZones ? { zones: existingZones } : {}) } as GameState,
+        log: ['Returned ' + movedCards.length + ' permanent(s) to their owners hands'],
+        lastMovedCards: movedCards,
+      };
+    }
+  }
+
+  if (step.to === 'battlefield') {
+    const whatBfNorm = String((step.what as any)?.text || '').replace(/[’']/g, "'").trim().toLowerCase();
+    const boundGyMatch = whatBfNorm.match(/^the (artifact|creature|enchantment|land|permanent|planeswalker) card$/);
+    if (boundGyMatch) {
+      const wantedKind = String(boundGyMatch[1] || '');
+      const boundIds = new Set([
+        (ctx as any).targetCardId,
+        ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ].map((id) => String(id || '').trim()).filter(Boolean));
+      for (const pl of (state.players || []) as any[]) {
+        const pid = String(pl?.id || '').trim();
+        const gy = Array.isArray(pl?.graveyard) ? pl.graveyard : [];
+        const idx = gy.findIndex((c: any) => {
+          const cid = String(c?.id || c?.card?.id || '').trim();
+          if (!cid || !boundIds.has(cid)) return false;
+          if (wantedKind === 'permanent') return true;
+          return new RegExp('\\b' + wantedKind + '\\b', 'i').test(String(c?.type_line || c?.card?.type_line || ''));
+        });
+        if (idx >= 0) {
+          const card = gy[idx];
+          const cid = String(card?.id || card?.card?.id || '').trim();
+          const nextGy = gy.filter((_: any, i: number) => i !== idx);
+          const newPerm = {
+            id: cid + '_bf',
+            controller: pid,
+            owner: pid,
+            tapped: Boolean(step.entersTapped),
+            counters: {},
+            card: { ...card, zone: 'battlefield' },
+          };
+          const nextPlayers = (state.players || []).map((p: any) => String(p?.id || '').trim() === pid ? { ...p, graveyard: nextGy } : p);
+          const existingZones = (state as any).zones && typeof (state as any).zones === 'object' ? { ...(state as any).zones } : undefined;
+          if (existingZones && existingZones[pid]) {
+            existingZones[pid] = { ...existingZones[pid], graveyard: (Array.isArray(existingZones[pid].graveyard) ? existingZones[pid].graveyard : []).filter((c: any) => String(c?.id || '').trim() !== cid) };
+          }
+          return {
+            applied: true,
+            state: { ...(state as any), battlefield: [...((state.battlefield || []) as any[]), newPerm], players: nextPlayers, ...(existingZones ? { zones: existingZones } : {}) } as GameState,
+            log: ['Returned ' + String(card?.name || cid) + ' from graveyard to the battlefield'],
+            lastMovedCards: [card],
+          };
+        }
+      }
+    }
+    const diedThisTurnMatch = whatBfNorm.match(/^all (.+?) cards? (?:in|from) (?:your|their|each player's) graveyard that were put there from (?:the|a) battlefield this turn$/);
+    if (diedThisTurnMatch) {
+      const typeTokens = String(diedThisTurnMatch[1] || '').replace(/and/g, ',').split(',').map((t) => t.trim()).filter(Boolean);
+      const players = step.who ? resolvePlayers(state, step.who, ctx) : [String(ctx.controllerId || '').trim() as PlayerID];
+      const turnNum = Number((state as any).turnNumber);
+      let nextBf = [...((state.battlefield || []) as any[])];
+      const movedCards: any[] = [];
+      const removedByPlayer = new Map<string, Set<string>>();
+      const nextPlayers = (state.players || []).map((pl: any) => {
+        const pid = String(pl?.id || '').trim();
+        if (!players.map(String).includes(pid)) return pl;
+        const gy = Array.isArray(pl?.graveyard) ? pl.graveyard : [];
+        const keep: any[] = [];
+        for (const c of gy) {
+          const tl = String(c?.type_line || c?.card?.type_line || '').toLowerCase();
+          const typeOk = typeTokens.some((tok) => tok === 'permanent' ? /\b(artifact|creature|enchantment|land|planeswalker|battle)\b/.test(tl) : new RegExp('\\b' + tok + '\\b').test(tl));
+          const fromBfThisTurn = Boolean(c?.fromBattlefieldThisTurn || c?.diedThisTurn || (Number.isFinite(turnNum) && Number(c?.putIntoGraveyardFromBattlefieldTurn) === turnNum));
+          if (typeOk && fromBfThisTurn) {
+            const cid = String(c?.id || c?.card?.id || '').trim();
+            if (!removedByPlayer.has(pid)) removedByPlayer.set(pid, new Set());
+            removedByPlayer.get(pid)!.add(cid);
+            movedCards.push(c);
+            nextBf.push({ id: cid + '_bf', controller: pid, owner: pid, tapped: Boolean(step.entersTapped), counters: {}, card: { ...c, zone: 'battlefield' } });
+          } else {
+            keep.push(c);
+          }
+        }
+        return { ...pl, graveyard: keep };
+      });
+      const existingZones = (state as any).zones && typeof (state as any).zones === 'object' ? { ...(state as any).zones } : undefined;
+      if (existingZones) {
+        for (const [pid, ids] of removedByPlayer.entries()) {
+          if (existingZones[pid]) {
+            existingZones[pid] = { ...existingZones[pid], graveyard: (Array.isArray(existingZones[pid].graveyard) ? existingZones[pid].graveyard : []).filter((c: any) => !ids.has(String(c?.id || '').trim())) };
+          }
+        }
+      }
+      return {
+        applied: true,
+        state: { ...(state as any), battlefield: nextBf, players: nextPlayers, ...(existingZones ? { zones: existingZones } : {}) } as GameState,
+        log: movedCards.length > 0 ? ['Returned ' + movedCards.length + ' card(s) put into graveyard from battlefield this turn'] : ['No matching graveyard cards put there from the battlefield this turn'],
+        lastMovedCards: movedCards,
+      };
+    }
+  }
 
   const graveyardCardPerPreventedDamage = String((step.what as any)?.text || step.raw || '')
     .trim()

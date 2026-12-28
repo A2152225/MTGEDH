@@ -41,9 +41,10 @@ export function queueRevealedLibraryCastPromptsFromOracleIRResult(
   const gameId = String((ctx as any).gameId || '').trim();
   if (!gameId || gameId === 'unknown' || (ctx as any).isReplaying) return;
 
-  const pendingMayCast = (result.pendingOptionalSteps || []).some((step) => isDuringResolutionLibraryMayCast(step));
-  const revealedTop = (result.appliedSteps || []).some((step) => step.kind === 'reveal_top');
-  if (!pendingMayCast || !revealedTop) return;
+  const pendingMayCastStep = (result.pendingOptionalSteps || []).find((step) => isDuringResolutionLibraryMayCast(step))
+    || (result.skippedSteps || []).find((step) => isDuringResolutionLibraryMayCast(step));
+  const revealedOrLookedTop = (result.appliedSteps || []).some((step) => step.kind === 'reveal_top' || step.kind === 'look_top');
+  if (!pendingMayCastStep || !revealedOrLookedTop) return;
 
   const controllerId = String(params.controller || '').trim();
   if (!controllerId) return;
@@ -52,6 +53,8 @@ export function queueRevealedLibraryCastPromptsFromOracleIRResult(
   const hitCard = library.length > 0 ? library[0] : null;
   const hitId = String(hitCard?.id || '').trim();
   if (!hitCard || !hitId) return;
+  const hitTypeLine = String(hitCard?.type_line || hitCard?.card?.type_line || '').toLowerCase();
+  if (/land/.test(hitTypeLine)) return;
 
   const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
   const sourceId = String(params.sourceId || '').trim() || undefined;
@@ -81,5 +84,8 @@ export function queueRevealedLibraryCastPromptsFromOracleIRResult(
     castRevealedFromLibraryCard: hitCard,
     castRevealedFromLibraryOtherCards: [],
     castRevealedFromLibraryPlayerId: controllerId,
+    oracleIrAnsweredGapRaws: [String((pendingMayCastStep as any)?.raw || '').trim()].filter(Boolean),
+    oracleIrSourceId: sourceId,
+    oracleIrSourceName: sourceName,
   } as any);
 }

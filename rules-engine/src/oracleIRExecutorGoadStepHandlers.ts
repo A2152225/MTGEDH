@@ -25,12 +25,28 @@ export function applyGoadStep(
   controllerId: PlayerID
 ): GoadStepHandlerResult {
   const targetText = String((step.target as any)?.text || '').trim().toLowerCase();
-  const targetCreatureIds = /^the chosen creatures$/i.test(targetText) && Array.isArray(ctx.selectorContext?.chosenObjectIds) && ctx.selectorContext.chosenObjectIds.length > 0
-    ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter((id) =>
-        ((state.battlefield || []) as any[]).some((p) => String(p?.id || '').trim() === id),
-      )
-    : resolveGoadTargetCreatureIds(state, step.target, ctx);
+  const isChosenCreaturesTarget = /^the chosen creatures?$/i.test(targetText);
+  let targetCreatureIds: string[];
+  if (isChosenCreaturesTarget) {
+    const rawChosen = [
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ...(Array.isArray(ctx.lastAntecedentBattlefieldPermanentIds) ? ctx.lastAntecedentBattlefieldPermanentIds : []),
+      ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
+    ]
+      .map((id) => String(id || '').trim())
+      .filter(Boolean);
+    const bfIds = new Set(((state.battlefield || []) as any[]).map((p) => String(p?.id || '').trim()).filter(Boolean));
+    targetCreatureIds = [...new Set(rawChosen.filter((id) => bfIds.has(id)))];
+    if (targetCreatureIds.length === 0) {
+      targetCreatureIds = resolveGoadTargetCreatureIds(state, step.target, ctx);
+    }
+  } else {
+    targetCreatureIds = resolveGoadTargetCreatureIds(state, step.target, ctx);
+  }
   if (targetCreatureIds.length === 0) {
+    if (isChosenCreaturesTarget) {
+      return { applied: true, state, log: ['No chosen creatures to goad'], lastGoadedCreatures: [] };
+    }
     return {
       applied: false,
       message: `Skipped goad (no deterministic creature targets): ${step.raw}`,

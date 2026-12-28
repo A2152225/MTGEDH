@@ -221,7 +221,7 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
   }
 
   if (normalizedRaw === 'you reveal a creature card this way') {
-    if (!antecedentApplied(lastActionOutcome, ['reveal_top'])) return false;
+    if (!antecedentApplied(lastActionOutcome, ['reveal_top', 'reveal_hand'])) return false;
     const revealed = movedCardsFrom(params);
     return cardsMatchDescriptor(revealed, 'creature');
   }

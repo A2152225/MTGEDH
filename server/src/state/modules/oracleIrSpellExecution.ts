@@ -1,5 +1,6 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
 import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
+import { enrichOracleIrTargetBindingWithStackTarget } from './triggeredAbilityStackTargets.js';
 import { effectiveCleaveSpellOracleText } from '../../../../rules-engine/src/oracleIRParserCleaveOracleText.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import {
@@ -263,7 +264,7 @@ function probeOracleIrSpellShadow(
     const shadowCtx = buildShadowProbeContext(ctx);
     const state = structuredClone((shadowCtx as any).state);
     hydrateOracleIRPlayerZonesFromContext(shadowCtx, state);
-    const targetBinding = inferOracleIrTargetBinding(state, params.targets || [], params.controller);
+    const targetBinding = enrichOracleIrTargetBindingWithStackTarget(state, params.targets, inferOracleIrTargetBinding(state, params.targets || [], params.controller));
     const irCtx = buildSpellIrContext(state, params, targetBinding);
     const adjustedSteps = applyMillReplacementEffectsToSteps(
       shadowCtx,
@@ -345,7 +346,7 @@ export function tryResolveSpellViaOracleIR(
   const normalizedSelectedModeIds = normalizeOracleIrSelectedModeIds(steps, params.selectedModeIds);
   const primary = isOracleIrSpellPrimaryEnabled();
   const state = (ctx as any).state;
-  const targetBinding = inferOracleIrTargetBinding(state, params.targets || [], params.controller);
+  const targetBinding = enrichOracleIrTargetBindingWithStackTarget(state, params.targets, inferOracleIrTargetBinding(state, params.targets || [], params.controller));
   const irCtx = buildSpellIrContext(state, params, targetBinding);
   const executionOptions = {
     allowOptional: true,

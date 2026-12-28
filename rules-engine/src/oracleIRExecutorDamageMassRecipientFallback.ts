@@ -137,6 +137,28 @@ function resolveRecipientPart(
 
   const creatureIds = resolveCreatureTargetIds(state, { kind: 'raw', text: partText } as any, ctx);
   if (creatureIds.length > 0) return { playerIds: [], permanentIds: creatureIds };
+  const thoseMatch = text.match(/^each of (?:those|the chosen) (creatures?|permanents?)$/);
+  if (thoseMatch) {
+    const wantsCreature = /^creatures?$/.test(String(thoseMatch[1] || ''));
+    const candidateIds = [
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+      ...(Array.isArray(ctx.lastAntecedentBattlefieldPermanentIds) ? ctx.lastAntecedentBattlefieldPermanentIds : []),
+      ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
+      ctx.targetCreatureId,
+      ctx.targetPermanentId,
+      ctx.selectorContext?.targetCreatureId,
+      ctx.selectorContext?.targetPermanentId,
+    ]
+      .map((id) => String(id || '').trim())
+      .filter(Boolean);
+    const wantedSet = new Set(candidateIds);
+    const permanentIds = ((state.battlefield || []) as any[])
+      .filter((perm) => wantedSet.has(String(perm?.id || '').trim()))
+      .filter((perm) => !wantsCreature || isExecutorCreature(perm))
+      .map((perm) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    return { playerIds: [], permanentIds };
+  }
   if (BLOCK_OR_ANTECEDENT_RE.test(text)) return { playerIds: [], permanentIds: [] };
   const mass = resolveMassBattlefieldSelector(state, partText, ctx);
   if (mass) {

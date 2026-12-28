@@ -567,7 +567,15 @@ export function applyChangeTargetStep(
     )
     .filter((id, index, array) => array.indexOf(id) === index);
 
-  if (step.newTarget && newTargetIds.length === 0) {
+  const existingTargetIds = new Set(
+    existingTargets.map((target: any) => String(target?.id || target || '').trim()).filter(Boolean),
+  );
+  const allBattlefieldIds = (state.battlefield || [])
+    .map((perm: any) => String(perm?.id || '').trim())
+    .filter(Boolean);
+  const nonExistingBattlefieldIds = allBattlefieldIds.filter((id) => !existingTargetIds.has(id));
+  const orderedCandidateTargetIds = [...nonExistingBattlefieldIds, ...allBattlefieldIds.filter((id) => existingTargetIds.has(id))];
+  if (newTargetIds.length === 0 && (step.newTarget || orderedCandidateTargetIds.length > 0)) {
     return {
       applied: false,
       message: `Skipped change target (requires new target choice): ${step.raw}`,
@@ -577,9 +585,7 @@ export function applyChangeTargetStep(
         metadata: {
           changeTargetPhase: 'choose_new_target',
           chosenSpellId,
-          candidateTargetIds: (state.battlefield || [])
-            .map((perm: any) => String(perm?.id || '').trim())
-            .filter(Boolean),
+          candidateTargetIds: orderedCandidateTargetIds,
         },
       },
     };

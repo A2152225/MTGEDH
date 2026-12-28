@@ -27,6 +27,7 @@ import {
   findSkippedOracleStep,
   isOracleIrPlayerChoiceGap,
 } from '../oracleIrServerPromptResumeUtils.js';
+import { isOracleIrStepClaimedByQueuedPrompt } from '../oracleIrServerPromptClaimedSteps.js';
 import { createActionLikeBatch } from '../oracleIrActionLikeBatch.js';
 
 function zoneCards(state: any, playerId: string, zone: 'hand' | 'graveyard'): any[] {
@@ -84,6 +85,8 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
   const queued = new Set<string>();
 
   for (const step of collectCandidateSteps(result)) {
+    // Claimed-step guard: skip IR steps a specialized bridge already prompted.
+    if (isOracleIrStepClaimedByQueuedPrompt(gameId, step, { sourceId, sourceName })) continue;
     // Kynaios-style land puts already queue KYNAIOS_CHOICE. A second
     // GRAVEYARD_SELECTION of the same hand lands doubles the prompt and land plays.
     if (isEachPlayerMayPutLandFromHandOracleStep(step)) {
@@ -216,6 +219,7 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
     const step = findSkippedOracleStep(result, gap);
     if (!step) continue;
+    if (isOracleIrStepClaimedByQueuedPrompt(gameId, step, { sourceId, sourceName })) continue;
 
     if (step.kind === 'choose_creature_type') {
       const key = `creature_type:${String(step.raw || '')}`;

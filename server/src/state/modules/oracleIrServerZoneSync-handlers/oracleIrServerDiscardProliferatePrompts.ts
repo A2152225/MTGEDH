@@ -159,7 +159,9 @@ export function queueDiscardChoicePromptsFromOracleIRResult(
 
     const drawnRef = Number((result as { lastReferenceAmount?: number }).lastReferenceAmount);
     const stepRaw = String((step as { raw?: string }).raw || '');
-    const discardCtx = /drawn this way/i.test(stepRaw) && Number.isFinite(drawnRef)
+    const wantsRefAmount = /drawn this way|that many|returned this way|exiled this way|discarded this way|sacrificed this way|equal to (?:its|that)/i.test(stepRaw)
+      || params.irCtx?.referenceAmount === undefined;
+    const discardCtx = wantsRefAmount && Number.isFinite(drawnRef) && drawnRef > 0
       ? { ...params.irCtx, referenceAmount: drawnRef }
       : params.irCtx;
     const builtPrompts = collectDiscardSelectionOptionsForStep(state, step, discardCtx);

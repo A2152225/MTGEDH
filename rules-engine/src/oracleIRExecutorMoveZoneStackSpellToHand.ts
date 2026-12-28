@@ -43,7 +43,7 @@ export function tryApplyMoveZoneStackSpellToHand(
 ): MoveZoneStepHandlerResult | undefined {
   const enchantedReturn = tryReturnEnchantedGraveyardCreature(state, step, ctx);
   if (enchantedReturn) return enchantedReturn;
-  if (step.to !== 'hand') return undefined;
+  if (step.to !== 'hand' && step.to !== 'library') return undefined;
   const whatText = String(
     (step.what as { text?: string; raw?: string } | undefined)?.text
       || (step.what as { raw?: string } | undefined)?.raw
@@ -91,19 +91,34 @@ export function tryApplyMoveZoneStackSpellToHand(
       || spell?.controller
       || controllerId,
   ).trim() as PlayerID;
+  const destZone = step.to === 'library' ? 'library' : 'hand';
+  const placement = String(step.libraryPlacement || (ctx as any).libraryPlacement || ctx.selectorContext?.libraryPlacement || 'top').trim().toLowerCase() === 'bottom' ? 'bottom' : 'top';
   const card = {
     ...(spell?.card && typeof spell.card === 'object' ? spell.card : {}),
     id: String(spell?.card?.id || `${targetSpellId}-card`),
     name: String(spell?.card?.name || spell?.name || 'Returned Spell'),
     type_line: String(spell?.card?.type_line || 'Instant'),
     owner: ownerId,
-    zone: 'hand',
+    zone: destZone,
   };
   const updatedPlayers = (state.players || []).map((player: any) => {
     if (String(player?.id || '').trim() !== ownerId) return player;
+    if (destZone === 'library') {
+      const existingLib = Array.isArray(player?.library) ? [...player.library] : [];
+      const nextLib = placement === 'bottom' ? [...existingLib, card] : [card, ...existingLib];
+      return { ...player, library: nextLib };
+    }
     const hand = Array.isArray(player?.hand) ? [...player.hand, card] : [card];
     return { ...player, hand };
   });
+  const existingZones = (state as any).zones && typeof (state as any).zones === 'object' ? { ...(state as any).zones } : undefined;
+  if (existingZones && existingZones[ownerId] && destZone === 'library') {
+    const zLib = Array.isArray(existingZones[ownerId].library) ? [...existingZones[ownerId].library] : [];
+    existingZones[ownerId] = {
+      ...existingZones[ownerId],
+      library: placement === 'bottom' ? [...zLib, card] : [card, ...zLib],
+    };
+  }
   const updatedStack = stack.filter((_, index) => index !== spellIndex);
   const spellName = String(card.name || 'spell');
   // The copy bridge runs after this step. Keep the stack object so a copy of
@@ -118,11 +133,12 @@ export function tryApplyMoveZoneStackSpellToHand(
       ...(state as any),
       stack: updatedStack,
       players: updatedPlayers,
+      ...(existingZones ? { zones: existingZones } : {}),
       oracleIrReturnedStackSpellSnapshots: returnedSnapshots,
     } as GameState,
-    log: [`Returned ${spellName} to its owner's hand`],
+    log: [destZone === 'library' ? `Put ${spellName} on ${placement} of its owner's library` : `Returned ${spellName} to its owner's hand`],
     movedCards: [card],
     fromZone: 'stack',
-    toZone: 'hand',
+    toZone: destZone,
   }, ctx);
 }

@@ -17,6 +17,7 @@ import {
 } from './oracleIRExecutorPlayerUtils';
 import { resolveDestroyedThisWayAmount } from './oracleIRExecutorDestroyedThisWayAmount';
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
+import { readCurrentPower, readCurrentToughness } from './oracleIRExecutorCurrentPowerToughness';
 import { readBoundCreaturePower } from './oracleIRExecutorZoneObjectLookup';
 import { findAntecedentStepIndex } from './oracleIRStepLedger';
 import { resolveThisWayAntecedentStepIndex } from './oracleIRThisWayBinding';
@@ -217,6 +218,27 @@ export function resolveAddCounterAmount(
           ? { kind: 'where' as const, raw: String(whereXMatch[1] || '').trim() }
           : undefined;
     if (whereX) {
+      const whereRawNorm = String(whereX.raw || '').replace(/[’']/g, "'").trim().toLowerCase();
+      const selfStatMatch = whereRawNorm.match(/^(?:its|this (?:creature|permanent)'s) (power|toughness)$/);
+      if (selfStatMatch) {
+        const refId = String(ctx.sourceId || ctx.targetCreatureId || ctx.targetPermanentId || '').trim();
+        const refPerm = refId
+          ? ((state.battlefield || []) as any[]).find((p) => String(p?.id || '').trim() === refId)
+          : undefined;
+        if (refPerm) {
+          const stat = selfStatMatch[1] === 'toughness' ? 'toughness' : 'power';
+          const currentVal = stat === 'toughness'
+            ? readCurrentToughness(state, refPerm, ctx)
+            : readCurrentPower(state, refPerm, ctx);
+          if (currentVal !== null && Number.isFinite(currentVal)) {
+            const plus = Math.max(0, Number(refPerm?.counters?.['+1/+1']) || 0);
+            const minus = Math.max(0, Number(refPerm?.counters?.['-1/-1']) || 0);
+            const base = Number(refPerm?.[stat] ?? refPerm?.card?.[stat]);
+            const withCounters = Number.isFinite(base) ? base + plus - minus : currentVal;
+            return Math.max(0, Math.floor(Math.max(currentVal, withCounters)));
+          }
+        }
+      }
       const resolvedQuantity = resolveOracleQuantity(state, controllerId, step.amount, ctx, {
         runtime,
         whereX,

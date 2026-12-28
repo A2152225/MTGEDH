@@ -26,6 +26,7 @@ import {
 } from '../oracleIrServerPromptResumeUtils.js';
 import { queueMoveZoneChoicePromptsFromOracleIRResult } from './oracleIrServerCopyPermanentMoveZonePrompts.js';
 import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
+import { isOracleIrStepClaimedByQueuedPrompt } from '../oracleIrServerPromptClaimedSteps.js';
 import { queueExilePermissionCastPrompt } from './oracleIrServerExilePermissionCastPrompts.js';
 import { tryQueueOptionalAnyNumberPhaseOutPrompt } from './oracleIrServerSweepChoicePrompts.js';
 import {
@@ -153,6 +154,12 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
 
     const step = findSkippedOracleStep(result, gap);
     if (!step) continue;
+
+    // Claimed-step guard: a specialized bridge already queued a prompt for this IR step
+    // (e.g. looked-card move_zone selection); do not add a second optional may prompt.
+    if (isOracleIrStepClaimedByQueuedPrompt(gameId, step, { sourceId, sourceName })) {
+      continue;
+    }
 
     if (isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(step)) {
       continue;

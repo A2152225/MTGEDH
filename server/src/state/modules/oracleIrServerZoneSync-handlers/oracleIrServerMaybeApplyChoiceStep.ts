@@ -466,6 +466,10 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
         ? { targetedPlayerActionGuess: selectionIds[0].toLowerCase() }
         : {}),
     };
+  } else if (firstStep?.kind === 'put_sticker') {
+    if (selectionIds.length === 0) return null;
+    chosenObjectIds = selectionIds;
+    selectorContext = { chosenObjectIds: selectionIds, targetPermanentId: selectionIds[0] };
   } else if (selectionIds.length > 0 || ((firstStep as { optional?: boolean })?.optional === true && String(firstStep?.kind || '') === 'move_zone')) {
     chosenObjectIds = selectionIds;
   } else {

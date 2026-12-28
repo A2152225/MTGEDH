@@ -500,7 +500,7 @@ export function tryParseSimpleActionEarlyClauses(args: SimpleActionClauseParseAr
       });
     }
 
-    const changeTarget = clause.match(/^(?:you\s+may\s+)?change\s+the\s+targets?\s+of\s+(.+?)(?:\s+to\s+(.+))?$/i);
+    const changeTarget = clause.match(/^(?:you\s+may\s+)?change\s+(?:the|any)\s+targets?\s+of\s+(.+?)(?:\s+to\s+(.+))?$/i);
     if (changeTarget && /\b(?:spell|ability|abilities)\b/i.test(String(changeTarget[1] || ''))) {
       return withMeta({
         kind: 'change_target',

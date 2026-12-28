@@ -251,6 +251,57 @@ function applySacrificeStepUnprotected(
   const combatRole = tryApplyCombatRoleSacrificeStep(state, step, ctx);
   if (combatRole) return withCommittedSacrificeSubjects(ctx, state, combatRole);
 
+  const whatTextBound = String((step.what as any)?.text || '').trim().toLowerCase();
+  const theTypedMatch = whatTextBound.match(/^the (artifact|creature|enchantment|land|permanent|planeswalker)$/);
+  if (theTypedMatch) {
+    const wantedKind = String(theTypedMatch[1] || '');
+    const boundIds = [
+      ctx.targetPermanentId,
+      ctx.targetCreatureId,
+      ctx.selectorContext?.targetPermanentId,
+      ctx.selectorContext?.targetCreatureId,
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
+    ].map((id) => String(id || '').trim()).filter(Boolean);
+    const bfAll = [...((state.battlefield || []) as any[])];
+    const targetPerm = boundIds
+      .map((id) => bfAll.find((p) => String(p?.id || '').trim() === id))
+      .find((p) => {
+        if (!p) return false;
+        if (wantedKind === 'permanent') return true;
+        return new RegExp('\\b' + wantedKind + '\\b', 'i').test(String(p?.card?.type_line || p?.type_line || ''));
+      });
+    if (targetPerm) {
+      const targetId = String(targetPerm.id || '').trim();
+      const ownerId = String(targetPerm.owner || targetPerm.controller || ctx.controllerId || '').trim();
+      const nextBf = bfAll.filter((p) => String(p?.id || '').trim() !== targetId);
+      const gyCard = {
+        ...(targetPerm?.card && typeof targetPerm.card === 'object' ? targetPerm.card : {}),
+        id: String(targetPerm?.card?.id || targetId),
+        name: String(targetPerm?.card?.name || targetPerm?.name || 'Permanent'),
+        owner: ownerId,
+        zone: 'graveyard',
+      };
+      const nextPlayers = (state.players || []).map((pl: any) => {
+        if (String(pl?.id || '').trim() !== ownerId) return pl;
+        return { ...pl, graveyard: [...(Array.isArray(pl?.graveyard) ? pl.graveyard : []), gyCard] };
+      });
+      const existingZones = (state as any).zones && typeof (state as any).zones === 'object' ? { ...(state as any).zones } : undefined;
+      if (existingZones && existingZones[ownerId]) {
+        existingZones[ownerId] = {
+          ...existingZones[ownerId],
+          graveyard: [...(Array.isArray(existingZones[ownerId].graveyard) ? existingZones[ownerId].graveyard : []), gyCard],
+        };
+      }
+      return withCommittedSacrificeSubjects(ctx, state, {
+        applied: true,
+        state: { ...(state as any), battlefield: nextBf, players: nextPlayers, ...(existingZones ? { zones: existingZones } : {}) } as GameState,
+        log: [ownerId + ' sacrifices ' + gyCard.name],
+        count: 1,
+        lastSacrificedPermanents: [targetPerm],
+      });
+    }
+  }
+
   const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
   const enchantedSacrificeMatch = String(step.raw || '').match(
     /^enchanted permanent's controller sacrifices it$/i

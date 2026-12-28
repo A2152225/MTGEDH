@@ -74,8 +74,29 @@ export function queueExilePermissionCastPrompt(
   const queueKey = 'grant_exile_permission:' + String(step.raw || '');
   if (queuedKeys.has(queueKey)) return true;
 
-  const cards = findExiledCards(state, exiledCandidateIds(result, params.irCtx))
-    .filter(({ card }) => !/\bland\b/i.test(String(card?.type_line || card?.card?.type_line || '')));
+  let rawCards = findExiledCards(state, exiledCandidateIds(result, params.irCtx));
+  if (rawCards.length === 0) {
+    const srcId = String(params.sourceId || params.irCtx?.sourceId || '').trim();
+    const srcName = String(params.sourceName || params.irCtx?.sourceName || '').trim().toLowerCase();
+    const ownerExile = Array.isArray(state?.zones?.[String(params.controller)]?.exile)
+      ? state.zones[String(params.controller)].exile
+      : [];
+    const matched = ownerExile.filter((entry: any) => {
+      const byId = String(entry?.exiledBy || entry?.exiledBySourceId || '').trim();
+      const byName = String(entry?.exiledBySourceName || '').trim().toLowerCase();
+      return (Boolean(srcId) && byId === srcId) || (Boolean(srcName) && byName === srcName);
+    });
+    rawCards = matched.map((card: any) => ({ card, ownerId: String(params.controller) }));
+  }
+  const mvCapMatch = String(step.raw || '').match(/mana value is (\d+) or less/i);
+  const mvCap = mvCapMatch ? Number.parseInt(mvCapMatch[1], 10) : null;
+  const cards = rawCards
+    .filter(({ card }) => !/\bland\b/i.test(String(card?.type_line || card?.card?.type_line || '')))
+    .filter(({ card }) => {
+      if (mvCap === null || !Number.isFinite(mvCap)) return true;
+      const mv = Number(card?.cmc ?? card?.mana_value ?? card?.manaValue ?? NaN);
+      return !Number.isFinite(mv) || mv <= mvCap;
+    });
   if (cards.length === 0) return false;
   queuedKeys.add(queueKey);
 

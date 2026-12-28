@@ -8,6 +8,7 @@ import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { resolveReferencedObject } from './oracleIRExecutorReferenceUtils';
+import { tryApplyGraveyardKeywordCounterAddStep } from './oracleIRExecutorKeywordCounterGraveyard';
 
 type AddCounterStep = Extract<OracleEffectStep, { kind: 'add_counter' }>;
 
@@ -42,6 +43,8 @@ export function tryApplyWaveAddCounterTarget(args: {
   readonly runtime?: { readonly lastMovedCards?: readonly any[]; readonly lastTappedPermanentIds?: readonly string[]; readonly lastCreatedTokenIds?: readonly string[] };
 }): { readonly applied: true; readonly state: GameState; readonly log: readonly string[]; readonly lastMovedBattlefieldPermanentIds?: readonly string[] } | null {
   const { state, step, ctx, counterName, amountValue, runtime } = args;
+  const gyKw = tryApplyGraveyardKeywordCounterAddStep(state, step, ctx);
+  if (gyKw) return gyKw;
   const controllerId = idOf(ctx.controllerId);
   const sourceId = idOf(ctx.sourceId);
   const bf = (state.battlefield || []) as BattlefieldPermanent[];
