@@ -94,14 +94,20 @@ export function tryApplyPerPlayerGraveyardMoveZoneGuard(
     const player = (nextState.players || []).find((p: any) => String(p?.id || '') === String(controllerId)) as any;
     const gy = readPlayerZoneCards(nextState, controllerId, player, 'graveyard');
     const hand = readPlayerZoneCards(nextState, controllerId, player, 'hand');
-    const targeted = chosen.size > 0
-      ? gy.filter((c) => chosen.has(cardIdOf(c))).slice(0, 4)
-      : gy.slice(0, 4);
+    const explicitTargetedIds = Array.isArray((ctx.selectorContext as any)?.targetedGraveyardCardIds)
+      ? ((ctx.selectorContext as any).targetedGraveyardCardIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const targeted = explicitTargetedIds.length > 0
+      ? gy.filter((c) => explicitTargetedIds.includes(cardIdOf(c)))
+      : (chosen.size > 0 ? gy.filter((c) => chosen.has(cardIdOf(c))).slice(0, 4) : gy.slice(0, 4));
     if (targeted.length === 0) {
       return buildAppliedResult({ state: nextState, log: ['No graveyard cards to return to hand'] });
     }
-    // Opponent chooses up to 2 to leave in graveyard; rest go to hand.
-    const toReturn = targeted.slice(Math.min(2, targeted.length));
+    // When the opponent interactively chose cards to leave in graveyard, return the rest;
+    // otherwise fall back to leaving the first 2 in graveyard.
+    const toReturn = explicitTargetedIds.length > 0
+      ? targeted.filter((c) => !chosen.has(cardIdOf(c)))
+      : targeted.slice(Math.min(2, targeted.length));
     const returnIds = new Set(toReturn.map(cardIdOf));
     const nextGy = gy.filter((c) => !returnIds.has(cardIdOf(c)));
     const nextHand = [...hand, ...toReturn.map((c) => ({ ...c, zone: 'hand' }))];

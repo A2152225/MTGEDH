@@ -102,11 +102,11 @@ function scoreModeOption(game: any, playerId: PlayerID, step: any, mode: any): n
   const text = `${String(mode?.label || '')} ${String(mode?.description || '')}`.toLowerCase();
   let score = 0;
 
-  if (/(destroy|exile|counter|return .*hand|bounce)/i.test(text)) score += 14;
+  if (/(destroy|exile|\bcounter\b|return .*hand|bounce)/i.test(text)) score += 14;
   if (/(draw|search your library|tutor)/i.test(text)) score += 12;
   if (/(create .*token|treasure|clue|food)/i.test(text)) score += 8;
   if (/(untap|add mana)/i.test(text)) score += 7;
-  if (/(damage each opponent|each opponent loses|deal .*damage to each opponent)/i.test(text)) score += 10;
+  if (/(damage each opponent|each opponent loses\s+(?:\d+|x|half|all|that much|equal)?\s*life|deal .*damage to each opponent)/i.test(text)) score += 10;
   if (/(gain life|lifelink)/i.test(text)) score += getAIPlayerLife(game, playerId) <= 12 ? 8 : 2;
   if (/(trample|flying|double strike|vigilance)/i.test(text)) score += 6;
   if (/(discard|sacrifice|lose life)/i.test(text)) score -= 6;

@@ -251,36 +251,67 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
       if (queued.has(key)) continue;
       queued.add(key);
       const actor = resolvePlayers(state, (step as any).who || { kind: 'target_opponent' }, irCtx)[0]
-        || String(irCtx.targetOpponentId || '').trim();
+        || String(irCtx.targetOpponentId || '').trim()
+        || resolvePlayers(state, { kind: 'each_opponent' }, irCtx)[0]
+        || '';
       if (!actor) continue;
       const pool = [
         ...((result.lastMovedCards || []) as any[]),
         ...(((result as any).lastRevealedCards || params.irCtx?.lastRevealedCards || []) as any[]),
       ];
+      let fromControllerGraveyard = false;
+      if (pool.length === 0) {
+        const boundIds = Array.from(new Set([
+          ...(Array.isArray((irCtx.selectorContext as any)?.chosenObjectIds) ? (irCtx.selectorContext as any).chosenObjectIds : []),
+          ...(Array.isArray((irCtx as any)?.targetIds) ? (irCtx as any).targetIds : []),
+        ].map((id: unknown) => String(id || '').trim()).filter(Boolean)));
+        if (boundIds.length > 0) {
+          const gy = zoneCards(state, String(params.controller), 'graveyard');
+          const matched = gy.filter((card: any) => boundIds.includes(String(card?.id || '')));
+          if (matched.length > 0) {
+            pool.push(...matched);
+            fromControllerGraveyard = true;
+          }
+        }
+      }
       const unique = Array.from(new Map(pool.map((card) => [String(card?.id || ''), card])).values()).filter((card) => card?.id);
-      const countMatch = String(step.raw || '').match(/\b(one|two|three|\d+)\b/i);
+      const countMatch = String(step.raw || '').match(/\b(one|two|three|four|\d+)\b/i);
       const countWord = String(countMatch?.[1] || 'one').toLowerCase();
-      const countMap: Record<string, number> = { one: 1, two: 2, three: 3 };
-      const count = countMap[countWord] || Number.parseInt(countWord, 10) || 1;
+      const countMap: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
+      const requestedCount = countMap[countWord] || Number.parseInt(countWord, 10) || 1;
+      const count = unique.length > 0 ? Math.min(requestedCount, unique.length) : requestedCount;
+      const offered = itemsFrom(unique);
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.GRAVEYARD_SELECTION,
         playerId: actor,
         description: `${sourceName}: ${String(step.raw || '').trim()}`,
-        // Shared GRAVEYARD_SELECTION picker reused for last moved/revealed cards.
-        title: `${sourceName} — Select from revealed cards`,
-        zoneLabel: 'revealed cards',
-        emptyMessage: 'No valid cards available.',
+        title: fromControllerGraveyard
+          ? `${sourceName} — Select from graveyard`
+          : `${sourceName} — Select from revealed cards`,
+        zoneLabel: fromControllerGraveyard ? 'graveyard' : 'revealed cards',
+        emptyMessage: fromControllerGraveyard ? 'No valid cards in graveyard.' : 'No valid cards available.',
         mandatory: (step as any).optional !== true,
         sourceId,
         sourceName,
-        graveyardCards: itemsFrom(unique),
+        graveyardCards: offered,
+        validTargets: offered,
         minSelections: count,
         maxSelections: count,
+        minTargets: count,
+        maxTargets: count,
         destination: 'hand',
         oracleIrChoiceStepJson: JSON.stringify([step]),
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
+        ...(fromControllerGraveyard
+          ? {
+              oracleIrResumeSelectorContext: {
+                opponentSubsetChoiceAnswered: true,
+                targetedGraveyardCardIds: unique.map((card: any) => String(card.id)),
+              },
+            }
+          : {}),
       } as any, result, params) as any);
     }
   }

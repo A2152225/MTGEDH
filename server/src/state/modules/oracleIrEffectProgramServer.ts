@@ -300,6 +300,7 @@ export function requiresCoreEffectProgramOrchestration(
     || step.kind === 'connive'
   )) return false;
   if (isSweepOrInteractivePlayerChoiceBridgeable(steps)) return false;
+  if (hasOpponentSubsetPlayerChoiceStep(steps)) return false;
 
   const hasUnresolvedChooseMode = hasUnresolvedChooseModeStep(steps)
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);
@@ -328,6 +329,22 @@ export function requiresCoreEffectProgramOrchestration(
 
   // P2a: player_choice → command compounds that need EP bindings (not library bridges).
   return hasNonLibraryPlayerChoiceCompound(steps);
+}
+
+function hasOpponentSubsetPlayerChoiceStep(steps: readonly OracleEffectStep[]): boolean {
+  for (const step of steps) {
+    if (!step) continue;
+    if (step.kind === 'player_choice' && /\ban opponent chooses (?:one|two|three|four|\d+) of them\b/i.test(String(step.raw || ''))) {
+      return true;
+    }
+    if (step.kind === 'conditional') {
+      const c = step as { steps?: readonly OracleEffectStep[]; elseSteps?: readonly OracleEffectStep[] };
+      if (hasOpponentSubsetPlayerChoiceStep(c.steps || []) || hasOpponentSubsetPlayerChoiceStep(c.elseSteps || [])) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function hasUnresolvedChooseModeStep(steps: readonly OracleEffectStep[]): boolean {

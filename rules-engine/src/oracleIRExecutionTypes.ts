@@ -114,6 +114,8 @@ export interface OracleIRSelectorContext {
   readonly anyPlayerMayDeclinedPlayerIds?: readonly PlayerID[];
   /** Chosen permanent id when any-player-may payment is sacrifice. */
   readonly anyPlayerMaySacrificePermanentId?: string;
+  readonly opponentSubsetChoiceAnswered?: boolean;
+  readonly targetedGraveyardCardIds?: readonly string[];
   /** Counters removed by the most recent remove_counter step in this execution. */
   readonly countersRemovedThisWay?: number;
   /** Whether an optional spell additional cost was paid when casting. */

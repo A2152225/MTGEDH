@@ -47,6 +47,7 @@ import {
 } from './joinForcesResolutionQueue.js';
 import { normalizeTriggerEffectDescriptionForExecution } from './trigger-runtime-wiring.js';
 import { resolveTriggerTargetBinding } from './oracleIrTriggerTargetBinding.js';
+import { isPerPlayerOptionalOracleStep } from '../../../../rules-engine/src/oracleIRPerPlayerOptional.js';
 import { selfCastTriggerInputs } from './oracleIrStackAnnouncement.js';
 import { sourceIdsReferToSamePermanent } from '../../../../rules-engine/src/oracleIRExecutorSourceLastKnown.js';
 import { tryQueueDedicatedExploitOrExtortChoiceBeforeEffectProgram } from './dedicatedKeywordChoiceBeforeEffectProgram.js';
@@ -494,7 +495,13 @@ export function tryResolveTriggerViaOracleIR(
     }
   }
 
-  const irCtx = buildTriggerIrContext(params, binding, state);
+  const hasPerPlayerOptionalStep = steps.some((step) => isPerPlayerOptionalOracleStep(step));
+  const hasExplicitChosenIds = Array.isArray((params.triggerItem as any)?.chosenObjectIds)
+    && (params.triggerItem as any).chosenObjectIds.length > 0;
+  const effectiveBinding = hasPerPlayerOptionalStep && !hasExplicitChosenIds
+    ? { ...binding, chosenObjectIds: undefined }
+    : binding;
+  const irCtx = buildTriggerIrContext(params, effectiveBinding, state);
   const executionOptions = buildTriggerExecutionOptionsFromSteps(steps, params.triggerItem);
   const normalizedSelectedModeIds = executionOptions.selectedModeIds;
 

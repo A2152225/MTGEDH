@@ -4,6 +4,7 @@ import {
   parseTriggerEffectSteps,
 } from './trigger-runtime-wiring.js';
 import { extractOracleCardLookupKeys } from './oracleIrCompiledOverlayLookup.js';import { normalizeOracleIrSelectedModeIds } from './oracleIrModeSelection.js';
+import { isPerPlayerOptionalOracleStep } from '../../../../rules-engine/src/oracleIRPerPlayerOptional.js';
 
 export function resolveTriggerSelectedModeIds(triggerItem?: any): readonly string[] | undefined {
   const raw = Array.isArray(triggerItem?.selectedModeIds)
@@ -54,7 +55,11 @@ export function buildTriggerExecutionOptionsFromSteps(
   selectedModeIds?: readonly string[];
 } {
   const rawModeIds = resolveTriggerSelectedModeIds(triggerItem);
-  const hasPreselectedObjects = resolveTriggerPreselectedObjectIds(triggerItem).length > 0;
+  const hasPerPlayerOptionalStep = steps.some((step) => isPerPlayerOptionalOracleStep(step));
+  const hasExplicitChosenObjects = Array.isArray(triggerItem?.chosenObjectIds) && triggerItem.chosenObjectIds.length > 0;
+  const hasPreselectedObjects = hasPerPlayerOptionalStep
+    ? hasExplicitChosenObjects
+    : resolveTriggerPreselectedObjectIds(triggerItem).length > 0;
   const optionalTriggerAccepted = (triggerItem as any)?.optionalTriggeredAbilityDecisionApplied === true;
   return {
     // Defer optional "you may …" steps to resolution prompts unless the trigger

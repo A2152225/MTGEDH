@@ -524,6 +524,12 @@ export function tryApplyExtendedDeterministicPlayerChoiceStep(
 
   // N. Deliver Unto Evil and similar: 'Otherwise, an opponent chooses <N> of them'
   if (/^(?:otherwise,\s+)?an opponent chooses (one|two|three|four|\d+) of them$/.test(norm)) {
+    if (
+      ctx.interactivePlayerChoices === true
+      && (ctx.selectorContext as any)?.opponentSubsetChoiceAnswered !== true
+    ) {
+      return null;
+    }
     return {
       applied: true,
       state,

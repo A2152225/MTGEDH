@@ -708,7 +708,16 @@ export function maybeResumeOracleIRStepsAfterResolution(
       ...(antecedentIds.length > 0
         ? { chosenObjectIds: antecedentIds }
         : resumeContext.chosenObjectIds ? { chosenObjectIds: resumeContext.chosenObjectIds } : {}),
-      ...(resumeContext.selectorContext ? { selectorContext: resumeContext.selectorContext } : {}),
+      ...((resumeContext.selectorContext || (step?.oracleIrResumeSelectorContext && typeof step.oracleIrResumeSelectorContext === 'object'))
+        ? {
+            selectorContext: {
+              ...(step?.oracleIrResumeSelectorContext && typeof step.oracleIrResumeSelectorContext === 'object'
+                ? (step.oracleIrResumeSelectorContext as Record<string, unknown>)
+                : {}),
+              ...(resumeContext.selectorContext || {}),
+            },
+          }
+        : {}),
       ...(resumeContext.voteChoiceCounts ? { voteChoiceCounts: resumeContext.voteChoiceCounts } : {}),
       ...(typeof resumeContext.winningVoteChoice !== 'undefined'
         ? { winningVoteChoice: resumeContext.winningVoteChoice }

@@ -46,7 +46,7 @@ import {
 } from './oracleIRExecutorPlayerStepHandlers';
 import { applyConniveStep } from './oracleIRExecutorConniveConvokedCreatures';
 import { resolveAntecedentContextualCards } from './oracleIRLedgerCardAccess';
-import { pickBoundGraveyardCardTargetIds } from './oracleIRExecutorChooseTargetGraveyardCard';
+import { collectChooseTargetBoundIds, tryResolveChooseTargetNonCreatureStep } from './oracleIRExecutorChooseTargetHelpers';
 import { parseChosenTypeOrKeywordChoice } from './oracleIRExecutorChosenCardTypeText';
 import type {
   MainLoopApplyHandledFn,
@@ -449,7 +449,12 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
               && currentCtx.interactivePlayerChoices !== true
               ? controlledCreatureIds.slice(0, requiredCount)
               : usableChosenIds;
+          const isUnansweredOpponentSubsetChoice =
+            currentCtx.interactivePlayerChoices === true &&
+            (currentCtx.selectorContext as any)?.opponentSubsetChoiceAnswered !== true &&
+            /\ban opponent chooses (?:one|two|three|four|\d+) of them\b/i.test(String(step.raw || ''));
           if (
+            !isUnansweredOpponentSubsetChoice &&
             validAmongThemChoice &&
             autoChosenIds.length > 0 &&
             (requiredCount === null || autoChosenIds.length >= requiredCount)
@@ -485,91 +490,17 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         break;
       }
       case 'choose_target_creature': {
-        const boundIds: string[] = [];
-        const seen = new Set<string>();
-        const collect = (value: unknown) => {
-          const id = typeof value === 'string' || typeof value === 'number'
-            ? String(value).trim()
-            : String((value as any)?.id || (value as any)?.permanentId || (value as any)?.cardId || '').trim();
-          if (!id || seen.has(id)) return;
-          seen.add(id);
-          boundIds.push(id);
-        };
-        for (const id of getChosenObjectIds(currentCtx)) collect(id);
-        for (const value of (Array.isArray((currentCtx as any).targetIds) ? (currentCtx as any).targetIds : [])) collect(value);
-        for (const value of (Array.isArray((currentCtx as any).targets) ? (currentCtx as any).targets : [])) collect(value);
-        const choiceText = String((step.target as any)?.text || step.raw || '');
-        const anyTargetChoice = /^(?:choose\s+)?any target\.?$/i.test(choiceText.trim());
-        if (anyTargetChoice && boundIds.length > 0) {
-          const playerIds = new Set(((nextState.players || []) as any[]).map((player) => String(player?.id || '').trim()));
-          const permanentIds = new Set(((nextState.battlefield || []) as any[]).map((perm) => String(perm?.id || '').trim()));
-          const legal = boundIds.filter((id) => playerIds.has(id) || permanentIds.has(id));
-          const chosen = legal.length > 0 ? legal : boundIds;
-          const first = chosen[0];
-          currentCtx = {
-            ...currentCtx,
-            ...(playerIds.has(first) ? { targetPlayerId: first } : { targetPermanentId: first }),
-            selectorContext: {
-              ...(currentCtx.selectorContext || {}),
-              chosenObjectIds: chosen,
-              ...(playerIds.has(first) ? { targetPlayerId: first } : { targetPermanentId: first }),
-            },
-          };
+        const boundIds = collectChooseTargetBoundIds(currentCtx);
+        const nonCreatureOutcome = tryResolveChooseTargetNonCreatureStep(nextState, step, currentCtx, boundIds);
+        if (nonCreatureOutcome?.kind === 'applied') {
+          currentCtx = nonCreatureOutcome.ctx;
           setLastStepOutcome(step, 'applied');
-          log.push(`Chose any target ${chosen.join(', ')}`);
+          log.push(nonCreatureOutcome.log);
           appliedSteps.push(step);
           break;
         }
-        const choosesStackObject = /\btarget\s+(?:[a-z-]+\s+)*(?:spell or ability|spells?|abilit(?:y|ies))\b/i.test(choiceText);
-        if (choosesStackObject) {
-          const stackIds = new Set(
-            getStackItems((nextState as any)?.stack)
-              .map((item: any) => String(item?.id || '').trim())
-              .filter(Boolean),
-          );
-          const sourceId = String(currentCtx.sourceId || '').trim();
-          if (sourceId) stackIds.delete(sourceId);
-          const boundSpellId = String(
-            currentCtx.targetSpellId || currentCtx.selectorContext?.targetSpellId || '',
-          ).trim();
-          const chosenSpellId = (boundSpellId && stackIds.has(boundSpellId) ? boundSpellId : '')
-            || boundIds.find((id) => stackIds.has(id))
-            || (stackIds.size === 1 ? [...stackIds][0] : '');
-          if (!chosenSpellId) {
-            recordSkippedStep(
-              step,
-              `Skipped choose target spell (requires player choice): ${step.raw}`,
-              'player_choice_required',
-              { classification: 'player_choice' },
-            );
-            break;
-          }
-          currentCtx = {
-            ...currentCtx,
-            targetSpellId: chosenSpellId,
-            selectorContext: {
-              ...(currentCtx.selectorContext || {}),
-              targetSpellId: chosenSpellId,
-              chosenObjectIds: [chosenSpellId],
-            },
-          };
-          setLastStepOutcome(step, 'applied');
-          log.push(`Chose target spell ${chosenSpellId}`);
-          appliedSteps.push(step);
-          break;
-        }
-        // "choose target creature card in your graveyard" (Bortuk Bonerattle): bind the chosen graveyard card.
-        const graveyardCardIds = pickBoundGraveyardCardTargetIds(
-          nextState, String((step.target as any)?.text || step.raw || ''), String(currentCtx.controllerId || '').trim(), boundIds,
-        );
-        if (graveyardCardIds && graveyardCardIds.length > 0) {
-          currentCtx = {
-            ...currentCtx,
-            selectorContext: { ...(currentCtx.selectorContext || {}), chosenObjectIds: graveyardCardIds },
-          };
-          setLastStepOutcome(step, 'applied');
-          log.push(`Chose target card ${graveyardCardIds.join(', ')}`);
-          appliedSteps.push(step);
+        if (nonCreatureOutcome?.kind === 'skip_player_choice') {
+          recordSkippedStep(step, nonCreatureOutcome.message, 'player_choice_required', { classification: 'player_choice' });
           break;
         }
         // Only pre-bound ids that are legal for this choice count: creatures on the battlefield that match

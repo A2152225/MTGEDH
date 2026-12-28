@@ -476,7 +476,15 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     return null;
   }
 
+  const stepResumeSelectorContext =
+    step?.oracleIrResumeSelectorContext && typeof step.oracleIrResumeSelectorContext === 'object'
+      ? (step.oracleIrResumeSelectorContext as Record<string, unknown>)
+      : undefined;
+  if (stepResumeSelectorContext && Array.isArray(chosenObjectIds)) {
+    step.oracleIrResumeSelectorContext = { ...stepResumeSelectorContext, chosenObjectIds };
+  }
   const mergedSelectorContext = {
+    ...(stepResumeSelectorContext || {}),
     ...(selectorContext || {}),
     ...(targetPermanentId ? { targetPermanentId } : {}),
   };

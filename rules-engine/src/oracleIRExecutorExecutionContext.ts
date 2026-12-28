@@ -312,6 +312,10 @@ export function buildOracleIRExecutionContext(
     ...(baseSel?.anyPlayerMaySacrificePermanentId
       ? { anyPlayerMaySacrificePermanentId: baseSel.anyPlayerMaySacrificePermanentId }
       : {}),
+    ...(baseSel?.opponentSubsetChoiceAnswered === true ? { opponentSubsetChoiceAnswered: true } : {}),
+    ...(Array.isArray(baseSel?.targetedGraveyardCardIds) && baseSel.targetedGraveyardCardIds.length > 0
+      ? { targetedGraveyardCardIds: [...baseSel.targetedGraveyardCardIds] }
+      : {}),
   };
 
   const mergedTargetSpellId =

@@ -89,7 +89,7 @@ export function parseGraveyardExileSelfAbility(card: any): GraveyardExileSelfAbi
 type EmitError = (payload: { code: string; message: string }) => void;
 
 type GraveyardAbilityTargetSpec = {
-  kind: 'permanent' | 'player' | 'graveyard_card';
+  kind: 'permanent' | 'player' | 'graveyard_card' | 'stack_spell';
   typeEntry: string;
   controller: 'any' | 'you' | 'opponent';
   minTargets: number;
@@ -99,8 +99,34 @@ type GraveyardAbilityTargetSpec = {
 const TARGET_RE = /\b(up to one )?target ((?:(?:non-?[a-z]+|white|blue|black|red|green|colorless|multicolored|other)\s+)*)(creature|permanent|artifact|enchantment|land|planeswalker|player|opponent)\b( you control| an opponent controls| you don't control)?/i;
 
 const GRAVEYARD_CARD_TARGET_RE = /\b(up to one )?(?:another |other )?target ((?:[a-z-]+\s+)*?)cards? from (your|a|an opponent's) graveyard\b/i;
+const STACK_SPELL_TARGET_RE = /\b(up to one )?target ((?:(?:instant or sorcery|non-?[a-z]+|instant|sorcery|creature|artifact|enchantment|planeswalker|legendary|multicolored|colored|monocolored|white|blue|black|red|green)\s+)*)spell\b( you control| an opponent controls| you don't control)?/i;
+
+function stackSpellMatchesTypeEntry(item: any, typeEntry: string): boolean {
+  const wanted = String(typeEntry || '').trim().toLowerCase();
+  if (!wanted) return true;
+  const typeLine = String(item?.card?.type_line || item?.type_line || '').toLowerCase();
+  if (!typeLine) return false;
+  if (wanted === 'instant or sorcery') return typeLine.includes('instant') || typeLine.includes('sorcery');
+  if (wanted.startsWith('noncreature')) return !typeLine.includes('creature');
+  return typeLine.includes(wanted);
+}
 
 function parseGraveyardAbilityTarget(effectText: string): GraveyardAbilityTargetSpec | null {
+  const sp = String(effectText || '').match(STACK_SPELL_TARGET_RE);
+  if (sp) {
+    const qualifier = String(sp[3] || '').trim().toLowerCase();
+    return {
+      kind: 'stack_spell',
+      typeEntry: String(sp[2] || '').trim().toLowerCase(),
+      controller: qualifier === 'you control'
+        ? 'you'
+        : qualifier === 'an opponent controls' || qualifier === "you don't control"
+          ? 'opponent'
+          : 'any',
+      minTargets: sp[1] ? 0 : 1,
+      description: sp[0].replace(/^up to one /i, '').trim(),
+    };
+  }
   const gy = String(effectText || '').match(GRAVEYARD_CARD_TARGET_RE);
   if (gy) {
     const scope = gy[3].toLowerCase();
@@ -151,6 +177,27 @@ function buildGraveyardAbilityValidTargets(game: any, pid: string, spec: Graveya
           typeLine: c.type_line,
         }));
     });
+  }
+  if (spec.kind === 'stack_spell') {
+    const stack: any[] = Array.isArray(state.stack) ? state.stack : [];
+    return stack
+      .filter((item: any) => {
+        if (!item?.id || item.type !== 'spell') return false;
+        if (spec.controller === 'you' && String(item.controller) !== String(pid)) return false;
+        if (spec.controller === 'opponent' && String(item.controller) === String(pid)) return false;
+        return stackSpellMatchesTypeEntry(item, spec.typeEntry);
+      })
+      .map((item: any) => ({
+        id: String(item.id),
+        label: item.card?.name || item.sourceName || 'Spell',
+        description: item.card?.type_line || 'Spell',
+        imageUrl: item.card?.image_uris?.small || item.card?.image_uris?.normal,
+        type: 'spell',
+        zone: 'stack',
+        controller: String(item.controller || ''),
+        isOpponent: String(item.controller || '') !== String(pid),
+        typeLine: item.card?.type_line,
+      }));
   }
   if (spec.kind === 'player') {
     const players: any[] = Array.isArray(state.players) ? state.players : [];

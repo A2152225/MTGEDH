@@ -18,6 +18,7 @@ export const ORACLE_IR_ACTIVATED_ONLY_STEP_KINDS = new Set<string>([
   // (triggers + activated share the same executor / prompt bridges).
   'copy_spell',
   'opponent_may_cast_from_hand_copy_or_draw',
+  'grant_cast_permission',
   'choose_mode',
   'player_choice',
   'fight',

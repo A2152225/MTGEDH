@@ -55,6 +55,7 @@ import { extractResidualSelfCosts, residualSelfCostError, residualSelfCostLeftov
 import { resolveResumeActivationMana } from './interaction-handlers/activationResumePhyrexianMana.js';
 import { activationCostPaysExiledCardManaCost, exiledCardManaCostString, stripPayExiledCardManaCostClause } from './interaction-handlers/activationUnsupportedCostFamilies.js';
 import { tryHandleOpponentMayCastFromHandCopyOrDraw } from './resolutionOpponentMayCastFromHandHandlers.js';
+import { tryHandleGrantCastFromHandWithoutPaying } from './resolutionGrantCastFromHandHandlers.js';
 import { tryHandleTargetedPlayerActionChoice } from './resolutionTargetedPlayerActionHandlers.js';
 
 export async function handleGraveyardSelectionResponse(
@@ -70,6 +71,9 @@ export async function handleGraveyardSelectionResponse(
 
   // Troi family: opponent may free-cast from hand → copy or draw (not a GY move).
   if (await tryHandleOpponentMayCastFromHandCopyOrDraw(io, game, gameId, step, response)) {
+    return;
+  }
+  if (await tryHandleGrantCastFromHandWithoutPaying(io, game, gameId, step, response)) {
     return;
   }
   if (await tryHandleTargetedPlayerActionChoice(io, game, gameId, step, response)) {

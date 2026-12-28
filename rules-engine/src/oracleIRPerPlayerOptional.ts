@@ -10,6 +10,8 @@ export function normalizePerPlayerOptionalText(text: string): string {
 
 const PER_PLAYER_OPTIONAL_EFFECT_PATTERNS: readonly RegExp[] = [
   /\beach player may\b/i,
+  /\beach other player may\b/i,
+  /\beach opponent may\b/i,
   /\bstarting with you, each player may\b/i,
   /\bin turn order, each player may\b/i,
   /\byou and (?:that player|target player) may each\b/i,
@@ -164,6 +166,14 @@ export function isOracleIrOptionalStepBridgedToDedicatedResolutionPrompt(
   if (
     String(step.kind || '') === 'grant_exile_permission' &&
     String((step as { duration?: string }).duration || '') === 'during_resolution'
+  ) {
+    return true;
+  }
+  // During-resolution free cast from hand (Omnispell Adept, Lady Octopus family).
+  if (
+    String(step.kind || '') === 'grant_cast_permission' &&
+    String((step as { duration?: string }).duration || '') === 'during_resolution' &&
+    /\bfrom your hand\b/i.test(String(step.raw || ''))
   ) {
     return true;
   }

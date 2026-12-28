@@ -34,6 +34,7 @@ import { queueTargetedPlayerActionPromptsFromOracleIRResult } from './oracleIrSe
 import { queueVentureRingLearnPromptsFromOracleIRResult } from './oracleIrServerVentureRingLearnPrompts.js';
 import { queueBasicLandTypeChoicePromptsFromOracleIRResult } from './oracleIrServerBasicLandTypeChoicePrompts.js';
 import { queuePutStickerChoicePromptsFromOracleIRResult } from './oracleIrServerPutStickerChoicePrompts.js';
+import { queueGrantCastPermissionFromHandPromptsFromOracleIRResult } from './oracleIrServerGrantCastPermissionFromHandPrompts.js';
 
 function resolveMaxManaValue(amount: OracleQuantity | undefined, irCtx?: OracleIRExecutionContext): number {
   if (!amount) return Number.NaN;
@@ -68,6 +69,7 @@ export function queueChoiceFamilyPromptsFromOracleIRResult(
   queueBasicLandTypeChoicePromptsFromOracleIRResult(ctx, result, params);
   queuePutStickerChoicePromptsFromOracleIRResult(ctx, _state, result, params);
   queueTargetedPlayerActionPromptsFromOracleIRResult(ctx, _state, result, params);
+  queueGrantCastPermissionFromHandPromptsFromOracleIRResult(ctx, _state, result, params);
   const queuedKinds = new Set<string>();
 
   for (const gap of result.automationGaps || []) {
