@@ -484,6 +484,8 @@ export function renderAppPlayOverlaysLate(p: Record<string, any>) {
         validTargets={graveyardSelectionModalData?.validTargets || []}
         minTargets={graveyardSelectionModalData?.minTargets ?? 0}
         maxTargets={graveyardSelectionModalData?.maxTargets ?? 0}
+        emptyMessage={graveyardSelectionModalData?.emptyMessage}
+        zoneLabel={graveyardSelectionModalData?.zoneLabel}
         onConfirm={(selectedIds) => {
           if (!safeView?.id || !graveyardSelectionModalData?.stepId) return;
           socket.emit('submitResolutionResponse', {

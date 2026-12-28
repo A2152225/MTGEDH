@@ -557,6 +557,8 @@ export function handleAppResolutionStepPromptEarly(
           validTargets,
           minTargets: Math.max(0, Number(step.minTargets ?? 0)),
           maxTargets: Math.max(0, Number(step.maxTargets ?? (step.minTargets ?? 0))),
+          emptyMessage: typeof step.emptyMessage === 'string' ? step.emptyMessage : undefined,
+          zoneLabel: typeof step.zoneLabel === 'string' ? step.zoneLabel : undefined,
         });
         setGraveyardSelectionModalOpen(true);
       }

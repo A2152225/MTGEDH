@@ -503,6 +503,8 @@ export function useAppPlayStateLate(p: Record<string, any>) {
     validTargets: GraveyardCard[];
     minTargets: number;
     maxTargets: number;
+    emptyMessage?: string;
+    zoneLabel?: string;
   } | null>(null);
   
 

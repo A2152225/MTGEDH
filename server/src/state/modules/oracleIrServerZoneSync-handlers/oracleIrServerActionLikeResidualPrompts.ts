@@ -124,6 +124,10 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
           type: ResolutionStepType.GRAVEYARD_SELECTION,
           playerId,
           description: `${sourceName}: ${String(step.raw || '').trim()}`,
+          // Shared GRAVEYARD_SELECTION picker reused for hand cards: label it as a hand selection.
+          title: `${sourceName} — Select from hand`,
+          zoneLabel: 'hand',
+          emptyMessage: 'No valid cards in hand.',
           mandatory: false,
           sourceId,
           sourceName,
@@ -262,6 +266,10 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
         type: ResolutionStepType.GRAVEYARD_SELECTION,
         playerId: actor,
         description: `${sourceName}: ${String(step.raw || '').trim()}`,
+        // Shared GRAVEYARD_SELECTION picker reused for last moved/revealed cards.
+        title: `${sourceName} — Select from revealed cards`,
+        zoneLabel: 'revealed cards',
+        emptyMessage: 'No valid cards available.',
         mandatory: (step as any).optional !== true,
         sourceId,
         sourceName,

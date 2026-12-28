@@ -146,4 +146,66 @@ describe('Oracle IR prompt claimed-step guard', () => {
     );
     expect(steps.map((step: any) => step.playerId).sort(), describeQueue(steps)).toEqual(['p1', 'p2', 'p3']);
   });
+
+  // AM-70: GRAVEYARD_SELECTION pickers reused for non-graveyard zones carry accurate zone metadata.
+  it('Satyr Wayfinder looked-card selection is labelled as looked-at cards, not graveyard', () => {
+    const gameId = 'am70_satyr_zone_label';
+    const game = setup(gameId, { p1: [], p2: [], p3: [] }, { p1: topLibrary('p1') });
+    const steps = runTrigger(
+      game,
+      gameId,
+      'Satyr Wayfinder',
+      'reveal the top four cards of your library. You may put a land card from among them into your hand. Put the rest into your graveyard.',
+    );
+    const picks = steps.filter((step: any) => step.type === 'graveyard_selection');
+    expect(picks.length, describeQueue(steps)).toBe(1);
+    const pick: any = picks[0];
+    expect(pick.title, describeQueue(steps)).toBe('Satyr Wayfinder \u2014 Select from looked-at cards');
+    expect(pick.title).not.toMatch(/graveyard/i);
+    expect(pick.zoneLabel).toBe('looked-at cards');
+    expect(pick.emptyMessage).toBe('No valid cards among the looked-at cards.');
+    expect(pick.searchZone).toBe('graveyard');
+  });
+
+  it('Emeria, the Sky Ruin real graveyard selection keeps its graveyard labels', () => {
+    const gameId = 'am70_emeria_zone_label';
+    const game = setup(gameId, { p1: [], p2: [], p3: [] });
+    const gy = [card('emeria_gy1', 'Llanowar Elves', 'Creature \u2014 Elf Druid', 'graveyard')];
+    const p1 = game.state.players.find((entry: any) => entry.id === 'p1');
+    p1.graveyard = gy.map((entry) => ({ ...entry }));
+    game.state.zones.p1.graveyard = gy.map((entry) => ({ ...entry }));
+    game.state.zones.p1.graveyardCount = gy.length;
+    const steps = runTrigger(
+      game,
+      gameId,
+      'Emeria, the Sky Ruin',
+      'you may return target creature card from your graveyard to the battlefield.',
+    );
+    const picks = steps.filter((step: any) => step.type === 'graveyard_selection');
+    expect(picks.length, describeQueue(steps)).toBe(1);
+    const pick: any = picks[0];
+    expect(pick.title, describeQueue(steps)).toBe('Emeria, the Sky Ruin \u2014 Select from graveyard');
+    expect(pick.zoneLabel).toBe('graveyard');
+    expect(pick.emptyMessage).toBe('No valid cards in graveyard.');
+    expect(pick.searchZone).toBe('graveyard');
+  });
+
+  it('Show and Tell hand-put prompts are labelled as hand selections', () => {
+    const gameId = 'am70_show_and_tell_zone_label';
+    const game = setup(gameId, { p1: mixedHand('p1'), p2: mixedHand('p2'), p3: mixedHand('p3') });
+    const steps = runTrigger(
+      game,
+      gameId,
+      'Show and Tell',
+      'Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield.',
+    );
+    const picks = steps.filter((step: any) => step.type === 'graveyard_selection');
+    expect(picks.map((step: any) => step.playerId).sort(), describeQueue(steps)).toEqual(['p1', 'p2', 'p3']);
+    for (const pick of picks as any[]) {
+      expect(pick.title, describeQueue(steps)).toBe('Show and Tell \u2014 Select from hand');
+      expect(pick.zoneLabel).toBe('hand');
+      expect(pick.emptyMessage).toBe('No valid cards in hand.');
+    }
+  });
 });
+

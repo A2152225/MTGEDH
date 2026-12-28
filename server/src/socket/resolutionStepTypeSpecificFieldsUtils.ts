@@ -298,6 +298,8 @@ export function getTypeSpecificFields(step: ResolutionStep): Record<string, any>
       if ('effectId' in step) fields.effectId = (step as any).effectId;
       if ('cardName' in step) fields.cardName = (step as any).cardName;
       if ('title' in step) fields.title = (step as any).title;
+      if ('zoneLabel' in step) fields.zoneLabel = (step as any).zoneLabel;
+      if ('emptyMessage' in step) fields.emptyMessage = (step as any).emptyMessage;
       if ('targetPlayerId' in step) fields.targetPlayerId = (step as any).targetPlayerId;
       if ('filter' in step) fields.filter = (step as any).filter;
       if ('minTargets' in step) fields.minTargets = (step as any).minTargets;

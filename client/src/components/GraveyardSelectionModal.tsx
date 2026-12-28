@@ -31,6 +31,8 @@ export interface GraveyardSelectionModalProps {
   maxTargets: number;
   onConfirm: (selectedIds: string[]) => void;
   onCancel: () => void;
+  emptyMessage?: string;
+  zoneLabel?: string;
 }
 
 export function GraveyardSelectionModal({
@@ -43,6 +45,8 @@ export function GraveyardSelectionModal({
   maxTargets,
   onConfirm,
   onCancel,
+  emptyMessage,
+  zoneLabel,
 }: GraveyardSelectionModalProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -182,7 +186,11 @@ export function GraveyardSelectionModal({
                 color: '#888',
               }}
             >
-              No valid cards in graveyard.
+              {emptyMessage?.trim()
+                ? emptyMessage.trim()
+                : zoneLabel?.trim()
+                ? `No valid cards in ${zoneLabel.trim()}.`
+                : 'No valid cards in graveyard.'}
             </div>
           ) : (
             <div

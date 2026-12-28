@@ -62,6 +62,23 @@ function itemsFrom(cards: readonly any[]): Array<{ id: string; label: string; de
   })).filter((item) => item.id);
 }
 
+// GRAVEYARD_SELECTION is the shared card-grid picker; these labels tell the client which zone is shown.
+function targetedPlayerActionZoneLabels(action: string, sourceName: string): Record<string, string> {
+  if (action === 'choose_cards' || action === 'choose_and_discard_rest' || action === 'put_creature_from_hand') {
+    return { title: `${sourceName} — Select from hand`, zoneLabel: 'hand', emptyMessage: 'No valid cards in hand.' };
+  }
+  if (action === 'choose_revealed') {
+    return { title: `${sourceName} — Select from revealed cards`, zoneLabel: 'revealed cards', emptyMessage: 'No valid cards available.' };
+  }
+  if (action === 'choose_exiled_put_battlefield') {
+    return { title: `${sourceName} — Select from exile`, zoneLabel: 'exile', emptyMessage: 'No valid cards in exile.' };
+  }
+  if (action === 'choose_from_graveyard' || action === 'put_graveyard_creature_onto_battlefield') {
+    return { title: `${sourceName} — Select from graveyard`, zoneLabel: 'graveyard', emptyMessage: 'No valid cards in graveyard.' };
+  }
+  return {};
+}
+
 export function queueTargetedPlayerActionPromptsFromOracleIRResult(
   ctx: GameContext,
   state: any,
@@ -193,6 +210,8 @@ export function queueTargetedPlayerActionPromptsFromOracleIRResult(
     ResolutionQueueManager.addStep(gameId, {
       ...base,
       type: ResolutionStepType.GRAVEYARD_SELECTION,
+      // Shared GRAVEYARD_SELECTION picker: label it for the zone the pool actually came from.
+      ...targetedPlayerActionZoneLabels(String(step.action || ''), sourceName),
       playerId: step.action === 'put_graveyard_creature_onto_battlefield' ? controllerId : actor,
       graveyardCards: itemsFrom(pool),
       minSelections: step.optional ? 0 : 1,

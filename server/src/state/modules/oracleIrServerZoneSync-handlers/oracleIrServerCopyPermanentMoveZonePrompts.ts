@@ -160,6 +160,39 @@ function buildMoveZoneLibrarySearchPrompt(
   };
 }
 
+// "from among them" picks after a reveal/look are looked-at library cards shown in the shared
+// GRAVEYARD_SELECTION picker; only real graveyard (or milled-into-graveyard) pools are graveyard picks.
+function moveZoneGraveyardSelectionZoneLabels(
+  step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
+  built: NonNullable<ReturnType<typeof buildMoveZoneSelectionOptions>>,
+  sourceName: string,
+): { title: string; zoneLabel: string; emptyMessage: string } {
+  const from = String((step as any).from || '').trim().toLowerCase();
+  const combined = `${String((step.what as any)?.text || (step.what as any)?.raw || '')} ${String((step as any).raw || '')}`;
+  const antecedent = String((step as any).thisWayAntecedentStepKind || '').trim().toLowerCase();
+  const mentionsGraveyard = /\bgraveyards?\b/i.test(combined);
+  const mentionsMill = /\bmill(?:ed|s)?\b/i.test(combined) || antecedent === 'mill';
+  const zones = (built.availableCards || [])
+    .map((card: any) => String(card?.zone || '').trim().toLowerCase())
+    .filter(Boolean);
+  const poolInGraveyard = zones.length > 0 && zones.every((zone) => zone === 'graveyard');
+  const lookedAt = !mentionsGraveyard && !mentionsMill && !poolInGraveyard && from !== 'graveyard'
+    && (from === 'library' || /\bfrom among (?:them|those|the revealed cards)\b|\brevealed\b|\blook(?:ed)? at\b/i.test(combined)
+      || (zones.length > 0 && zones.every((zone) => zone === 'library')));
+  if (lookedAt) {
+    return {
+      title: `${sourceName} — Select from looked-at cards`,
+      zoneLabel: 'looked-at cards',
+      emptyMessage: 'No valid cards among the looked-at cards.',
+    };
+  }
+  return {
+    title: `${sourceName} — Select from graveyard`,
+    zoneLabel: 'graveyard',
+    emptyMessage: 'No valid cards in graveyard.',
+  };
+}
+
 /** GY-origin move_zone choices are graveyard picks, not library searches (Mirko / Emeria family). */
 function buildMoveZoneGraveyardSelectionPrompt(
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
@@ -200,7 +233,7 @@ function buildMoveZoneGraveyardSelectionPrompt(
     sourceName: params.sourceName,
     effectId: String(params.sourceId || params.sourceName || 'graveyard_move_zone'),
     cardName: params.sourceName,
-    title: `${params.sourceName} — Select from graveyard`,
+    ...moveZoneGraveyardSelectionZoneLabels(step, built, params.sourceName),
     targetPlayerId: String(built.playerId || params.controller || ''),
     minTargets: built.minSelections,
     maxTargets: built.maxSelections,

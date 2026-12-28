@@ -147,6 +147,8 @@ export function queueOpponentMayCastFromHandCopyOrDrawPrompts(
       minTargets: 0,
       maxTargets: 1,
       title: `May cast a spell for free (${sourceName})`,
+      zoneLabel: 'hand',
+      emptyMessage: 'No eligible spells in hand.',
       validTargets: eligible.map((card: any) => ({
         id: String(card.id || card?.card?.id || ''),
         label: String(card.name || card?.card?.name || 'Card'),
