@@ -27,6 +27,7 @@ import {
   oracleFamily, unsupportedCardReason, untestedTriggerKinds, zoneOnlyAbility,
 } from './sweepFamilies.js';
 import { activationXValue, zoneAbilityPhases } from './sweepZoneAbilities.js';
+import { topUpLoyaltyForMinusAbility } from './sweepLoyaltyTopUp.js';
 
 export type { SweepCardOutcome, SweepClass, SweepPhaseKind, SweepPhaseOutcome } from './sweepPhaseCore.js';
 
@@ -161,6 +162,7 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     resetBetweenPhases(table);
     readyPermanent(table, perm);
     if (/\{q\}/i.test(ability.cost)) perm.tapped = true;
+    const loyaltyTopUp = topUpLoyaltyForMinusAbility(perm, ability, index);
     const seeded = needsStackTarget(ability.effect) || needsStackTarget(ability.fullText)
       ? seedSituationStack(table.game.state, `${ability.effect}\n${ability.fullText}`)
       : [];
@@ -198,6 +200,7 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     const outcome = phase('activate', label, ability.fullText, run);
     if (seeded.length > 0) outcome.notes.push(`stack_seeded:${seeded.join(',')}`);
     if (actor !== SWEEP_P1) outcome.notes.push('activated_as:' + actor);
+    if (loyaltyTopUp) outcome.notes.push(loyaltyTopUp);
     outcome.family = oracleFamily(ability.effect);
     outcome.conditional = isConditionalText(ability.fullText);
     const failure = failureVerdict(run);

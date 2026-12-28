@@ -484,12 +484,36 @@ function tryApplyForEachDestroyedThisWayPerControllerCreateToken(
   };
 }
 
+// "instead create that token and a Treasure token" (Mr. House): the preceding create_token step
+// already made "that token", so this replacement only adds the extra token(s) named after "and".
+// Without a previously created token there is no "that token" to add to, so leave the step alone.
+function rewriteInsteadThatTokenAndExtra(
+  step: Extract<OracleEffectStep, { kind: 'create_token' }>,
+  runtime?: TokenStepRuntime,
+): Extract<OracleEffectStep, { kind: 'create_token' }> {
+  const created = Array.isArray(runtime?.lastCreatedTokenIds)
+    ? runtime!.lastCreatedTokenIds!.map((id) => String(id || '').trim()).filter(Boolean)
+    : [];
+  if (created.length === 0) return step;
+  const raw = String(step.raw || '').trim();
+  const match = raw.match(/^(?:instead,?\s+)?create that token and (a|an|one|two|three|four|\d+) (.+?) tokens?\.?$/i);
+  if (!match) return step;
+  const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+  const word = String(match[1] || '').toLowerCase();
+  const amount = words[word] ?? Number.parseInt(word, 10);
+  if (!Number.isFinite(amount) || amount <= 0) return step;
+  const token = String(match[2] || '').trim();
+  if (!token) return step;
+  return { ...step, amount: { kind: 'number', value: amount }, token } as Extract<OracleEffectStep, { kind: 'create_token' }>;
+}
+
 export function applyCreateTokenStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'create_token' }>,
   ctx: OracleIRExecutionContext,
   runtime?: TokenStepRuntime
 ): TokenStepHandlerResult {
+  step = rewriteInsteadThatTokenAndExtra(step, runtime);
   const attachedCopyResult = tryApplyForEachAttachedCopyStep(state, step, ctx, runtime);
   if (attachedCopyResult) return attachedCopyResult;
 

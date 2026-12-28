@@ -558,6 +558,14 @@ export function applyChangeTargetStep(
 
   const spell = { ...(stack[spellIndex] as any) };
   const existingTargets = Array.isArray(spell.targets) ? [...spell.targets] : [];
+  // A spell with no targets has nothing to retarget.
+  if (existingTargets.length === 0) {
+    return {
+      applied: true,
+      state,
+      log: ['No targets to change on ' + chosenSpellId + ': ' + step.raw],
+    };
+  }
   const newTargetIds = chosenIds
     .filter((id) => id !== chosenSpellId)
     .concat(

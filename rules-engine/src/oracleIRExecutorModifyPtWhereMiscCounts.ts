@@ -277,7 +277,7 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
   }
 
   {
-    const m = raw.match(/^x is the difference between the chosen creatures' powers$/i);
+    const m = raw.match(/^x is the difference between the chosen creatures'? powers$/i);
     if (m) {
       const chosenIds = Array.isArray(ctx?.selectorContext?.chosenObjectIds)
         ? ctx.selectorContext.chosenObjectIds.map(id => String(id || '').trim()).filter(Boolean)

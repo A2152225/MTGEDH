@@ -188,7 +188,7 @@ export function tryEvaluateExtendedLessonCardClause(params: ExtendedConditionalP
       const rolled = getDieRollResult(nextState, controllerId);
       return expected !== null && rolled !== null ? rolled === expected : false;
     }
-    const rollAtLeastMatch = normalizedRaw.match(/^the roll was (\d+) or higher$/i);
+    const rollAtLeastMatch = normalizedRaw.match(/^(?:the roll was|you rolled) (\d+) or higher$/i);
     if (rollAtLeastMatch) {
       const threshold = Number.parseInt(String(rollAtLeastMatch[1] || ''), 10);
       const rolled = getDieRollResult(nextState, controllerId);

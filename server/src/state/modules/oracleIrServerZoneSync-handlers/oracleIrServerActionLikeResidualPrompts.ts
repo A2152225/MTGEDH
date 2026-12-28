@@ -275,11 +275,13 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
         }
       }
       const unique = Array.from(new Map(pool.map((card) => [String(card?.id || ''), card])).values()).filter((card) => card?.id);
+      // Empty pool (search found nothing, or the choice was already answered and the pool was consumed):
+      // keep the prompt but require 0 selections so an empty answer is accepted and resolution resumes.
       const countMatch = String(step.raw || '').match(/\b(one|two|three|four|\d+)\b/i);
       const countWord = String(countMatch?.[1] || 'one').toLowerCase();
       const countMap: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
       const requestedCount = countMap[countWord] || Number.parseInt(countWord, 10) || 1;
-      const count = unique.length > 0 ? Math.min(requestedCount, unique.length) : requestedCount;
+      const count = unique.length > 0 ? Math.min(requestedCount, unique.length) : 0;
       const offered = itemsFrom(unique);
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.GRAVEYARD_SELECTION,

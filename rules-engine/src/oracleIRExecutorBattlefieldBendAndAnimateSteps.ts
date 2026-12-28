@@ -416,6 +416,18 @@ export function applyAnimatePermanentStep(
   // path as every other animation (P/T, colors, abilities, end-of-turn revert; CR 205.1b type retention).
   const selfOrHost = resolveAnimateSelfOrHostTargets(battlefield, targetText, String(step.raw || ''), ctx);
   if (selfOrHost && selfOrHost.targets.length === 0) {
+    const sourceOnBattlefield = battlefield.some((perm: any) => {
+      const sourceId = String(ctx.sourceId || '').trim();
+      if (!sourceId) return false;
+      return String(perm?.id || '').trim() === sourceId || String(perm?.card?.id || '').trim() === sourceId;
+    });
+    if (/^it$/i.test(targetText) && !sourceOnBattlefield) {
+      return {
+        applied: true,
+        state,
+        log: ['No referenced permanent to animate: ' + step.raw],
+      };
+    }
     return {
       applied: false,
       message: `Skipped permanent animation (no ${selfOrHost.what} on the battlefield): ${step.raw}`,
