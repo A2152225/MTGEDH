@@ -16,9 +16,12 @@ import {
   requiresTargeting,
 } from "../../rules-engine/targeting";
 import { isOracleIrSpellPrimaryEnabled } from "../../state/modules/oracleIrFeatureFlags.js";
+import { isDestroyThenMassDamageSpell, isLegacySpellRoutedToOracleIr } from "../../state/modules/oracleIrLegacySpellIrRoute.js";
 import { unfoldPrintedBracketWords } from "../../../../rules-engine/src/oracleIRExecutorBattlefieldTargetReferenceText.js";
 import { stripCastTargetReminderText } from "./castTargetReminderText.js";
 import { augmentCastTargetRequirements } from "./castSpellTargetPatternFallbacks.js";
+import { parseTypedCounterSpellTarget } from "../../rules-engine/targeting-handlers/targetingTypedCounterSpell.js";
+import { kickedPreventionReplacement } from "../../state/modules/dividedPreventionCast.js";
 
 export type ParsedTargetRequirements = ReturnType<typeof parseTargetRequirements>;
 
@@ -184,6 +187,13 @@ export function deriveSpellSpecFromParsedTargetReqs(
   }, targetReqs);
 }
 
+function legacyFilterClauseTargetNeedsParsedReqs(oracleText: string, spec: any, targetReqs: ParsedTargetRequirements): boolean {
+  if (!spec || Number(spec.maxTargets || 0) > 0) return false;
+  if (!targetReqs?.needsTargets || !(Number(targetReqs.maxTargets || 0) > 0)) return false;
+  const text = String(oracleText || '').replace(/[\u2018\u2019]/g, "'");
+  return /\btarget (?:[a-z-]+ )*(?:creature|permanent|planeswalker)(?: you control| an opponent controls)?'s (?:power|toughness|mana value)\b/i.test(text);
+}
+
 export function resolveCastSpellParsedTargeting(args: {
   cardName: string;
   oracleText: string;
@@ -197,9 +207,13 @@ export function resolveCastSpellParsedTargeting(args: {
   const targetingText = String(args.alternateCostId || '').trim().toLowerCase() === 'cleave'
     ? stripCastTargetReminderText(args.oracleText).replace(/\[[^\]]*\]/g, ' ')
     : unfoldPrintedBracketWords(stripCastTargetReminderText(args.oracleText));
+  const kickedPrevention = String(args.alternateCostId || '').trim().toLowerCase() === 'kicker'
+    ? kickedPreventionReplacement(targetingText) : null;
   args = {
     ...args,
-    oracleText: targetingText,
+    oracleText: kickedPrevention !== null
+      ? targetingText.replace(/\bprevent the next \d+ damage that would be dealt this turn/i, 'Prevent the next ' + kickedPrevention + ' damage that would be dealt this turn')
+      : targetingText,
   };
   // Generic oracle-pattern fallbacks: divided damage, adjective/subtype targets, creature-only stats.
   const targetReqs = augmentCastTargetRequirements(args.oracleText, parseTargetRequirements(args.oracleText, {
@@ -209,7 +223,8 @@ export function resolveCastSpellParsedTargeting(args: {
     sourceName: args.cardName,
   }));
 
-  if (isOracleIrSpellPrimaryEnabled()) {
+  if (isOracleIrSpellPrimaryEnabled()
+    || (isDestroyThenMassDamageSpell(args.oracleText) && isLegacySpellRoutedToOracleIr(args.oracleText, args.cardName))) {
     const covers = parsedTargetReqsCoverCastTargets(targetReqs, args.oracleText);
     return {
       spellSpec: covers ? null : deriveSpellSpecFromParsedTargetReqs(targetReqs),
@@ -218,9 +233,46 @@ export function resolveCastSpellParsedTargeting(args: {
     };
   }
 
+  if (/^\s*prevent the next (?:\d+|x) damage that would be dealt this turn to any number of targets,\s*divided as you choose/i.test(args.oracleText)
+      && targetReqs?.needsTargets) {
+    return { spellSpec: null, targetReqs, preferParsedTargetReqs: true };
+  }
+
+  if (String(args.alternateCostId || '').trim().toLowerCase() === 'kicker'
+      && /(?:^|\n)exile target (?:player|opponent)['’]s graveyard\./i.test(args.oracleText)
+      && (args.oracleText.match(/\btarget\b/gi) || []).length === 1) {
+    const opponent = /exile target opponent/i.test(args.oracleText);
+    const playerReqs: any = {
+      ...targetReqs,
+      needsTargets: true,
+      targetTypes: [opponent ? 'opponent' : 'player'],
+      minTargets: 1,
+      maxTargets: 1,
+      targetDescription: opponent ? 'target opponent' : 'target player',
+      groupedTargets: undefined,
+    };
+    return { spellSpec: null, targetReqs: playerReqs, preferParsedTargetReqs: true };
+  }
+
+  const typedCounter = parseTypedCounterSpellTarget(args.oracleText);
+  const singleTypedCounter = Boolean(typedCounter)
+    && (args.oracleText.match(/\btargets?\b/gi) || []).length === 1
+    && targetReqs.needsTargets;
+  let spec: any = categorizeSpellWithoutPrimaryRetirement(args.cardName, args.oracleText);
+  // A legacy spec for a target verb it does not model ("Suspect up to one target creature") keeps
+  // minTargets 1; the parsed count is the right one.
+  if (spec && /^TARGET_/.test(String(spec.op || '')) && spec.minTargets === 1 && targetReqs?.needsTargets
+    && targetReqs.minTargets === 0 && !targetReqs.minTargetsIsX && Number(targetReqs.maxTargets) === Number(spec.maxTargets)
+    && /\bup to \w+ (?:other )?targets?\b/i.test(args.oracleText) && (args.oracleText.match(/\btargets?\b/gi) || []).length === 1) {
+    spec = { ...spec, minTargets: 0 };
+  }
   return {
-    spellSpec: categorizeSpellWithoutPrimaryRetirement(args.cardName, args.oracleText),
+    spellSpec: spec,
     targetReqs,
-    preferParsedTargetReqs: shouldPreferParsedTargetReqs(targetReqs),
+    preferParsedTargetReqs: singleTypedCounter
+      || shouldPreferParsedTargetReqs(targetReqs)
+      // Legacy categorize reads "Destroy all creatures with power greater than target creature's power"
+      // (Fell the Mighty) as an untargeted DESTROY_ALL; the only target sits inside the filter clause.
+      || legacyFilterClauseTargetNeedsParsedReqs(args.oracleText, spec, targetReqs),
   };
 }

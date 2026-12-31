@@ -208,6 +208,7 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
         spellManaCost={squadCostModalData?.spellManaCost || ''}
         imageUrl={squadCostModalData?.imageUrl}
         effectId={squadCostModalData?.effectId}
+        cancelLabel={squadCostModalData?.cancellable === true ? 'Cancel (undo cast)' : undefined}
         availableMana={squadCostModalData?.availableMana || (manaPool as unknown as Record<string, number>) || undefined}
         onConfirm={(timesPaid) => {
           if (safeView?.id && squadCostModalData?.resolutionStepId) {
@@ -222,7 +223,7 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
           }
         }}
         onCancel={() => {
-          if (safeView?.id && squadCostModalData?.resolutionStepId && squadCostModalData.mandatory === false) {
+          if (safeView?.id && squadCostModalData?.resolutionStepId && (squadCostModalData.mandatory === false || squadCostModalData.cancellable === true)) {
             socket.emit('cancelResolutionStep', {
               gameId: safeView.id,
               stepId: squadCostModalData.resolutionStepId,
@@ -262,7 +263,15 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
         }}
         onNo={(stepId) => {
           if (safeView?.id) {
-            socket.emit('submitResolutionResponse', {
+            // Resolution-time "you may": No is a decline, not a cancel (cancel would be refused).
+            const resolutionTime = (mayAbilityModalData as any)?.resolutionTimeChoice === true;
+            socket.emit('submitResolutionResponse', resolutionTime ? {
+              gameId: safeView.id,
+              stepId,
+              selections: [],
+              cancelled: false,
+              declined: true,
+            } : {
               gameId: safeView.id,
               stepId,
               selections: ['no'],
@@ -286,6 +295,21 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
         imageUrl={castingModeModalData?.imageUrl}
         modes={castingModeModalData?.modes || []}
         effectId={castingModeModalData?.effectId}
+        hideCancel={castingModeModalData?.resolutionTimeChoice === true}
+        showChooseNone={castingModeModalData?.resolutionTimeChoice === true && castingModeModalData?.canDecline === true}
+        onChooseNone={() => {
+          if (safeView?.id && castingModeModalData?.resolutionStepId) {
+            socket.emit('submitResolutionResponse', {
+              gameId: safeView.id,
+              stepId: castingModeModalData.resolutionStepId,
+              selections: [],
+              cancelled: false,
+              declined: true,
+            });
+          }
+          setCastingModeModalOpen(false);
+          setCastingModeModalData(null);
+        }}
         onConfirm={(selectedMode) => {
           if (safeView?.id && castingModeModalData) {
             if (castingModeModalData.resolutionStepId) {
@@ -301,6 +325,7 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
           }
         }}
         onCancel={() => {
+          if (castingModeModalData?.resolutionTimeChoice === true) return;
           if (safeView?.id && castingModeModalData?.resolutionStepId && castingModeModalData?.resolutionStepMandatory === false) {
             socket.emit('cancelResolutionStep', {
               gameId: safeView.id,
@@ -324,6 +349,21 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
         minModes={modalSpellModalData?.minModes}
         pBudget={modalSpellModalData?.pBudget}
         canRepeatModes={modalSpellModalData?.canRepeatModes}
+        hideCancel={modalSpellModalData?.resolutionTimeChoice === true}
+        showChooseNone={modalSpellModalData?.resolutionTimeChoice === true && modalSpellModalData?.canDecline === true}
+        onChooseNone={() => {
+          if (safeView?.id && modalSpellModalData?.resolutionStepId) {
+            socket.emit('submitResolutionResponse', {
+              gameId: safeView.id,
+              stepId: modalSpellModalData.resolutionStepId,
+              selections: [],
+              cancelled: false,
+              declined: true,
+            });
+          }
+          setModalSpellModalOpen(false);
+          setModalSpellModalData(null);
+        }}
         onConfirm={(selectedModeIds) => {
           if (safeView?.id && modalSpellModalData) {
             if (modalSpellModalData.resolutionStepId) {
@@ -339,6 +379,7 @@ export function renderAppPlayOverlaysMid(p: Record<string, any>) {
           }
         }}
         onCancel={() => {
+          if (modalSpellModalData?.resolutionTimeChoice === true) return;
           if (safeView?.id && modalSpellModalData?.resolutionStepId && modalSpellModalData?.mandatory === false) {
             socket.emit('cancelResolutionStep', {
               gameId: safeView.id,

@@ -18,6 +18,7 @@ import { contextHasBlockingNonPaymentResolutionSteps } from "../../state/resolut
 import { ResolutionQueueManager } from "../../state/resolution/index.js";
 import { debugWarn } from "../../utils/debug.js";
 import { broadcastGame } from "../util.js";
+import { withZeroChosenTargets } from "../../state/modules/oracleIrServerZoneSync-handlers/oracleIrZeroChosenTargetsScope.js";
 import { reportHookFailure } from '../../../../shared/src/hookFailureReporter.js';
 
 function runStateBasedActionsAfterFinishedAbility(ctx: any): void {
@@ -118,7 +119,7 @@ export function resumeTargetedTriggeredAbilityAfterTargets(args: {
 
   const answeredStepId = String(args.stepId || '');
   const blockingBeforeEffect = unresolvedBlockingStepIds(gameId, answeredStepId);
-  executeTriggerEffect(ctx as any, controller as PlayerID, sourceName, effectText, triggerItem);
+  withZeroChosenTargets(triggerItem, controller, sourceName, () => executeTriggerEffect(ctx as any, controller as PlayerID, sourceName, effectText, triggerItem));
 
   if (triggerStackItemId && Array.isArray(game.state?.stack)) {
     const index = game.state.stack.findIndex((item: any) => item && String(item.id || '') === triggerStackItemId);

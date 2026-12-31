@@ -141,6 +141,18 @@ export function clearChooseThenSacrificeRestAnsweredGaps(
   else holder.oracleAutomationGaps = kept;
 }
 
+/** The simultaneous "each player chooses a creature. Destroy the rest." batch has been carried out. */
+export function clearChooseThenDestroyRestAnsweredGaps(state: unknown): void {
+  if (!state || typeof state !== 'object') return;
+  const holder = state as GapHolder;
+  const gaps = holder.oracleAutomationGaps;
+  if (!Array.isArray(gaps) || gaps.length === 0) return;
+  const kept = gaps.filter((gap) => !(gap.classification === 'player_choice' && String(gap.stepKind || '') === 'each_player_choose_then_destroy_rest'));
+  if (kept.length === gaps.length) return;
+  if (kept.length === 0) delete holder.oracleAutomationGaps;
+  else holder.oracleAutomationGaps = kept;
+}
+
 export function clearAnsweredPlayerChoiceGaps(state: unknown, stepData: Record<string, unknown>): void {
   if (!state || typeof state !== 'object') return;
   const holder = state as GapHolder;

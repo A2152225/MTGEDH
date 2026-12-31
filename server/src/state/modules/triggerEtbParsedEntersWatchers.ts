@@ -69,6 +69,12 @@ export function collectParsedEntersWatcherTriggers(
     for (const line of parsedEffects) {
       const effect = line.effect;
       const normalizedEffect = effect.toLowerCase().replace(/\s+/g, ' ').trim();
+      // Rule 113.6m: abilities that return/put this card from your graveyard only function in the graveyard.
+      const normalizedCore = normalizedEffect.replace(/\.$/, '');
+      const graveyardOnlySelfTrigger = String(perm.card.oracle_text || '').split(/\n+/).some((ability: string) =>
+        ability.toLowerCase().includes(normalizedCore)
+        && (/\b(?:return|put)\s+(?:this card|it)\s+from your graveyard\b/i.test(ability) || /\bif\s+this card\s+is\s+in\s+your\s+graveyard\b/i.test(ability)));
+      if (graveyardOnlySelfTrigger) continue;
       const alreadyQueued = pendingExternalEtbTriggers.some((item) => {
         if (String(item?.source || '') !== String(perm.id)) return false;
         return parsedEffectDuplicates([item?.effect, item?.description], line);

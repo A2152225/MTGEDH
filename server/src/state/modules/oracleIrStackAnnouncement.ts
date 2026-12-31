@@ -188,7 +188,7 @@ export function stackInputContext(state: any, item: any, options: {
   const raw = source.removedCountersForCost;
   const removed = Array.isArray(raw) ? raw.map(entry => ({
     permanentId: String(entry?.permanentId ?? ''), counterType: String(entry?.counterType ?? ''), count: Number(entry?.count),
-  })).filter(entry => Number.isSafeInteger(entry.count) && entry.count > 0) : [];
+  })).filter(entry => Number.isSafeInteger(entry.count) && entry.count >= 0) : [];
   const paid: PaidAmounts = {
     ...(x != null && x !== '' && Number.isFinite(Number(x)) ? { x: Math.max(0, Math.floor(Number(x))) } : {}),
     ...(mana !== null ? { mana } : {}),

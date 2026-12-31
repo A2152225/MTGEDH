@@ -5,6 +5,7 @@
  * isOracleIrPlayerChoiceGap, normalizeTopLibraryPromptCard.
  */
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { isCounterUnlessPaysStep } from '../../../../rules-engine/src/oracleIRExecutorCounterUnlessPaysPayer.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import type {
   OracleIRExecutionContext,
@@ -128,6 +129,22 @@ export function attachOracleIrResumeMetadata(
     ...(chosenObjectIds.length > 0 ? { oracleIrChosenObjectIds: chosenObjectIds } : {}),
     ...(targetPermanentId ? { oracleIrTargetPermanentId: targetPermanentId } : {}),
   };
+}
+
+// A discard, reveal, or other choice replaces chosenObjectIds on resume. Keep the
+// spell target announced on cast for the later "counter ... unless its controller pays".
+export function resumeCounterTargetSpellId(state: any, step: any, remainingSteps: readonly OracleEffectStep[]): string | undefined {
+  const explicit = String(step?.oracleIrTargetSpellId || step?.copyTriggeredAbilityTriggeringStackItemId || '').trim();
+  if (explicit) return explicit;
+  const counter = remainingSteps.find((entry) => isCounterUnlessPaysStep(entry));
+  if (!counter || (counter as any).who?.kind !== 'controller_of_referenced_object' || !state) return undefined;
+  const carried = Array.isArray(step?.oracleIrChosenObjectIds) ? step.oracleIrChosenObjectIds.map((id: unknown) => String(id || '').trim()) : [];
+  const sourceId = String(step?.oracleIrSourceId || step?.sourceId || '').trim();
+  const matches = ((state.stack || []) as any[]).filter((item) =>
+    String(item?.id || '') !== sourceId
+    && (carried.includes(String(item?.id || '')) || (item?.card?.id && carried.includes(String(item.card.id))))
+  );
+  return matches.length === 1 ? String(matches[0].id) : undefined;
 }
 
 export function findSkippedOracleStep(

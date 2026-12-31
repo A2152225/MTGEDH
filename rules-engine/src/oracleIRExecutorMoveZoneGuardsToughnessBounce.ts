@@ -5,12 +5,15 @@
  * Public entry: tryApplyMoveZoneGuardsFromToughnessBounce
  */
 
+import { readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 import { moveBattlefieldPermanentsByIdToOwnersHands } from './oracleIRExecutorBattlefieldOps';
 import { getExecutorTypeLineLower, hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 
 function currentToughness(perm: any): number {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   const value = Number(perm?.effectiveToughness ?? perm?.toughness ?? perm?.baseToughness ?? perm?.card?.toughness);
   return Number.isFinite(value) ? value : 0;
 }

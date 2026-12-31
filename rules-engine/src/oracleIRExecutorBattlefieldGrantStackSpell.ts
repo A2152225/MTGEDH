@@ -107,6 +107,18 @@ export function tryApplyGrantKeywordsToStackSpell(
 
   const found = findStackSpell(state, ctx);
   if (!found) {
+    // "Hellbent - If you have no cards in hand, this spell can't be countered" (Demonfire): a resolving spell's
+    // own "can't be countered" only matters while it is on the stack, and it has already resolved, so the
+    // clause is satisfied rather than a missing target.
+    const selfTarget = /^(?:this spell)\b/i.test(grantTargetText(step));
+    const onlyUncounterable = keywords.length > 0 && keywords.every((keyword) => /^can(?:'|no)t be countered$/.test(keyword));
+    if (selfTarget && onlyUncounterable) {
+      return {
+        applied: true,
+        state,
+        log: [`${String(ctx.sourceName || 'This spell')} can't be countered (already resolving): ${step.raw}`],
+      };
+    }
     return {
       applied: false,
       message: `Skipped stack-spell keyword grant (no deterministic target): ${step.raw}`,

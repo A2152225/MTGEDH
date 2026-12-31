@@ -69,6 +69,19 @@ export function parseMoveZoneUpToTargetCountFromYourGraveyard(what: {
     return { maxCount: 0, criteria: { cardType: 'any' }, useXValue: true };
   }
 
+  const exactCountTargetMatch = cleaned.match(/^(?:return\s+)?(two|three|four|five|\d+) target (.+?) from your graveyard$/i);
+  if (exactCountTargetMatch) {
+    const countWords: Record<string, number> = { two: 2, three: 3, four: 4, five: 5 };
+    const count = countWords[exactCountTargetMatch[1].toLowerCase()] ?? Number.parseInt(exactCountTargetMatch[1], 10);
+    const typeText = String(exactCountTargetMatch[2] || '').trim();
+    if (Number.isFinite(count) && count > 0 && typeText) {
+      const criteria =
+        parseMoveZoneSingleTargetCriteria(typeText) ||
+        (parseSimpleCardTypeFromText(typeText) ? { cardType: parseSimpleCardTypeFromText(typeText)! } : null);
+      if (criteria) return { maxCount: count, criteria };
+    }
+  }
+
   const oneOrTwoTargetMatch = cleaned.match(/^one or two target (.+?) from your graveyard$/i);
   if (oneOrTwoTargetMatch) {
     const typeText = String(oneOrTwoTargetMatch[1] || '').trim();

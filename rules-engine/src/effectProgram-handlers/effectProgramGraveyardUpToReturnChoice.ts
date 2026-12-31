@@ -10,6 +10,7 @@ import type { ChoiceEvent } from '../choiceEventsTypes';
 import type { OracleEffectStep } from '../oracleIR';
 import type { OracleIRExecutionContext } from '../oracleIRExecutionTypes';
 import { buildMoveZoneSelectionOptions } from '../oracleIRExecutorPlayerSelectionOptions';
+import { fillBlightChoiceEvent } from './effectProgramBlightChoiceEvent.js';
 import type {
   BuildEffectProgramFromOracleIRInput,
   EffectProgramChoiceRequest,
@@ -48,6 +49,9 @@ export function fillGraveyardUpToReturnChoiceEvent(
   args: EffectProgramHandlerArgs<GameState, EffectProgramChoiceStep>,
   ctx: OracleIRExecutionContext,
 ): ChoiceEvent | undefined {
+  // The runner's first choice-event hook also serves blight creature choices.
+  const blight = fillBlightChoiceEvent(args, ctx);
+  if (blight) return blight;
   const request = args.step.choiceRequest;
   if (!request || String(request.type) !== 'graveyard_selection') return undefined;
   const oracleStep = (request.payload as { oracleStep?: OracleEffectStep } | undefined)?.oracleStep;

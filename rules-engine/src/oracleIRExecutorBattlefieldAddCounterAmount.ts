@@ -3,6 +3,7 @@
 // resolveAddCounterAmount.
 // Public entry: resolveAddCounterAmount.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -183,7 +184,7 @@ export function resolveAddCounterAmount(
       .filter((perm: any) => String(perm?.controller || '').trim() === controllerId)
       .filter((perm: any) => String(perm?.id || '').trim() !== sourceId)
       .filter((perm: any) => permanentMatchesType(perm, 'creature'))
-      .map((perm: any) => readCharacteristicNumber(perm?.effectivePower, perm?.basePower, perm?.card?.power, perm?.power) ?? 0);
+      .map((perm: any) => readFilterPower(perm, state) ?? readCharacteristicNumber(perm?.effectivePower, perm?.basePower, perm?.card?.power, perm?.power) ?? 0);
     return powers.length > 0 ? Math.max(0, ...powers) : 0;
   }
 

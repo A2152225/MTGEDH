@@ -83,6 +83,7 @@ export interface SquadCostModalProps {
   spellManaCost?: string;
   onConfirm: (timesPaid: number) => void;
   onCancel: () => void;
+  cancelLabel?: string;
 }
 
 export function SquadCostModal({
@@ -96,6 +97,7 @@ export function SquadCostModal({
   spellManaCost = '',
   onConfirm,
   onCancel,
+  cancelLabel,
 }: SquadCostModalProps) {
   const [timesPaid, setTimesPaid] = useState<number>(0);
 
@@ -388,7 +390,7 @@ export function SquadCostModal({
               fontSize: 14,
             }}
           >
-            Cancel
+            {cancelLabel || 'Cancel'}
           </button>
           <button
             onClick={handleConfirm}

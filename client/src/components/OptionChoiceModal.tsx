@@ -42,13 +42,20 @@ export interface OptionChoiceRequest {
   minSelections?: number;
   maxSelections?: number;
   mandatory: boolean;
+  /** Step type ('option_choice' | 'modal_choice' | ...), used for decline button labels. */
+  stepType?: string;
+  /** Resolution-time choice: cannot be cancelled; decline only via canDecline. */
+  resolutionTimeChoice?: boolean;
+  canDecline?: boolean;
+  /** Existing option that declines; no extra decline button is added. */
+  declineChoiceId?: string;
 }
 
 export interface OptionChoiceModalProps {
   open: boolean;
   request: OptionChoiceRequest | null;
   onMinimize?: () => void;
-  onRespond: (selections: string[]) => void;
+  onRespond: (selections: string[], declined?: boolean) => void;
 }
 
 export function OptionChoiceModal({
@@ -67,6 +74,12 @@ export function OptionChoiceModal({
 
   const { sourceName, sourceImage, causeName, causeImage, causeLabel, description, options, minSelections = 0, maxSelections = 1, mandatory } = request;
   const hasExplicitDeclineOption = options.some((option) => option.id === 'decline');
+  const isResolutionTimeChoice = request.resolutionTimeChoice === true;
+  // Resolution-time choice: Decline / Choose none only when the server allows declining and no
+  // existing option already declines.
+  const showResolutionDecline = isResolutionTimeChoice && request.canDecline === true && !request.declineChoiceId;
+  const showLegacyDecline = !isResolutionTimeChoice && !mandatory && !hasExplicitDeclineOption;
+  const resolutionDeclineLabel = request.stepType === 'modal_choice' ? 'Choose none' : 'Decline';
   const effectiveMinSelections = options.length > 0 ? Math.max(1, minSelections) : minSelections;
 
   const canSubmit = selectedOptions.size >= effectiveMinSelections && selectedOptions.size <= maxSelections;
@@ -95,6 +108,11 @@ export function OptionChoiceModal({
   };
 
   const handleDecline = () => {
+    if (showResolutionDecline) {
+      onRespond([], true);
+      setSelectedOptions(new Set());
+      return;
+    }
     onRespond(['decline']);
     setSelectedOptions(new Set());
   };
@@ -243,7 +261,7 @@ export function OptionChoiceModal({
 
         {/* Action Buttons */}
         <div style={{ display: 'flex', gap: 12 }}>
-          {!mandatory && !hasExplicitDeclineOption && (
+          {(showLegacyDecline || showResolutionDecline) && (
             <button
               onClick={handleDecline}
               style={{
@@ -264,7 +282,7 @@ export function OptionChoiceModal({
                 e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
               }}
             >
-              Decline
+              {showResolutionDecline ? resolutionDeclineLabel : 'Decline'}
             </button>
           )}
           <button

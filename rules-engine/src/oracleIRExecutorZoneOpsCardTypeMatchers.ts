@@ -27,6 +27,7 @@ export type SimpleCardType =
   | 'aura'
   | 'nonland'
   | 'nonland_permanent'
+  | 'noncreature_nonland'
   | 'noncreature_nonland_permanent'
   | 'instant_or_sorcery'
   | 'artifact_or_creature'
@@ -297,6 +298,7 @@ export function cardMatchesType(card: any, type: SimpleCardType): boolean {
   if (type === 'nonland') return !typeLine.includes('land');
   if (type === 'nonland_permanent') return cardRepresentsPermanent(card) && !typeLine.includes('land');
   if (type === 'noncreature') return !typeLine.includes('creature');
+  if (type === 'noncreature_nonland') return !typeLine.includes('creature') && !typeLine.includes('land');
   if (type === 'noncreature_nonland_permanent') {
     return cardRepresentsPermanent(card) && !typeLine.includes('creature') && !typeLine.includes('land');
   }

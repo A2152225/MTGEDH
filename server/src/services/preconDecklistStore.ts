@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 
 import type { ParsedLine } from './scryfall.js';
 import { debugWarn } from '../utils/debug.js';
+import { registerSqliteCloserForTests } from '../db/sqliteTestHandleRegistry.js';
 
 const schemaVersion = '1';
 const serviceDir = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,7 @@ function getDatabase(): Database.Database {
   }
 
   db = new Database(resolvedDbFile);
+  registerSqliteCloserForTests(closePreconDecklistDatabaseForTests);
   dbFilePath = resolvedDbFile;
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
@@ -100,6 +102,19 @@ function getDatabase(): Database.Database {
   }
 
   return db;
+}
+
+/** Idempotent close of the precon decklist DB (vitest teardown); the next getter reopens it. */
+export function closePreconDecklistDatabaseForTests(): void {
+  const handle = db;
+  db = null;
+  dbFilePath = null;
+  if (!handle) return;
+  try {
+    if (handle.open) handle.close();
+  } catch {
+    // ignore close failures during teardown
+  }
 }
 
 export function getPreconDecklistDatabasePath(): string {

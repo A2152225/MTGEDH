@@ -9,6 +9,7 @@ import { permanentMatchesTargetTypes } from "../permanentTargetTypeFilter.js";
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { buildDependentPlayerObjectTargets, parseDependentPlayerObjectTarget } from "./activatedDependentPlayerTargets.js";
 import type { ActivateBattlefieldAbilityContext } from "./interactionActivateBattlefieldAbilityContext.js";
+import { isModalChooseModesEffectText } from "../../state/modules/inferTriggeredAbilityTargetMetadata.js";
 
 /** Number of legal targets for the ability's first target requirement, or null when it has none to check. */
 export function countActivationLegalTargets(
@@ -21,6 +22,7 @@ export function countActivationLegalTargets(
   requiresTap: boolean,
 ): { legal: number; required: number } | null {
   const text = String(abilityText || '');
+  if (isModalChooseModesEffectText(text)) return null;
   if (!/\btargets?\b/i.test(text)) return null;
   const board = Array.isArray(game?.state?.battlefield) ? game.state.battlefield : [];
   const review = reviewActivatedAbilityTargets(game.state as any, pid as PlayerID, text, board, String(permanentId || ''));

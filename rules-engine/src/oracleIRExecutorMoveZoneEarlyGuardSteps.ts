@@ -21,12 +21,17 @@ import { tryApplyChosenNameRevealLibrarySplit } from './oracleIRExecutorChosenNa
 import { tryApplySearchedCardPronounPut } from './oracleIRExecutorMoveZoneSearchedCardPut';
 import { tryApplyAm34CanarySpellMoveZoneSelectors } from './oracleIRExecutorMoveZoneAm34CanarySpellSelectors';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
+import { isSourceCardReturnFromGraveyard } from './oracleIRExecutorSourceCardFromGraveyard';
+import { tryReturnStampedDiedThisTurnCards } from './oracleIRExecutorReturnDiedThisTurnCards';
+import { tryApplyBoundGraveyardExile } from './oracleIR-handlers/oracleIRBoundGraveyardExile';
 
 export function tryApplyMoveZoneEarlyGuardSteps(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'move_zone' }>,
   ctx: OracleIRExecutionContext
 ): MoveZoneStepHandlerResult | null {
+  const boundGraveyardExile = tryApplyBoundGraveyardExile(state, step);
+  if (boundGraveyardExile) return boundGraveyardExile;
   const chosenNameSplit = tryApplyChosenNameRevealLibrarySplit(state, step, ctx);
   if (chosenNameSplit) return chosenNameSplit;
 
@@ -158,8 +163,10 @@ export function tryApplyMoveZoneEarlyGuardSteps(
     }
     const diedThisTurnMatch = whatBfNorm.match(/^all (.+?) cards? (?:in|from) (?:your|their|each player's) graveyard that were put there from (?:the|a) battlefield this turn$/);
     if (diedThisTurnMatch) {
-      const typeTokens = String(diedThisTurnMatch[1] || '').replace(/and/g, ',').split(',').map((t) => t.trim()).filter(Boolean);
+      const typeTokens = String(diedThisTurnMatch[1] || '').replace(/\band\b/g, ',').split(',').map((t) => t.trim()).filter(Boolean);
       const players = step.who ? resolvePlayers(state, step.who, ctx) : [String(ctx.controllerId || '').trim() as PlayerID];
+      const stamped = tryReturnStampedDiedThisTurnCards(state, players.map(String), typeTokens, Boolean(step.entersTapped));
+      if (stamped) return stamped;
       const turnNum = Number((state as any).turnNumber);
       let nextBf = [...((state.battlefield || []) as any[])];
       const movedCards: any[] = [];
@@ -330,16 +337,24 @@ export function tryApplyMoveZoneEarlyGuardSteps(
   // A. "You may exile this spell/permanent and N cards named <Name> from your graveyard" (Dragon's Approach, Sphinx's Approach)
   const namedGyMatch = step.to === 'exile' && rawNorm.match(/^(?:then\s+)?(?:you may\s+)?exile (?:this spell|this permanent|.+?) and (one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards? named (.+?) from your graveyard\.?$/i);
   if (namedGyMatch) {
-    const needed = parseCount(namedGyMatch[1]);
+    // "exile this card and four cards named X": this card plus four others.
+    const includesThisCard = /\bexile this (?:card|spell|permanent)\b/i.test(rawNorm);
+    const baseNeeded = parseCount(namedGyMatch[1]);
     const targetName = String(namedGyMatch[2] || '').trim().toLowerCase();
     const players = (state.players || []) as any[];
     const ctrl = players.find((p) => String(p?.id || '').trim() === controllerId);
     const gy = Array.isArray(ctrl?.graveyard) ? ctrl.graveyard : [];
+    const sourceCardId = String(ctx.sourceId || '').trim();
+    const sourceInGy = Boolean(sourceCardId && gy.some((c: any) => String(c?.id || '').trim() === sourceCardId));
+    const needed = baseNeeded + (includesThisCard && sourceInGy ? 1 : 0);
     const matches = gy.filter((c: any) => String(c?.name || c?.card?.name || '').trim().toLowerCase() === targetName);
     if (matches.length < needed) {
       return { applied: true, state, log: [`Fewer than ${needed} cards named ${namedGyMatch[2]} in graveyard`] };
     }
-    const toExile = matches.slice(0, needed);
+    const ordered = includesThisCard && sourceCardId
+      ? [...matches.filter((c: any) => String(c?.id || '').trim() === sourceCardId), ...matches.filter((c: any) => String(c?.id || '').trim() !== sourceCardId)]
+      : matches;
+    const toExile = ordered.slice(0, needed);
     const exileIds = new Set(toExile.map((c: any) => String(c?.id || '').trim()).filter(Boolean));
     const updatedPlayers = players.map((p) => {
       if (String(p?.id || '').trim() !== controllerId) return p;
@@ -485,6 +500,7 @@ export function tryApplyMoveZoneEarlyGuardSteps(
     && (!Array.isArray(ctx.lastMovedCards) || ctx.lastMovedCards.length === 0)
     && !String(ctx.targetPermanentId || '').trim()
     && !String(ctx.targetCreatureId || '').trim()
+    && !isSourceCardReturnFromGraveyard(state, step, ctx, whatNorm, rawNorm)
   ) {
     return {
       applied: true,

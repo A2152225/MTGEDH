@@ -10,7 +10,8 @@
 export function isCurrentBatchReminderTargetOrDeckPattern(normalizedText: string): boolean {
   return (
     /^destroy this creature and target creature it'?s blocking\.?$/i.test(normalizedText) ||
-    /^attach this aura to target creature other than enchanted creature\.?$/i.test(normalizedText) ||
+    // "Attach this Aura to target creature other than enchanted creature." (Kjeldoran Pride) is a real
+    // activated ability, not reminder text; pruning it left the ability with no effect.
     /^return all exiled cards with aegis counters on them to the battlefield under their owners'? control\.?$/i.test(normalizedText) ||
     /^iii\s*[-—]\s*exile a creature with the greatest power among creatures target opponent controls\.?$/i.test(normalizedText) ||
     /^exile all but the bottom card of target player'?s library\.?$/i.test(normalizedText) ||

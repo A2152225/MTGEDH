@@ -482,7 +482,7 @@ export async function tryHandleActivatePayLifeExileCounters(
       // no-op
     } else if (costLower.includes('remove') && costLower.includes('counter')) {
       const removeMatch = costStr.match(
-        /\bremove\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+([^,]+?)\s+counters?(?:\s+from\s+((?:(?!\s+and\s)[^,])+))?\b/i
+        /\bremove\s+(all|any\s+number\s+of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+([^,]+?)\s+counters?(?:\s+from\s+((?:(?!\s+and\s)[^,])+))?\b/i
       );
 
       if (removeMatch) {
@@ -493,6 +493,8 @@ export async function tryHandleActivatePayLifeExileCounters(
         // "Remove X +1/+1 counters from ~" (Auntie Blyte, Cruel Sadist, Arcbound Javelineer): X is announced with the
         // activation (CR 601.2b / 602.2b) and may be 0; it used to fall through unmatched, so no counters were removed.
         const xCount = /^x$/i.test(rawCount);
+        const allCount = /^all$/i.test(rawCount);
+        const anyNumberCount = /^any\s+number\s+of$/i.test(rawCount);
         const announcedX = typeof ctx.selectedXValue === 'number' && Number.isFinite(ctx.selectedXValue)
           ? Math.max(0, Math.floor(ctx.selectedXValue))
           : undefined;
@@ -500,8 +502,12 @@ export async function tryHandleActivatePayLifeExileCounters(
           socket.emit('error', { code: 'X_VALUE_REQUIRED', message: `Choose a value for X before activating ${cardName}.` });
           return true;
         }
-        const removeCount = xCount ? Number(announcedX) : parseWordNumber(rawCount, 1);
-        if (removeCount <= 0 && !xCount) {
+        const removeCount = xCount
+          ? Number(announcedX)
+          : (allCount || anyNumberCount)
+            ? 0
+            : parseWordNumber(rawCount, 1);
+        if (removeCount <= 0 && !xCount && !allCount && !anyNumberCount) {
           socket.emit('error', {
             code: 'UNSUPPORTED_COST',
             message: `Cannot activate ${cardName}: invalid counter removal count.`,
@@ -557,7 +563,7 @@ export async function tryHandleActivatePayLifeExileCounters(
           // Ensure no other non-mana cost components besides this remove-counters clause.
           const remainingNonManaCostText = costStr
             .replace(/\{[^}]+\}/g, ' ')
-            .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
+            .replace(/\bremove\s+(?:all|any\s+number\s+of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
             .replace(/[\s,]+/g, ' ')
             .trim();
           if (remainingNonManaCostText.length > 0) {
@@ -686,7 +692,7 @@ export async function tryHandleActivatePayLifeExileCounters(
         // Ensure no other non-mana cost components besides this remove-counters clause.
         const remainingNonManaCostText = costStr
           .replace(/\{[^}]+\}/g, ' ')
-          .replace(/\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
+          .replace(/\bremove\s+(?:all|any\s+number\s+of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi, ' ')
           .replace(/[\s,]+/g, ' ')
           .trim();
         // "Remove an oil counter from this creature, Discard a card" (Axiom Engraver): the discard prompt
@@ -709,24 +715,33 @@ export async function tryHandleActivatePayLifeExileCounters(
           if (ct === '-1/-1') return ['-1/-1', 'm1m1', 'minus_one', 'minusone', 'minus1minus1', '-1-1'];
           return [ct];
         })();
-        const actualKey = counterKeyCandidates.find((k) => Number(currentCounters?.[k] || 0) >= removeCount);
+        const actualKey = (allCount || anyNumberCount)
+          ? (counterKeyCandidates.find((k) => Number(currentCounters?.[k] || 0) > 0) || counterKeyCandidates[0])
+          : counterKeyCandidates.find((k) => Number(currentCounters?.[k] || 0) >= removeCount);
         const currentN = actualKey ? Number(currentCounters?.[actualKey] || 0) : 0;
-        if (!actualKey || currentN < removeCount) {
+        const effectiveRemoveCount = allCount
+          ? currentN
+          : anyNumberCount
+            ? (announcedX !== undefined ? Math.min(currentN, announcedX) : currentN)
+            : removeCount;
+        if ((!allCount && !anyNumberCount) && (!actualKey || currentN < effectiveRemoveCount)) {
           socket.emit('error', {
             code: 'INSUFFICIENT_COUNTERS',
-            message: `${cardName} doesn't have enough ${counterType} counter(s). (Need ${removeCount}, have ${currentN})`,
+            message: `${cardName} doesn't have enough ${counterType} counter(s). (Need ${effectiveRemoveCount}, have ${currentN})`,
           });
           return true;
         }
 
-        pendingCounterRemovals.push({ counterType: actualKey, count: removeCount });
+        if (actualKey && (effectiveRemoveCount > 0 || allCount || anyNumberCount)) {
+          pendingCounterRemovals.push({ counterType: actualKey, count: Math.max(0, effectiveRemoveCount) });
+        }
 
         // Strip this clause from manaCost so later mana-payment logic doesn't see non-mana text.
         // Keep any remaining mana symbols / tap symbols intact.
         try {
           manaCost = String(manaCost || '')
             .replace(
-              /\bremove\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi,
+              /\bremove\s+(?:all|any\s+number\s+of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x)(?:\s+or\s+more)?\s+[^,]+?\s+counters?(?:\s+from\s+(?:(?!\s+and\s)[^,])+|\b)/gi,
               ' '
             )
             .replace(/^[\s,]+|[\s,]+$/g, '')

@@ -1,3 +1,4 @@
+import { cardWithoutEntryGrant } from '../../../../../shared/src/entryCharacteristicGrant.js';
 import { recordFaceDownReveal } from '../faceDownRevealLog.js';
 // server/src/state/modules/zones-handlers/zonesMoveRemovedPermanentToExile.ts
 // Origin parent: server/src/state/modules/zones.ts
@@ -28,9 +29,9 @@ export function moveRemovedPermanentToExile(
   const zones = state.zones = state.zones || {};
   const normalizedRemovedPermanentId = String(removedPermanentId || permanent?.id || '').trim();
   const owner = ((permanent as any)?.owner || (permanent as any)?.controller) as PlayerID;
-  const zoneCard = ((permanent as any)?.isFaceDown === true && (permanent as any)?.faceUpCard)
+  const zoneCard = cardWithoutEntryGrant(((permanent as any)?.isFaceDown === true && (permanent as any)?.faceUpCard)
     ? (permanent as any).faceUpCard
-    : (permanent as any)?.card;
+    : (permanent as any)?.card);
   try { recordFaceDownReveal(state, permanent); } catch { /* best-effort */ }
   const exileTag = {
     ...(String(options?.exiledWithSourceId || (permanent as any)?.leaveBattlefieldReplacementSourceId || '').trim()

@@ -1,3 +1,4 @@
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent, GameState } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { hasDefender } from './actions/combat';
@@ -215,7 +216,7 @@ export function tryEvaluateModifyPtWhereMiscCounts(args: {
       const threshold = Math.max(0, parseInt(String(m[1] || '0'), 10) || 0);
       return controlled.filter((p: any) => {
         if (!hasExecutorClass(p, 'creature')) return false;
-        const n = Number((p as any)?.power ?? (p as any)?.card?.power);
+        const n = readFilterPower(p) ?? Number((p as any)?.power ?? (p as any)?.card?.power);
         return Number.isFinite(n) && n >= threshold;
       }).length;
     }

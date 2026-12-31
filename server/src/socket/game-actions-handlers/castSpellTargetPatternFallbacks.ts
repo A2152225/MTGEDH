@@ -23,6 +23,7 @@
  * Public entry symbols: augmentCastTargetRequirements, permanentMatchesCastTargetPatternExtras,
  * splitMultiTargetClause.
  */
+import { readFilterStat } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import { permanentMatchesTargetTypeEntry } from "../permanentTargetTypeFilter.js";
 import { matchAnyGraveyardTargetClause, normalizeGraveyardCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import { parseAlternativeTypeTarget, permanentMatchesAlternativeTypeEntries } from "./castSpellTargetAlternativeTypes.js";
@@ -81,6 +82,17 @@ function rangeOf(phrase: string, damageTotal: number | undefined): [number, numb
 }
 
 function parseDivisionOrEach(text: string): any | null {
+  const prevention = text.match(/\bprevent the next (\d+|x) damage that would be dealt this turn to any number of targets,\s*divided as you choose/);
+  if (prevention) {
+    return {
+      needsTargets: true,
+      targetTypes: ['any'],
+      minTargets: 0,
+      maxTargets: /^\d+$/.test(prevention[1]) ? Number(prevention[1]) : 99,
+      targetDescription: 'any number of targets',
+      dividedDamageTotal: /^\d+$/.test(prevention[1]) ? Number(prevention[1]) : 'X',
+    };
+  }
   const divided = text.match(/deals? (\d+|x) damage divided (?:evenly |as you choose )?(?:among|between) (any number of|one, two, or three|one, two, three, or four|one or two|two or three|up to \w+|one|two|three) (targets?|target (?:creatures?|planeswalkers?|players?|battles?)(?:(?:,| and\/or| or) (?:creatures?|planeswalkers?|players?|battles?))*)/);
   if (divided) {
     const total = /^\d+$/.test(divided[1]) ? Number(divided[1]) : undefined;
@@ -373,7 +385,9 @@ export function augmentCastTargetRequirements<T>(oracleText: string, targetReqs:
   return reqs as T;
 }
 
-function readStat(permanent: any, stat: string): number {
+function readStat(permanent: any, stat: string, state?: any): number {
+  const live = state ? readFilterStat(permanent, stat === 'power' ? 'power' : 'toughness', state) : null;
+  if (live !== null) return live;
   const card = permanent?.card || {};
   const raw = stat === 'power' ? (permanent?.effectivePower ?? permanent?.power ?? card?.power) : (permanent?.effectiveToughness ?? permanent?.toughness ?? card?.toughness);
   const value = typeof raw === 'string' ? Number.parseInt(raw, 10) : Number(raw);
@@ -416,7 +430,7 @@ function isAuraAttachedToCreature(permanent: any, battlefield?: readonly any[]):
   return Boolean(host && /\bcreature\b/.test(typeLineOf(host)));
 }
 
-export function permanentMatchesCastTargetPatternExtras(permanent: any, targetReqs: any, battlefield?: readonly any[]): boolean {
+export function permanentMatchesCastTargetPatternExtras(permanent: any, targetReqs: any, battlefield?: readonly any[], state?: any): boolean {
   if (!targetReqs) return true;
   if (targetReqs.castTargetEnchantedOrEnchantmentCreature && !isEnchantedOrEnchantmentCreature(permanent, battlefield)) return false;
   if (targetReqs.castTargetEnchantedPermanent && !isEnchantedPermanent(permanent, battlefield)) return false;
@@ -431,7 +445,7 @@ export function permanentMatchesCastTargetPatternExtras(permanent: any, targetRe
       .filter((t: string) => t && t !== 'creature');
     const matchesOther = otherTypes.some((t: string) => typeLine.includes(t));
     if (typeLine.includes('creature') && !matchesOther) {
-      const value = readStat(permanent, stat.stat);
+      const value = readStat(permanent, stat.stat, state);
       if (stat.comparison === '>=' ? value < stat.value : value > stat.value) return false;
     }
   }

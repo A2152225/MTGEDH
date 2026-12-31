@@ -32,6 +32,26 @@ function currentTurnNumber(state: GameState): number {
   return Number.isFinite(turn) ? turn : 0;
 }
 
+/**
+ * grant_cast_permission "you may cast spells from your hand this turn without paying their mana costs"
+ * (Yusri, Fortune's Flame) stamps the same freeHandCastsThisTurn lasting effect.
+ */
+export function tryApplyFreeHandCastPermissionThisTurn(
+  state: GameState,
+  step: OracleEffectStep,
+  ctx: OracleIRExecutionContext,
+): BattlefieldStepHandlerResult | null {
+  if (String((step as any)?.kind || '') !== 'grant_cast_permission') return null;
+  if ((step as any)?.withoutPayingManaCost !== true) return null;
+  const raw = String((step as any)?.raw || '');
+  if (!/\bthis turn\b/i.test(raw)) return null;
+  return tryApplyFreeHandCastsThisTurnGrant(
+    state,
+    { ...(step as any), kind: 'grant_static_ability', duration: 'this_turn' },
+    ctx,
+  );
+}
+
 export function tryApplyFreeHandCastsThisTurnGrant(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'grant_static_ability' }>,

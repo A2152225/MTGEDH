@@ -1,3 +1,4 @@
+import { enterFilterStatScope, leaveFilterStatScope } from './oracleIRFilterPowerToughness';
 import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import { buildOracleIRExecutionContext } from './oracleIRExecutorExecutionContext';
@@ -40,6 +41,7 @@ export { buildOracleIRExecutionContext } from './oracleIRExecutorExecutionContex
 export { resolveOracleQuantity, resolveOracleQuantityForPlayer } from './oracleIRExecutorResolveQuantity';
 export type { ResolveOracleQuantityOptions } from './oracleIRExecutorResolveQuantity';
 import { substituteChosenTypeOrKeywordInSteps } from './oracleIRExecutorChosenCardTypeText';
+import { prepareLinkedGroupSpellFollowUps } from './oracleIRLinkedGroupSpellFollowUps';
 
 /**
  * Best-effort executor for Oracle Effect IR.
@@ -56,16 +58,18 @@ export function applyOracleIRStepsToGameState(
   options: OracleIRExecutionOptions = {}
 ): OracleIRExecutionResult {
   pushActiveOracleIrBattlefieldRemovalContext(ctx);
+  enterFilterStatScope(state, ctx);
   try {
     return applyOracleIRStepsToGameStateImpl(
       state,
       // "all cards of the chosen type" / "gain that ability" once a type or keyword choice is bound.
-      substituteChosenTypeOrKeywordInSteps(steps, ctx.selectorContext),
+      prepareLinkedGroupSpellFollowUps(substituteChosenTypeOrKeywordInSteps(steps, ctx.selectorContext), state),
       ctx,
       options,
       applyOracleIRStepsToGameState
     );
   } finally {
     popActiveOracleIrBattlefieldRemovalContext();
+    leaveFilterStatScope();
   }
 }

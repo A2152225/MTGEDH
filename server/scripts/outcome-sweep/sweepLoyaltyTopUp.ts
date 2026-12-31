@@ -44,6 +44,32 @@ function serverLoyaltyCosts(perm: any): string[] {
 }
 
 /**
+ * Ability id for a planeswalker loyalty ability. The server resolves "<card>-ability-N" for a loyalty
+ * line by indexing N into the permanent's loyalty lines (interactionActivatePlaneswalker), while the
+ * sweep's extracted ability list also contains non-loyalty activated abilities: quoted granted
+ * abilities ("Elves you control have \"{T}: Add {B}.\"", Tyvar Kell, Wrenn and Realmbreaker), ninjutsu
+ * (Kaito, Bane of Nightmares) and similar. Those shift every later loyalty ability off by one, so the
+ * sweep sends the client/AI id "pw-ability-K", where K is the loyalty ability's position among the
+ * loyalty lines, which the server indexes directly. Undefined for non-planeswalkers and for
+ * non-loyalty abilities, which keep the generic id.
+ */
+export function planeswalkerLoyaltyAbilityId(
+  perm: any,
+  abilities: ReadonlyArray<{ cost?: string; fullText?: string }>,
+  index: number,
+): string | undefined {
+  if (!perm || !Array.isArray(abilities) || index < 0 || index >= abilities.length) return undefined;
+  const typeLine = String(perm.card?.type_line || perm.type_line || '');
+  if (!/\bplaneswalker\b/i.test(typeLine)) return undefined;
+  const isLoyalty = (ability: { cost?: string; fullText?: string } | undefined) =>
+    LOYALTY_COST_RE.test(String(ability?.cost || String(ability?.fullText || '').split(':')[0] || '').trim());
+  if (!isLoyalty(abilities[index])) return undefined;
+  let loyaltyIndex = 0;
+  for (let i = 0; i < index; i++) if (isLoyalty(abilities[i])) loyaltyIndex++;
+  return `pw-ability-${loyaltyIndex}`;
+}
+
+/**
  * Tops up a planeswalker's loyalty counters (counters.loyalty and the loyalty mirror, the two fields
  * interactionActivatePlaneswalker reads) when a minus loyalty ability would otherwise be rejected.
  * Returns a phase note such as "loyalty_topped_up:2->7", or undefined when nothing changed.

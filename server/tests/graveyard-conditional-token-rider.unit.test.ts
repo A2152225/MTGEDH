@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categorizeSpell } from '../src/rules-engine/targeting.js';
 import { createGameIfNotExists, deleteGame, initDb } from '../src/db/index.js';
 import { games } from '../src/socket/socket.js';
@@ -22,12 +22,28 @@ async function resetGame(gameId: string) {
   await deleteGame(gameId);
 }
 
+/**
+ * The legacy graveyard token rider is intentionally bypassed when Oracle IR spell primary owns the
+ * spell (see the PRIMARY=1 case below). Cases that exercise that legacy rider directly pin the
+ * legacy mode, the same way martial-coup-legacy-rider does, so they hold in census runs too.
+ */
+function pinSpellPrimary(value: '0' | '1') {
+  process.env.ORACLE_IR_SPELL_PRIMARY = value;
+}
+
 describe('graveyard conditional token rider', () => {
+  let ambientSpellPrimary: string | undefined;
+  beforeEach(() => {
+    ambientSpellPrimary = process.env.ORACLE_IR_SPELL_PRIMARY;
+  });
   beforeAll(async () => {
     await initDb();
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    if (ambientSpellPrimary === undefined) delete process.env.ORACLE_IR_SPELL_PRIMARY;
+    else process.env.ORACLE_IR_SPELL_PRIMARY = ambientSpellPrimary;
     await resetGame('devotion_probe');
   });
 
@@ -87,6 +103,7 @@ describe('graveyard conditional token rider', () => {
   });
 
   it('adds supplemental tokens when IR already created the base count', () => {
+    pinSpellPrimary('0');
     const playerId = 'p1';
     const oracleText =
       'Create five 1/1 white Human creature tokens. If this spell was cast from a graveyard, create ten of those tokens instead.\nFlashback {7}{W}{W}';
@@ -124,6 +141,7 @@ describe('graveyard conditional token rider', () => {
   });
 
   it('FracturedIdentity fallback creates ten tokens on graveyard flashback cast', () => {
+    pinSpellPrimary('0');
     const playerId = 'p1';
     const oracleText =
       'Create five 1/1 white Human creature tokens. If this spell was cast from a graveyard, create ten of those tokens instead.\nFlashback {7}{W}{W}';
@@ -146,6 +164,7 @@ describe('graveyard conditional token rider', () => {
   });
 
   it('FracturedIdentity supplements tokens after uncategorized IR fallback', () => {
+    pinSpellPrimary('0');
     const playerId = 'p1';
     const oracleText =
       'Create five 1/1 white Human creature tokens. If this spell was cast from a graveyard, create ten of those tokens instead.\nFlashback {7}{W}{W}';
@@ -179,7 +198,12 @@ describe('graveyard conditional token rider', () => {
     expect(ctx.state.battlefield).toHaveLength(10);
   });
 
-  it('integration-style flashback resolution invokes graveyard rider and creates ten tokens', async () => {
+  it.each([
+    { title: 'integration-style flashback resolution invokes graveyard rider and creates ten tokens', primary: '0' as const, preexisting: 0 },
+    { title: 'integration-style flashback resolution under IR primary creates ten tokens without the legacy fallback', primary: '1' as const, preexisting: 0 },
+    { title: 'integration-style flashback resolution under IR primary ignores older matching tokens', primary: '1' as const, preexisting: 3 },
+  ])('$title', async ({ primary, preexisting }) => {
+    pinSpellPrimary(primary);
     const gameId = 'devotion_probe';
     const playerId = 'p1';
     const oracleText =
@@ -210,7 +234,15 @@ describe('graveyard conditional token rider', () => {
         exileCount: 0,
       },
     };
-    (game.state as any).battlefield = [];
+    (game.state as any).battlefield = Array.from({ length: preexisting }, (_, index) => ({
+      id: `old_human_${index}`,
+      isToken: true,
+      controller: playerId,
+      owner: playerId,
+      card: { id: `old_human_card_${index}`, type_line: 'Token Creature — Human', name: 'Human', power: '1', toughness: '1' },
+      basePower: 1,
+      baseToughness: 1,
+    }));
     (game.state as any).stack = [];
     (game.state as any).manaPool = {
       [playerId]: { white: 2, blue: 0, black: 0, red: 0, green: 0, colorless: 7 },
@@ -233,10 +265,15 @@ describe('graveyard conditional token rider', () => {
     game.applyEvent({ type: 'resolveTopOfStack' } as any);
 
     const humanTokens = ((game.state as any).battlefield || []).filter(
-      (perm: any) => perm?.isToken === true && String(perm?.card?.type_line || '').includes('Human'),
+      (perm: any) => perm?.isToken === true && String(perm?.card?.type_line || '').includes('Human')
+        && !String(perm?.id || '').startsWith('old_human_'),
     );
 
-    expect(uncategorizedSpy).toHaveBeenCalled();
+    if (primary === '0') {
+      expect(uncategorizedSpy).toHaveBeenCalled();
+    } else {
+      expect(uncategorizedSpy).not.toHaveBeenCalled();
+    }
     expect(humanTokens).toHaveLength(10);
 
     uncategorizedSpy.mockRestore();

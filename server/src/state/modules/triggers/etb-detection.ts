@@ -109,7 +109,7 @@ function detectETBTriggersUncached(card: any, permanent?: any, gameState?: any):
 
     const knownEffectText = String(info.effect || '');
     const knownTargetType = detectTargetType(knownEffectText);
-    const knownRequiresTarget = /\btarget\b/i.test(knownEffectText) || !!knownTargetType;
+    const knownRequiresTarget = /\btargets?\b/i.test(knownEffectText) || !!knownTargetType;
     
     const trigger: TriggeredAbility = {
       permanentId,

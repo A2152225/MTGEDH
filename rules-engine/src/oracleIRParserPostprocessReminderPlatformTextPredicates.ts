@@ -28,6 +28,7 @@ function isCurrentBatchReminderOrPlatformOnlyText(raw: string): boolean {
     .replace(/\s+/g, ' ')
     .trim();
   if (rawNormalizedText === '(' || rawNormalizedText === ')' || rawNormalizedText === '()') return true;
+  if (/^if\b[^.]*\bwas(?:n't| not)? kicked\b/i.test(rawNormalizedText)) return false;
   if (isStandardOracleFragmentOnly(rawNormalizedText)) return true;
   if (/^\.{3,}$/.test(rawNormalizedText) || rawNormalizedText === '\u2026') return true;
   if (/^[a-z0-9][a-z0-9\s'.,/&-]{0,80}\.{2,}\)?$/i.test(rawNormalizedText)) return true;

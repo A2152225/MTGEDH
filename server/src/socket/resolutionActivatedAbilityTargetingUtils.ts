@@ -5,8 +5,10 @@
  * Extracted from resolution.ts to unlock discard/graveyard handler splits under ~40KB.
  */
 
+import { permanentMeetsStatRequirement } from '../rules-engine/targeting-handlers/targetingParseTargetRequirementRestrictions.js';
 import { appendEvent } from "../db/index.js";
 import { graveyardCardsAreUntargetable } from '../state/modules/graveyardTargetingRestriction.js';
+import { graveyardCardMeetsPutThereThisTurn } from '../state/modules/triggerGraveyardTargetTextFilter.js';
 import { canPlayerBeTargetedByPlayer, detectAnotherTargetRestriction, matchesGraveyardCardTargetType as matchesSharedGraveyardCardTargetType, parseTargetRequirements } from "../rules-engine/targeting";
 import { serializeAbilityActivatedTriggeredStackItem, triggerAbilityActivatedTriggers } from "../state/modules/triggers/ability-activated.js";
 import {
@@ -280,6 +282,27 @@ export function buildActivatedAbilityValidTargets(
       default: {
         // Creature subtypes ("villain", "insect", "rat", …) and subtype unions.
         // activatedAbilityPermanentTargetMatches ends with typeLine.includes(targetType).
+        if (targetType.startsWith('exile_')) {
+          const flashbackOwned = targetType === 'exile_card_flashback_owned';
+          for (const ownerId of statePlayers.filter((player: any) => player?.id).map((player: any) => String(player.id))) {
+            const exileZone = Array.isArray(stateZones?.[ownerId]?.exile) ? stateZones[ownerId].exile : [];
+            for (const card of exileZone) {
+              if (targetType.includes('face_up') && (card?.faceDown || card?.isFaceDown)) continue;
+              if (flashbackOwned) {
+                const hasFlashback = /\bflashback\b/i.test(String(card?.oracle_text || '')) || (Array.isArray(card?.keywords) && card.keywords.some((k: any) => /^flashback$/i.test(String(k))));
+                if (!hasFlashback || String(card?.owner || card?.ownerId || ownerId) !== String(controllerId)) continue;
+              }
+              validTargets.push({ id: String(card.id), name: card.name || 'Card', type: 'exile_card', controller: ownerId, zoneOwnerId: ownerId, imageUrl: card.image_uris?.small || card.image_uris?.normal } as any);
+            }
+          }
+          break;
+        }
+        if (targetType === 'commander_you_own') {
+          validTargets.push(...stateBattlefield
+            .filter((perm: any) => (perm?.isCommander === true || perm?.card?.isCommander === true) && String(perm?.owner || perm?.card?.owner || perm?.controller || '') === String(controllerId))
+            .map((perm: any) => ({ id: String(perm.id), name: perm.card?.name || 'Commander', type: 'permanent', controller: perm.controller, typeLine: perm.card?.type_line || '', tapped: perm?.tapped === true, imageUrl: perm.card?.image_uris?.small || perm.card?.image_uris?.normal })));
+          break;
+        }
         if (!targetType.startsWith('graveyard_')) {
           if (targetType.length > 0) {
             validTargets.push(...stateBattlefield
@@ -306,7 +329,7 @@ export function buildActivatedAbilityValidTargets(
           const graveyard = graveyardCardsAreUntargetable(game.state, String(controllerId), String(ownerId)) ? [] : (Array.isArray(playerZones?.graveyard) ? playerZones.graveyard : []);
           validTargets.push(...graveyard
             .filter((card: any) => {
-              if (!matchesGraveyardCardTargetType(card, targetType)) {
+              if (!matchesGraveyardCardTargetType(card, targetType) || !graveyardCardMeetsPutThereThisTurn(game.state, options?.abilityText, card)) {
                 return false;
               }
               if (typeof (targetReqs as any).targetFilterExactManaValue === 'number' && Number.isFinite((targetReqs as any).targetFilterExactManaValue)) {
@@ -355,13 +378,29 @@ export function buildActivatedAbilityValidTargets(
   // "Attach [this permanent] to target creature" (reconfigure, equip-style text): a permanent can't be
   // attached to itself (CR 301.5c, 303.4d, 702.151a "another target creature"), so the source is no choice.
   const attachesSourceToTarget = /\battach (?:(?:this|~)(?: [a-z]+)? )?to (?:another )?target\b/.test(abilityLower);
+  // A lone "another target <subtype / qualifier>" ("Regenerate another target Elf") excludes the source.
+  const anotherSubtypeTarget = /\banother target [a-z]/.test(abilityLower) && (abilityLower.match(/\btargets?\b/g) || []).length === 1 && !/\bgraveyard\b/.test(abilityLower);
   const excludeSourceId = options?.sourcePermanentId
-    && (detectAnotherTargetRestriction(String(options.abilityText || '')) || sourceTappedOnlyByCost || attachesSourceToTarget)
+    && (detectAnotherTargetRestriction(String(options.abilityText || '')) || anotherSubtypeTarget || sourceTappedOnlyByCost || attachesSourceToTarget)
     ? String(options.sourcePermanentId)
     : '';
+  // "... target creature other than enchanted creature" (Kjeldoran Pride): the Aura's current host is illegal.
+  const otherThanEnchanted = /\bother than (?:the )?enchanted (?:creature|permanent)\b/.test(abilityLower);
+  const enchantedHostId = otherThanEnchanted && options?.sourcePermanentId
+    ? String((stateBattlefield.find((entry: any) => String(entry?.id || '') === String(options.sourcePermanentId)) as any)?.attachedTo || '')
+    : '';
+  // "target creature with power N or greater": current P/T, including counters and continuous effects.
+  const statReq = (targetReqs as any).statRequirement;
+  const failsStat = (target: { id: string; type: string }) => {
+    if (!statReq || target.type === 'player') return false;
+    const perm = stateBattlefield.find((entry: any) => String(entry?.id || '') === String(target.id));
+    return Boolean(perm) && /\bcreature\b/i.test(String(perm?.card?.type_line || '')) && !permanentMeetsStatRequirement(perm, statReq, game.state);
+  };
   // Adjective qualifiers (nonblack, enchanted, face-down, Island or Swamp, ...) from parseTargetRequirements.
   return filterTargetsByQualifiers(validTargets, stateBattlefield, targetReqs).filter((target, index, all) =>
     (!excludeSourceId || target.id !== excludeSourceId)
+    && (!enchantedHostId || String(target.id) !== enchantedHostId)
+    && !failsStat(target)
     && all.findIndex((candidate) => candidate.id === target.id) === index);
 }
 

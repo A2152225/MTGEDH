@@ -257,6 +257,8 @@ export function renderAppPlayOverlaysChoice(p: Record<string, any>) {
         onConfirm={handleLibrarySearchConfirm}
         onCastWhileSearching={handleLibrarySearchCastWhileSearching}
         onCancel={handleLibrarySearchCancel}
+        resolutionTimeChoice={librarySearchData?.resolutionTimeChoice === true}
+        canDecline={librarySearchData?.canDecline === true}
       />
 
       {/* Target Selection Modal */}
@@ -283,6 +285,11 @@ export function renderAppPlayOverlaysChoice(p: Record<string, any>) {
         identicalTriggersWaiting={targetModalData?.repeatTriggerWaiting}
         onConfirm={handleTargetConfirm}
         confirmLabel={targetModalData?.confirmLabel}
+        showChooseNone={Boolean(targetModalData?.stepId) && (targetModalData?.minTargets ?? 1) === 0}
+        cancelLabel={Boolean(targetModalData?.stepId) && (targetModalData?.minTargets ?? 1) === 0
+          ? (targetModalData?.cancelLabel || 'Cancel (undo)')
+          : undefined}
+        hideCancel={Boolean(targetModalData?.stepId) && targetModalData?.hideCancel === true && (targetModalData?.minTargets ?? 1) === 0}
         onCancel={handleTargetCancel}
       />
 

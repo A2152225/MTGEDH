@@ -10,6 +10,7 @@ import {
   getTriggerSourcePermanent,
 } from './triggerSourceUtils.js';
 import { resolveResolutionPromptCause } from './resolutionPromptCause.js';
+import { inferTriggeredAbilityTargetMetadata } from './inferTriggeredAbilityTargetMetadata.js';
 
 export function tryDeferTriggeredAbilitySpecialPrompts(
   ctx: GameContext,
@@ -291,7 +292,19 @@ export function tryDeferTriggeredAbilitySpecialPrompts(
                 .filter(Boolean),
             ));
 
-        optionTexts.forEach((optionText, index) => {
+        const battlefieldForModal = Array.isArray(state?.battlefield) ? (state.battlefield as any[]) : [];
+        const legalOptionEntries = optionTexts.map((optionText, index) => ({ optionText, index })).filter(({ optionText }) => {
+          const meta = inferTriggeredAbilityTargetMetadata(optionText);
+          if (meta.requiresTarget && meta.targetType === 'creature' && !meta.targetZone && Array.isArray(meta.targetFilterTypes) && meta.targetFilterTypes.length > 0) {
+            return battlefieldForModal.some((p: any) => {
+              const tl = String(p?.card?.type_line || '').toLowerCase();
+              return tl.includes('creature') && meta.targetFilterTypes!.some((t) => tl.includes(String(t).toLowerCase()));
+            });
+          }
+          return true;
+        });
+        const chosenEntries = legalOptionEntries.length > 0 ? legalOptionEntries : optionTexts.map((optionText, index) => ({ optionText, index }));
+        chosenEntries.forEach(({ optionText, index }) => {
           modalOptions.push({
             id: `option_${index + 1}`,
             label: optionText,

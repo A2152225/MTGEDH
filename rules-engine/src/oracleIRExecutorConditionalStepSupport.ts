@@ -1,3 +1,4 @@
+import { evaluateBattlefieldCountCondition } from './oracleIRConditionalBattlefieldCount';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -75,7 +76,9 @@ export function evaluateConditionalWrapperCondition(
   const wave = tryEvaluateConditionalWaveClause({
     normalizedRaw, nextState, controllerId, ctx, lastActionOutcome: params.lastActionOutcome, lastMovedCards, lastDiscardedCards,
   });
-  return wave === undefined ? null : wave;
+  if (wave !== undefined) return wave;
+  return evaluateBattlefieldCountCondition(normalizedRaw, nextState, String(ctx.sourceId || ''), (part) =>
+    evaluateConditionalWrapperCondition({ ...params, condition: { ...condition, raw: part } }));
 }
 
 function evaluateConditionalWrapperConditionCore(

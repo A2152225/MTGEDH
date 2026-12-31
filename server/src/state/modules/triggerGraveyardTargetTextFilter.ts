@@ -3,7 +3,7 @@
  * allows (CR 115.1), using the same criteria the Oracle IR move_zone applies at resolution.
  * Phrases that depend on a resolution-time value (X, "its", "that", "equal to") are left as is.
  *
- * Public: filterGraveyardTargetsByEffectPhrase
+ * Public: filterGraveyardTargetsByEffectPhrase, graveyardCardMeetsPutThereThisTurn
  */
 import { parseMoveZoneSingleTargetCriteria } from '../../../../rules-engine/src/oracleIRExecutorZoneOpsSingleTargetCriteria.js';
 import {
@@ -37,6 +37,14 @@ function targetPhraseTypeText(effectText: string): string | undefined {
   const typeText = String(match[1] || '').replace(/\bcards\b/i, 'card').trim();
   if (!typeText || RESOLUTION_DEPENDENT.test(typeText)) return undefined;
   return typeText;
+}
+
+/** Activated abilities: enforce only the "that was put there ... this turn" qualifier. */
+export function graveyardCardMeetsPutThereThisTurn(state: any, effectText: string | undefined, card: any): boolean {
+  const thisTurn = putThereThisTurnQualifier(String(effectText || ''));
+  if (!thisTurn) return true;
+  const currentTurn = Number(state?.turnNumber ?? state?.turn ?? 0) || 0;
+  return cardMatchesMoveZoneSingleTargetCriteria(card, { cardType: 'any' as const, ...thisTurn }, undefined, currentTurn);
 }
 
 export function filterGraveyardTargetsByEffectPhrase<T extends { id: string }>(

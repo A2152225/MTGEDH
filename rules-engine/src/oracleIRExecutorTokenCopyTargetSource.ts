@@ -188,6 +188,13 @@ function resolveBattlefieldTargetCopySource(
 
   if (explicitMatches.length === 1) return { kind: 'resolved', sourceObject: explicitMatches[0] };
   if (explicitMatches.length > 1) {
+    const directTargetId = String(
+      ctx.targetCreatureId || ctx.targetPermanentId || ctx.selectorContext?.targetCreatureId || ctx.selectorContext?.targetPermanentId || ''
+    ).trim();
+    if (directTargetId) {
+      const directMatch = explicitMatches.find((object) => String(object?.id || object?.card?.id || '').trim() === directTargetId);
+      if (directMatch) return { kind: 'resolved', sourceObject: directMatch };
+    }
     return {
       kind: 'player_choice_required',
       availableIds: explicitMatches.map((object) => String(object?.id || '').trim()).filter(Boolean),

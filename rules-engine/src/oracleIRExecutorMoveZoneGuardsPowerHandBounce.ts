@@ -5,17 +5,22 @@
  * Public entry: tryApplyMoveZoneGuardsFromPowerHandBounce
  */
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 import { moveBattlefieldPermanentsByIdToOwnersHands } from './oracleIRExecutorBattlefieldOps';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 
 function currentPower(perm: any): number {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   const value = Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
   return Number.isFinite(value) ? value : 0;
 }
 
 function currentToughness(perm: any): number {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   const value = Number(perm?.effectiveToughness ?? perm?.toughness ?? perm?.baseToughness ?? perm?.card?.toughness);
   return Number.isFinite(value) ? value : 0;
 }

@@ -81,7 +81,7 @@ export async function handleTapUntapTargetResponse(
 
   const targetCount = Math.max(1, Number(stepData.targetCount || 1));
   // Tap X costs accept 1..targetCount (minTargetCount); everything else needs the exact count.
-  const minTargetCount = Number.isFinite(Number(stepData.minTargetCount)) ? Math.max(1, Number(stepData.minTargetCount)) : targetCount;
+  const minTargetCount = stepData.minTargetCount !== undefined && Number.isFinite(Number(stepData.minTargetCount)) ? Math.max(0, Number(stepData.minTargetCount)) : targetCount;
   if (targetIds.length < minTargetCount || targetIds.length > targetCount) {
     emitToPlayer(io, pid as any, 'error', {
       code: 'INVALID_TARGET_COUNT',

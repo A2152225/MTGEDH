@@ -263,7 +263,7 @@ function queueCopyTargetSelection(
   ResolutionQueueManager.addStep(gameId, {
     type: ResolutionStepType.TARGET_SELECTION,
     playerId: options.controller,
-    description: `${options.sourceName}: You may choose ${options.targetDescription} to copy (cancel to skip)`,
+    description: `${options.sourceName}: You may choose ${options.targetDescription} to copy (choose none to skip)`,
     mandatory: !options.isOptional,
     sourceId: options.sourcePermanentId,
     sourceName: options.sourceName,

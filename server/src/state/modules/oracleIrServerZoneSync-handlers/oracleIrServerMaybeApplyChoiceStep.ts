@@ -14,6 +14,7 @@ import type { GameContext } from '../../context.js';
 import { scrySurveilResumeSelection } from '../oracleIrServerPromptResumeUtils.js';
 import { applyDieRollAgainChoiceFromResolution } from './oracleIrServerDieRollAgainPrompts.js';
 import { applyChooseDieResultChoiceFromResolution } from './oracleIrServerChooseDieResultPrompts.js';
+import { applyKeeperChoiceFromResolution } from './oracleIrServerKeeperChoicePrompts.js';
 import {
   poolKeyToManaSymbol,
   buildChosenManaFromDistribution,
@@ -66,6 +67,8 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
   if (dieRollAgain !== undefined) return dieRollAgain;
   const chooseDieResult = applyChooseDieResultChoiceFromResolution(ctx, step, response, resumeOracleIRStepWithChoiceFromResolution);
   if (chooseDieResult !== undefined) return chooseDieResult;
+  const keeperChoice = applyKeeperChoiceFromResolution(ctx, step, step?.oracleIrKeeperChoice ? extractOracleIrSelectionIds(response.selections) : [], resumeOracleIRStepWithChoiceFromResolution);
+  if (keeperChoice !== undefined) return keeperChoice;
 
   const warpWorldChoice = String(step?.oracleIrWarpWorldChoice || '').trim();
   if (
@@ -142,6 +145,9 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       ...(lastMovedCards ? { lastMovedCards } : {}),
       ...(lastMovedCountByPlayer ? { lastMovedCountByPlayer } : {}),
       ...(Number.isFinite(Number(step?.oracleIrXValue)) ? { xValue: Number(step.oracleIrXValue) } : {}),
+    ...(Number.isFinite(Number(step?.oracleIrTimesKicked)) && Number(step?.oracleIrTimesKicked) > 0
+      ? { wasKicked: true, timesKicked: Math.floor(Number(step.oracleIrTimesKicked)), kickerPaidCount: Math.floor(Number(step.oracleIrTimesKicked)) }
+      : {}),
     });
   }
 
@@ -435,6 +441,9 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
     } else if (playerChoiceKind === 'card_type' || (firstStep as any)?.choice === 'card_type') {
       // "Choose a card type" (Vigean Intuition) is satisfied by selectorContext.chosenCardType.
       selectorContext = { chosenCardType: choiceId.toLowerCase() };
+    } else if (playerChoiceKind === 'choose_permanents') {
+      chosenObjectIds = selectionIds;
+      selectorContext = { chosenObjectIds: selectionIds, choosePermanentsAnswered: true };
     } else if (selectionIds.length > 0) {
       chosenObjectIds = selectionIds;
       selectorContext = { chosenObjectIds: selectionIds };
@@ -442,7 +451,7 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
       chosenObjectIds = [choiceId];
       selectorContext = { chosenObjectIds: [choiceId] };
     }
-  } else if (firstStep?.kind === 'choose_creature_type') {
+  } else if (firstStep?.kind === 'choose_creature_type' || Boolean(step?.oracleIrChooseCreatureTypeResume)) {
     if (!selectionIds[0]) return null;
     selectorContext = { chosenCreatureType: selectionIds[0] };
   } else if (firstStep?.kind === 'look_choose_from_top' || firstStep?.kind === 'look_select_top') {
@@ -483,13 +492,24 @@ export function maybeApplyOracleIrChoiceStepFromResolution(
   if (stepResumeSelectorContext && Array.isArray(chosenObjectIds)) {
     step.oracleIrResumeSelectorContext = { ...stepResumeSelectorContext, chosenObjectIds };
   }
+  const selectedStackSpellId =
+    Array.isArray(step?.targetTypes) && step.targetTypes.includes('stack') && selectionIds[0]
+      ? String(selectionIds[0]).trim()
+      : String(step?.oracleIrTargetSpellId || '').trim();
+  const resolvedTargetPermanentId =
+    targetPermanentId
+    || (!selectedStackSpellId && Array.isArray(step?.targetTypes) && (step.targetTypes.includes('creature') || step.targetTypes.includes('permanent')) && selectionIds[0]
+      ? String(selectionIds[0]).trim()
+      : undefined);
   const mergedSelectorContext = {
     ...(stepResumeSelectorContext || {}),
     ...(selectorContext || {}),
-    ...(targetPermanentId ? { targetPermanentId } : {}),
+    ...(resolvedTargetPermanentId ? { targetPermanentId: resolvedTargetPermanentId } : {}),
+    ...(selectedStackSpellId ? { targetSpellId: selectedStackSpellId } : {}),
   };
 
   return resumeOracleIRStepWithChoiceFromResolution(ctx, {
+    ...(selectedStackSpellId ? { targetSpellId: selectedStackSpellId } : {}),
     controller,
     answeringPlayerId: String(step?.playerId || '').trim() || undefined,
     sourceId: String(step?.oracleIrSourceId || step?.sourceId || '').trim() || undefined,

@@ -10,6 +10,7 @@
  */
 
 import { getCurrentPowerToughnessForRules } from './currentPowerToughness.js';
+import { dividedPreventionTotal } from './dividedPreventionCast.js';
 
 export type DamageDivisionMap = Record<string, number>;
 
@@ -70,6 +71,8 @@ export function resolveDividedAsYouChooseTotal(args: {
 }): number | null {
   const parsed = parseDividedAsYouChooseTotal(args.oracleText, args.xValue);
   if (parsed !== null) return parsed;
+  const prevention = dividedPreventionTotal(args.oracleText, args.xValue);
+  if (prevention !== null) return prevention;
   if (!isDividedAsYouChooseText(args.oracleText)) return null;
   const match = String(args.oracleText || '').match(EQUAL_TO_SOURCE_PT_RE);
   if (!match) return null;

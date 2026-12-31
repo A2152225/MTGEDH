@@ -93,12 +93,15 @@ type GraveyardAbilityTargetSpec = {
   typeEntry: string;
   controller: 'any' | 'you' | 'opponent';
   minTargets: number;
+  maxTargets?: number | 'any';
+  maxManaValue?: number;
+  maxTotalManaValue?: number;
   description: string;
 };
 
 const TARGET_RE = /\b(up to one )?target ((?:(?:non-?[a-z]+|white|blue|black|red|green|colorless|multicolored|other)\s+)*)(creature|permanent|artifact|enchantment|land|planeswalker|player|opponent)\b( you control| an opponent controls| you don't control)?/i;
 
-const GRAVEYARD_CARD_TARGET_RE = /\b(up to one )?(?:another |other )?target ((?:[a-z-]+\s+)*?)cards? from (your|a|an opponent's) graveyard\b/i;
+const GRAVEYARD_CARD_TARGET_RE = /\b(any number of |up to (?:one|two|three|four|five|\d+) )?(?:another |other )?target ((?:[a-z-]+\s+)*?)cards?(?:\s+with\s+(total\s+)?mana\s+value\s+(\d+)\s+or\s+less)?\s+from\s+(your|a|an opponent's|any)\s+graveyard\b/i;
 const STACK_SPELL_TARGET_RE = /\b(up to one )?target ((?:(?:instant or sorcery|non-?[a-z]+|instant|sorcery|creature|artifact|enchantment|planeswalker|legendary|multicolored|colored|monocolored|white|blue|black|red|green)\s+)*)spell\b( you control| an opponent controls| you don't control)?/i;
 
 function stackSpellMatchesTypeEntry(item: any, typeEntry: string): boolean {
@@ -129,13 +132,25 @@ function parseGraveyardAbilityTarget(effectText: string): GraveyardAbilityTarget
   }
   const gy = String(effectText || '').match(GRAVEYARD_CARD_TARGET_RE);
   if (gy) {
-    const scope = gy[3].toLowerCase();
+    const quant = String(gy[1] || '').trim().toLowerCase();
+    const isTotal = Boolean(gy[3]);
+    const mvLimit = gy[4] != null ? Number(gy[4]) : undefined;
+    const scope = String(gy[5] || '').toLowerCase();
+    const wordNums: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    let maxTargets: number | 'any' = 1;
+    if (quant.startsWith('any number')) maxTargets = 'any';
+    else if (quant.startsWith('up to ')) {
+      const w = quant.slice(6).trim();
+      maxTargets = wordNums[w] ?? (Number.isFinite(Number(w)) ? Number(w) : 1);
+    }
     return {
       kind: 'graveyard_card',
       typeEntry: String(gy[2] || '').trim().toLowerCase(),
-      controller: scope === 'your' ? 'you' : scope === 'a' ? 'any' : 'opponent',
-      minTargets: gy[1] ? 0 : 1,
-      description: gy[0].replace(/^up to one /i, '').trim(),
+      controller: scope === 'your' ? 'you' : (scope === 'a' || scope === 'any') ? 'any' : 'opponent',
+      minTargets: quant ? 0 : 1,
+      maxTargets,
+      ...(mvLimit != null && Number.isFinite(mvLimit) ? (isTotal ? { maxTotalManaValue: mvLimit } : { maxManaValue: mvLimit }) : {}),
+      description: gy[0].replace(/^(?:any number of |up to (?:one|two|three|four|five|\d+) )/i, '').trim(),
     };
   }
   const m = String(effectText || '').match(TARGET_RE);
@@ -164,7 +179,13 @@ function buildGraveyardAbilityValidTargets(game: any, pid: string, spec: Graveya
       const graveyard: any[] = Array.isArray(state.zones?.[ownerId]?.graveyard) ? state.zones[ownerId].graveyard : [];
       return graveyard
         // The source is exiled as a cost, so it is never a legal target ("another target").
-        .filter((c: any) => c?.id && String(c.id) !== String(sourceCardId || '') && permanentMatchesTargetTypeEntry({ card: c }, spec.typeEntry))
+        .filter((c: any) => {
+          if (!c?.id || String(c.id) === String(sourceCardId || '')) return false;
+          if (!permanentMatchesTargetTypeEntry({ card: c }, spec.typeEntry)) return false;
+          const limit = spec.maxManaValue ?? spec.maxTotalManaValue;
+          if (limit != null && Number(c.cmc ?? 0) > limit) return false;
+          return true;
+        })
         .map((c: any) => ({
           id: String(c.id),
           label: c.name || 'Card',
@@ -349,7 +370,8 @@ export function activateGraveyardExileStackAbility(args: {
     validTargets,
     targetTypes: [targetSpec.kind === 'player' ? 'player' : targetSpec.kind === 'graveyard_card' ? `graveyard_${targetSpec.typeEntry || 'card'}` : targetSpec.typeEntry],
     minTargets: targetSpec.minTargets,
-    maxTargets: 1,
+    maxTargets: targetSpec.maxTargets === 'any' ? validTargets.length : (targetSpec.maxTargets ?? 1),
+    ...(targetSpec.maxTotalManaValue != null ? { maxTotalManaValue: targetSpec.maxTotalManaValue } : {}),
     targetDescription: targetSpec.description,
     graveyardExileAbilityTargetSelection: true,
     cardId,
@@ -394,6 +416,17 @@ export function handleGraveyardExileAbilityTargetSelection(io: any, game: any, g
   if (selections.some((id: string) => !validIds.has(id))) {
     emitError({ code: 'INVALID_TARGET', message: 'Invalid target selection' });
     return;
+  }
+  if (typeof step?.maxTotalManaValue === 'number' && Number.isFinite(step.maxTotalManaValue)) {
+    const allGy = Object.values(game.state?.zones || {}).flatMap((z: any) => Array.isArray(z?.graveyard) ? z.graveyard : []);
+    const totalMv = selections.reduce((sum: number, id: string) => {
+      const found: any = allGy.find((c: any) => String(c?.id || '') === id);
+      return sum + Number(found?.cmc ?? 0);
+    }, 0);
+    if (totalMv > step.maxTotalManaValue) {
+      emitError({ code: 'INVALID_TARGET', message: 'Selected targets exceed maximum total mana value of ' + step.maxTotalManaValue });
+      return;
+    }
   }
   payAndPushGraveyardExileAbility({ io, game, gameId, pid, card, cardId, ability, targets: selections, emitError });
 }

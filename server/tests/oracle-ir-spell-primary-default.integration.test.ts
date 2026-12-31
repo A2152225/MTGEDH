@@ -2602,7 +2602,7 @@ describe('oracle IR spell primary production default', () => {
     expect((g.state as any).battlefield.some((perm: any) => perm?.controller === p1)).toBe(true);
   });
 
-  it('queues each-opponent blight through IR primary under production default', () => {
+  it('resolves each-opponent blight through IR primary under production default', () => {
     const oracleText = 'Each opponent blights 1.';
     expect(categorizeSpellWithoutPrimaryRetirement('Test Each Opp Blight', oracleText)?.op).toBe('BLIGHT_EACH_OPPONENT');
 
@@ -2627,12 +2627,11 @@ describe('oracle IR spell primary production default', () => {
       oracle_text: oracleText,
       mana_cost: '{1}{B}',
     }, [], (game) => {
-      game.createToken!(p2, 'Opp Creature', 1, 2, 2);
+      game.createToken!(p2, 'Opp Creature', 1, 3, 3);
     });
 
-    const blightSteps = ResolutionQueueManager.getStepsForPlayer(gameId, p2)
-      .filter((step) => step.type === ResolutionStepType.TARGET_SELECTION && (step as any)?.keywordBlight === true);
-    expect(blightSteps).toHaveLength(1);
-    expect((blightSteps[0] as any)?.keywordBlightN).toBe(1);
+    expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
+    const blighted = (g.state as any).battlefield.map((p: any) => [p.controller, p.counters?.['-1/-1'] || 0]);
+    expect(blighted).toEqual([[p2, 1]]);
   });
 });

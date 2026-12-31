@@ -51,7 +51,7 @@ function cardHasChosenName(card: unknown, chosenName: string): boolean {
 
 export function evaluateThisWayClause(params: ExtendedConditionalParams): boolean | null {
   const { normalizedRaw, lastActionOutcome, ctx, controllerId, nextState } = params;
-  if (!normalizedRaw.includes(' this way')) return null;
+  if (!normalizedRaw.includes(' this way') && !/^(?:the|that) exiled card is /.test(normalizedRaw)) return null;
 
   if (lastActionOutcome?.kind === 'impossible') return false;
 
@@ -202,6 +202,38 @@ export function evaluateThisWayClause(params: ExtendedConditionalParams): boolea
       }
     }
     return antecedentApplied(lastActionOutcome, ['mill']) && milled.length >= 2;
+  }
+
+  const discardVerbMatch = normalizedRaw.match(/^(?:you|that player|they) discard(?:s|ed)? (?:a|an) ([a-z0-9', -]+?) cards? this way$/);
+  if (discardVerbMatch) {
+    const descriptor = String(discardVerbMatch[1] || '').trim();
+    const cards = discarded.length > 0 ? discarded : moved;
+    return cards.length > 0 && cardsMatchDescriptor(cards, descriptor);
+  }
+
+  const putGyThisWayMatch = normalizedRaw.match(/^(?:you|that player|they) put(?:s)? (?:a|an) ([a-z0-9', -]+?) cards? into (?:your|their|a) graveyard this way$/);
+  if (putGyThisWayMatch) {
+    const descriptor = String(putGyThisWayMatch[1] || '').trim();
+    const cards = moved.length > 0 ? moved : (milled.length > 0 ? milled : discarded);
+    return cards.length > 0 && cardsMatchDescriptor(cards, descriptor);
+  }
+
+  const exiledCardIsMatch = normalizedRaw.match(/^(?:the|that) exiled card is (?:a|an) ([a-z0-9', -]+?)(?: card)?$/);
+  if (exiledCardIsMatch) {
+    const descriptor = String(exiledCardIsMatch[1] || '').trim();
+    const exiledList = Array.isArray((ctx as any)?.lastExiledCards) && (ctx as any).lastExiledCards.length > 0
+      ? (ctx as any).lastExiledCards
+      : moved.filter((c: any) => Boolean(cardInExile(c, nextState)));
+    if (exiledList.length > 0) {
+      return cardsMatchDescriptor(exiledList, descriptor);
+    }
+    const controllerPlayer = (nextState?.players || []).find((p: any) => String(p?.id || '').trim() === String(ctx.controllerId || '').trim()) as any;
+    const controllerExile = Array.isArray(controllerPlayer?.exile) ? controllerPlayer.exile : [];
+    if (controllerExile.length > 0) {
+      return cardsMatchDescriptor([controllerExile[controllerExile.length - 1]], descriptor);
+    }
+    // No exile evidence here: let later clauses read the moved/referenced card (batch 379 "the exiled card is a god card").
+    return null;
   }
 
   const discardedMatch = normalizedRaw.match(/^(?:a|an|two cards that share a card type are) ([a-z0-9' -]*?)cards? (?:was|were) discarded this way$/);

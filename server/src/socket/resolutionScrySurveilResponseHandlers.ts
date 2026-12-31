@@ -355,6 +355,12 @@ export function handleSurveilResponse(
     if (oracleIrTopLibraryChoiceResumeApplied(resumed, 'surveil')) {
       compoundResumePersistFields = readOracleIrCompoundResumePersistFields(surveilStep);
       ledgerPersistFields = readOracleIrLedgerPersistFields(game.state);
+      const surveiledToGraveyardCards = toGraveyard
+        .map((id) => cards.find((c: any) => String(c?.id || '') === id))
+        .filter(Boolean);
+      if (!String(surveilStep.oracleIrLastMovedCardsJson || '').trim() && surveiledToGraveyardCards.length > 0) {
+        surveilStep.oracleIrLastMovedCardsJson = JSON.stringify(surveiledToGraveyardCards);
+      }
       maybeResumeOracleIRStepsAfterResolution(ctx, step);
       persistOracleIrLedger = surveilStep.persistOracleIrSurveilResolve === true;
       broadcastGame(io, game, gameId);

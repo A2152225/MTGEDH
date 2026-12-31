@@ -182,7 +182,7 @@ function applyInstantSorceryChosenColorEffects(
 
     if (!Array.isArray(perm.temporaryProtection) || perm.temporaryProtection.length === 0) {
       perm.temporaryProtection = sharedProtectionList;
-    } else {
+    } else if (!perm.temporaryProtection.some((p: any) => String(p?.from || '').toLowerCase() === String(existingChosenColor).toLowerCase())) {
       perm.temporaryProtection.push(sharedProtection);
     }
 

@@ -455,9 +455,19 @@ function rewriteControllerLookTheirLibrary(
   };
 }
 
-function repairTruncatedFollowups(step: OracleEffectStep): OracleEffectStep {
+function repairTruncatedFollowups(step: OracleEffectStep, previous?: OracleEffectStep): OracleEffectStep {
   if (step.kind === 'reveal_top' && /reveals the top card of their library/i.test(stepRaw(step))) {
-    return { ...(step as object), who: { kind: 'target_player' } } as OracleEffectStep;
+    // An explicit subject ("each player reveals ...", "target opponent reveals ...") names who reveals.
+    // Only a subjectless or anaphoric reveal ("then reveals ...", "that player reveals ...") is rebound.
+    const subject = stepRaw(step).match(/(?:^|[\s,])(each player|each opponent|target opponent|target player) reveals the top card of their library/i);
+    const kind = subject ? subject[1].toLowerCase().replace(/\s+/, '_') : 'target_player';
+    // "The owner of target permanent shuffles it into their library, then reveals ..." shares that owner subject.
+    // Other shared subjects ("target player chooses a card name, then reveals ...") still rebind below.
+    const shared = !subject && /^(?:then|and)\s+reveals\b/i.test(stepRaw(step).trim()) && previous
+      ? stepRaw(previous).match(/(?:^|,\s*)the (owner|controller) of (?:target|that|up to)\b/i)
+      : null;
+    if (shared) return { ...(step as object), who: { kind: shared[1].toLowerCase() + '_of_referenced_object' } } as OracleEffectStep;
+    return { ...(step as object), who: { kind } } as OracleEffectStep;
   }
   if (step.kind !== 'conditional') return step;
   const raw = stepRaw(step);
@@ -550,7 +560,7 @@ function rewriteExtractBrainLook(step: OracleEffectStep): OracleEffectStep | nul
   } as OracleEffectStep;
 }
 
-function rewriteOneStep(step: OracleEffectStep): OracleEffectStep {
+function rewriteOneStep(step: OracleEffectStep, previous?: OracleEffectStep): OracleEffectStep {
   if (step.kind === 'choose_mode') {
     const modes = ((step as { modes?: readonly { steps?: readonly OracleEffectStep[] }[] }).modes || []).map((mode) => ({
       ...mode,
@@ -567,7 +577,7 @@ function rewriteOneStep(step: OracleEffectStep): OracleEffectStep {
       ...(elseSteps ? { elseSteps: rewriteTargetedPlayerActionResidualSteps(elseSteps) } : {}),
     } as OracleEffectStep);
   }
-  return repairTruncatedFollowups(step);
+  return repairTruncatedFollowups(step, previous);
 }
 
 function tryRewriteDump(step: OracleEffectStep): OracleEffectStep | null {
@@ -622,7 +632,7 @@ export function rewriteTargetedPlayerActionResidualSteps(
       continue;
     }
 
-    const current = rewriteOneStep(steps[i]!);
+    const current = rewriteOneStep(steps[i]!, steps[i - 1]);
     const rewritten = tryRewriteDump(current);
     if (rewritten) {
       out.push(rewritten);

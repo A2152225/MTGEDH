@@ -395,6 +395,15 @@ export function resolvePermanentSpellBattlefieldEntry(
   }
 
   propagateCastMetadataToEnteringPermanent(item, effectiveCard, newPermanent, wasCastWithMorph);
+  const manaSpendGrantedKeywords = Array.isArray((item as any).manaSpendGrantedKeywords)
+    ? (item as any).manaSpendGrantedKeywords
+    : (Array.isArray((item as any).card?.manaSpendGrantedKeywords) ? (item as any).card.manaSpendGrantedKeywords : undefined);
+  if (manaSpendGrantedKeywords && manaSpendGrantedKeywords.length > 0) {
+    (newPermanent as any).manaSpendGrantedKeywords = manaSpendGrantedKeywords.slice();
+    if (newPermanent.card && typeof newPermanent.card === 'object') {
+      (newPermanent.card as any).manaSpendGrantedKeywords = manaSpendGrantedKeywords.slice();
+    }
+  }
   if (gainsHasteUntilEndOfTurnFromManaSpent) {
     (newPermanent as any).temporaryAbilities = Array.isArray((newPermanent as any).temporaryAbilities)
       ? (newPermanent as any).temporaryAbilities

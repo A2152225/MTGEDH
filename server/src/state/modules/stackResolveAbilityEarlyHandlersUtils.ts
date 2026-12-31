@@ -6,7 +6,10 @@ import { millCardsFromLibrary } from './triggerLibraryMillUtils.js';
 import { drawCards } from './zones-handlers/zonesDrawCards.js';
 import { tryApplyOracleIRToActivatedAbility } from './oracleIrAbilityExecution.js';
 import { queueAuraSwapExchange } from './keywordPrintedSpecials.js';
+import { isModalChooseModesEffectText } from './inferTriggeredAbilityTargetMetadata.js';
+import { tryDeferTriggeredAbilitySpecialPrompts } from './stackResolveTriggeredAbilitySpecialPromptUtils.js';
 import type { StackActivatedAbilityHandlerContext } from './stackResolveSharedTypes.js';
+import { tryResolveActivatedRoomDoorAbility } from './stackResolveActivatedRoomDoorAbility.js';
 
 export type { StackActivatedAbilityHandlerContext } from './stackResolveSharedTypes.js';
 
@@ -212,9 +215,27 @@ export function tryResolveStackActivatedAbilityEarlyHandlers(
     return true;
   }
 
+  if (tryResolveActivatedRoomDoorAbility(ctx, item, controller)) {
+    return true;
+  }
+
   if (queueAuraSwapExchange(ctx, item)) {
     ctx.bumpSeq();
     return true;
+  }
+
+  const modalEffectText = String(item?.effect || item?.description || '').trim();
+  if (isModalChooseModesEffectText(modalEffectText)) {
+    const deferred = tryDeferTriggeredAbilitySpecialPrompts(ctx, item, ctx.state, {
+      triggerController: controller,
+      sourceName: String(item?.sourceName || item?.card?.name || 'Activated ability'),
+      description: modalEffectText,
+      triggerType: 'activated_ability',
+      sourceId: String(item?.permanentId || item?.source || item?.sourceId || ''),
+    });
+    if (deferred) {
+      return true;
+    }
   }
 
   return false;

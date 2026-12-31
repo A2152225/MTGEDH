@@ -1,3 +1,4 @@
+import { clearChooseThenDestroyRestAnsweredGaps } from './oracleIrServerZoneSync-handlers/oracleIrAnsweredChoiceGaps.js';
 import type { GameContext } from '../context.js';
 import { isCreatureNow } from '../creatureTypeNow.js';
 import { destroyPermanent, runSBA } from './counters_tokens.js';
@@ -154,6 +155,7 @@ export function applyDivineReckoningBatchResult(
     runSBA(ctx);
   }
 
+  clearChooseThenDestroyRestAnsweredGaps(ctx.state);
   return {
     survivorIds: normalizedSurvivorIds,
     destroyedIds,

@@ -2,6 +2,7 @@
 // Cluster: resolveDirectBattlefieldPermanents, resolveGrantTemporaryMassTargets.
 // Public entries: those two resolvers.
 
+import { readFilterPower, readFilterToughness, filterStatState } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { resolveDeterministicArmyCreatureSelection } from './oracleIRExecutorBattlefieldArmySelection';
@@ -231,12 +232,7 @@ export function resolveGrantTemporaryMassTargets(
         return false;
       }
       const power =
-        readCharacteristicNumber(
-          (perm as any)?.effectivePower,
-          (perm as any)?.basePower,
-          (perm as any)?.card?.power,
-          (perm as any)?.power
-        ) ?? 0;
+        (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power)) ?? 0;
       return power >= minPower;
     });
     return matches.length > 0 ? matches : null;
@@ -369,6 +365,29 @@ export function resolveGrantTemporaryMassTargets(
         && String((perm as any)?.controller || '').trim() === targetPlayerId,
     );
     return matches.length > 0 ? matches : null;
+  }
+
+  const playerControlledMassMatch = effectiveTargetText.match(
+    /^(?:all |each )?(basic )?(nonland )?(lands?|creatures?|artifacts?|enchantments?|permanents?|planeswalkers?)\s+(they|that player|target player|you)\s+controls?$/i
+  );
+  if (playerControlledMassMatch) {
+    const requireBasic = Boolean(playerControlledMassMatch[1]);
+    const requireNonland = Boolean(playerControlledMassMatch[2]);
+    const noun = String(playerControlledMassMatch[3] || '').trim().toLowerCase();
+    const who = String(playerControlledMassMatch[4] || '').trim().toLowerCase();
+    const ownerId = who === 'you'
+      ? String(ctx.controllerId || '').trim()
+      : String(ctx.selectorContext?.targetPlayerId || ctx.targetPlayerId || '').trim();
+    if (ownerId) {
+      const parsedType = parseSimplePermanentTypeFromText(requireNonland ? `nonland ${noun}` : noun);
+      if (parsedType) {
+        return battlefield.filter((perm) => {
+          if (String((perm as any)?.controller || '').trim() !== ownerId) return false;
+          if (requireBasic && !/\bbasic\b/i.test(getExecutorTypeLineLower(perm))) return false;
+          return permanentMatchesType(perm, parsedType);
+        });
+      }
+    }
   }
 
   const subtypeCreaturesMatch = effectiveTargetText.match(/^([a-z][a-z -]+) creatures you control$/i);
@@ -517,12 +536,7 @@ export function resolveGrantTemporaryMassTargets(
       ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === sourceId)
       : undefined;
     const sourcePower =
-      readCharacteristicNumber(
-        (sourcePermanent as any)?.effectivePower,
-        (sourcePermanent as any)?.basePower,
-        (sourcePermanent as any)?.card?.power,
-        (sourcePermanent as any)?.power
-      ) ?? 0;
+      (readFilterPower(sourcePermanent) ?? readCharacteristicNumber((sourcePermanent as any)?.effectivePower, (sourcePermanent as any)?.basePower, (sourcePermanent as any)?.card?.power, (sourcePermanent as any)?.power)) ?? 0;
     const matches = battlefield.filter(perm => {
       if (
         !permanentMatchesSelector(
@@ -549,44 +563,24 @@ export function resolveGrantTemporaryMassTargets(
       const powerAtMost = qualifier.match(/^power (\d+) or less$/);
       if (powerAtMost) {
         const power =
-          readCharacteristicNumber(
-            (perm as any)?.effectivePower,
-            (perm as any)?.basePower,
-            (perm as any)?.card?.power,
-            (perm as any)?.power
-          ) ?? 0;
+          (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power)) ?? 0;
         return power <= Number(powerAtMost[1] || 0);
       }
       const toughnessAtLeast = qualifier.match(/^toughness (\d+) or greater$/);
       if (toughnessAtLeast) {
         const toughness =
-          readCharacteristicNumber(
-            (perm as any)?.effectiveToughness,
-            (perm as any)?.baseToughness,
-            (perm as any)?.card?.toughness,
-            (perm as any)?.toughness
-          ) ?? 0;
+          (readFilterToughness(perm) ?? readCharacteristicNumber((perm as any)?.effectiveToughness, (perm as any)?.baseToughness, (perm as any)?.card?.toughness, (perm as any)?.toughness)) ?? 0;
         return toughness >= Number(toughnessAtLeast[1] || 0);
       }
       const powerAtLeast = qualifier.match(/^power (\d+) or greater$/);
       if (powerAtLeast) {
         const power =
-          readCharacteristicNumber(
-            (perm as any)?.effectivePower,
-            (perm as any)?.basePower,
-            (perm as any)?.card?.power,
-            (perm as any)?.power
-          ) ?? 0;
+          (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power)) ?? 0;
         return power >= Number(powerAtLeast[1] || 0);
       }
       if (/power less than this permanent'?s power/.test(qualifier)) {
         const power =
-          readCharacteristicNumber(
-            (perm as any)?.effectivePower,
-            (perm as any)?.basePower,
-            (perm as any)?.card?.power,
-            (perm as any)?.power
-          ) ?? 0;
+          (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power)) ?? 0;
         return power < sourcePower;
       }
       return false;
@@ -849,7 +843,7 @@ function resolveCompoundTypesOrRestrictedCreatureTarget(
   const stat = String(match[2] || '').toLowerCase();
   const threshold = Number(match[3]);
   const atLeast = String(match[4] || '').toLowerCase() === 'greater';
-  const pseudoState = { battlefield };
+  const pseudoState = filterStatState(battlefield[0], { battlefield });
   const readStat = (perm: any): number | undefined => {
     if (stat === 'mana value') {
       return readCharacteristicNumber(perm?.card?.cmc, perm?.card?.mana_value, perm?.cmc);

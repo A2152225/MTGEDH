@@ -13,6 +13,11 @@ import type { OracleEffectStep } from './oracleIR';
 
 export function isStandingPermissionGrantStep(step: OracleEffectStep): boolean {
   const kind = String((step as any)?.kind || '');
+  // "If you won five flips this way, you may cast spells from your hand this turn without paying their
+  // mana costs" (Yusri): a this-turn permission used later, so the "may" is not a resolution choice.
+  if (kind === 'grant_cast_permission') {
+    return /\bthis turn\b/i.test(String((step as any)?.raw || ''));
+  }
   if (kind !== 'grant_exile_permission' && kind !== 'grant_graveyard_permission') return false;
   const duration = String((step as any)?.duration || '').trim();
   const objectText = String((step as any)?.what?.text || (step as any)?.what?.raw || '').trim().toLowerCase();

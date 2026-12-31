@@ -158,8 +158,13 @@ function lookChooseFromTopRequiresPlayerChoice(
 
   const built = buildLookChooseFromTopSelectionOptions(state, step, ctx, runtime);
   if (!built) return false;
-  // Herald's Horn: the player still looks at the top card when it is not the chosen type.
-  if (built.selectableCardIds.length === 0) return built.availableCards.length > 0;
+  // Herald's Horn / Arcanist's Owl: the player still looks at the top card(s) even when none match,
+  // unless they already answered this look prompt.
+  if (built.selectableCardIds.length === 0) {
+    if (!usedOracleIrServerBridge(ctx) || ctx.deferOptionalLookChoices !== true) return false;
+    if (readLookChooseAnsweredPlayers(state, step, ctx).has(String(built.playerId))) return false;
+    return built.availableCards.length > 0;
+  }
 
   const chosenLookedIds = getNormalizedChosenIds(ctx).filter((id) =>
     built.availableCards.some((card) => String(card?.id || '').trim() === id)

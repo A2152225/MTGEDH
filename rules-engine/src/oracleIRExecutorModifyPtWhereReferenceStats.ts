@@ -534,7 +534,8 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
         targetId = targetCreatureId || sourceId || undefined;
       }
       if (!targetId || !counterType) return null;
-      const target = battlefield.find((p: any) => String(p?.id || '').trim() === targetId) as any;
+      const target = (battlefield.find((p: any) => String(p?.id || '').trim() === targetId) as any)
+        || (sourceId && targetId === sourceId ? (getSourceLastKnownPermanent(state, ctx) as any) : null);
       if (!target) return null;
       const counters = (target as any)?.counters;
       if (!counters || typeof counters !== 'object') return 0;
@@ -553,7 +554,10 @@ export function tryEvaluateModifyPtWhereReferenceStats(args: {
       const targetId = (isThat ? boundTargetId || getExcludedId() : getExcludedId()) || undefined;
       if (!targetId) return null;
       const target = battlefield.find((p: any) => p.id === targetId) as any;
-      const lastKnown = !target && isThat ? readLastKnownCountersFromLedger(ctx, targetId) : null;
+      const sourceLastKnown = !target && !isThat ? (getSourceLastKnownPermanent(state, ctx) as any) : null;
+      const lastKnown = !target && isThat
+        ? readLastKnownCountersFromLedger(ctx, targetId)
+        : (sourceLastKnown?.counters && typeof sourceLastKnown.counters === 'object' ? sourceLastKnown.counters : null);
       if (!target && !lastKnown) return null;
       const counters = target ? (target as any).counters : lastKnown;
       if (!counters || typeof counters !== 'object') return 0;

@@ -547,6 +547,37 @@ export function parseMoveZoneTypedCardFromAmongThem(
     return { ...parsed, anyNumber: true, manaValueLte: mv };
   }
 
+  const allConstrainedMatch = cleaned.match(
+    /^all\s+(.+?)\s+cards?(?:\s+with\s+mana\s+value\s+([x\d]+)(?:\s+or\s+less)?)?\s+from\s+among\s+them$/i
+  );
+  if (allConstrainedMatch) {
+    const typeText = String(allConstrainedMatch[1] || '').trim().replace(/\band\/or\b/gi, ' or ');
+    const parsed =
+      parseAmongThemTypeConstraints(typeText) ||
+      (parseCompoundCardTypeFromText(typeText) ? { cardType: parseCompoundCardTypeFromText(typeText)! } : null) ||
+      (parseSimpleCardTypeFromText(typeText) ? { cardType: parseSimpleCardTypeFromText(typeText)! } : null);
+    if (parsed) {
+      const mvRaw = String(allConstrainedMatch[2] || '').trim().toLowerCase();
+      let manaValueLte: number | undefined;
+      if (mvRaw === 'x') manaValueLte = -1;
+      else if (mvRaw) {
+        const mv = Number.parseInt(mvRaw, 10);
+        if (Number.isFinite(mv)) manaValueLte = mv;
+      }
+      const toRaw = String(step?.toRaw || '').toLowerCase();
+      const hasRestBottom = /\bthe rest\b/.test(toRaw) && /\bbottom\b/.test(toRaw);
+      const bfLibraryBottomSplit = step?.to === 'battlefield' && hasRestBottom;
+      const handLibraryBottomSplit = step?.to === 'hand' && hasRestBottom;
+      return {
+        ...parsed,
+        anyNumber: true,
+        ...(manaValueLte !== undefined ? { manaValueLte } : {}),
+        ...(bfLibraryBottomSplit ? { bfLibraryBottomSplit: true } : {}),
+        ...(handLibraryBottomSplit ? { handLibraryBottomSplit: true } : {}),
+      };
+    }
+  }
+
   const upToXConstrainedMatch = cleaned.match(
     /^up to x (.+?) cards with mana value (\d+) or less from among them$/i
   );

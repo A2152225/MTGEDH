@@ -9,6 +9,7 @@
 import type { PaymentItem } from "../../../../shared/src/index.js";
 import { deriveCavernUncounterableForCreatureCast } from "../../state/modules/chosen-creature-type.js";
 import { debug } from "../../utils/debug.js";
+import { consumeManaSpendRidersForSpell } from "../util-handlers/manaSpendRiders.js";
 import {
   applyManaSpendToCreatureSpellHasteManaLowerBound,
   applyManaSpendToManaProducedByPermanentLowerBound,
@@ -57,6 +58,7 @@ export type CastSpellConsumeManaFromHandContinue = {
   manaSpentTotal: number;
   gainsHasteUntilEndOfTurnFromManaSpent: boolean;
   cantBeCounteredFromCavern: boolean;
+  manaSpendGrantedKeywords: string[] | undefined;
   convergeValue: number;
   manaFromTreasureSpent: true | undefined;
   manaFromTreasureSpentKnown: boolean | undefined;
@@ -171,6 +173,10 @@ export function tryConsumeCastSpellManaFromHand(
           payment,
         );
       }
+      const consumedRiders = consumeManaSpendRidersForSpell(pool, cardInHand, manaSpentTotal);
+      if (consumedRiders.gainsHaste) gainsHasteUntilEndOfTurnFromManaSpent = true;
+      if (consumedRiders.cantBeCountered) cantBeCounteredFromCavern = true;
+      const manaSpendGrantedKeywords = consumedRiders.grantedKeywords.length > 0 ? consumedRiders.grantedKeywords : undefined;
       
       // Calculate converge value (number of different mana colors spent)
       // This is used by cards like Bring to Light, Radiant Flames, etc.
@@ -467,6 +473,7 @@ export function tryConsumeCastSpellManaFromHand(
     manaSpentTotal,
     gainsHasteUntilEndOfTurnFromManaSpent,
     cantBeCounteredFromCavern,
+    manaSpendGrantedKeywords,
     convergeValue,
     manaFromTreasureSpent,
     manaFromTreasureSpentKnown,

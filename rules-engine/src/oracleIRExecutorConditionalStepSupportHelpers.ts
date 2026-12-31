@@ -3,6 +3,7 @@
  * Cluster: shared types and helpers for evaluateConditionalWrapperCondition clause families
  * Public: ConditionalCondition, LastActionOutcome, resolveUnlessPayInnerCondition, parseSmallNumberWord, and other clause helpers
  */
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import { parseNumberWord } from '../../shared/src/textUtils';
 import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../shared/src/creatureTypes';
@@ -47,6 +48,8 @@ type LastActionOutcome = {
 } | null;
 
 function readCreaturePowerForUnless(permanent: any): number {
+  const live = readFilterPower(permanent);
+  if (live !== null) return live;
   for (const candidate of [
     permanent?.effectivePower,
     permanent?.power,
@@ -740,6 +743,8 @@ function objectEnteredFromOrWasCastFromGraveyard(object: any): boolean {
 }
 
 function getBattlefieldCreaturePower(perm: any): number {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   if (typeof perm?.effectivePower === 'number' && Number.isFinite(perm.effectivePower)) {
     return perm.effectivePower;
   }
@@ -845,6 +850,15 @@ function getPlayerPoisonCounters(nextState: GameState, playerId: string): number
 }
 
 function resolveKickedStatus(nextState: GameState, ctx: OracleIRExecutionContext, sourceRef: any): boolean | null {
+  const ctxExplicit = (ctx as any)?.wasKicked ?? (ctx.selectorContext as any)?.wasKicked;
+  if (typeof ctxExplicit === 'boolean') return ctxExplicit;
+  const ctxCount =
+    (ctx as any)?.kickerPaidCount ??
+    (ctx as any)?.timesKicked ??
+    (ctx as any)?.kickedTimes ??
+    (ctx.selectorContext as any)?.timesKicked;
+  if (typeof ctxCount === 'number' && Number.isFinite(ctxCount)) return ctxCount > 0;
+
   const candidates = [
     sourceRef,
     ((nextState as any)?.stack || []).find(

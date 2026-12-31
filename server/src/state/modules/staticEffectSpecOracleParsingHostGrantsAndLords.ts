@@ -8,6 +8,7 @@ import {
   parseAttachmentGrantedTypesFromOracle,
 } from '../../../../shared/src/attachmentKeywordGrants.js';
 import { isCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
+import { findStaticLordClause } from './staticEffectSpec-handlers/staticLordClauseGuard.js';
 import type { StaticEffectCountBasis, StaticEffectSpec } from './staticEffectSpec.js';
 import { sanitizeOracleTextForStaticEffectScan } from '../../../../rules-engine/src/staticEffectOracleSanitize.js';
 import {
@@ -410,7 +411,7 @@ export function pushLordSpecs(
     return;
   }
 
-  const otherTypeMatch = oracle.match(
+  const otherTypeMatch = findStaticLordClause(oracle,
     /other\s+([a-z]+)s?\s+(?:creatures?\s+)?(?:you\s+control\s+)?get\s+(\+\d+\s*\/\s*\+\d+)([^.]*)/i,
   );
   if (otherTypeMatch) {

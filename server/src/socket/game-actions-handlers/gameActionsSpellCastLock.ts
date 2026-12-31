@@ -31,6 +31,7 @@ import {
   isShockLand,
 } from "../land-helpers";
 import { queueMayAbilityStep } from "../may-ability-prompts.js";
+import { isOptionalClauseOwnedByPendingResolution } from "../../state/modules/pendingResolutionOptionalClauses.js";
 
 type CompletingSpellCastMarker = {
   cardId: string;
@@ -223,6 +224,12 @@ export async function processOracleIRInteractions(
       if (step.kind === 'choose_mode') continue;
       // Only queue prompts for optional ("you may") steps
       if (!(step as any).optional) continue;
+
+      // The pending interactive resolution already owns this optional decision.
+      if (isOptionalClauseOwnedByPendingResolution(
+        game, ResolutionQueueManager.getQueue(gameId)?.steps || [],
+        stackItemId, resolvedController, cardName, (step as any).raw,
+      )) continue;
 
       const effectText: string = String((step as any).raw || step.kind || '').toLowerCase();
       const fullAbilityText: string | undefined = ability.text || ability.effectText || undefined;

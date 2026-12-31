@@ -62,6 +62,8 @@ export interface GameStallRecoveryDeps {
   /** Normal persisted step advance (advanceStepPersistingEvent). */
   advanceStep(gameId: string, reason: string): boolean;
   cancelResolutionStep(gameId: string, stepId: string): boolean;
+  /** Answers a resolution-time choice with its default; false when the prompt is not one. */
+  answerResolutionStepWithDefault?(gameId: string, stepId: string): Promise<boolean>;
   broadcast(gameId: string): void;
   emitSystemChat(gameId: string, message: string): void;
   kickAi?(gameId: string, playerId: string): void;
@@ -205,6 +207,14 @@ async function runStage1(
   }
   for (const prompt of collectGameStallPendingPrompts(game, gameId)) {
     if (prompt.playerId !== seat) continue;
+    try {
+      if (await deps.answerResolutionStepWithDefault?.(gameId, prompt.id)) {
+        actions.push(`answered AI prompt ${prompt.type}#${prompt.id} with its default`);
+        continue;
+      }
+    } catch (err) {
+      actions.push(`default answer failed: ${String((err as any)?.message ?? err)}`);
+    }
     if (deps.cancelResolutionStep(gameId, prompt.id)) {
       actions.push(`cancelled AI prompt ${prompt.type}#${prompt.id}`);
       record.cancelledPrompts.push({ stage: 1, ...prompt });

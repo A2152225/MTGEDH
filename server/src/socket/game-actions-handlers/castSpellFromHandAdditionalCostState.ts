@@ -17,6 +17,7 @@ import { toCollectEvidenceAdditionalCost } from "./collectEvidenceCastContinuati
 import { madnessPayLifeAdditionalCost } from "../madnessCastOffer.js";
 import { takeKickerPayLifeAdditionalCost } from "../../state/modules/kickerPayLifeCost.js";
 import { takeKickerReturnCreatureAdditionalCost } from "../../state/modules/kickerReturnCreatureCost.js";
+import { takeKickerNonManaAdditionalCost } from "./nonManaKickerCastCost.js";
 
 export type AdditionalCost = ReturnType<typeof getEffectiveAdditionalCost>;
 
@@ -80,6 +81,10 @@ export function resolveCastSpellFromHandAdditionalCost(args: {
   if (!additionalCost) {
     const kickerReturnCost = takeKickerReturnCreatureAdditionalCost({ oracleText, alternateCostId, card: cardInHand });
     if (kickerReturnCost) additionalCost = kickerReturnCost as any;
+  }
+  if (!additionalCost) {
+    const kickerCost = takeKickerNonManaAdditionalCost({ oracleText, alternateCostId, card: cardInHand });
+    if (kickerCost) additionalCost = kickerCost as any;
   }
   if (!additionalCost && blitzOrBestowExtra) {
     if (blitzOrBestowExtra.type === 'pay_life') {

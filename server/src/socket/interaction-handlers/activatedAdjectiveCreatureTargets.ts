@@ -6,6 +6,7 @@
  * Public: parseAdjectiveCreatureTarget, adjectiveCreatureTargetReqs, permanentMatchesAdjectiveCreatureTarget.
  */
 
+import { readFilterStat } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import { isCreatureTypeWord } from '../../../../shared/src/creatureTypes.js';
 
 const COLOR_CODE: Record<string, string> = {
@@ -200,7 +201,9 @@ export function adjectiveCreatureTargetReqs(spec: AdjectiveCreatureTarget): {
   };
 }
 
-function printedStat(perm: any, which: 'power' | 'toughness'): number | null {
+function printedStat(perm: any, which: 'power' | 'toughness', state?: any): number | null {
+  const live = state ? readFilterStat(perm, which, state) : null;
+  if (live !== null) return live;
   const cardKey = which;
   const baseKey = which === 'power' ? 'basePower' : 'baseToughness';
   const values = [perm?.card?.[cardKey], perm?.[baseKey], perm?.[which]];
@@ -222,7 +225,7 @@ function permanentIsToken(perm: any): boolean {
   return perm?.isToken === true || perm?.card?.isToken === true;
 }
 
-export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: AdjectiveCreatureTarget, battlefield?: readonly any[]): boolean {
+export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: AdjectiveCreatureTarget, battlefield?: readonly any[], state?: any): boolean {
   if (spec.dividedAnyTargets) return true;
   if (!perm) return false;
   const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
@@ -242,8 +245,8 @@ export function permanentMatchesAdjectiveCreatureTarget(perm: any, spec: Adjecti
     const colors = permanentColors(perm);
     if (!spec.colors.some((color) => colors.includes(color))) return false;
   }
-  if (spec.power != null && printedStat(perm, 'power') !== spec.power) return false;
-  if (spec.toughness != null && printedStat(perm, 'toughness') !== spec.toughness) return false;
+  if (spec.power != null && printedStat(perm, 'power', state) !== spec.power) return false;
+  if (spec.toughness != null && printedStat(perm, 'toughness', state) !== spec.toughness) return false;
   if (spec.excludeLegendary && /\blegendary\b/i.test(typeLine)) return false;
   if (spec.excludeTypeWords) {
     for (const word of spec.excludeTypeWords) {

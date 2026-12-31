@@ -74,6 +74,7 @@ export type CastSpellFromHandStackPushArgs = {
   convergeValue: number;
   gainsHasteUntilEndOfTurnFromManaSpent: boolean;
   cantBeCounteredFromCavern: boolean;
+  manaSpendGrantedKeywords?: string[];
   manaFromTreasureSpent: true | undefined;
   manaFromTreasureSpentKnown: boolean | undefined;
   snowManaSpentByColor: Record<string, number> | undefined;
@@ -141,6 +142,7 @@ export function tryPushCastSpellFromHandToStack(
     convergeValue,
     gainsHasteUntilEndOfTurnFromManaSpent,
     cantBeCounteredFromCavern,
+    manaSpendGrantedKeywords,
     manaFromTreasureSpent,
     manaFromTreasureSpentKnown,
     snowManaSpentByColor,
@@ -273,6 +275,7 @@ export function tryPushCastSpellFromHandToStack(
                 ...cardInHand,
                 ...(castSourceZone === 'command' ? { isCommander: true } : {}),
                 ...(cantBeCounteredFromCavern ? { cantBeCountered: true } : {}),
+              ...(Array.isArray(manaSpendGrantedKeywords) && manaSpendGrantedKeywords.length > 0 ? { manaSpendGrantedKeywords: manaSpendGrantedKeywords.slice() } : {}),
               },
               targets: targets || [],
               xValue,
@@ -361,6 +364,7 @@ export function tryPushCastSpellFromHandToStack(
                   }
                 : {}),
               ...(cantBeCounteredFromCavern ? { cantBeCountered: true } : {}),
+              ...(Array.isArray(manaSpendGrantedKeywords) && manaSpendGrantedKeywords.length > 0 ? { manaSpendGrantedKeywords: manaSpendGrantedKeywords.slice() } : {}),
               ...(snowManaSpentByColor
                 ? {
                     snowManaSpentByColor: { ...snowManaSpentByColor },
@@ -500,6 +504,7 @@ export function tryPushCastSpellFromHandToStack(
               manaProducedByPermanentBeforeSpellPayment,
               gainsHasteUntilEndOfTurnFromManaSpent,
               cantBeCounteredFromCavern,
+              manaSpendGrantedKeywords,
               manaFromTreasureSpent,
               manaFromTreasureSpentKnown,
               snowManaSpentByColor,
@@ -594,6 +599,7 @@ export function tryPushCastSpellFromHandToStack(
                 ...cardInHand,
                 zone: "stack",
                 ...(cantBeCounteredFromCavern ? { cantBeCountered: true } : {}),
+              ...(Array.isArray(manaSpendGrantedKeywords) && manaSpendGrantedKeywords.length > 0 ? { manaSpendGrantedKeywords: manaSpendGrantedKeywords.slice() } : {}),
                 ...(manaFromTreasureSpent === true ? { manaFromTreasureSpent: true } : {}),
                 ...(giftPromisedForCast === true
                   ? {
@@ -615,6 +621,7 @@ export function tryPushCastSpellFromHandToStack(
                 : {}),
               ...(manaFromTreasureSpent === true ? { manaFromTreasureSpent: true } : {}),
               ...(cantBeCounteredFromCavern ? { cantBeCountered: true } : {}),
+              ...(Array.isArray(manaSpendGrantedKeywords) && manaSpendGrantedKeywords.length > 0 ? { manaSpendGrantedKeywords: manaSpendGrantedKeywords.slice() } : {}),
               ...(additionalCost && typeof additionalCostPaid === 'boolean'
                 ? {
                     additionalCostPaidKnown: true,

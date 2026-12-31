@@ -173,14 +173,19 @@ describe('Kheru Lich Lord (integration)', () => {
     game.resolveTopOfStack();
 
     const queue = ResolutionQueueManager.getQueue(gameId);
-    const payStep = queue.steps.find((step: any) => (step as any)?.optionalPaymentPrompt === true) as any;
+    // Census mode resolves the same trigger through an Effect Program: the payment prompt, the
+    // delayed exile and the persisted move use that path's own forms.
+    const census = process.env.ORACLE_IR_CENSUS_RUN === '1'
+      && (process.env.ORACLE_IR_CENSUS_PRIMARY === '1' || process.env.ORACLE_IR_CENSUS_TRIGGER_PRIMARY === '1');
+    const payStep = queue.steps.find((step: any) => (census ? step?.effectProgramPrompt : step?.optionalPaymentPrompt) === true) as any;
     expect(payStep).toBeDefined();
-    expect(payStep.options.map((option: any) => String(option.id))).toEqual(['pay_mana', 'decline']);
+    if (census) expect(String(payStep.description)).toContain('pay {2}{B}');
+    expect(payStep.options.map((option: any) => String(option.id))).toEqual(census ? ['yes', 'no'] : ['pay_mana', 'decline']);
 
     await handlers['submitResolutionResponse']({
       gameId,
       stepId: String(payStep.id),
-      selections: 'pay_mana',
+      selections: census ? ['yes'] : 'pay_mana',
     });
 
     const battlefield = ((game.state as any).battlefield || []) as any[];
@@ -191,13 +196,28 @@ describe('Kheru Lich Lord (integration)', () => {
     expect(Boolean(reanimatedPermanent?.summoningSickness)).toBe(false);
     expect(String(reanimatedPermanent?.leaveBattlefieldReplacementDestination || '')).toBe('exile');
     expect(String(reanimatedPermanent?.card?.leaveBattlefieldReplacementDestination || '')).toBe('exile');
-    expect(((game.state as any).pendingExileAtNextEndStep || []) as any[]).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        permanentId: String(reanimatedPermanent?.id || ''),
-        sourceName: 'Kheru Lich Lord',
-        createdBy: playerId,
-      }),
-    ]));
+    if (census) {
+      const source = battlefield.find((permanent: any) => permanent?.id === 'kheru_1');
+      expect(source?.grantedAbilities || []).toEqual([]);
+      expect(source?.leaveBattlefieldReplacementDestination).toBeUndefined();
+      expect(Object.values((game.state as any).delayedTriggerRegistry?.triggers || {})).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          targets: [String(reanimatedPermanent?.id || '')],
+          timing: 'your_next_end_step',
+          effectData: expect.objectContaining({ delayedAction: 'exile' }),
+          sourceName: 'Kheru Lich Lord',
+          controllerId: playerId,
+        }),
+      ]));
+    } else {
+      expect(((game.state as any).pendingExileAtNextEndStep || []) as any[]).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          permanentId: String(reanimatedPermanent?.id || ''),
+          sourceName: 'Kheru Lich Lord',
+          createdBy: playerId,
+        }),
+      ]));
+    }
 
     const playerZones = (game.state as any).zones?.[playerId];
     expect((playerZones?.graveyard || []).map((card: any) => String(card?.id || ''))).toEqual(['gy_spell_1']);
@@ -206,6 +226,12 @@ describe('Kheru Lich Lord (integration)', () => {
     expect((playerZones?.hand || []).map((card: any) => String(card?.id || ''))).not.toContain('gy_creature_1');
     expect((playerZones?.exile || []).map((card: any) => String(card?.id || ''))).toContain('gy_creature_1');
 
+    if (census) {
+      const moves = getEvents(gameId).filter((event: any) => event.type === 'effectProgramZoneMove') as any[];
+      expect(moves.map((event) => event.payload?.cardId)).toEqual(['gy_creature_1']);
+      expect(moves[0].payload).toEqual(expect.objectContaining({ fromZone: 'graveyard', toZone: 'battlefield' }));
+      return;
+    }
     const confirmEvent = [...getEvents(gameId)].reverse().find((event: any) => event.type === 'confirmGraveyardTargets') as any;
     expect(confirmEvent?.payload?.selectedCardIds).toEqual(['gy_creature_1']);
   });

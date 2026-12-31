@@ -1,5 +1,6 @@
 import { isGenericPlayerChoiceBridgeable } from './oracleIrServerZoneSync-handlers/oracleIrServerGenericPlayerChoicePrompts.js';
 import { isSweepOrInteractivePlayerChoiceBridgeable } from './oracleIrServerZoneSync-handlers/oracleIrServerSweepChoicePrompts.js';
+import { isChooseThenKeepCompound } from '../../../../rules-engine/src/oracleIRChoosePermanentKeeper.js';
 import type { PlayerID } from '../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import type { OracleIRExecutionContext, OracleIRExecutionOptions } from '../../../../rules-engine/src/oracleIRExecutor.js';
@@ -258,6 +259,14 @@ function hasNonLibraryPlayerChoiceCompound(steps: readonly OracleEffectStep[]): 
   }
   // Generic number / permanent choices queue their prompt from the direct IR gap (Expel the Interlopers).
   if (isGenericPlayerChoiceBridgeable(steps[choiceIndex] as any, steps.slice(choiceIndex + 1))) return false;
+  const choiceRaw = String((steps[choiceIndex] as any)?.raw || '').trim();
+  if (
+    choiceKind === 'generic'
+    && (/^choose up to (?:x|\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:creatures? and\/or planeswalkers?|creatures?|planeswalkers?|artifacts?|enchantments?|lands?|permanents?) you control\b/i.test(choiceRaw)
+      || /^choose target\b/i.test(choiceRaw))
+  ) {
+    return false;
+  }
   const hasRevealLibraryBridge = steps
     .slice(0, choiceIndex + 1)
     .some((step) => REVEAL_LIBRARY_BRIDGE_KINDS.has(String(step.kind)));
@@ -301,6 +310,8 @@ export function requiresCoreEffectProgramOrchestration(
   )) return false;
   if (isSweepOrInteractivePlayerChoiceBridgeable(steps)) return false;
   if (hasOpponentSubsetPlayerChoiceStep(steps)) return false;
+  // Chosen permanents later steps refer to live in one main-loop run (oracleIRChoosePermanentKeeper).
+  if (isChooseThenKeepCompound(steps)) return false;
 
   const hasUnresolvedChooseMode = hasUnresolvedChooseModeStep(steps)
     && (!Array.isArray(selectedModeIds) || selectedModeIds.length === 0);
@@ -319,6 +330,11 @@ export function requiresCoreEffectProgramOrchestration(
   }
 
   if (hasPrefixedChoiceWithFollowUpSteps(steps)) {
+    return true;
+  }
+
+  if (steps.some((step: any) => step?.kind === 'conditional' && step.conditionalColorChoice === true
+      && Array.isArray(step.steps) && step.steps.length > 1)) {
     return true;
   }
 

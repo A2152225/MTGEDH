@@ -183,6 +183,8 @@ export function useAppPlayStateLate(p: Record<string, any>) {
     // If present, this modal answers a Resolution Queue step.
     resolutionStepId?: string;
     mandatory?: boolean;
+    resolutionTimeChoice?: boolean;
+    canDecline?: boolean;
   } | null>(null);
   
   // Replacement Effect Order Modal state - for custom ordering of damage/life/counter effects
@@ -453,6 +455,7 @@ export function useAppPlayStateLate(p: Record<string, any>) {
     // If present, this modal answers a Resolution Queue step.
     resolutionStepId?: string;
     mandatory?: boolean;
+    cancellable?: boolean;
   } | null>(null);
   
   // Casting Mode Selection Modal state - for overload, abundant harvest, etc.
@@ -469,6 +472,8 @@ export function useAppPlayStateLate(p: Record<string, any>) {
     // If present, this modal answers a Resolution Queue step.
     resolutionStepId?: string;
     resolutionStepMandatory?: boolean;
+    resolutionTimeChoice?: boolean;
+    canDecline?: boolean;
   } | null>(null);
 
   // "You may" optional-ability modal state

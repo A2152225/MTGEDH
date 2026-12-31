@@ -19,6 +19,11 @@ export function hasPersistedOracleIrContinuation(state: unknown): boolean {
 export function queuedStepOwnsOracleIrContinuation(step: unknown): boolean {
   const record = step as any;
   if (!record || typeof record !== 'object') return false;
+  // Batched multiplayer choices own and apply their remaining steps once every
+  // player has answered. Do not resume those steps independently before then.
+  if (String(record.oracleIrSweepBatchId || '').trim()
+    && String(record.oracleIrSweepChoiceKind || '').trim()
+    && record.oracleIrSweepChoiceKind !== 'optional_any_number_phase_out') return true;
   // The frame owns both the unanswered step and its tail. Never also
   // schedule the tail for a priority-pass resume before the answers arrive.
   if (record.oracleIrSacrificeFrame) return true;

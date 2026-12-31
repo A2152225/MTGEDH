@@ -14,6 +14,7 @@ import type { TemptingOfferRequest } from "../components/TemptingOfferModal";
 import type { TriggerPromptData } from "../components/TriggeredAbilityModal";
 import { buildLibrarySearchModalStateFromStep, readResolutionPromptCause } from "../utils/resolutionChoicePrimitives";
 import { isResolutionStepMandatory } from "../utils/resolutionStepUtils";
+import { isResolutionTimeOptionalStep } from "../utils/resolutionTimeOptionalStep";
 import { resolveTargetOptionPowerToughness } from "../utils/targetOptionPowerToughness";
 import { readPermanentDamageMarked } from "../components/FreeField-handlers/freeFieldDisplayUtils";
 import {
@@ -473,6 +474,7 @@ export function handleAppResolutionStepPromptLate(
           persistMayAutoPreference: true,
           persistTriggerShortcut: false,
           ...readResolutionPromptCause(step),
+          resolutionTimeChoice: (step as any).resolutionTimeChoice === true,
         });
         setMayAbilityModalOpen(true);
       }
@@ -517,6 +519,8 @@ export function handleAppResolutionStepPromptLate(
             effectId: step.sourceId,
             resolutionStepId: String(step.id),
             mandatory: isResolutionStepMandatory(step),
+            resolutionTimeChoice: (step as any).resolutionTimeChoice === true,
+            canDecline: (step as any).canDecline === true,
           });
           setModalSpellModalOpen(true);
           return;
@@ -540,6 +544,8 @@ export function handleAppResolutionStepPromptLate(
           effectId: step.sourceId,
           resolutionStepId: step.id,
           resolutionStepMandatory: isResolutionStepMandatory(step),
+          resolutionTimeChoice: (step as any).resolutionTimeChoice === true,
+          canDecline: (step as any).canDecline === true,
         });
         setCastingModeModalOpen(true);
       }
@@ -579,6 +585,7 @@ export function handleAppResolutionStepPromptLate(
           effectId: step.sourceId,
           resolutionStepId: String(step.id),
           mandatory: isResolutionStepMandatory(step),
+          cancellable: (step as any).cancellable === true,
         });
         setSquadCostModalOpen(true);
       }
@@ -758,6 +765,17 @@ export function handleAppResolutionStepPromptLate(
           minTargetsPerOpponent: Number((step as any).minTargetsPerOpponent ?? 0),
           maxTargetsPerOpponent: Number((step as any).maxTargetsPerOpponent ?? 1),
           effectId: step.sourceId,
+          // Optional prompts (minTargets 0): Cancel undoes the cast or activation, so say which.
+          ...(((step as any).upkeepPaidUntapSelection === true ? 0 : (step.minTargets ?? 1)) === 0
+            ? {
+                cancelLabel: (step as any).battlefieldAbilityTargetSelection === true
+                  ? 'Cancel (undo activation)'
+                  : ((step as any).spellCastContext?.effectId || (step as any).spellAnyNumberSacrificeCost === true)
+                    ? 'Cancel (undo cast)'
+                    : 'Cancel (undo)',
+              }
+            : {}),
+          ...(isResolutionTimeOptionalStep(step as any) ? { hideCancel: true } : {}),
           stepId: step.id,  // Store step ID for resolution response
           useResolutionQueue: true,  // Flag to indicate this came from Resolution Queue
           damagePreview: typeof (step as any).damagePreview === 'number' ? (step as any).damagePreview : undefined,

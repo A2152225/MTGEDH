@@ -15,6 +15,7 @@
 //   queueSweepAndInteractiveChoicePromptsFromOracleIRResult,
 //   tryQueueOptionalAnyNumberPhaseOutPrompt
 
+import { readFilterPower } from '../../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import type { PlayerID } from '../../../../../shared/src/index.js';
 import type { OracleEffectStep } from '../../../../../rules-engine/src/oracleIR.js';
 import type {
@@ -314,7 +315,7 @@ export function queueSweepAndInteractiveChoicePromptsFromOracleIRResult(
       const stepsToQueue: any[] = [];
       for (const pid of apnap) {
         const creatures = battlefield.filter((p) => String(p?.controller || '') === pid && isPermanentOfType(p, 'creature'));
-        const totalPow = creatures.reduce((sum, c) => sum + Math.max(0, Number(c?.power ?? c?.card?.power ?? 0) || 0), 0);
+        const totalPow = creatures.reduce((sum, c) => sum + Math.max(0, readFilterPower(c, state) ?? (Number(c?.power ?? c?.card?.power ?? 0) || 0)), 0);
         if (creatures.length === 0 || totalPow <= maxTotalPower) {
           choices[pid] = creatures.map((c) => String(c.id));
           continue;

@@ -1,4 +1,5 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { bindSnowManaSpentSteps } from './oracleIrSnowManaSpent.js';
 import type { OracleEffectStep } from '../../../../rules-engine/src/oracleIR.js';
 import { buildOracleIRExecutionContext } from '../../../../rules-engine/src/oracleIRExecutor.js';
 import type { OracleIRExecutionContext, OracleIRExecutionOptions } from '../../../../rules-engine/src/oracleIRExecutionTypes.js';
@@ -144,7 +145,8 @@ export function applyOracleIRUncategorizedSpellFallback(
       return 0;
     }
 
-    const allSteps = collectSpellSteps(text, spellName, sourceItem, sourceObjectType);
+    const collected = collectSpellSteps(text, spellName, sourceItem, sourceObjectType);
+    const allSteps = sourceObjectType === 'spell' ? bindSnowManaSpentSteps(collected, sourceItem) : collected;
     let fallbackSteps = allSteps.filter(shouldIncludeUncategorizedSpellFallbackStep);
     const hasGraveyardTokenInsteadRider = Boolean(
       castFromGraveyard
@@ -161,6 +163,13 @@ export function applyOracleIRUncategorizedSpellFallback(
     }
     if (fallbackSteps.length === 0) return 0;
 
+    // Stack spells record their origin zone in "source" (for example "hand").
+    // That zone is not an object id; use the spell's own id, as IR-primary resolution does.
+    const sourceIsOriginZone = sourceObjectType === 'spell'
+      && ['hand', 'graveyard', 'exile', 'library', 'command', 'stack'].includes(String(sourcePermanentId || '').trim().toLowerCase());
+    const resolvedSourceId = sourceIsOriginZone
+      ? (sourceId || sourcePermanentId)
+      : (sourcePermanentId || sourceId);
     const sourcePermanent = sourcePermanentId
       ? ((ctx as any).state?.battlefield || []).find(
         (permanent: any) => String(permanent?.id || '').trim() === sourcePermanentId,
@@ -241,7 +250,7 @@ export function applyOracleIRUncategorizedSpellFallback(
         }
       : buildOracleIRExecutionContext({
       controllerId: caster,
-      sourceId: sourcePermanentId || sourceId,
+      sourceId: resolvedSourceId,
       sourceName: spellName,
       sourceObjectType,
       xValue,
@@ -298,7 +307,7 @@ export function applyOracleIRUncategorizedSpellFallback(
       ...(sourceObjectType !== 'ability' ? castAlternateCostContextFromStackItem(sourceItem) : {}),
       controllerId: caster,
       sourceName: spellName,
-      sourceId: sourcePermanentId || sourceId,
+      sourceId: resolvedSourceId,
     };
 
     // Pattern B: modal / fateseal / clash / prefixed choose-* (optional stays on Pattern A).
@@ -306,7 +315,7 @@ export function applyOracleIRUncategorizedSpellFallback(
       const effectProgramResult = startOracleEffectProgramOnServer(ctx, {
         controller: caster,
         sourceName: spellName,
-        sourceId: sourcePermanentId || sourceId,
+        sourceId: resolvedSourceId,
         steps: fallbackSteps,
         irCtx: resolvedExecutionCtx,
         executionOptions: mergedExecutionOptions,

@@ -180,8 +180,9 @@ describe('Oracle IR gap batch 306 — another unless-pays / all colored permanen
       sourceId: 'hibernation',
     });
     expect(result.automationGaps?.some((gap) => gap.reasonCode === 'unsupported_selector')).toBe(false);
-    expect(result.state?.battlefield?.length).toBe(1);
-    expect((result.state?.battlefield?.[0] as any)?.id).toBe('bf-hibernate-blue-1');
+    // A Forest is colorless (CR 305.6 / 105.2c), so "all green permanents" leaves it on the battlefield.
+    expect(result.state?.battlefield?.length).toBe(2);
+    expect((result.state?.battlefield || []).map((perm: any) => perm.id).sort()).toEqual(['bf-hibernate-blue-1', 'bf-hibernate-green-2']);
   });
 
   it('executes Dakra Mystic optional revealed cards to graveyards', () => {

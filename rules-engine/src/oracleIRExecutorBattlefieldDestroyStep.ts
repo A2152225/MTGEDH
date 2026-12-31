@@ -25,17 +25,20 @@ import { bridgedZoneStepResult } from './oracleIRStepLedgerRuntime';
 import { executorPermanentHasIndestructible } from './oracleIRExecutorBattlefieldIndestructible';
 import { buildBattlefieldDestroyReplayMutations } from './oracleIRReplayMutations';
 import { snapshotBattlefieldRemoval } from './oracleIRSnapshotFactory';
+import { keeperDestroySelection } from './oracleIRChoosePermanentKeeper';
 
 export function applyDestroyStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'destroy' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
-  const special = trySpecialDestroyStep(state, step, ctx);
+  const keptOut = keeperDestroySelection(state.battlefield || [], step);
+  if (keptOut && keptOut.length === 0) return { applied: true, state, committedSubjects: [], log: ['No other permanents to destroy'] };
+  const special = keptOut ? null : trySpecialDestroyStep(state, step, ctx);
   if (special) return special;
 
   const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
-  const resolvedTargets = resolveDestroyTargets(battlefield, step, ctx);
+  const resolvedTargets = keptOut ?? resolveDestroyTargets(battlefield, step, ctx);
   const targetText = String((step.target as any)?.text || step.raw || '');
   // "Destroy target creature" is a targeted spell/ability, so hexproof, protection, and
   // color-qualified shields (Autumn's Veil, Spellbane Centaur) can make the bound object illegal.

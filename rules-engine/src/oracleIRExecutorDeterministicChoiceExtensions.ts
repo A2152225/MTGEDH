@@ -10,6 +10,7 @@
  * - For each player, you choose a creature that player controls (Winnowing)
  * - Starting with you and proceeding in the chosen direction, each player chooses a creature controlled by the next player (Order of Succession)
  */
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -357,7 +358,7 @@ export function tryApplyExtendedDeterministicPlayerChoiceStep(
     const creatures = processed.filter((p: any) => isCreatureObj(p));
     const chosenByPower = new Map<number, string>();
     for (const c of creatures) {
-      const pwr = readPermanentPower(c);
+      const pwr = readFilterPower(c, state) ?? readPermanentPower(c);
       if (typeof pwr !== 'number' || !Number.isFinite(pwr)) continue;
       if (!chosenByPower.has(pwr) || boundChosen.includes(String(c.id))) {
         chosenByPower.set(pwr, String(c.id));

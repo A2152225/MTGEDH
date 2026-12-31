@@ -9,6 +9,7 @@
  */
 
 import type { Server } from "socket.io";
+import { tryHandleAnyNumberSacrificeCost } from "./anyNumberSacrificeCostResponse.js";
 import { persistEffectProgramChoiceResolutionEvent, restoreEffectProgramRuntimeForPendingStep, resumeEffectProgramResolution } from "../../state/effects/index.js";
 import { maybeResumeDeferredOracleIrStackSpellOnGame } from "../../state/modules/oracleIrDeferredStackFinalize.js";
 import { handleKynaiosChoiceResponse as handleKynaiosChoiceResponseBatched } from "../../state/resolution/handlers/kynaiosChoice.js";
@@ -20,6 +21,7 @@ import {
 } from "../resolutionSecretEachPlayerNumberResponseHandlers.js";
 import { debug, debugWarn } from "../../utils/debug.js";
 import { handleLibrarySearchResponse } from "../resolutionLibrarySearchHandlers.js";
+import { declinedLookChoiceAsEmptySelection } from "../resolutionDeclinedLookChoice.js";
 import {
   handleBottomOrderResponse,
   handleClashResponse,
@@ -187,6 +189,8 @@ async function handleStepResponseBody(
     return;
   }
 
+  if (await tryHandleAnyNumberSacrificeCost(io, game, gameId, step, response)) return;
+
   if (String((step as any)?.rulesChoiceGroupId || '').trim()) {
     await handleRulesChoiceGroupResponse(game, gameId, step, response);
     return;
@@ -221,6 +225,8 @@ async function handleStepResponseBody(
       await handleOptionChoiceResponse(io, game, gameId, step, response);
     } else if (step.type === ResolutionStepType.LIBRARY_SEARCH) {
       if (await handleArchmageAscensionSearchResponse(io, game, gameId, step, response)) return;
+      const declined = declinedLookChoiceAsEmptySelection(step, response);
+      if (declined) await handleLibrarySearchResponse(io, game, gameId, step, declined);
     } else if (
       step.type === ResolutionStepType.GRAVEYARD_SELECTION &&
       (step as any)?.opponentMayCastFromHandCopyOrDraw === true

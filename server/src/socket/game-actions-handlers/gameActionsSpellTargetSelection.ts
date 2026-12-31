@@ -24,9 +24,11 @@ import { stackItemMeetsSingleTargetRequirement } from "../../rules-engine/target
 import { cardManaValue } from "../../state/utils";
 import { resolveCastSpellParsedTargeting } from "./gameActionsCastSpellParsedTargeting.js";
 import { stripCastTargetReminderText } from "./castTargetReminderText.js";
+import { filterCounterMoveOrigins, parseCounterMoveTargetText } from '../counterMoveTargetClauses.js';
 import { permanentMatchesCastTargetPatternExtras, splitMultiTargetClauseWithChoosers } from "./castSpellTargetPatternFallbacks.js";
 import { graveyardOwnerIdsForCardScope } from "../../rules-engine/targeting-handlers/targetingGraveyardCardClauseMatch.js";
 import { isCreatureNow } from "../../state/creatureTypeNow.js";
+import { matchesTypedSpellTarget } from "../../rules-engine/targeting-handlers/targetingTypedCounterSpell.js";
 
 export { shouldPreferParsedTargetReqs } from "./gameActionsCastSpellParsedTargeting.js";
 
@@ -181,7 +183,7 @@ function splitSpellTargetClauses(oracleText: string): string[] {
     .filter(Boolean);
 }
 
-type ExpandedTargetClause = { text: string; chosenByOpponent?: boolean; restrictToChooserControlled?: boolean };
+type ExpandedTargetClause = { text: string; chosenByOpponent?: boolean; restrictToChooserControlled?: boolean; counterMoveRole?: 'origin' | 'destination'; counterMoveLabel?: string };
 
 function expandEmbeddedTargetClauses(clauseText: string): ExpandedTargetClause[] {
   const normalized = String(clauseText || '').trim();
@@ -205,6 +207,14 @@ function expandEmbeddedTargetClauses(clauseText: string): ExpandedTargetClause[]
     ];
   }
 
+  const attachTargetToTargetMatch = normalized.match(/^(?:you may\s+)?attach\s+target\s+(.+?)\s+to\s+target\s+([^.]+)$/i);
+  if (attachTargetToTargetMatch) {
+    return [
+      { text: `target ${String(attachTargetToTargetMatch[1] || '').trim()}` },
+      { text: `target ${String(attachTargetToTargetMatch[2] || '').trim()}` },
+    ];
+  }
+
   // "Target player creates a token that's a copy of target creature you control."
   // The two targets are not joined by "and target", so the generic splitter misses them.
   const playerCreatesCopyMatch = normalized.match(
@@ -214,6 +224,15 @@ function expandEmbeddedTargetClauses(clauseText: string): ExpandedTargetClause[]
     return [
       { text: `target ${String(playerCreatesCopyMatch[1] || '').trim()}` },
       { text: `target ${String(playerCreatesCopyMatch[2] || '').trim()}` },
+    ];
+  }
+
+  // "Move ... counters from target A onto another target B [with the same controller]."
+  const counterMove = /^(?:(?:then|,)\s+)?(?:you may\s+)?move\b/i.test(normalized) ? parseCounterMoveTargetText(normalized) : null;
+  if (counterMove) {
+    return [
+      { text: `target ${counterMove.from}`, counterMoveRole: 'origin', counterMoveLabel: counterMove.from.toLowerCase() },
+      { text: `target ${counterMove.to}`, counterMoveRole: 'destination', counterMoveLabel: counterMove.toPhrase.toLowerCase() },
     ];
   }
 
@@ -278,6 +297,8 @@ function stackItemMatchesSpellTargetType(stackItem: any, targetTypeLower: string
   const typeLine = String(stackItem?.card?.type_line || '').toLowerCase();
   const normalized = String(targetTypeLower || '').trim().toLowerCase();
   const colorOk = spellColorWordsMatch(stackItem, normalized);
+  const typedMatch = matchesTypedSpellTarget(stackItem, normalized);
+  if (typedMatch !== null) return typedMatch;
   if (normalized === 'spell') return colorOk;
   if (normalized.includes('noncreature')) return !typeLine.includes('creature') && colorOk;
   if (normalized.includes('artifact or creature') || normalized.includes('creature or artifact')) {
@@ -394,7 +415,7 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         else typeMatches = typeLine.includes(targetTypeLower);
         if (!typeMatches) return false;
         return permanentMatchesTargetRequirementStatKeywordFilters(permanent, game.state, targetReqs, playerId)
-          && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield);
+          && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield, game.state);
       });
 
       for (const permanent of permanents) {
@@ -435,7 +456,7 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
         const permanents = (game.state.battlefield || []).filter((permanent: any) => {
           const typeLine = String(permanent?.card?.type_line || '').toLowerCase();
           return (typeLine.includes('creature') || typeLine.includes('planeswalker') || typeLine.includes('battle'))
-            && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield);
+            && permanentMatchesCastTargetPatternExtras(permanent, targetReqs, game.state.battlefield, game.state);
         });
 
         for (const permanent of permanents) {
@@ -511,6 +532,11 @@ export function buildSpellTargetListFromRequirements(game: any, playerId: string
           : [];
         for (const card of exileZone) {
           if (requireFaceUp && (card?.faceDown || card?.isFaceDown)) continue;
+          if (targetTypeLower === 'exile_card_flashback_owned') {
+            const ownerIdOfCard = String(card?.owner || card?.ownerId || ownerId);
+            const hasFlashback = /\bflashback\b/i.test(String(card?.oracle_text || '')) || (Array.isArray(card?.keywords) && card.keywords.some((k: any) => /^flashback$/i.test(String(k))));
+            if (!hasFlashback || ownerIdOfCard !== String(playerId)) continue;
+          }
           validTargetList.push({
             id: String(card.id),
             kind: 'exile_card',
@@ -649,9 +675,13 @@ export function buildSpellTargetSelectionClauses(
     if (isMainPhaseConditionalExtraTargetClause(clauseText)) continue;
     if (targetsOnlyInsideQuotes(clauseText)) continue;
 
+    // A bare "another target" has the same target domain as "any target".
+    const targetingClauseText = targetClauses.length > 0
+      ? clauseText.replace(/\bdeals? (.+?) damage to another target(?=\s*\.?$)/i, 'deals $1 damage to any target')
+      : clauseText;
     const { spellSpec, targetReqs, preferParsedTargetReqs } = resolveCastSpellParsedTargeting({
       cardName,
-      oracleText: clauseText,
+      oracleText: targetingClauseText,
       xValue,
       gameState: game.state,
       controllerId: String(playerId),
@@ -685,10 +715,30 @@ export function buildSpellTargetSelectionClauses(
       targetDescription: preferParsedTargetReqs
         ? targetReqs?.targetDescription || spellSpec?.targetDescription || 'target'
         : spellSpec?.targetDescription || targetReqs?.targetDescription || 'target',
+      ...(clauseEntry.counterMoveLabel ? { targetDescription: clauseEntry.counterMoveLabel } : null),
       ...(clauseEntry.chosenByOpponent ? { chosenByOpponent: true } : null),
       ...(clauseEntry.restrictToChooserControlled ? { restrictToChooserControlled: true } : null),
     });
+    if (clauseEntry.counterMoveRole === 'destination' && targetClauses.length >= 2) {
+      const move = parseCounterMoveTargetText(oracleText);
+      const destination = targetClauses[targetClauses.length - 1];
+      const origin = targetClauses[targetClauses.length - 2];
+      if (move && destination && origin && origin.clauseText === `target ${move.from}`) {
+        origin.validTargetList = filterCounterMoveOrigins(game, origin.validTargetList, destination.validTargetList, move);
+        origin.minTargets = 1; origin.maxTargets = 1;
+        destination.minTargets = 1; destination.maxTargets = 1;
+      }
+    }
   }
 
+  // Preserve distinct-target wording that the clause's parsed target description drops.
+  for (let index = 1; index < targetClauses.length; index++) {
+    const clause = targetClauses[index];
+    const match = /\banother target(?: (creature or planeswalker|creature|planeswalker|player|permanent|artifact|enchantment|land))?\b/i.exec(clause.clauseText);
+    if (match && clause.minTargets === 1 && clause.maxTargets === 1
+        && (clause.clauseText.match(/\btargets?\b/gi) || []).length === 1) {
+      clause.targetDescription = 'another target' + (match[1] ? ' ' + match[1].toLowerCase() : '');
+    }
+  }
   return targetClauses.length > 1 ? targetClauses : [];
 }

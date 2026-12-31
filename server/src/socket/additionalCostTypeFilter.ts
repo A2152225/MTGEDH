@@ -1,3 +1,4 @@
+import { readFilterStat } from '../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 /**
  * Shared additional-cost type-line matching.
  *
@@ -27,7 +28,9 @@ function splitAdditionalCostQualifiers(filter: string): { typeFilter: string; qu
   return { typeFilter, qualifiers };
 }
 
-function permanentStat(permanent: any, stat: AdditionalCostStatQualifier['stat']): number {
+function permanentStat(permanent: any, stat: AdditionalCostStatQualifier['stat'], state?: any): number {
+  const live = state && stat !== 'mana value' ? readFilterStat(permanent, stat, state) : null;
+  if (live !== null) return live;
   const card = permanent?.card || {};
   const raw = stat === 'power'
     ? (permanent?.effectivePower ?? permanent?.power ?? card.power)
@@ -74,18 +77,27 @@ function typeWords(typeLine: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+function matchesTypeWord(word: string, types: string[]): boolean {
+  if (types.includes(word)) return true;
+  if (word.endsWith('ies') && word.length > 4 && types.includes(word.slice(0, -3) + 'y')) return true;
+  if (word.endsWith('ves') && word.length > 4 && (types.includes(word.slice(0, -3) + 'f') || types.includes(word.slice(0, -3) + 'fe'))) return true;
+  if (word.endsWith('es') && word.length > 3 && types.includes(word.slice(0, -2))) return true;
+  if (word.endsWith('s') && word.length > 2 && types.includes(word.slice(0, -1))) return true;
+  return false;
+}
+
 function tokenMatchesTypes(token: string, types: string[]): boolean {
   const normalized = String(token || '').toLowerCase().trim();
   if (!normalized) return true;
   // "Sacrifice a permanent" (Angelic Purge): the bare noun is left once there is no type word before it.
   if (/^(?:permanent|permanents|card|cards)$/.test(normalized)) return true;
   if (/^non-/.test(normalized) && normalized.length > 4) {
-    return !types.includes(normalized.slice(4));
+    return !matchesTypeWord(normalized.slice(4), types);
   }
   if (/^non/.test(normalized) && normalized.length > 3) {
-    return !types.includes(normalized.slice(3));
+    return !matchesTypeWord(normalized.slice(3), types);
   }
-  return types.includes(normalized);
+  return matchesTypeWord(normalized, types);
 }
 
 export function typeLineMatchesAdditionalCostFilter(
@@ -137,7 +149,7 @@ function permanentMatchesColorQualifiedFilter(permanent: any, typeFilter: string
   });
 }
 
-export function permanentMatchesAdditionalCostTypeFilter(permanent: any, filter?: string | null): boolean {
+export function permanentMatchesAdditionalCostTypeFilter(permanent: any, filter?: string | null, state?: any): boolean {
   const typeLine = permanent?.card?.type_line || permanent?.type_line || '';
   const { typeFilter } = splitAdditionalCostQualifiers(normalizeAdditionalCostTypeFilter(filter));
   const colorMatch = permanentMatchesColorQualifiedFilter(permanent, typeFilter);
@@ -145,7 +157,7 @@ export function permanentMatchesAdditionalCostTypeFilter(permanent: any, filter?
   if (!typeOk) return false;
   const { qualifiers } = splitAdditionalCostQualifiers(normalizeAdditionalCostTypeFilter(filter));
   return qualifiers.every((q) => {
-    const value = permanentStat(permanent, q.stat);
+    const value = permanentStat(permanent, q.stat, state);
     return q.comparison === '>=' ? value >= q.value : q.comparison === '<=' ? value <= q.value : value === q.value;
   });
 }

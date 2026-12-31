@@ -14,6 +14,7 @@ import {
 import { inferTriggeredAbilityTargetMetadata } from './inferTriggeredAbilityTargetMetadata.js';
 import { permanentIsCommanderCard, wasPermanentCardMovedToExile } from './triggerPermanentUtils.js';
 import { isTriggerEffectOwnedByOracleIrPrimary } from './oracleIrTriggerLegacyRouting.js';
+import { isUnchargedReflexiveFixedPayment } from './triggerOptionalPaymentLegacyKeep.js';
 import {
   cardMatchesReflexiveGraveyardExileType,
   formatReflexiveFixedPaymentLabel,
@@ -36,6 +37,7 @@ import { executeReflexiveBoundSelfExilePrelude } from './triggerReflexiveBoundSe
 import { maybeQueueReflexiveAnyAmountManaPayment } from './triggerReflexiveWhenYouDoQueueUtils-handlers/maybeQueueReflexiveAnyAmountManaPayment.js';
 import { recordUnqueuedReflexiveWhenYouDoGaps } from './reflexiveWhenYouDoUnqueuedGap.js';
 import { pushReflexiveWhenYouDoStackItem, queueGenericReflexiveWhenYouDoFollowups } from './reflexiveWhenYouDoStackQueue.js';
+import { alternativeDiscardOrPayOptions, parseReflexiveDiscardOrPay } from './reflexiveDiscardOrPayAlternative.js';
 
 export type ReflexiveTriggerEffectRunner = (
   ctx: GameContext,
@@ -58,7 +60,7 @@ function maybeQueueReflexiveFixedPaymentWhenYouDo(
 
   // IR Effect Program owns "you may pay {C}. If you do, …" (Agrus multi-copy).
   // Do not intercept with a legacy pay/decline prompt.
-  if (isTriggerEffectOwnedByOracleIrPrimary(description, sourceName)) {
+  if (isTriggerEffectOwnedByOracleIrPrimary(description, sourceName) && !isUnchargedReflexiveFixedPayment(parsed, description, sourceName)) {
     return false;
   }
 
@@ -214,7 +216,9 @@ function maybeQueueReflexiveDiscardWhenYouDo(
   sourceId: string,
   description: string,
 ): boolean {
-  const parsed = parseReflexiveDiscardWhenYouDo(description);
+  const alternative = parseReflexiveDiscardOrPay(description);
+  const parsed = parseReflexiveDiscardWhenYouDo(description)
+    ?? (alternative ? { discardCount: 1, followupText: alternative.followupText } : null);
   if (!parsed) return false;
 
   if ((ctx as any).isReplaying) {
@@ -224,7 +228,9 @@ function maybeQueueReflexiveDiscardWhenYouDo(
 
   const zones = (ctx as any).state?.zones || {};
   const hand = Array.isArray(zones?.[triggerController]?.hand) ? zones[triggerController].hand : [];
-  if (hand.length < parsed.discardCount) {
+  const canPayAlternative = Boolean(alternative && resolveManaCostForPoolPayment(
+    getOrInitManaPool((ctx as any).state as any, triggerController) as any, alternative.manaCost).ok);
+  if (hand.length < parsed.discardCount && !canPayAlternative) {
     debug(2, `[resolveTopOfStack] Reflexive discard trigger for ${sourceName}: no card available to discard`);
     return true;
   }
@@ -240,9 +246,9 @@ function maybeQueueReflexiveDiscardWhenYouDo(
     sourceId: promptSourceId || undefined,
     sourceName,
     sourceImage: (item as any)?.card?.image_uris?.small || (item as any)?.card?.image_uris?.normal,
-    description: `${sourceName}: You may discard a card.`,
+    description: alternative ? `${sourceName}: You may discard a card or pay ${alternative.manaCost}.` : `${sourceName}: You may discard a card.`,
     mandatory: false,
-    options: [
+    options: alternative ? alternativeDiscardOrPayOptions(alternative, hand.length >= parsed.discardCount, canPayAlternative, followupDescription) : [
       {
         id: 'discard',
         label: 'Discard a card',
@@ -258,6 +264,7 @@ function maybeQueueReflexiveDiscardWhenYouDo(
     maxSelections: 1,
     reflexiveDiscardWhenYouDo: true,
     reflexiveDiscardWhenYouDoStage: 'ask',
+    ...(alternative ? { reflexiveDiscardAlternativeManaCost: alternative.manaCost } : null),
     reflexiveDiscardWhenYouDoCount: parsed.discardCount,
     ...(parsed.typeFilter ? { reflexiveDiscardWhenYouDoTypeFilter: parsed.typeFilter } : null),
     reflexiveDiscardWhenYouDoController: String(triggerController),

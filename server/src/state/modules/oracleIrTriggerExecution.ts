@@ -41,6 +41,7 @@ import { withCurrentPowerToughnessHook } from './currentPowerToughness.js';
 import { debug, debugWarn } from '../../utils/debug.js';
 import { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { isLastKnownSourceCounterAmountEffect, isPersistOrUndyingReturnEffect, isTriggerEffectFullyIrWired, isTriggerEffectOwnedByOracleIrPrimary } from './oracleIrTriggerLegacyRouting.js';
+import { tryQueueDedicatedHauntChoice } from './dedicatedHauntChoiceBeforeOracleIr.js';
 import {
   isJoinForcesTriggerEffect,
   queueJoinForcesResolutionSteps,
@@ -213,7 +214,11 @@ function buildTriggerIrContext(
   const wasKicked = (params.triggerItem as any)?.wasKicked === true
     || (params.triggerItem as any)?.card?.wasKicked === true
     || (params.triggerItem as any)?.stackItem?.wasKicked === true
-    || (params.triggerItem as any)?.sourceItem?.wasKicked === true;
+    || (params.triggerItem as any)?.sourceItem?.wasKicked === true
+    || (sourcePermanent as any)?.wasKicked === true
+    || (sourcePermanent as any)?.card?.wasKicked === true
+    || (params.triggerItem as any)?.interveningIfSubjectSnapshot?.wasKicked === true
+    || (params.triggerItem as any)?.interveningIfSubjectSnapshot?.card?.wasKicked === true;
   const triggeringSpell = params.triggerItem?.effectData?.triggeringSpell
     || params.triggerItem?.triggeringSpell;
   const triggeringSpellTypeLine = String(
@@ -517,6 +522,20 @@ export function tryResolveTriggerViaOracleIR(
     const elseSteps = (step as { elseSteps?: readonly OracleEffectStep[] }).elseSteps || [];
     return elseSteps.some((inner) => inner.kind === 'choose_mode' && (inner as { atRandom?: boolean }).atRandom === true);
   });
+  // Haunt needs the dedicated prompt, which records the haunted creature.
+  if (
+    primary
+    && !(ctx as any).isReplaying
+    && tryQueueDedicatedHauntChoice(ctx, {
+      controller: params.controller,
+      sourceName: params.sourceName,
+      effectText,
+      triggerItem: params.triggerItem,
+    })
+  ) {
+    return { handled: true, applied: 0, shadowWouldHandle: false };
+  }
+
   // Exploit / Extort own dedicated keyword prompts (creature to sacrifice, {W/B} payment).
   if (
     primary

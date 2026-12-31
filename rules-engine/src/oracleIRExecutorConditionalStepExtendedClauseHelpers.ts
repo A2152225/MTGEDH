@@ -3,6 +3,7 @@
 // Public entry symbols: objectHasType, getReferencedObject, movedCardsFrom,
 //   getControlledTypeEnteredThisTurnCount, and the other clause helpers exported below.
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import { parseNumberWord } from '../../shared/src/textUtils';
 import type { OracleEffectStep } from './oracleIR';
@@ -22,6 +23,8 @@ import {
   resolveAntecedentMilledCards,
   resolveAntecedentMovedCards,
 } from './oracleIRLedgerCardAccess';
+import {
+} from './oracleIRExecutorConditionalTurnHistoryCounts';
 
 function evaluateAlternateCostPaidCondition(
   normalizedRaw: string,
@@ -123,6 +126,8 @@ function getReferencedObject(nextState: GameState, ctx: OracleIRExecutionContext
 }
 
 function getCreaturePower(perm: any): number {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   const base = perm?.power ?? perm?.card?.power ?? perm?.basePower;
   let power = Number.parseInt(String(base ?? '0'), 10);
   if (!Number.isFinite(power)) power = 0;
@@ -133,6 +138,8 @@ function getCreaturePower(perm: any): number {
 }
 
 function getCreatureToughness(perm: any): number {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   const base = perm?.toughness ?? perm?.card?.toughness ?? perm?.baseToughness;
   let toughness = Number.parseInt(String(base ?? '0'), 10);
   if (!Number.isFinite(toughness)) toughness = 0;
@@ -225,6 +232,27 @@ function cardMatchesChosenColor(card: any, chosenColor: string): boolean {
   return false;
 }
 
+function cardMatchesSingleDescriptorClause(card: any, clause: string): boolean {
+  const trimmed = String(clause || '').trim().toLowerCase().replace(/^an?\s+/, '').replace(/\s+cards?$/, '');
+  if (!trimmed) return true;
+  if (/\s+or\s+/.test(trimmed)) {
+    return trimmed.split(/\s+or\s+/).some(part => cardMatchesSingleDescriptorClause(card, part));
+  }
+  const tokens = trimmed.split(/[,\s]+/).map(t => t.trim()).filter(Boolean);
+  if (tokens.length > 1) {
+    return tokens.every(tok => {
+      if (tok.startsWith('non') && tok.length > 3) {
+        return !objectHasType(card, tok.slice(3).replace(/^-/, ''));
+      }
+      return objectHasType(card, tok);
+    });
+  }
+  if (trimmed.startsWith('non') && trimmed.length > 3) {
+    return !objectHasType(card, trimmed.slice(3).replace(/^-/, ''));
+  }
+  return objectHasType(card, trimmed);
+}
+
 function cardsMatchDescriptor(cards: readonly any[] | any, descriptor: string): boolean {
   const list = Array.isArray(cards) ? cards : cards != null && typeof cards === 'object' ? [cards] : [];
   const normalized = String(descriptor || '')
@@ -233,11 +261,7 @@ function cardsMatchDescriptor(cards: readonly any[] | any, descriptor: string): 
     .replace(/^an?\s+/, '')
     .replace(/\s+cards?$/, '');
   if (!normalized) return list.length > 0;
-  if (normalized.startsWith('non')) {
-    const inner = normalized.slice(3).trim();
-    return list.some(card => !objectHasType(card, inner));
-  }
-  return list.some(card => objectHasType(card, normalized));
+  return list.some(card => cardMatchesSingleDescriptorClause(card, normalized));
 }
 
 function getStackSpellPower(nextState: GameState, ctx: OracleIRExecutionContext): number | null {
@@ -643,130 +667,6 @@ function objectHasKeyword(object: any, keyword: string): boolean {
   return oracleText.length > 0 ? new RegExp(`\\b${normalized.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\b`, 'i').test(oracleText) : false;
 }
 
-function getControlledTypeEnteredThisTurnCount(
-  nextState: GameState,
-  controllerId: PlayerID,
-  typeLower: string,
-  excludeId?: string
-): number | null {
-  const key = String(controllerId || '').trim();
-  const countMapByType: Record<string, string> = {
-    artifact: 'artifactsEnteredBattlefieldThisTurnByController',
-    creature: 'creaturesEnteredBattlefieldThisTurnByController',
-    enchantment: 'enchantmentsEnteredBattlefieldThisTurnByController',
-    planeswalker: 'planeswalkersEnteredBattlefieldThisTurnByController',
-    land: 'landsEnteredBattlefieldThisTurn',
-    battle: 'battlesEnteredBattlefieldThisTurnByController',
-  };
-  const booleanMapByType: Record<string, string> = {
-    artifact: 'artifactEnteredThisTurn',
-    creature: 'creatureEnteredThisTurn',
-    enchantment: 'enchantmentEnteredThisTurn',
-    planeswalker: 'planeswalkerEnteredThisTurn',
-    land: 'landEnteredThisTurn',
-    battle: 'battleEnteredThisTurn',
-    food: 'foodEnteredThisTurn',
-  };
-  const idsMapByType: Record<string, string> = {
-    artifact: 'artifactsEnteredBattlefieldThisTurnIdsByController',
-    creature: 'creaturesEnteredBattlefieldThisTurnIdsByController',
-    enchantment: 'enchantmentsEnteredBattlefieldThisTurnIdsByController',
-    planeswalker: 'planeswalkersEnteredBattlefieldThisTurnIdsByController',
-    battle: 'battlesEnteredBattlefieldThisTurnIdsByController',
-  };
-
-  let count: number | null = null;
-  const countMapKey = countMapByType[typeLower];
-  if (countMapKey) {
-    const map = (nextState as any)?.[countMapKey];
-    if (map && typeof map === 'object') {
-      const raw = Number(map[key]);
-      count = Number.isFinite(raw) ? Math.max(0, raw) : 0;
-    }
-  }
-  if (count === null) {
-    const legacyKey = typeLower === 'creature' ? 'creaturesEnteredThisTurn' : null;
-    if (legacyKey) {
-      const raw = Number((nextState as any)?.[legacyKey]?.[key]);
-      if (Number.isFinite(raw)) count = Math.max(0, raw);
-    }
-  }
-  if (count === null) {
-    const boolKey = booleanMapByType[typeLower];
-    if (boolKey) {
-      const flag = (nextState as any)?.[boolKey]?.[key];
-      if (typeof flag === 'boolean') count = flag ? 1 : 0;
-    }
-  }
-  if (count === null) return null;
-
-  if (!excludeId) return count;
-  const normalizedExcludeId = String(excludeId || '').trim();
-  if (!normalizedExcludeId) return count;
-
-  const idsMapKey = idsMapByType[typeLower];
-  if (idsMapKey) {
-    const idsForController = (nextState as any)?.[idsMapKey]?.[key];
-    if (idsForController && typeof idsForController === 'object') {
-      return (idsForController as any)[normalizedExcludeId] === true ? Math.max(0, count - 1) : count;
-    }
-  }
-
-  const source = (getProcessedBattlefield(nextState) as any[]).find(
-    (perm: any) => String(perm?.id || '').trim() === normalizedExcludeId
-  );
-  if (source && String(source?.controller || '').trim() === key && source?.enteredThisTurn === true) {
-    const typeLine = getExecutorTypeLineLower(source);
-    if (typeLine.includes(typeLower)) return Math.max(0, count - 1);
-  }
-  return count >= 2 ? 1 : count === 1 ? null : 0;
-}
-
-function controllerCastBothCreatureAndNoncreatureThisTurn(
-  nextState: GameState,
-  controllerId: PlayerID
-): boolean | null {
-  const key = String(controllerId || '').trim();
-  const explicit = (nextState as any)?.castBothCreatureAndNoncreatureSpellThisTurn?.[key];
-  if (typeof explicit === 'boolean') return explicit;
-
-  const spells = (nextState as any)?.spellsCastThisTurn;
-  if (Array.isArray(spells)) {
-    const playerSpells = spells.filter(
-      (entry: any) => String(entry?.casterId || entry?.controller || '').trim() === key
-    );
-    let hasCreature = false;
-    let hasNoncreature = false;
-    let unknown = false;
-    for (const spell of playerSpells) {
-      const typeLine = String(spell?.card?.type_line ?? spell?.type_line ?? '').toLowerCase();
-      if (!typeLine) {
-        unknown = true;
-        continue;
-      }
-      if (typeLine.includes('creature')) hasCreature = true;
-      else hasNoncreature = true;
-    }
-    if (hasCreature && hasNoncreature) return true;
-    if (!unknown) return false;
-  }
-
-  const noncreatureCount = Number((nextState as any)?.noncreatureSpellsCastThisTurn?.[key] ?? NaN);
-  const creatureCount = Number((nextState as any)?.creatureSpellsCastThisTurn?.[key] ?? NaN);
-  if (Number.isFinite(creatureCount) && Number.isFinite(noncreatureCount)) {
-    return creatureCount >= 1 && noncreatureCount >= 1;
-  }
-
-  if (Number.isFinite(noncreatureCount) && spells && typeof spells === 'object' && !Array.isArray(spells)) {
-    const totalCount = Number((spells as Record<string, number>)[key] ?? NaN);
-    if (Number.isFinite(totalCount)) {
-      const derivedCreatureCount = Math.max(0, totalCount - noncreatureCount);
-      return derivedCreatureCount >= 1 && noncreatureCount >= 1;
-    }
-  }
-
-  return false;
-}
 
 function getEnchantedCreatureFromAura(nextState: GameState, ctx: OracleIRExecutionContext): any | null {
   const source = getContextSourceObject(ctx, (idRaw: string) =>
@@ -898,8 +798,6 @@ export {
   isPermanentModified,
   noColoredManaWasSpentToCast,
   objectHasKeyword,
-  getControlledTypeEnteredThisTurnCount,
-  controllerCastBothCreatureAndNoncreatureThisTurn,
   getEnchantedCreatureFromAura,
   getStackItemTargetCount,
   permanentHasExiledCards,
@@ -907,3 +805,7 @@ export {
   getSourceCounterCount,
   getLastAntecedentCreaturePower,
 };
+export {
+  getControlledTypeEnteredThisTurnCount,
+  controllerCastBothCreatureAndNoncreatureThisTurn,
+} from './oracleIRExecutorConditionalTurnHistoryCounts';

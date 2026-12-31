@@ -67,7 +67,8 @@ export function tryApplyWaveAddCounterTarget(args: {
 
   // 2. a <subtype> [creature] you control / that player controls (Cosmium Confluence, Goblin Plate Mail, Azog)
   const subtypeCtrl = text.match(/^(?:(?:a|an)\s+)?([a-z][a-z -]{1,30}?)\s+(?:creature\s+)?(you control|that player controls)$/);
-  if (subtypeCtrl) {
+  // "target creature you control" is a target, not a subtype: leave it to the no-target path so a prompt is raised.
+  if (subtypeCtrl && !/\btargets?\b/.test(subtypeCtrl[1]!)) {
     const wanted = subtypeCtrl[1]!.trim().replace(/\s+creature$/, '');
     const ownerId = subtypeCtrl[2] === 'you control'
       ? controllerId

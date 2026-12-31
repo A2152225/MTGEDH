@@ -4,10 +4,12 @@
  * Public: continuePlaneswalkerAbilityAfterChosenX
  */
 
+import { subtypeCreatureTargetReqs } from './loyaltySubtypeCreatureTargets.js';
 import type { Server } from "socket.io";
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { appendEvent } from "../../db";
 import { parseTargetRequirements } from "../../rules-engine/targeting.js";
+import { adjectiveCreatureTargetReqs, parseAdjectiveCreatureTarget } from "./activatedAdjectiveCreatureTargets.js";
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { getLoyaltyActivationLimit } from "../../state/modules/triggered-abilities";
 import { triggerAbilityActivatedTriggers } from "../../state/modules/triggers/ability-activated.js";
@@ -42,13 +44,19 @@ export function continuePlaneswalkerAbilityAfterChosenX(args: {
   permanent.loyaltyActivationsThisTurn = activationsThisTurn + 1;
 
   const loyaltyActivatedAbilityText = `${loyaltyCost >= 0 ? '+' : ''}${loyaltyCost}: ${abilityText}`;
-  const targetReqs = parseTargetRequirements(abilityText, {
+  let targetReqs = parseTargetRequirements(abilityText, {
     gameState: game.state,
     controllerId: String(playerId),
     sourceName: cardName,
     sourcePermanent: permanent,
     xValue,
   });
+  // "deals N damage divided as you choose among one or two / one, two, or three targets" names untyped
+  // targets the main parser does not see; use the divided-any-target fallback the generic activated path uses.
+  const dividedTarget = targetReqs.needsTargets ? null : parseAdjectiveCreatureTarget(abilityText);
+  if (dividedTarget?.dividedAnyTargets) targetReqs = { ...targetReqs, ...adjectiveCreatureTargetReqs(dividedTarget) };
+  const subtypeTarget = subtypeCreatureTargetReqs(abilityText, targetReqs);
+  if (subtypeTarget) targetReqs = { ...targetReqs, ...subtypeTarget } as typeof targetReqs;
 
   if (targetReqs.needsTargets) {
     const uniqueTargets = buildActivatedAbilityValidTargets(game, String(playerId), targetReqs, {

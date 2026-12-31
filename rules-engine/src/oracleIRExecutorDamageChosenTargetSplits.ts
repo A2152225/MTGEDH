@@ -13,6 +13,7 @@
  * Public entry: tryApplyChosenTargetSplitDamage. The caller injects apply (applyDealDamageStep).
  */
 
+import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import type { GameState } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -203,6 +204,23 @@ function tryApplyQualifiedDivision<R extends SplitResult>(state: GameState, step
   return applyShares(state, step, ctx, recipients.map((recipient, i) => ({ recipient, amount: amounts[i] })), apply);
 }
 
+/** "<source> deals damage equal to <amount> to target A and that much damage to (up to one) target B." */
+function tryApplyThatMuchToSecondTarget<R extends SplitResult>(state: GameState, step: DealDamageStep, ctx: OracleIRExecutionContext, apply: Apply<R>): R | null {
+  const m = String(step.raw || '').replace(/[.]$/, '').trim()
+    .match(/\bdeals? damage equal to (.+?) to target ((?:player|opponent|creature|planeswalker)(?: or (?:player|opponent|creature|planeswalker))?) and that much damage to (?:up to one )?(?:another )?target ((?:player|opponent|creature|planeswalker)(?: or (?:player|opponent|creature|planeswalker))?)$/i);
+  if (!m) return null;
+  const amount = resolveOracleQuantity(state, ctx.controllerId, { kind: 'reference_amount', raw: m[1] } as any, ctx);
+  if (amount === null || !Number.isFinite(amount)) return null;
+  if (amount <= 0) return { applied: true, state, log: ['No damage: ' + step.raw], count: 0 } as unknown as R;
+  const chosen = orderedChosenIds(state, ctx);
+  const shares: { recipient: Recipient; amount: number }[] = [];
+  for (const descriptor of [m[2], m[3]]) {
+    const recipient = chosen.find((r) => !shares.some((s) => s.recipient.id === r.id) && recipientMatchesSimpleTarget(state, r, descriptor));
+    if (recipient) shares.push({ recipient, amount });
+  }
+  return shares.length ? applyShares(state, step, ctx, shares, apply) : null;
+}
+
 export function tryApplyChosenTargetSplitDamage<R extends SplitResult>(
   state: GameState,
   step: DealDamageStep,
@@ -210,5 +228,5 @@ export function tryApplyChosenTargetSplitDamage<R extends SplitResult>(
   apply: Apply<R>,
 ): R | null {
   if ((ctx as any).__looseBoundDamageApplied) return null;
-  return tryApplyPerTargetAmounts(state, step, ctx, apply) ?? tryApplyQualifiedDivision(state, step, ctx, apply);
+  return tryApplyThatMuchToSecondTarget(state, step, ctx, apply) ?? tryApplyPerTargetAmounts(state, step, ctx, apply) ?? tryApplyQualifiedDivision(state, step, ctx, apply);
 }

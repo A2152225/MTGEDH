@@ -36,6 +36,8 @@ const RULE_ERROR_TITLES: Record<string, string> = {
   INVALID_ABILITY_ID: "Can't cycle that card",
   CYCLING_PROHIBITED: "Can't cycle right now",
   SPLIT_SECOND_LOCK: "Can't do that right now",
+  // Cancel refused on a mandatory step, including choices made while resolving (server re-sends the prompt).
+  STEP_MANDATORY: "Can't cancel that choice",
 };
 
 const ASSIST_DETAIL: Record<string, string> = {

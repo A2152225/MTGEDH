@@ -269,6 +269,12 @@ export interface TargetSelectionModalProps {
   /** UI41: confirm button text (default "Confirm Targets"). */
   confirmLabel?: string;
   onCancel: () => void;
+  /** Optional resolution prompt (minTargets 0): shows a "Choose none" button that confirms with no selection. */
+  showChooseNone?: boolean;
+  /** Optional resolution prompt (minTargets 0): Cancel text that reads as an undo. Defaults to "Cancel". */
+  cancelLabel?: string;
+  /** Resolution-time optional prompt: hide Cancel entirely (Choose none and Confirm remain). */
+  hideCancel?: boolean;
 }
 
 

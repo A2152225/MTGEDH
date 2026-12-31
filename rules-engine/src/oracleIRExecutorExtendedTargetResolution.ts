@@ -1,3 +1,4 @@
+import { readFilterToughness, readFilterPower } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -31,6 +32,8 @@ function countBasicLandTypesOnBattlefield(
 }
 
 function readToughness(perm: any): number {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   for (const candidate of [perm?.effectiveToughness, perm?.baseToughness, perm?.toughness, perm?.card?.toughness]) {
     const parsed = Number(candidate);
     if (Number.isFinite(parsed)) return parsed;
@@ -47,6 +50,8 @@ export function normalizeExtendedTargetText(value: string): string {
 }
 
 function readPower(perm: any): number {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   for (const candidate of [perm?.effectivePower, perm?.basePower, perm?.power, perm?.card?.power]) {
     const parsed = Number(candidate);
     if (Number.isFinite(parsed)) return parsed;
@@ -454,6 +459,8 @@ export function resolveTargetPrefixedPermanents(
     const boundIds = collectBoundIds(ctx);
     const controllerId = String(ctx.controllerId || '').trim();
     const readPower = (perm: any): number => {
+      const live = readFilterPower(perm);
+      if (live !== null) return live;
       for (const value of [perm?.effectivePower, perm?.basePower, perm?.card?.power, perm?.power]) {
         const parsed = Number(value);
         if (Number.isFinite(parsed)) return parsed;
@@ -528,6 +535,8 @@ export function resolveTargetPrefixedPermanents(
     const boundIds = new Set(collectBoundIds(ctx));
     const controllerId = String(ctx.controllerId || '').trim();
     const readPower = (perm: any): number => {
+      const live = readFilterPower(perm);
+      if (live !== null) return live;
       for (const value of [perm?.effectivePower, perm?.basePower, perm?.card?.power, perm?.power]) {
         const parsed = Number(value);
         if (Number.isFinite(parsed)) return parsed;

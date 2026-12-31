@@ -75,6 +75,28 @@ export function applyAddManaStep(
   step: Extract<OracleEffectStep, { kind: 'add_mana' }>,
   ctx: OracleIRExecutionContext
 ): PlayerStepHandlerResult {
+  // "If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the
+  // beginning of your next main phase" (Mana Sculpt): the mana is added later, so resolving the spell only creates
+  // the delayed effect. Running it now both adds mana at the wrong time and cannot read the countered spell's payment.
+  if (/\badd\b/i.test(String(step.raw || '')) && /\bat the beginning of your next(?: first)? main phase\b/i.test(String(step.raw || ''))) {
+    const pending = Array.isArray((state as any).delayedNextMainPhaseEffects)
+      ? [...(state as any).delayedNextMainPhaseEffects]
+      : [];
+    pending.push({
+      controllerId: String(ctx.controllerId || ''),
+      sourceId: String(ctx.sourceId || ''),
+      sourceName: String(ctx.sourceName || ''),
+      timing: 'your_next_main_phase',
+      effect: String(step.raw || '').replace(/\s+at the beginning of your next(?: first)? main phase\.?$/i, '').trim(),
+      raw: String(step.raw || ''),
+      targetSpellId: String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '') || undefined,
+    });
+    return {
+      applied: true,
+      state: { ...(state as any), delayedNextMainPhaseEffects: pending } as GameState,
+      log: [`Scheduled delayed mana for the beginning of your next main phase: ${step.raw}`],
+    };
+  }
   const players = resolvePlayers(state, step.who, ctx);
   if (players.length === 0) {
     return {
@@ -515,9 +537,12 @@ export function applyAddManaStep(
   }
 
   const sequenceDrivenAmount = step.amount && /each of the chosen colors|any combination of/i.test(String(step.raw || ''));
+  // A "for each" count can be resolved even when the step carries no parsed amount
+  // (Brightstone Ritual: "Add {R} for each Goblin on the battlefield"), so repeat by it either way;
+  // a plain "Add {R}" resolves to 1 and is unchanged.
   const manaToAdd = sequenceDrivenAmount
     ? manaResolution.mana
-    : step.amount
+    : step.amount || /\bfor each\b/i.test(rawStepText)
     ? repeatManaString(manaResolution.mana, repeatedAmount)
     : manaResolution.mana;
 

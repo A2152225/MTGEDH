@@ -13,6 +13,7 @@ import { resolveTopOfStack } from '../src/state/modules/stackResolveTopOfStackUt
 import { extractTriggerEffectAfterPrefix } from '../../rules-engine/src/triggerEffectTextExtraction.js';
 import '../src/state/modules/priority.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
+import { isResolutionTimeOptionalChoice } from '../src/socket/resolution-handlers/resolutionTimeOptionalChoice.js';
 
 type Handler = (payload: Record<string, unknown>) => unknown;
 
@@ -231,7 +232,7 @@ describe.each([['legacy', '0'], ['IR primary', '1']] as const)('AM-35 canary tri
       const decline = options.find((o) => /\b(no|decline|don't|dont|skip)\b/i.test(String(o?.id || '') + ' ' + String(o?.label || '')));
       const wanted = decline ? String(decline.id) : 'no';
       console.log('DECLINEPROMPT', JSON.stringify([prompt.type, prompt.description, options.map((o) => [o?.id, o?.label]), Object.keys(prompt), prompt.minTargets, prompt.maxTargets, prompt.oracleIrChoiceStepJson, String(prompt.oracleIrResumeStepsJson).slice(0, 600)]));
-      await sockets[playerId].handlers.submitResolutionResponse({ gameId, stepId: String(prompt.id), selections: decline ? [wanted] : [], cancelled: true });
+      await sockets[playerId].handlers.submitResolutionResponse({ gameId, stepId: String(prompt.id), selections: decline ? [wanted] : [], cancelled: !isResolutionTimeOptionalChoice(prompt) });
       console.log('AFTERDECLINE', JSON.stringify([game.state.battlefield.map((p: any) => p.id), pending(gameId).length, lifeOf(game, p2), zoneOf(game, p2, 'graveyard').map((c: any) => c.name), zoneOf(game, p2, 'exile').map((c: any) => c.name)]));
     }
   }

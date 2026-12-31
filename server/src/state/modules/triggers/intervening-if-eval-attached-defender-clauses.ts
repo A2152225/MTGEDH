@@ -3,6 +3,7 @@
  * Returns true/false when decidable, null when recognised but the board lacks the data,
  * undefined when the clause shape is not handled here.
  */
+import { readFilterPower } from '../../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import type { InterveningIfPhaseArgs, InterveningIfInternalResult } from './intervening-if-eval-support.js';
 
 const COLORS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -94,7 +95,7 @@ export function tryEvaluateInterveningIfAttachedDefenderClauses(args: Intervenin
     if (!host) return null;
     if (am[3]) {
       const n = /^\d+$/.test(am[3]) ? Number(am[3]) : NUM[am[3].toLowerCase()];
-      const pw = Number(host?.effectivePower ?? host?.power ?? host?.card?.power);
+      const pw = readFilterPower(host, ctx.state) ?? Number(host?.effectivePower ?? host?.power ?? host?.card?.power);
       if (n === undefined || !Number.isFinite(pw)) return null;
       return am[4].toLowerCase() === 'greater' ? pw >= n : pw <= n;
     }

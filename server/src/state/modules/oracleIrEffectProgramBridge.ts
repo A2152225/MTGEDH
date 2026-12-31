@@ -24,6 +24,8 @@ import { queueHandCardToExileChoicePromptsFromOracleIRResult } from './oracleIrS
 import { queueExileFromHandDifferencePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerExileFromHandDifferencePrompts.js';
 import { queueSearchLibraryChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerLibrarySearchLookChoosePilePrompts.js';
 import { queueSelfCopyFromControlledCreatureChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerCopyPermanentMoveZonePrompts.js';
+import { queueNoDeterministicTargetSelectionPromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerTargetSelectionPrompts.js';
+import { queueUnlessPayChoicePromptsFromOracleIRResult } from './oracleIrServerZoneSync-handlers/oracleIrServerUnlessPayChoicePrompts.js';
 
 export interface EffectProgramOracleIrBridgeConfig {
   readonly irCtx: OracleIRExecutionContext;
@@ -156,6 +158,8 @@ export function bridgeOracleIrEffectProgramRunEvents(
       sourceName: handPromptParams.sourceName,
       sourceId: handPromptParams.sourceId,
     });
+    queueUnlessPayChoicePromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
+    queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(ctx, state, typed.execution, handPromptParams);
     emitLifeChangeTriggersFromEffectProgramExecution(ctx, typed.execution.replayMutations);
   }
   // Shields that prevented damage during this run put their "that much" follow-ups on the stack.

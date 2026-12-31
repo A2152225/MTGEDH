@@ -24,6 +24,7 @@ import { tryResolveForEachReferenceAmount } from '../oracleIRExecutorForEachQuan
 import { resolveCommanderCastsFromCommandZoneThisGame } from '../oracleIRExecutorCommanderCastCount';
 import type { ModifyPtRuntime } from './oracleIRExecutorModifyPtStepTypes';
 import { tryResolveControlledCreatureKeywordScaler } from './oracleIRExecutorModifyPtKeywordScaler';
+import { countFilteredPermanentsForPtScaler } from './oracleIRExecutorModifyPtFilteredPermanentCount';
 import {
   countArtifactsYouControl,
   countAttackingCreaturesMatching,
@@ -296,6 +297,8 @@ export function resolveReferenceScalerScale(
       }
       return seen.size;
     }
+    const filteredCount = countFilteredPermanentsForPtScaler(state, controllerId, normalized, ctx?.sourceId, { preserveSimpleCreatureSubtypes: true });
+    if (filteredCount !== null) return filteredCount;
     return Math.max(0, countControlledCreaturesWithSubtype(state, controllerId, subtypeText));
   }
 
@@ -366,9 +369,13 @@ export function resolveReferenceScalerScale(
     );
     if (!permanent) return null;
     const colors = new Set<string>();
-    for (const color of Array.isArray((permanent as any)?.colors) ? (permanent as any).colors : []) {
-      const normalized = String(color || '').trim().toUpperCase();
-      if (/^[WUBRG]$/.test(normalized)) colors.add(normalized);
+    const permanentColors = Array.isArray((permanent as any)?.colors)
+      ? (permanent as any).colors
+      : Array.isArray((permanent as any)?.card?.colors) ? (permanent as any).card.colors : [];
+    for (const color of permanentColors) {
+      const value = String(color || '').trim().toUpperCase();
+      const letter = ({ WHITE: 'W', BLUE: 'U', BLACK: 'B', RED: 'R', GREEN: 'G' } as Record<string, string>)[value] || value;
+      if (/^[WUBRG]$/.test(letter)) colors.add(letter);
     }
     const typeLine = String(
       (permanent as any)?.type_line || (permanent as any)?.card?.type_line || ''
@@ -449,6 +456,8 @@ export function resolveReferenceScalerScale(
     if (evaluatedBare !== null) return Math.max(0, evaluatedBare);
   }
 
+  const battlefieldCount = countFilteredPermanentsForPtScaler(state, controllerId, normalized, ctx?.sourceId || targetCreatureId);
+  if (battlefieldCount !== null) return battlefieldCount;
   return null;
 }
 

@@ -10,6 +10,7 @@
  * Public: tryEvaluateWhereSelectorCount. Returns null for any word it does not understand, so the
  * caller keeps its gap instead of guessing.
  */
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import { normalizeCreatureTypeWord } from '../../shared/src/creatureTypes.js';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -205,7 +206,7 @@ export function matchSelectorPermanents(
       const limit = Number(power[1]);
       const greater = power[2] === 'greater';
       extra.push((perm) => {
-        const value = readPower(perm);
+        const value = readFilterPower(perm, state) ?? readPower(perm);
         return value !== null && (greater ? value >= limit : value <= limit);
       });
     } else {

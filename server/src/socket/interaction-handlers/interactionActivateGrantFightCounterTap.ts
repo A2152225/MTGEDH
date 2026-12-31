@@ -36,6 +36,7 @@ import { WORD_TO_NUMBER } from "./interactionSpecialLandAndHideaway.js";
 import { canonicalizeCounterKey } from "../../state/modules/counters_tokens.js";
 import { isOpponentChosenTargetText } from "../opponentChosenTargets.js";
 import { activationHasEnoughTapUntapTargets, activationHasLegalFightTarget } from "./activationPreCostTargetCheck.js";
+import { isModalChooseModesEffectText } from "../../state/modules/inferTriggeredAbilityTargetMetadata.js";
 
 export async function tryHandleActivateGrantFightCounterTap(
   ctx: ActivateBattlefieldAbilityContext,
@@ -72,6 +73,10 @@ export async function tryHandleActivateGrantFightCounterTap(
     scopedAbilityFullText,
     isGenericActivatedAbilityId,
   } = ctx;
+
+  if (isModalChooseModesEffectText(scopedAbilityFullText)) {
+    return false;
+  }
 
   // Handle activated abilities that grant abilities/keywords to target creatures.
   // Supports both trailing-duration text ("Target creature gains flying until end of turn")

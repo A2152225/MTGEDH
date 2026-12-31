@@ -570,8 +570,19 @@ export function extractActivatedAbilitiesFromText(text: string): Array<{ cost: s
     extracted.push({ cost, effect, fullText });
   };
 
+  let attachingBulletsToLast = false;
   for (const rawLine of String(text || '').split(/\r?\n+/)) {
     const line = rawLine.trim();
+    if (!line) continue;
+    if (/^[\u2022•]/.test(line)) {
+      if (attachingBulletsToLast && extracted.length > 0) {
+        const last = extracted[extracted.length - 1];
+        last.effect = `${last.effect}\n${line}`;
+        last.fullText = `${last.fullText}\n${line}`;
+      }
+      continue;
+    }
+    attachingBulletsToLast = false;
     if (/^Station\s*\(/i.test(line)) continue;
     const auraSwap = line.match(/^aura swap\s+((?:\{[^}]+\})+)/i);
     if (auraSwap) {
@@ -581,14 +592,18 @@ export function extractActivatedAbilitiesFromText(text: string): Array<{ cost: s
 
     const thresholdLine = line.match(/^(\d+)\+\s*\|\s*(.+)$/);
     if (thresholdLine) {
+      const beforeLen = extracted.length;
       pushThresholdGatedAbility(parseInt(thresholdLine[1], 10), thresholdLine[2], line);
+      attachingBulletsToLast = extracted.length > beforeLen;
       continue;
     }
 
     if (!line.includes(':')) continue;
     const lineMatch = line.match(/^([^:]+):\s*(.+)$/);
     if (lineMatch) {
+      const beforeLen = extracted.length;
       pushColonAbility(lineMatch[1], lineMatch[2]);
+      attachingBulletsToLast = extracted.length > beforeLen;
     }
   }
 

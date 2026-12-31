@@ -115,7 +115,7 @@ export function checkAsEntersCopyChoiceForNewPermanents(game: any, gameId: strin
     ResolutionQueueManager.addStep(gameId, {
       type: ResolutionStepType.TARGET_SELECTION,
       playerId: controller,
-      description: copyReq.reason || `You may have ${cardName} enter as a copy of any ${copyScope} (cancel to skip)`,
+      description: copyReq.reason || `You may have ${cardName} enter as a copy of any ${copyScope} (choose none to skip)`,
       mandatory: false,
       sourceId: permanentId,
       sourceName: cardName,

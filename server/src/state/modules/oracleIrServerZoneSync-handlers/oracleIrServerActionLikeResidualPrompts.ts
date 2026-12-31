@@ -225,7 +225,10 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
     if (!step) continue;
     if (isOracleIrStepClaimedByQueuedPrompt(gameId, step, { sourceId, sourceName })) continue;
 
-    if (step.kind === 'choose_creature_type') {
+    const isTapUntapChosenCreatureType =
+      step.kind === 'tap_or_untap' &&
+      /\bof the creature type of your choice\b/i.test(String(step.raw || (step.target as any)?.text || ''));
+    if (step.kind === 'choose_creature_type' || isTapUntapChosenCreatureType) {
       const key = `creature_type:${String(step.raw || '')}`;
       if (queued.has(key)) continue;
       queued.add(key);
@@ -242,6 +245,52 @@ export function queueActionLikeResidualPromptsFromOracleIRResult(
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,
+      } as any, result, params) as any);
+      continue;
+    }
+
+    if (step.kind === 'player_choice' && String((gap.metadata as any)?.choice || '') === 'choose_permanents') {
+      const key = `choose_perms:${String(step.raw || '')}`;
+      if (queued.has(key)) continue;
+      queued.add(key);
+      const availableIds = Array.isArray((gap.metadata as any)?.availableIds)
+        ? ((gap.metadata as any).availableIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
+        : [];
+      if (availableIds.length === 0) continue;
+      const maxCount = Math.max(0, Math.min(availableIds.length, Number((gap.metadata as any)?.maxCount ?? availableIds.length) || 0));
+      const minCount = Math.max(0, Math.min(maxCount, Number((gap.metadata as any)?.minCount ?? 0) || 0));
+      const validTargets = availableIds
+        .map((id) => ((state.battlefield || []) as any[]).find((p: any) => String(p?.id || '') === id))
+        .filter(Boolean)
+        .map((p: any) => ({
+          id: String(p.id),
+          label: String(p.card?.name || p.name || p.id),
+          description: String(p.card?.type_line || ''),
+          imageUrl: p.card?.image_uris?.small || p.card?.image_uris?.normal,
+        }));
+      if (validTargets.length === 0) continue;
+      const allSteps = Array.isArray((result as any)?.steps) ? (result as any).steps : [];
+      const stepIdx = allSteps.indexOf(step);
+      const remainingSteps = stepIdx >= 0 ? allSteps.slice(stepIdx) : [step];
+      const tk = Number((irCtx as any)?.timesKicked ?? (irCtx as any)?.kickerPaidCount ?? ((irCtx as any)?.wasKicked ? 1 : 0));
+      ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+        type: ResolutionStepType.TARGET_SELECTION,
+        playerId: params.controller,
+        description: `${sourceName}: ${String(step.raw || '').trim()}`,
+        mandatory: true,
+        sourceId,
+        sourceName,
+        validTargets,
+        targetTypes: ['permanent'],
+        minTargets: minCount,
+        maxTargets: maxCount,
+        targetDescription: `up to ${maxCount} permanent(s)`,
+        oracleIrChoiceStepJson: JSON.stringify(remainingSteps),
+        oracleIrPlayerChoiceKind: 'choose_permanents',
+        oracleIrControllerId: params.controller,
+        oracleIrSourceId: sourceId,
+        oracleIrSourceName: sourceName,
+        ...(Number.isFinite(tk) && tk > 0 ? { oracleIrTimesKicked: tk } : {}),
       } as any, result, params) as any);
       continue;
     }

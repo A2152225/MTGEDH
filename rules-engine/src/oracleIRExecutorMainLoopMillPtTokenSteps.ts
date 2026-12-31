@@ -7,6 +7,7 @@ import type { OracleEffectStep } from './oracleIR';
 import { applyAssimilateAfterMoveZone } from './oracleIRExecutorAssimilateGainControl';
 import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
 import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
+import { tryApplyVotedCounterDistribution } from './oracleIRLinkedGroupSpellExecution';
 import { tryApplyMindBombDiscardDamage } from './oracleIRExecutorMindBombDiscardDamage';
 import { settleNthFromTopLibraryPlacement } from './oracleIRExecutorMoveZoneNthFromTopSettle';
 import { withResolvedTokenCounterRider } from './oracleIRExecutorTokenEntersWithCountersRider';
@@ -46,6 +47,7 @@ import {
 import { applyMoveZoneStep } from './oracleIRExecutorMoveZoneStepHandlers';
 import { tryApplySameNameAsThatSpellGraveyardReturn } from './oracleIRExecutorSameNameAsThatSpellGraveyardReturn';
 import { narrowMovedCardsToThatNonlandCard } from './oracleIRExecutorThatNonlandCardCounterTarget';
+import { carryPriorSentenceWhereX } from './oracleIRExecutorPriorSentenceWhereXCarry';
 import {
   applyAddPlayerCounterStep,
   applyDoublePlayerCountersStep,
@@ -649,19 +651,26 @@ export function tryApplyMainLoopMillPtTokenSteps(
         const result = applyMoveCountersStep(nextState, step, currentCtx, {
           lastSacrificedPermanents,
         });
-        applyHandledStepResult(step, result);
+        applyHandledStepResult(step, result, (appliedResult: any) => {
+          if (typeof appliedResult?.count === 'number' && Number.isFinite(appliedResult.count)) {
+            lastReferenceAmount = appliedResult.count;
+            currentCtx = { ...currentCtx, referenceAmount: appliedResult.count };
+          }
+        });
         break;
       }
       case 'add_counter': {
-        const leftoverCounters = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
-        const counterRuntime = narrowMovedCardsToThatNonlandCard(step, {
+        // Local binding: reassigning the parameter would widen its switch narrowing for the whole function.
+        const counterStep = carryPriorSentenceWhereX(step, ctx.steps, ctx.stepIndex) as typeof step;
+        const leftoverCounters = tryApplyVotedCounterDistribution(nextState, counterStep, currentCtx) ?? tryApplyAfterLaterNextResidualStep(nextState, counterStep, currentCtx);
+        const counterRuntime = narrowMovedCardsToThatNonlandCard(counterStep, {
           lastCreatedTokenIds,
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,
           lastDiscardedCards,
           lastExiledCards,
         });
-        const result = leftoverCounters ?? applyAddCounterStep(nextState, step, currentCtx, counterRuntime ?? {
+        const result = leftoverCounters ?? applyAddCounterStep(nextState, counterStep, currentCtx, counterRuntime ?? {
           lastCreatedTokenIds,
           lastMovedBattlefieldPermanentIds,
           lastMovedCards,

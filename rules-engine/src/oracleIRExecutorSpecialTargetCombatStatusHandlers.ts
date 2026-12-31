@@ -207,9 +207,10 @@ export function trySpecialTapOrUntapStep(
       const standardBulkTypes = new Set([
         'land', 'lands', 'creature', 'creatures', 'artifact', 'artifacts',
         'enchantment', 'enchantments', 'permanent', 'permanents',
+        'planeswalker', 'planeswalkers', 'battle', 'battles',
         'other creature', 'other creatures',
       ]);
-      if (!standardBulkTypes.has(rawType) && !rawType.startsWith('other ')) {
+      if (!standardBulkTypes.has(rawType) && !rawType.startsWith('other ') && !rawType.startsWith('non') && !/\s/.test(rawType)) {
         const irregularPlurals: Record<string, string> = {
           elves: 'elf', wolves: 'wolf', dwarves: 'dwarf', halves: 'half',
           leaves: 'leaf', knives: 'knife', lives: 'life', selves: 'self', calves: 'calf',

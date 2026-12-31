@@ -16,12 +16,15 @@ import { normalizeBattlefieldTargetReferenceText } from './oracleIRExecutorBattl
 import { applyTemporaryEffectToPermanents } from './oracleIRExecutorBattlefieldTemporaryEffects';
 import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { trySpecialForceBlockStep } from './oracleIRExecutorSpecialTargetHandlers';
+import { tryApplyOrderedAnotherTargetForceBlock } from './oracleIRExecutorOrderedAnotherTargetForceBlock';
 
 export function applyForceBlockStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'force_block' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
+  const ordered = tryApplyOrderedAnotherTargetForceBlock(state, step, ctx);
+  if (ordered) return ordered;
   const special = trySpecialForceBlockStep(state, step, ctx);
   if (special) return special;
 

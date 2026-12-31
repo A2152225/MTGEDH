@@ -1,8 +1,10 @@
 /**
- * Outcome sweep stack-target parsing (pure text helpers, no imports): which "target spell(s)" / "target
+ * Outcome sweep stack-target parsing (pure text helpers): which "target spell(s)" / "target
  * ability(ies)" phrases a card's oracle text has, and the qualifiers that decide what to seed (controller,
  * plural, activated vs triggered, ability source type). sweepStackSeeding.ts turns these into stack items.
  */
+
+import { normalizeCounterspellTargetLists } from './sweepCounterspellLists.js';
 
 export const SWEEP_STACK_PREFIX = 'sweep_stack_';
 
@@ -49,7 +51,8 @@ function kindsOf(words: string): Array<'activated' | 'triggered'> {
 export function stackTargetSpecs(text: string): StackTargetSpec[] {
   const specs: StackTargetSpec[] = [];
   const lower = String(text || '').toLowerCase().replace(/\([^)]*\)/g, ' ');
-  for (const sentence of lower.split(/[.\n]/)) {
+  for (const original of lower.split(/[.\n]/)) {
+    const sentence = normalizeCounterspellTargetLists(original);
     SPELL_OR_ABILITY_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = SPELL_OR_ABILITY_RE.exec(sentence))) {

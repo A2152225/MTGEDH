@@ -6,12 +6,15 @@
  *   resolveBlockingCreatureIds, isUnblockedAttackingPermanent
  */
 
+import { readFilterPower, readFilterToughness } from '../oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent, GameState } from '../../../shared/src';
 import { normalizeOracleText } from '../oracleIRExecutorPlayerUtils';
 import { getCombinedPermanentText } from '../permanentText';
 import { getProcessedBattlefield } from './oracleIRExecutorCreatureBattlefieldLookup';
 
 export function readPowerForComparison(permanent: BattlefieldPermanent | any): number | null {
+  const live = readFilterPower(permanent);
+  if (live !== null) return live;
   for (const candidate of [
     (permanent as any)?.effectivePower,
     (permanent as any)?.power,
@@ -26,6 +29,8 @@ export function readPowerForComparison(permanent: BattlefieldPermanent | any): n
 }
 
 export function readToughnessForComparison(permanent: BattlefieldPermanent | any): number | null {
+  const live = readFilterToughness(permanent);
+  if (live !== null) return live;
   for (const candidate of [
     (permanent as any)?.effectiveToughness,
     (permanent as any)?.toughness,

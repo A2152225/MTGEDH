@@ -386,7 +386,7 @@ function rewriteDumpRaw(step: OracleEffectStep, rawInput: string): OracleEffectS
   }
   if (/^simultaneously untap all tapped creatures and tap all untapped creatures$/i.test(raw)) {
     return [
-      { kind: 'tap_or_untap', target: { kind: 'raw', text: 'all tapped creatures' }, mode: 'untap', raw: 'untap all tapped creatures', ...sequenceOf(step) } as OracleEffectStep,
+      { kind: 'tap_or_untap', target: { kind: 'raw', text: 'all tapped creatures' }, mode: 'untap', raw: 'untap all tapped creatures', simultaneousToggle: true, ...sequenceOf(step) } as OracleEffectStep,
       { kind: 'tap_or_untap', target: { kind: 'raw', text: 'all untapped creatures' }, mode: 'tap', sequence: 'then', raw: 'tap all untapped creatures' } as OracleEffectStep,
     ];
   }

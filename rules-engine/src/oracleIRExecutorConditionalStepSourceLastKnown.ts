@@ -75,6 +75,8 @@ export function tryEvaluateConditionalSourceLastKnown(
     const need = /^\d+$/.test(statWas[2]) ? Number(statWas[2]) : QUANTITY_WORDS[statWas[2]] ?? 1;
     return statWas[3] === 'greater' || statWas[3] === 'more' ? value >= need : value <= need;
   }
+  // While the source is still on the battlefield its current state answers, not a stale snapshot.
+  if (findLiveSourcePermanent(params.nextState, params.ctx)) return undefined;
   const lastKnown = getSourceLastKnownPermanent(params.nextState, params.ctx);
   if (!lastKnown) {
     if (!hadCounters) return undefined;

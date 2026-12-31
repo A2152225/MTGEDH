@@ -12,6 +12,7 @@
  * Public entries: resolveLooseBoundTargetPermanents, resolveLooseBoundTargetRecipients.
  */
 
+import { filterStatState } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
@@ -108,7 +109,7 @@ function readStat(perm: any, stat: string): number | null {
     const mv = Number(perm?.card?.cmc ?? perm?.card?.mana_value ?? perm?.cmc);
     return Number.isFinite(mv) ? mv : null;
   }
-  const pseudo = { battlefield: [perm] };
+  const pseudo = filterStatState(perm, { battlefield: [perm] });
   const hooked = stat === 'power' ? readCurrentPowerFromHook(pseudo, perm) : readCurrentToughnessFromHook(pseudo, perm);
   if (hooked !== null && hooked !== undefined) return hooked;
   const printed = Number(perm?.[stat] ?? perm?.card?.[stat]);

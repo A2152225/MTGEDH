@@ -277,7 +277,7 @@ function isRedundantXCantBeZeroUnknownStep(step: OracleEffectStep): boolean {
     .trim();
   if (!normalized) return false;
 
-  return /^x can't be 0[.)"”]*$/i.test(normalized);
+  return /^(?:x|\d+) can't be 0[.)"”]*$/i.test(normalized);
 }
 
 export function pruneRedundantXCantBeZeroUnknownAbilities(

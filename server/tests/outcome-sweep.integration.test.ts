@@ -305,6 +305,19 @@ describe('outcome sweep text helpers', () => {
     expect(diffSweepSnapshots(before, takeSweepSnapshot(game), { ignoreCardIds: ['sweep_source'] }).strong).toEqual(['life:p2 40->37']);
   });
 
+  it('records additional land plays this turn as a weak change while ignoring other per-turn trackers', () => {
+    const game: any = { state: { players: [{ id: 'p1', life: 40 }], life: { p1: 40 }, battlefield: [], zones: {}, manaPool: {} } };
+    const before = takeSweepSnapshot(game);
+    game.state.additionalLandsThisTurn = { p1: 3 };
+    game.state.additionalLandsThisTurnTracker = { p1: 3 };
+    game.state.cardsPutIntoYourGraveyardThisTurn = { p1: 1 };
+    const diff = diffSweepSnapshots(before, takeSweepSnapshot(game));
+    expect(diff.strong).toEqual([]);
+    expect(diff.weak).toEqual(['state:additionalLandsThisTurn']);
+    expect(diff.ignored).toEqual(['state:additionalLandsThisTurnTracker', 'state:cardsPutIntoYourGraveyardThisTurn']);
+    expect(changeVerdict(diff, [])).toEqual({ cls: 'ok', detail: 'weak:state:additionalLandsThisTurn' });
+  });
+
   it('summarizes classes and groups failures by phase:family', () => {
     const summary = buildSweepSummary([
       { name: 'A', typeLine: 'Sorcery', class: 'ok', phases: [{ phase: 'cast', label: 'spell', text: '', family: 'draw', conditional: false, class: 'ok', changes: [], weak: [], castPrompts: [], prompts: [], notes: [], errors: [] }], telemetry: [], untestedTriggers: [], ms: 10 },

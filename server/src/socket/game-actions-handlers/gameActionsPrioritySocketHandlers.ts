@@ -11,6 +11,7 @@
  * Public entry symbols: handlePassPriorityRequest, handleResolveAllTriggersRequest.
  */
 import type { Server, Socket } from "socket.io";
+import { resolutionAlreadyQueuedSearch } from "./resolutionQueuedSearchCheck.js";
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { tryQueueMoxDiamondBeforeStackResolve } from "../../state/modules/mox-diamond-choice.js";
 import { isSpellEffectOwnedByOracleIrPrimary } from "../../state/modules/oracleIrSpellLegacyRouting.js";
@@ -174,7 +175,7 @@ export async function handlePassPriorityRequest(
             if (tutorInfo.isTutor) {
               const cardName = resolvedCard.name || 'Spell';
 
-              if (isSpellEffectOwnedByOracleIrPrimary(oracleText, cardName)) {
+              if (isSpellEffectOwnedByOracleIrPrimary(oracleText, cardName) || resolutionAlreadyQueuedSearch(gameId, resolvedController, cardName)) {
                 debug(2, `[passPriority] Skipping legacy library search for ${cardName} (Oracle IR primary owns effect)`);
               } else {
               

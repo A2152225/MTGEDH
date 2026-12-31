@@ -48,9 +48,9 @@ export async function finalizeEffectProgramSpellColorChoiceAfterResume(
 
   const rawSelection = response.selections as any;
   const selection = Array.isArray(rawSelection) ? rawSelection[0] : rawSelection;
-  const colorLower = String(selection || '').toLowerCase();
-  const validColors = ['white', 'blue', 'black', 'red', 'green'];
-  if (!validColors.includes(colorLower)) return;
+  const colorMap: Record<string, string> = { w: 'white', white: 'white', u: 'blue', blue: 'blue', b: 'black', black: 'black', r: 'red', red: 'red', g: 'green', green: 'green' };
+  const colorLower = colorMap[String(selection || '').trim().toLowerCase().replace(/[{}]/g, '')] || '';
+  if (!colorLower) return;
 
   const state = game.state || {};
   const stack: any[] = Array.isArray(state.stack) ? state.stack : [];

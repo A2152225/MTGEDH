@@ -8,6 +8,7 @@ import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTy
 import { isContextualBoundCardsReference } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { tryReturnThoseBattlefieldObjectsToOwnersHands } from './oracleIRExecutorMoveZoneThoseBattlefieldObjects';
 import { tryApplyMoveZoneSpecialSelector } from './oracleIRExecutorMoveZoneSpecialSelectors';
+import { tryApplyMoveZoneExileFlashbackAndCommanderTargets } from './oracleIRExecutorMoveZoneExileFlashbackAndCommanderTargets';
 
 export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZoneGuardArgs): MoveZoneStepHandlerResult | undefined {
   const {
@@ -607,6 +608,8 @@ export function tryApplyMoveZoneGuardsUnsupportedSelectorEarlyOut(args: MoveZone
 
   const specialSelectorResult = tryApplyMoveZoneSpecialSelector(args);
   if (specialSelectorResult) return specialSelectorResult;
+  const exileFlashbackOrCommanderResult = tryApplyMoveZoneExileFlashbackAndCommanderTargets(args);
+  if (exileFlashbackOrCommanderResult) return exileFlashbackOrCommanderResult;
 
   return {
       applied: false,

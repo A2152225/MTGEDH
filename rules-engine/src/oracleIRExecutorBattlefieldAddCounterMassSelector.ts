@@ -60,23 +60,27 @@ export function isEntersWithAdditionalCounterReplacementText(raw: string): boole
   return /\benters? (?:the battlefield )?with an additional\b.*\bcounters?\b/i.test(String(raw || ''));
 }
 
-const UP_TO_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+const UP_TO_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
 
 /**
- * "each of up to two target attacking creatures": the chosen permanents when the player already chose,
- * 'choice_required' when not, null when the text is not an up-to-N target selector.
+ * "each of up to two target attacking creatures" / "each of up to 6 other target creatures":
+ * the chosen permanents when the player already chose, 'choice_required' when not,
+ * null when the text is not an up-to-N target selector.
  */
 export function resolveAddCounterUpToNTargets(
   state: GameState,
   targetText: string,
   ctx: OracleIRExecutionContext
 ): BattlefieldPermanent[] | 'choice_required' | null {
-  const match = String(targetText || '')
-    .trim()
-    .toLowerCase()
-    .match(/^(?:each of )?up to (one|two|three|four|five|\d+) target (?:[a-z0-9'+\/ -]+ )?(?:creatures?|permanents?|planeswalkers?)(?: you control| that player controls)?(?: without an? [a-z0-9'+\/ -]+ counter on it)?$/);
+  const normalized = String(targetText || '').trim().toLowerCase();
+  const match = normalized.match(/^(?:each of )?up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (other )?target (?:[a-z0-9'+\/ -]+ )?(?:creatures?|permanents?|planeswalkers?)(?: you control| that player controls)?(?: without an? [a-z0-9'+\/ -]+ counter on it)?$/);
   if (!match) return null;
   const limit = UP_TO_WORDS[match[1]] ?? Number(match[1]);
+  const excludeSource = Boolean(match[2]);
+  const sourceId = String(ctx.sourceId || '').trim();
   const chosen = new Set(
     (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
       .map((id) => String(id || '').trim())
@@ -84,7 +88,12 @@ export function resolveAddCounterUpToNTargets(
   );
   if (chosen.size === 0) return 'choice_required';
   return ((state.battlefield || []) as BattlefieldPermanent[])
-    .filter((perm: any) => chosen.has(String(perm?.id || '').trim()))
+    .filter((perm: any) => {
+      const id = String(perm?.id || '').trim();
+      if (!chosen.has(id)) return false;
+      if (excludeSource && sourceId && id === sourceId) return false;
+      return true;
+    })
     .slice(0, limit);
 }
 

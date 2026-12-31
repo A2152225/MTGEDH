@@ -6,6 +6,7 @@ import '../src/state/modules/priority.js';
 import { initializePriorityResolutionHandler, registerResolutionHandlers } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
+import { isOracleIrTriggerPrimaryEnabled } from '../src/state/modules/oracleIrFeatureFlags.js';
 
 function createNoopIo() {
   return {
@@ -74,6 +75,9 @@ function pushOptionalSoulAttendantTrigger(game: any, playerId: string) {
   ];
 }
 
+// IR-primary mode asks the same may-choice from the trigger's own effect program.
+const mayFamily = () => (isOracleIrTriggerPrimaryEnabled() ? 'trigger_resolution' : 'optional_triggered_ability');
+
 describe('optional triggered ability integration', () => {
   const gameId = 'test_optional_triggered_ability_integration';
   const playerId = 'p1';
@@ -108,7 +112,7 @@ describe('optional triggered ability integration', () => {
     expect((game.state as any).stack).toHaveLength(0);
 
     const queue = ResolutionQueueManager.getQueue(gameId);
-    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === 'optional_triggered_ability');
+    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === mayFamily());
     expect(step).toBeDefined();
     expect((step as any).optionalTriggeredAbilityPrompt).toBeUndefined();
 
@@ -143,7 +147,7 @@ describe('optional triggered ability integration', () => {
     game.resolveTopOfStack();
 
     const queue = ResolutionQueueManager.getQueue(gameId);
-    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === 'optional_triggered_ability');
+    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === mayFamily());
     expect(step).toBeDefined();
     expect((step as any).optionalTriggeredAbilityPrompt).toBeUndefined();
 
@@ -158,7 +162,7 @@ describe('optional triggered ability integration', () => {
       gameId,
       stepId: String((step as any).id),
       selections: ['no'],
-      cancelled: true,
+      declined: true,
     });
 
     expect((game.state as any).life[playerId]).toBe(40);

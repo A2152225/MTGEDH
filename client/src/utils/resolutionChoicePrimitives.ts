@@ -170,6 +170,11 @@ export interface GenericOptionChoiceRequestShape {
   minSelections: number;
   maxSelections: number;
   mandatory: boolean;
+  /** Step type ('option_choice' | 'modal_choice' | ...), used for decline button labels. */
+  stepType?: string;
+  resolutionTimeChoice?: boolean;
+  canDecline?: boolean;
+  declineChoiceId?: string;
 }
 
 function readOptionalStepString(step: Record<string, unknown>, key: string): string | undefined {
@@ -217,6 +222,10 @@ export function buildGenericOptionChoiceRequestFromStep(
     minSelections: Number(step.minSelections ?? 0),
     maxSelections: Number(step.maxSelections ?? 1),
     mandatory,
+    stepType: String(step.type || ''),
+    ...(step.resolutionTimeChoice === true ? { resolutionTimeChoice: true } : {}),
+    ...(typeof step.canDecline === 'boolean' ? { canDecline: step.canDecline } : {}),
+    ...(typeof step.declineChoiceId === 'string' && step.declineChoiceId ? { declineChoiceId: step.declineChoiceId } : {}),
   };
 }
 
@@ -277,6 +286,8 @@ export interface LibrarySearchModalStateShape {
   entersTapped: boolean;
   mandatory: boolean;
   stepId: string;
+  resolutionTimeChoice?: boolean;
+  canDecline?: boolean;
 }
 
 function normalizeLibrarySearchCard(card: unknown): KnownCardRef | null {
@@ -357,5 +368,7 @@ export function buildLibrarySearchModalStateFromStep(
     entersTapped: step.entersTapped === true,
     mandatory: step.mandatory !== false,
     stepId: String(step.id || ''),
+    ...(step.resolutionTimeChoice === true ? { resolutionTimeChoice: true } : {}),
+    ...(typeof step.canDecline === 'boolean' ? { canDecline: step.canDecline } : {}),
   };
 }

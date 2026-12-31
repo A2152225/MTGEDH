@@ -347,6 +347,8 @@ export function useAppPlayStateEarly(p: Record<string, any>) {
     toHand?: number;
     entersTapped?: boolean;
     stepId?: string; // For resolution queue system
+    resolutionTimeChoice?: boolean;
+    canDecline?: boolean;
   } | null>(null);
   
   // Target selection modal state
@@ -373,6 +375,10 @@ export function useAppPlayStateEarly(p: Record<string, any>) {
     // Resolution Queue support
     stepId?: string;
     useResolutionQueue?: boolean;
+    /** Optional resolution prompt: Cancel text that reads as an undo. */
+    cancelLabel?: string;
+    /** Resolution-time optional prompt: no Cancel button. */
+    hideCancel?: boolean;
     damagePreview?: number;
     /** Set for targeted triggered abilities; identical triggers share the key. */
     repeatTriggerKey?: string;

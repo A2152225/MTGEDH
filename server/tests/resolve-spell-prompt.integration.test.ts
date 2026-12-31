@@ -215,6 +215,7 @@ describe('resolveSpell prompt persistence (integration)', () => {
     (game.state as any).turnPlayer = 'p1';
     (game.state as any).activePlayerId = 'p1';
     (game.state as any).battlefield = [
+      // Two creatures each, so each opponent has a real blight choice.
       {
         id: 'creature_p2',
         controller: 'p2',
@@ -226,6 +227,18 @@ describe('resolveSpell prompt persistence (integration)', () => {
         controller: 'p3',
         owner: 'p3',
         card: { id: 'creature_p3_card', name: 'P3 Creature', type_line: 'Creature — Test' },
+      },
+      {
+        id: 'creature_p2b',
+        controller: 'p2',
+        owner: 'p2',
+        card: { id: 'creature_p2b_card', name: 'P2 Creature', type_line: 'Creature — Test' },
+      },
+      {
+        id: 'creature_p3b',
+        controller: 'p3',
+        owner: 'p3',
+        card: { id: 'creature_p3b_card', name: 'P3 Creature', type_line: 'Creature — Test' },
       },
     ];
     (game.state as any).stack = [

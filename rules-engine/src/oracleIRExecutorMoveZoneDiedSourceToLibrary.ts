@@ -100,11 +100,16 @@ export function tryApplyMoveZoneDiedSourceItToLibraryOrHand(
     }
   }
 
-  return buildAppliedResult({
+  const applied: any = buildAppliedResult({
     state: nextState as GameState,
     log: [log],
     movedCards: [card],
     fromZone: 'graveyard',
     toZone: step.to,
   }, ctx);
+  if (step.to !== 'library' || !Array.isArray(applied?.replayMutations) || applied.replayMutations.length === 0) return applied;
+  // Save the resulting order after the move so a replay reproduces the shuffle or placement.
+  const shuffledLibraryIds = readPlayerZoneCards(nextState, ownerId, owner, 'library')
+    .map((entry: any) => String(entry?.id || '').trim()).filter(Boolean);
+  return { ...applied, replayMutations: [...applied.replayMutations, { kind: 'shuffleLibrary', playerId: ownerId, shuffledLibraryIds }] };
 }

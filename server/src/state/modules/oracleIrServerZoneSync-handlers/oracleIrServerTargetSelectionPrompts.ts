@@ -11,6 +11,10 @@ import type { GameContext } from '../../context.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../../resolution/index.js';
 import { attachOracleIrResumeMetadata, findSkippedOracleStep } from '../oracleIrServerPromptResumeUtils.js';
 import { buildChosenSourceTargetPrompt } from '../oracleIrServerChosenSourcePrompt.js';
+import { buildAttachDestinationPrompt } from './oracleIrServerAttachDestinationPrompt.js';
+import { inferTriggeredAbilityTargetMetadata } from '../inferTriggeredAbilityTargetMetadata.js';
+import { isRoomDoorLocked, isRoomPermanent } from '../triggers/room.js';
+import { isDeclinedZeroTargetClause } from './oracleIrZeroChosenTargetsScope.js';
 
 const TARGETED_STEP_KINDS = new Set([
   'modify_pt',
@@ -22,10 +26,13 @@ const TARGETED_STEP_KINDS = new Set([
   'grant_temporary_ability',
   'gain_control',
   'destroy',
+  'exile',
+  'unless_pays_mana',
   'tap_or_untap',
   'set_life',
   'prevent_damage',
   'deal_damage',
+  'move_zone',
   'look_permanent',
   'choose_target_creature',
   'choose_target_permanent',
@@ -52,7 +59,7 @@ function controllerOf(obj: any): string {
 }
 
 function parseTargetNeedle(step: OracleEffectStep): string {
-  const target = (step as any).target || {};
+  const target = (step as any).target || (step as any).what || {};
   const targetText = String(target.text || target.raw || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
   const raw = String((step as any).raw || '').replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
   // Prefer the bound target phrase, but keep resolution-time "up to" / "for each opponent"
@@ -66,9 +73,9 @@ function isUpTo(needle: string): boolean {
 }
 
 function requestedCount(needle: string): number {
-  const m = needle.match(/\b(two|three|four|five|one|\d+)\s+(?:other\s+)?target/);
+  const m = needle.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:other\s+)?(?:targets?|lands?|creatures?|permanents?|artifacts?|enchantments?|planeswalkers?)\b/);
   if (!m) return 1;
-  const word: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  const word: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const n = word[m[1]] ?? Number(m[1]);
   return Number.isFinite(n) && n > 0 ? n : 1;
 }
@@ -122,13 +129,19 @@ function collectPlayerOptions(state: any, needle: string, controller: string): T
 function buildTargetPrompt(
   state: any,
   step: OracleEffectStep,
-  params: { controller: PlayerID; sourceName: string; sourceId?: string },
+  params: { controller: PlayerID; sourceName: string; sourceId?: string; irCtx?: OracleIRExecutionContext },
 ): Record<string, unknown> | null {
+  const attachDestPrompt = buildAttachDestinationPrompt(state, step, params);
+  if (attachDestPrompt) return attachDestPrompt;
   // "a source of your choice" (Pay No Heed): chosen on resolution, offered as a one-object pick.
   const chosenSourcePrompt = buildChosenSourceTargetPrompt(state, step, params);
   if (chosenSourcePrompt) return chosenSourcePrompt;
   const needle = parseTargetNeedle(step);
-  if (!/\btarget\b/.test(needle) && !/\bup to one\b/.test(needle)) return null;
+  const isBattlefieldMoveZone =
+    step.kind === 'move_zone'
+    && !/\bfrom\s+(?:a\s+|your\s+|their\s+|an\s+opponent's\s+|target\s+(?:player's|opponent's)\s+)?(?:graveyard|hand|library|exile)|\bfrom\s+among\b/.test(needle);
+  if (step.kind === 'move_zone' && !isBattlefieldMoveZone) return null;
+  if (!isBattlefieldMoveZone && !/\btargets?\b/.test(needle) && !/\bup to one\b/.test(needle)) return null;
 
   const sourceId = String(params.sourceId || '').trim();
   let options: TargetOption[] = [];
@@ -143,11 +156,23 @@ function buildTargetPrompt(
     options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'land');
     targetTypes = ['permanent'];
     targetDescription = 'target land';
+  } else if (/\btarget\s+rooms?\b(?!\s+cards?\b)/.test(needle)) {
+    const unlockLocked = /\bunlock a locked door\b/.test(needle);
+    options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'permanent').filter((option) => {
+      const permanent = ((state?.battlefield || []) as any[]).find((perm: any) => String(perm?.id || '') === option.id);
+      if (!isRoomPermanent(permanent)) return false;
+      return !unlockLocked || isRoomDoorLocked(permanent);
+    });
+    targetTypes = ['permanent'];
+    targetDescription = /\btarget rooms? you control\b/.test(needle) ? 'target Room you control' : 'target Room';
   } else if (/\btarget permanent\b/.test(needle)) {
     options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'permanent');
     targetTypes = ['permanent'];
     targetDescription = 'target permanent';
-  } else if (step.kind === 'deal_damage' && /\bany(?:\s+other)?\s+target\b/.test(needle)) {
+  } else if (
+    step.kind === 'deal_damage'
+    && (/\bany(?:\s+other)?\s+target\b/.test(needle) || /\beach of (?:up to )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+targets?\b/.test(needle))
+  ) {
     const other = /\bany other target\b/.test(needle);
     const permanents = collectCreatureOrPermanentOptions(
       state,
@@ -159,12 +184,71 @@ function buildTargetPrompt(
     options = [...collectPlayerOptions(state, needle, params.controller), ...permanents];
     targetTypes = ['permanent', 'player'];
     targetDescription = other ? 'any other target' : 'any target';
+  } else if (isBattlefieldMoveZone && /\blands?\b/.test(needle) && !/\bnonland\b/.test(needle)) {
+    options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'land');
+    targetTypes = ['permanent'];
+    targetDescription = /\byou control\b/.test(needle) ? 'land you control' : 'land';
+  } else if (isBattlefieldMoveZone && /\bcreatures?\b/.test(needle) && !/\bnoncreature\b/.test(needle)) {
+    options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'creature');
+    targetTypes = ['creature'];
+    targetDescription = /\byou control\b/.test(needle) ? 'creature you control' : 'creature';
+  } else if (isBattlefieldMoveZone && /\bpermanents?\b/.test(needle)) {
+    const excludeNonland = /\bnonland\b/.test(needle);
+    const excludedSubtypes = [...needle.matchAll(/\bnon-([a-z]+)\b/g)].map((m) => String(m[1] || '').toLowerCase()).filter(Boolean);
+    options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'permanent').filter((opt) => {
+      const perm = ((state?.battlefield || []) as any[]).find((p: any) => String(p?.id || '') === opt.id);
+      const tl = typeLineOf(perm);
+      if (excludeNonland && /\bland\b/.test(tl)) return false;
+      if (excludedSubtypes.some((sub) => new RegExp(`\\b${sub}\\b`).test(tl))) return false;
+      return true;
+    });
+    targetTypes = ['permanent'];
+    targetDescription = /\byou control\b/.test(needle) ? 'permanent you control' : 'permanent';
   } else if (/\btarget creature\b/.test(needle) || /\btarget creatures\b/.test(needle)) {
     options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'creature');
     targetTypes = ['creature'];
     targetDescription = 'target creature';
+  } else if (/\btarget\s+(?:[a-z-]+\s+){0,4}spell\b/.test(needle)) {
+    const stack = Array.isArray(state?.stack) ? (state.stack as any[]) : [];
+    const wantNoncreature = /\bnoncreature\s+spell\b/.test(needle);
+    const wantCreature = !wantNoncreature && /\bcreature\s+spell\b/.test(needle);
+    const wantInstantOrSorcery = /\binstant or sorcery\s+spell\b/.test(needle);
+    const wantArtifactOrCreature = /\bartifact or creature\s+spell\b/.test(needle);
+    options = stack
+      .filter((item: any) => {
+        if (!item || String(item.type || '') !== 'spell') return false;
+        if (sourceId && String(item.id || '') === sourceId) return false;
+        const tl = typeLineOf(item);
+        if (wantNoncreature && tl.includes('creature')) return false;
+        if (wantCreature && !tl.includes('creature')) return false;
+        if (wantInstantOrSorcery && !tl.includes('instant') && !tl.includes('sorcery')) return false;
+        if (wantArtifactOrCreature && !tl.includes('artifact') && !tl.includes('creature')) return false;
+        return true;
+      })
+      .map((item: any) => ({
+        id: String(item.id || '').trim(),
+        label: nameOf(item, 'Spell'),
+        type: 'stack',
+        description: String(item?.card?.type_line || 'Spell'),
+        controller: controllerOf(item) || undefined,
+      }))
+      .filter((o) => Boolean(o.id));
+    targetTypes = ['stack'];
+    targetDescription = wantNoncreature ? 'target noncreature spell' : 'target spell';
   } else {
-    return null;
+    const inferred = inferTriggeredAbilityTargetMetadata(needle);
+    if (inferred.requiresTarget && inferred.targetType === 'creature' && !inferred.targetZone && Array.isArray(inferred.targetFilterTypes) && inferred.targetFilterTypes.length > 0) {
+      const allowed = inferred.targetFilterTypes.map((t) => String(t).toLowerCase());
+      options = collectCreatureOrPermanentOptions(state, needle, params.controller, sourceId, 'creature').filter((opt) => {
+        const perm = ((state?.battlefield || []) as any[]).find((p: any) => String(p?.id || '') === opt.id);
+        const tl = typeLineOf(perm);
+        return allowed.some((sub) => tl.includes(sub));
+      });
+      targetTypes = ['creature'];
+      targetDescription = `target ${allowed.join(' or ')}`;
+    } else {
+      return null;
+    }
   }
 
   if (options.length === 0) return null;
@@ -291,6 +375,7 @@ export function queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(
     if (!TARGET_GAP_REASONS.has(String(gap.reasonCode || ''))) continue;
     // Targets are already chosen; the open question is how to split counters among them.
     if (Array.isArray(gap.metadata?.distributionTargetIds)) continue;
+    if (stepKind === 'unless_pays_mana' && String(params.irCtx?.targetSpellId || params.irCtx?.selectorContext?.targetSpellId || gap.metadata?.targetSpellId || '').trim()) continue;
 
     const step = findSkippedOracleStep(result, gap);
     if (!step) {
@@ -300,7 +385,7 @@ export function queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(
       continue;
     }
 
-    const prompt = buildTargetPrompt(state, step, { controller: params.controller, sourceName, sourceId });
+    const prompt = buildTargetPrompt(state, step, { controller: params.controller, sourceName, sourceId, irCtx: params.irCtx });
     if (!prompt) {
       if (sourceAlreadyHasTargetOrOptionPrompt(gameId, params.controller, sourceId, sourceName)) {
         dropQueuedTargetGaps(state, result, step, ctx);
@@ -327,7 +412,7 @@ export function queueNoDeterministicTargetSelectionPromptsFromOracleIRResult(
     const modalText = String(triggerItemForGuard?.effect || triggerItemForGuard?.description || stepRaw);
     const isModal = /[\u2022•]/.test(modalText) && /\b(?:you may )?choose (?:one|two|three|\d+|one or more|any number)\b/i.test(modalText);
     if (isModal) continue;
-    if (alreadyChosen || issuedKeys.includes(issuedKey)) {
+    if (alreadyChosen || issuedKeys.includes(issuedKey) || isDeclinedZeroTargetClause(params.controller, sourceName, stepRaw)) {
       dropQueuedTargetGaps(state, result, step, ctx);
       continue;
     }

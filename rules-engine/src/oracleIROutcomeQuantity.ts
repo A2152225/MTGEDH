@@ -1,5 +1,6 @@
 // Origin: oracleIRExecutorMainLoop. Shared outcome amounts and cast-to-entry
 // dispatch for draw, life, damage, tokens and counters. Entries: appliedOutcome, prepareOutcomeStep.
+import { prepareLinkedFollowupStep } from './oracleIRLinkedFollowupSteps';
 import type { GameState } from '../../shared/src';
 import { parseNumberWord } from '../../shared/src/textUtils';
 import type { OracleEffectStep } from './oracleIR';
@@ -131,7 +132,9 @@ export function prepareOutcomeStep(loop: MainLoopStepFamilyCtx, step: OracleEffe
     loop.currentCtx = { ...loop.currentCtx, scalarOutcomes };
   }
   // "..., then create/add/draw that many": the count of objects the previous zone-moving step committed.
-  step = bindThatManyToPriorStepSubjects(loop, step) ?? step;
+  const linked = prepareLinkedFollowupStep(loop, step);
+  if (!linked) return;
+  step = bindThatManyToPriorStepSubjects(loop, linked) ?? linked;
   if (step.kind === 'sacrifice' || step.kind === 'destroy' || step.kind === 'mill') {
     // A resumed or failed producer cannot inherit the record of an earlier
     // resolution that used the same absolute index. Keep earlier steps intact.

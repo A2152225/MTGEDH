@@ -73,7 +73,7 @@ export function isCurrentBatchReminderKeywordPattern(normalizedText: string, nor
     /^damage dealt to creatures(?: by this creature)? also causes (?:that much )?loss of life$/i.test(normalizedText) ||
     /^damage dealt by it also causes you to gain that much life$/i.test(normalizedText) ||
     /^if you would gain life, you gain that much life plus \d+ instead\.?$/i.test(normalizedText) ||
-    /^x can't be 0\b/i.test(normalizedText) ||
+    /^(?:x|\d+) can't be 0\b/i.test(normalizedText) ||
     /^hideaway\s+\d+\b/i.test(normalizedText) ||
     /^as long as this permanent is paired with another creature,.+$/i.test(normalizedText) ||
     /^if you cast a (?:card|spell) this way, you still pay its costs$/i.test(normalizedText) ||

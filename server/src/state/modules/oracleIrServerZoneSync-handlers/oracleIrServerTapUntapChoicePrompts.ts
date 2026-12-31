@@ -245,11 +245,13 @@ export function queueTapOrUntapChoicePromptsFromOracleIRResult(
     if (anyNumber) {
       const candidateIds = anyNumberTapCandidateIds(state, anyNumber, String(params.controller));
       if (candidateIds.length === 0) continue;
+      const isUpToChoice = typeof anyNumber.maxCount === 'number' && Number.isFinite(anyNumber.maxCount);
+      const maxTargets = isUpToChoice ? Math.min(anyNumber.maxCount as number, candidateIds.length) : candidateIds.length;
       ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
         type: ResolutionStepType.TAP_UNTAP_TARGET,
         playerId: params.controller,
         description: `${sourceName}: ${String(step.raw || targetText).trim()}`,
-        mandatory: false,
+        mandatory: isUpToChoice,
         sourceId,
         sourceName,
         action: step.mode === 'untap' || /^(?:you may )?untap\b/i.test(String(step.raw || '').trim()) ? 'untap' : 'tap',
@@ -260,8 +262,8 @@ export function queueTapOrUntapChoicePromptsFromOracleIRResult(
           tapStatus: anyNumber.tapStatus,
           excludeSource: false,
         },
-        targetCount: candidateIds.length,
-        minTargetCount: 1,
+        targetCount: maxTargets,
+        minTargetCount: isUpToChoice ? 0 : 1,
         validTargetIds: candidateIds,
         // Answering (or declining) performs the deferred step: drop its player_choice record.
         oracleIrAnsweredGapRaws: [String(step.raw || '').trim()].filter(Boolean),

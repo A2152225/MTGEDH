@@ -1,6 +1,8 @@
 // Extracted from oracleIRExecutorBattlefieldStepHandlers.ts.
 // Cluster: applyExileStep.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
+import { tryExileAllOtherThanNewTokens } from './oracleIRExecutorExileAllOtherThanNewTokens';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import { buildZoneObjectWithRetainedCounters } from '../../shared/src/zoneRetainedCounters';
 import type { OracleEffectStep } from './oracleIR';
@@ -62,7 +64,7 @@ export function applyExileStep(
   const graveyardTargetExile = tryApplyExileTargetCardFromGraveyard(state, step, ctx);
   if (graveyardTargetExile) return graveyardTargetExile;
 
-  const special = trySpecialExileStep(state, step, ctx);
+  const special = tryExileAllOtherThanNewTokens(state, step, ctx) ?? trySpecialExileStep(state, step, ctx);
   if (special) return special;
   const perLifeLost = tryApplyPerLifeLostExileChoice(state, step, ctx);
   if (perLifeLost) return perLifeLost;
@@ -317,12 +319,7 @@ export function applyExileStep(
     const battlefield = [...((state.battlefield || []) as BattlefieldPermanent[])];
     const toRemove = battlefield.filter((perm: any) => {
       if (!permanentMatchesType(perm, 'creature')) return false;
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
       return power !== undefined && power >= powerThreshold;
     });
     if (toRemove.length === 0) {

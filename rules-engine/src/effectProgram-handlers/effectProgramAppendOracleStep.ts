@@ -17,6 +17,7 @@ import {
   graveyardUpToReturnChoiceRequest,
   isUntargetedUpToGraveyardReturnStep,
 } from './effectProgramGraveyardUpToReturnChoice.js';
+import { appendBlightChoiceSteps } from './effectProgramBlightChoice.js';
 import { appendVillainousPerTargetModeSteps } from '../effectProgramAppendVillainousPerTargetMode';
 import { shouldSkipResolvedTargetInstruction } from '../effectProgramSkipResolvedTargetInstruction';
 import { appendConditionalElseBranch, conditionalElseSteps } from './effectProgramConditionalElse.js';
@@ -222,6 +223,8 @@ function appendOracleStepToEffectProgram(args: {
       });
       guard = { bindingKey, selectionIncludes: 'yes', onFalse: 'skip' };
     }
+
+    if (appendBlightChoiceSteps({ input, steps, oracleStep, clause, baseId, guard })) return;
 
     if (appendVillainousPerTargetModeSteps({
       input,

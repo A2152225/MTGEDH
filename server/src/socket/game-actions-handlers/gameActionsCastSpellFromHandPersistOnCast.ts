@@ -143,6 +143,9 @@ export async function persistAndProcessCastSpellFromHand(
           const gainsHasteUntilEndOfTurnFromManaSpent =
             stackItem.gainsHasteUntilEndOfTurnFromManaSpent === true
               || stackItem.card?.gainsHasteUntilEndOfTurnFromManaSpent === true;
+          const manaSpendGrantedKeywords = Array.isArray(stackItem.manaSpendGrantedKeywords)
+            ? stackItem.manaSpendGrantedKeywords.slice()
+            : (Array.isArray(stackItem.card?.manaSpendGrantedKeywords) ? stackItem.card.manaSpendGrantedKeywords.slice() : undefined);
           const copyRetargetValidTargets = Array.isArray(stackItem.copyRetargetValidTargets)
             ? stackItem.copyRetargetValidTargets.map((target: any) => (
                 target && typeof target === 'object' && !Array.isArray(target)
@@ -172,6 +175,7 @@ export async function persistAndProcessCastSpellFromHand(
             ...(manaSpentColors && manaSpentColors.length > 0 ? { manaSpentColors } : {}),
             ...(manaColorsSpent && manaColorsSpent.length > 0 ? { manaColorsSpent } : {}),
             ...(gainsHasteUntilEndOfTurnFromManaSpent ? { gainsHasteUntilEndOfTurnFromManaSpent: true } : {}),
+            ...(manaSpendGrantedKeywords && manaSpendGrantedKeywords.length > 0 ? { manaSpendGrantedKeywords } : {}),
             ...(stackItem.cantBeCountered === true || stackItem.card?.cantBeCountered === true
               ? { cantBeCountered: true }
               : {}),

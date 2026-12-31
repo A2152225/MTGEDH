@@ -102,6 +102,7 @@ export function buildAiTargetSelectionStepResponse(
       const battlefield: any[] = Array.isArray(game.state?.battlefield) ? game.state.battlefield : [];
       const sourceId = String(step.sourceId || stepData.sourceId || '');
       const targetCount = Math.max(1, Number(stepData.targetCount || 1));
+      const minTargetCount = stepData.minTargetCount !== undefined && Number.isFinite(Number(stepData.minTargetCount)) ? Math.max(0, Number(stepData.minTargetCount)) : targetCount;
       const targetFilter = stepData.targetFilter || {};
       const controllerFilter: 'you' | 'opponent' | 'any' = targetFilter.controller || 'any';
       const tapStatus: 'tapped' | 'untapped' | 'any' = targetFilter.tapStatus || 'any';
@@ -142,13 +143,13 @@ export function buildAiTargetSelectionStepResponse(
         (types.length === 0 || permanentMatchesTargetTypes(perm, types, requireAllTypes))
         && (subtypes.length === 0 || permanentMatchesTargetTypes(perm, subtypes, true));
       let candidates = battlefield.filter((perm: any) => passesBase(perm) && passesTypes(perm));
-      if (candidates.length < targetCount && mandatory) {
+      if (candidates.length < minTargetCount && mandatory) {
         // A mandatory step cannot be cancelled; widen past the type words rather than stall on STEP_MANDATORY.
         const extra = battlefield.filter((perm: any) => passesBase(perm) && !candidates.includes(perm));
         candidates = [...candidates, ...extra];
       }
 
-      if (candidates.length < targetCount) {
+      if (candidates.length < minTargetCount) {
         debugWarn(1, `[Resolution] AI TAP_UNTAP_TARGET: not enough valid targets (${candidates.length} < ${targetCount})`);
         return {
           stepId: step.id,

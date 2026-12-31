@@ -2,6 +2,7 @@
 // Cluster: UnlessSacrificesResult, evaluateUnlessSacrificesStep, applySacrificeStep.
 // Public entries: evaluateUnlessSacrificesStep, applySacrificeStep.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -583,7 +584,18 @@ function applySacrificeStepUnprotected(
         || /\bof their choice\b/i.test(String(step.raw || ''))
         || /\bchooses?\b/i.test(String(step.raw || ''))
       );
-    if (eachOpponentChoice && ctx.interactivePlayerChoices === true && chosenIds.length === 0) {
+    // "of their choice": each opponent picks. With more than one legal permanent the choice is real,
+    // so never auto-pick one even when choices are not interactive (dry runs report the pending choice).
+    const opponentHasRealChoice = eachOpponentChoice && chosenIds.length === 0 && players.some((playerId) => {
+      const pid = String(playerId || '').trim();
+      return battlefield.filter((perm: any) =>
+        String((perm as any)?.controller || '').trim() === pid &&
+        matchesSacrificeTypes(perm) &&
+        meetsBaseLimit(perm) &&
+        (!wantsAttacking || isPermanentAttackingForSacrifice(perm)),
+      ).length > 1;
+    });
+    if (eachOpponentChoice && (ctx.interactivePlayerChoices === true || opponentHasRealChoice) && chosenIds.length === 0) {
       return {
         applied: false,
         message: `Skipped sacrifice (requires player choice): ${step.raw}`,
@@ -777,7 +789,7 @@ function applySacrificeStepUnprotected(
         if (!Boolean((parsed as any).greatestPowerAmongControlled)) return candidates;
         if (candidates.length === 0) return [];
         const readPower = (perm: BattlefieldPermanent): number => {
-          const rawPower = (perm as any)?.power ?? (perm as any)?.card?.power;
+          const rawPower = readFilterPower(perm) ?? (perm as any)?.power ?? (perm as any)?.card?.power;
           const numeric = Number(rawPower);
           return Number.isFinite(numeric) ? numeric : 0;
         };

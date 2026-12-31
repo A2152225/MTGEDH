@@ -178,7 +178,7 @@ describe('Rebound may ability integration', () => {
       gameId,
       stepId: String((step as any).id),
       selections: ['no'],
-      cancelled: true,
+      declined: true,
     });
 
     expect((game.state as any).zones[playerId].exile).toHaveLength(0);

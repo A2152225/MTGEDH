@@ -32,6 +32,7 @@ import { applyTemporaryEffectToPermanents } from './oracleIRExecutorBattlefieldT
 import { permanentMatchesSelector, permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
 import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { tryApplyAdditionalLandsThisTurnGrant } from './oracleIRExecutorAdditionalLandsThisTurn';
+import { tryApplyTargetedArtifactCreatureAnimation } from './oracleIRExecutorTargetedArtifactCreatureAnimation';
 
 function grantExpiresAt(duration: unknown): 'end_of_turn' | 'leaves_battlefield' {
   const value = String(duration || '').trim();
@@ -47,6 +48,8 @@ export function applyGrantTemporaryAbilityStep(
 ): BattlefieldStepHandlerResult {
   const additionalLands = tryApplyAdditionalLandsThisTurnGrant(state, step, ctx);
   if (additionalLands) return additionalLands;
+  const animation = tryApplyTargetedArtifactCreatureAnimation(state, step, ctx);
+  if (animation) return animation;
 
   const stackSpellGrant = tryApplyGrantKeywordsToStackSpell(state, step, ctx);
   if (stackSpellGrant) return stackSpellGrant;

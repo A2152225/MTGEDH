@@ -43,6 +43,7 @@ import { persistPlayerInitiatedStepCancel } from "./persistPlayerInitiatedStepCa
 import { refundActivationCostAndPersist } from "../interaction-handlers/activationCostRefundPersist.js";
 import { rollbackTargetsFirstSpellCostStep } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
 import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
+import { isResolutionTimeChoice } from "./resolutionTimeOptionalChoice.js";
 
 const DEFAULT_RESOLUTION_STEP_TIMEOUT_MS = Number(process.env.RESOLUTION_STEP_TIMEOUT_MS ?? 30_000);
 const STEP_TIMEOUT_KEY_SEP = '::';
@@ -361,7 +362,7 @@ export function applyCancelledResolutionStepSideEffects(
   return additionallyCancelledStepIds;
 }
 
-function handleTimedOutResolutionStep(io: Server, gameId: string, stepId: string, timeoutMs: number): void {
+function handleTimedOutResolutionStep(io: Server, gameId: string, stepId: string, timeoutMs: number, dropOnly = false): void {
   clearScheduledResolutionStepTimeout(gameId, stepId);
 
   const game = ensureGame(gameId);
@@ -385,6 +386,24 @@ function handleTimedOutResolutionStep(io: Server, gameId: string, stepId: string
       }
     }).catch((err) => {
       debugWarn(1, '[ResolutionTimeout] Failed to load resolution handler for timed out choice:', err);
+    });
+    return;
+  }
+
+  // A choice made while resolving gets its rules-correct default instead of being dropped.
+  if (!dropOnly && isResolutionTimeChoice(timedOutStep)) {
+    void import('./resolutionTimeChoiceDefaultAnswer.js').then(async ({ answerResolutionTimeChoiceWithDefault }) => {
+      if (!findPendingResolutionStep(gameId, stepId)) return;
+      if (!(await answerResolutionTimeChoiceWithDefault(io, game, gameId, timedOutStep, 'timeout'))) {
+        handleTimedOutResolutionStep(io, gameId, stepId, timeoutMs, true);
+        return;
+      }
+      for (const pendingPlayerId of Object.keys(ResolutionQueueManager.getPendingSummary(gameId).pendingByPlayer)) {
+        emitNextPendingResolutionStep(io, gameId, String(pendingPlayerId));
+      }
+    }).catch((err) => {
+      debugWarn(1, '[ResolutionTimeout] Failed to apply the default resolution choice:', err);
+      handleTimedOutResolutionStep(io, gameId, stepId, timeoutMs, true);
     });
     return;
   }

@@ -773,7 +773,7 @@ export async function handleAdditionalCostPaymentResponse(
     },
   });
 
-  if (costType === 'return') {
+  if (costType === 'return' && !(requestCastPending && Array.isArray((spellCard as any).lockedSpellTargets) && (spellCard as any).lockedSpellTargets.length > 0)) {
     if (requestCastPending && requestCastEffectId) {
       delete (game.state as any).pendingSpellCasts[requestCastEffectId];
     }

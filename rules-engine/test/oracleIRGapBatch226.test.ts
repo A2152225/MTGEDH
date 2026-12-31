@@ -41,10 +41,13 @@ describe('Oracle IR gap batch 226 support', () => {
 
     expect(collectUnknowns(sorcerousSight)).toEqual([]);
     expect(sorcerousSight.abilities).toHaveLength(1);
+    // The cast-without-paying permission now parses as the dedicated grant_cast_permission step
+    // instead of a generic grant_static_ability; check it still carries the free-cast permission.
     expect(sorcerousSight.abilities[0]?.steps.map((step) => step.kind)).toEqual([
       'look_top',
-      'grant_static_ability',
+      'grant_cast_permission',
     ]);
+    expect(sorcerousSight.abilities[0]?.steps[1]).toMatchObject({ withoutPayingManaCost: true });
   });
 
   it('preserves enters-tapped replacement abilities without executable steps', () => {

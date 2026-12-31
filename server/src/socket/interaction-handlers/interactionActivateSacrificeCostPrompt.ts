@@ -10,6 +10,7 @@
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { parseSacrificeCost } from "../../../../shared/src/textUtils";
 import { permanentMatchesSacrificeSubtype } from "../../state/creatureTypeNow.js";
+import { pluralizeSacrificeSubtypeAlternatives, sacrificeSubtypeAlternativesFromCost } from "../../state/sacrificeSubtypeAlternatives.js";
 import { syncDerivedContinuousEffects } from "../../state/modules/staticEffectSpec.js";
 import { isActivatedManaAbilityText } from "../../state/modules/ability-cost-adjustments.js";
 import { parseWordNumber } from "../../state/utils";
@@ -49,6 +50,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
   sacrificeSubtype: any,
   buildActivatedAbilityOracleTextForStack: (params: any) => string,
 ): Promise<boolean> {
+  sacrificeSubtype = sacrificeSubtypeAlternativesFromCost(manaCost, sacrificeType, sacrificeSubtype);
   const {
     io,
     socket,
@@ -300,7 +302,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
         });
 
         let sacrificeLabel = sacrificeSubtype ? sacrificeSubtype : sacrificeType;
-        let sacrificeLabelPlural = sacrificeLabel + 's';
+        let sacrificeLabelPlural = pluralizeSacrificeSubtypeAlternatives(sacrificeLabel);
         if (sacrificeType === 'artifact_or_creature') {
           sacrificeLabel = 'artifact or creature';
           sacrificeLabelPlural = 'artifacts and/or creatures';
@@ -414,7 +416,7 @@ export async function tryHandleActivateSacrificeCostPrompt(
     
     // Determine what type label to show in error message
     let sacrificeLabel = sacrificeSubtype ? sacrificeSubtype : sacrificeType;
-    let sacrificeLabelPlural = sacrificeLabel + 's';
+    let sacrificeLabelPlural = pluralizeSacrificeSubtypeAlternatives(sacrificeLabel);
     if (sacrificeType === 'artifact_or_creature') {
       sacrificeLabel = 'artifact or creature';
       sacrificeLabelPlural = 'artifacts and/or creatures';

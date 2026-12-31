@@ -110,6 +110,13 @@ export async function tryResumeDiscardActivationCosts(
     }
   }
 
+  if (discardedCardIdsForCost.length > 0) {
+    const stAny = game.state as any;
+    stAny.cardsDiscardedThisTurn = stAny.cardsDiscardedThisTurn || {};
+    stAny.cardsDiscardedThisTurn[pid] = Number(stAny.cardsDiscardedThisTurn[pid] || 0) + discardedCardIdsForCost.length;
+    stAny.discardedCardThisTurn = stAny.discardedCardThisTurn || {};
+    stAny.discardedCardThisTurn[pid] = true;
+  }
   // Activated-ability discard-cost flow: resume the activation after the discard is applied.
   if ((step as any)?.discardAbilityAsCost === true) {
     // Combined cost flow: discard first, then sacrifice, then resume activation.
@@ -373,7 +380,7 @@ export async function tryResumeDiscardActivationCosts(
           .filter((target: any) => {
             if (!adjectiveTarget) return true;
             const perm = board.find((entry: any) => String(entry?.id || '') === String(target?.id || ''));
-            return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveTarget, board);
+            return permanentMatchesAdjectiveCreatureTarget(perm, adjectiveTarget, board, game.state);
           });
         const minTargets = Number(targetReqs.minTargets ?? 1);
         const maxTargets = Number(targetReqs.maxTargets ?? minTargets);

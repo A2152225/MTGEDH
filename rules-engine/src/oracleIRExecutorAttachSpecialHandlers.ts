@@ -154,7 +154,9 @@ export function tryApplySpecialAttachStep(
 
   // 3. 'attach that card to target creature' after search_named_card_from_zones (e.g., Arachnus Spinner)
   if (
-    /^(?:that card|that aura|that equipment)$/.test(attachmentText)
+    (/^(?:that card|that aura)$/.test(attachmentText)
+      // With nothing moved, "that Equipment" is the triggering Equipment (Hammer of Nazahn).
+      || (attachmentText === 'that equipment' && Array.isArray((ctx as any).lastMovedCards) && (ctx as any).lastMovedCards.length > 0))
     && /^target creature\b/.test(toText)
   ) {
     const moved = Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : [];
@@ -309,11 +311,17 @@ export function tryApplySpecialAttachStep(
   // 7. "attach them to another creature" (Fumble)
   if (/^attach them to another creature$/.test(rawNorm)) {
     const excludedId = String(ctx.targetCreatureId || ctx.targetPermanentId || '').trim();
-    const unattached = battlefield.filter((p: any) =>
-      String(p?.controller || '').trim() === controllerId
-      && (isAuraPermanent(p) || isEquipmentPermanent(p))
+    // The Aura/Equipment may be controlled by an opponent (it is attached to their creature), so do not
+    // restrict by controller. Prefer the chosen attachment when one is bound.
+    const chosenAttachmentIds = Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      ? ctx.selectorContext.chosenObjectIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const candidates = battlefield.filter((p: any) =>
+      (isAuraPermanent(p) || isEquipmentPermanent(p))
       && (!p?.attachedTo || String(p.attachedTo).trim() === excludedId)
     );
+    const chosenAttachments = candidates.filter((p: any) => chosenAttachmentIds.includes(String(p?.id || '').trim()));
+    const unattached = chosenAttachments.length > 0 ? chosenAttachments : candidates;
     const otherCreatures = battlefield.filter((p: any) =>
       String(p?.id || '').trim() !== excludedId
       && /\bcreature\b/i.test(String(p?.card?.type_line || p?.type_line || ''))
@@ -321,7 +329,7 @@ export function tryApplySpecialAttachStep(
     if (unattached.length === 0 || otherCreatures.length === 0) {
       return { applied: true, state, log: ['No Auras/Equipment or other creature available to attach'] };
     }
-    const host = otherCreatures[0];
+    const host = otherCreatures.find((p: any) => chosenAttachmentIds.includes(String(p?.id || '').trim())) || otherCreatures[0];
     let nextState = state;
     const logs: string[] = [];
     for (const att of unattached) {

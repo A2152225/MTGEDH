@@ -24,9 +24,14 @@ export function applyPermanentSquadTokenCopiesOnEntry(
   const baseP = options.basePower;
   const baseT = options.baseToughness;
 
-  // Squad copies are created by the Squad ETB via Oracle IR (`create_token` copies of it).
+  // Squad copies are created by the Squad ETB via Oracle IR (`create_token` copies of it) when that
+  // trigger exists. ETB detection skips reminder text, so a parenthetical reminder alone does not count.
   const oracle = String(effectiveCard?.oracle_text || card?.oracle_text || '');
-  if (/\bsquad\b/i.test(oracle) && /\bwhen this (?:creature|permanent) enters\b/i.test(oracle)) {
+  const printed = oracle.replace(/\([^()]*\)/g, '');
+  const copyTrigger = /\bthat many tokens? that (?:are|is) cop(?:y|ies) of it\b/i;
+  const queuedCopyTrigger = (Array.isArray(state?.stack) ? state.stack : []).some((item: any) =>
+    String(item?.controller || '') === String(controller) && copyTrigger.test(String(item?.effect || item?.description || '')));
+  if (/\bsquad\b/i.test(oracle) && (queuedCopyTrigger || (/\bwhen this (?:creature|permanent) enters\b/i.test(printed) && copyTrigger.test(printed)))) {
     return;
   }
 

@@ -1,4 +1,10 @@
 import type { PlayerID } from '../../../../shared/src/index.js';
+import { bindSnowManaSpentSteps } from './oracleIrSnowManaSpent.js';
+import { prepareConditionalSpellDamage } from '../../../../rules-engine/src/oracleIRExecutorConditionalSpellDamage.js';
+import { prepareLinkedGroupSpellFollowUps } from '../../../../rules-engine/src/oracleIRLinkedGroupSpellFollowUps.js';
+import { bindDividedSpellPrevention, prepareConditionalSpellFollowUps } from '../../../../rules-engine/src/oracleIRExecutorConditionalSpellFollowUps.js';
+import { prepareKickedGraveyardExileReplacement } from '../../../../rules-engine/src/oracleIRKickedGraveyardExileReplacement.js';
+import { isLegacySpellRoutedToOracleIr } from './oracleIrLegacySpellIrRoute.js';
 import { castAlternateCostContextFromStackItem } from './oracleIrCastAlternateCostContext.js';
 import { enrichOracleIrTargetBindingWithStackTarget } from './triggeredAbilityStackTargets.js';
 import { effectiveCleaveSpellOracleText } from '../../../../rules-engine/src/oracleIRParserCleaveOracleText.js';
@@ -182,9 +188,11 @@ function buildSpellIrContext(
       sourceColors: params.sourceColors,
       ...(typeof params.giftPromised === 'boolean' ? { giftPromised: params.giftPromised } : {}),
       ...(typeof params.teamworkWasPaid === 'boolean' ? { teamworkWasPaid: params.teamworkWasPaid } : {}),
-      ...((params.sourceItem as any)?.wasKicked === true || (params.card as any)?.wasKicked === true || (params.effectiveCard as any)?.wasKicked === true
-        ? { wasKicked: true }
-        : {}),
+      ...(() => {
+        const tk = Number((params.sourceItem as any)?.timesKicked ?? (params.sourceItem as any)?.kickerPaidCount ?? (params.card as any)?.timesKicked ?? (params.effectiveCard as any)?.timesKicked ?? 0);
+        const wk = (params.sourceItem as any)?.wasKicked === true || (params.card as any)?.wasKicked === true || (params.effectiveCard as any)?.wasKicked === true || (Number.isFinite(tk) && tk > 0);
+        return wk ? { wasKicked: true, ...(Number.isFinite(tk) && tk > 0 ? { timesKicked: Math.floor(tk), kickerPaidCount: Math.floor(tk) } : {}) } : {};
+      })(),
       ...(typeof (params.sourceItem as any)?.wasBargained === 'boolean'
         ? { wasBargained: (params.sourceItem as any).wasBargained as boolean }
         : {}),
@@ -338,13 +346,22 @@ export function tryResolveSpellViaOracleIR(
     params.oracleText,
     String((params.sourceItem as any)?.alternateCostId || (params.card as any)?.alternateCostId || '').trim(),
   );
-  const steps = collectSpellSteps(cleaveOracleText, params.spellName, cardKeys);
+  const selectedTargets = params.targets?.length ? params.targets : (params.sourceItem as any)?.targets;
+  const steps = prepareLinkedGroupSpellFollowUps(prepareKickedGraveyardExileReplacement(bindDividedSpellPrevention(prepareConditionalSpellFollowUps(prepareConditionalSpellDamage(
+    bindSnowManaSpentSteps(collectSpellSteps(cleaveOracleText, params.spellName, cardKeys), params.sourceItem, params.card),
+    params.targets?.length ? params.targets : (params.sourceItem as any)?.targets,
+  )), selectedTargets), selectedTargets,
+  (params.sourceItem as any)?.wasKicked === true || (params.card as any)?.wasKicked === true
+    || (params.effectiveCard as any)?.wasKicked === true
+    || Number((params.sourceItem as any)?.timesKicked ?? (params.sourceItem as any)?.kickerPaidCount
+      ?? (params.card as any)?.timesKicked ?? (params.effectiveCard as any)?.timesKicked ?? 0) > 0));
   if (steps.length === 0) {
     return { handled: false, applied: 0, shadowWouldHandle: false };
   }
 
   const normalizedSelectedModeIds = normalizeOracleIrSelectedModeIds(steps, params.selectedModeIds);
-  const primary = isOracleIrSpellPrimaryEnabled();
+  const routedFromLegacy = isLegacySpellRoutedToOracleIr(cleaveOracleText, params.spellName);
+  const primary = isOracleIrSpellPrimaryEnabled() || routedFromLegacy;
   const state = (ctx as any).state;
   const targetBinding = enrichOracleIrTargetBindingWithStackTarget(state, params.targets, inferOracleIrTargetBinding(state, params.targets || [], params.controller));
   const irCtx = buildSpellIrContext(state, params, targetBinding);
@@ -376,6 +393,7 @@ export function tryResolveSpellViaOracleIR(
       effectiveCard: params.effectiveCard,
       card: params.card,
       sourceImage: params.sourceImage,
+      sourceItem: params.sourceItem,
     })
   ) {
     return { handled: true, applied: 0, shadowWouldHandle: false };
@@ -429,7 +447,7 @@ export function tryResolveSpellViaOracleIR(
   if (useEffectProgram) {
     if (
       (ctx as any).isReplaying
-      && isSpellEffectOwnedByOracleIrPrimary(params.oracleText, params.spellName)
+      && (routedFromLegacy || isSpellEffectOwnedByOracleIrPrimary(params.oracleText, params.spellName))
     ) {
       return { handled: true, applied: 0, shadowWouldHandle: false };
     }
@@ -452,7 +470,7 @@ export function tryResolveSpellViaOracleIR(
 
   if (
     (ctx as any).isReplaying
-    && isSpellEffectOwnedByOracleIrPrimary(params.oracleText, params.spellName)
+    && (routedFromLegacy || isSpellEffectOwnedByOracleIrPrimary(params.oracleText, params.spellName))
   ) {
     return { handled: true, applied: 0, shadowWouldHandle: false };
   }

@@ -12,6 +12,7 @@ import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 import { getChosenObjectIds } from './oracleIRExecutorMoveZoneReferenceResolvers';
 import { getStackItems } from './stackOperations';
 import { tryApplyDeterministicPlayerChoiceStep } from './oracleIRExecutorDeterministicChoiceStep';
+import { tryApplyChooseUpToPermanentsStep } from './oracleIRExecutorChoosePermanentsChoiceStep';
 import {
   applyGainClassLevelStep,
   applyMonstrosityStep,
@@ -240,6 +241,17 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
 
   switch (step.kind) {
       case 'player_choice': {
+        const choosePerms = tryApplyChooseUpToPermanentsStep(nextState, step, currentCtx);
+        if (choosePerms.kind === 'applied') {
+          currentCtx = choosePerms.ctx; log.push(choosePerms.log); setLastStepOutcome(step, 'applied'); appliedSteps.push(step); break;
+        }
+        if (choosePerms.kind === 'player_choice_required') {
+          recordSkippedStep(step, choosePerms.message, 'player_choice_required', {
+            classification: 'player_choice',
+            metadata: { choice: 'choose_permanents', availableIds: choosePerms.availableIds, minCount: choosePerms.minCount, maxCount: choosePerms.maxCount },
+          });
+          break;
+        }
         const det = tryApplyDeterministicPlayerChoiceStep(nextState, step, currentCtx, lastMovedCards);
         if (det) { nextState = det.state; currentCtx = det.ctx; if (det.lastMovedCards) lastMovedCards = det.lastMovedCards; log.push(...det.log); setLastStepOutcome(step, 'applied'); appliedSteps.push(step); break; }
         if (step.choice === 'letter') {
@@ -509,7 +521,7 @@ export function tryApplyMainLoopChoiceKeywordLookSteps(
         {
           const targetText = String((step.target as any)?.text || step.raw || '').toLowerCase();
           const controllerId = String(currentCtx.controllerId || '').trim();
-          const wantsYoursAndOpponent = /target creature you control and target creature an opponent controls/.test(targetText);
+          const wantsYoursAndOpponent = /target creature you control and target creature (?:an opponent controls|you don't control|you do not control)/.test(targetText);
           const wantOpponent = !wantsYoursAndOpponent
             && /\b(?:an opponent controls|you don't control|you do not control)\b/.test(targetText);
           const wantYours = !wantOpponent && !wantsYoursAndOpponent && /\byou control\b/.test(targetText);

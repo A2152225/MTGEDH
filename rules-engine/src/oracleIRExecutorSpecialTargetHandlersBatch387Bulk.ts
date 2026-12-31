@@ -1,3 +1,4 @@
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -21,6 +22,8 @@ type Batch387StepResult =
 type TargetedOracleEffectStep = Extract<OracleEffectStep, { readonly target: unknown }>;
 
 function readPower(perm: any): number | null {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   const value = perm?.effectivePower ?? perm?.basePower ?? perm?.card?.power ?? perm?.power;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;

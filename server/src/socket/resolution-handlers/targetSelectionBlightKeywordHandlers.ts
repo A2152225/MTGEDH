@@ -24,6 +24,7 @@ import {
 } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { broadcastGame, emitToPlayer, getPlayerName } from "../util.js";
 import { emitPendingCastPaymentIfNeeded } from "./resolutionPendingCastPaymentPrompt.js";
+import { resumeOracleIrAfterBlightChoice } from "./blightChoiceResume.js";
 import { continueLockedSpellCastAfterCost, stampSpellCastCardUpdates } from "./spellCastLockedCostContinue.js";
 import { blightExtraCostsError, payBlightExtraCosts, splitBlightExtraCosts } from "../interaction-handlers/activationUnsupportedCostFamilies.js";
 
@@ -67,6 +68,7 @@ export async function handleBlightKeywordTargetSelection(
   const targetPerm = (game.state?.battlefield || []).find((p: any) => p && p.id === targetId);
   if (!targetPerm) {
     debugWarn(1, `[Resolution] Blight target not found: ${targetId}`);
+    await resumeOracleIrAfterBlightChoice(game, gameId, step);
     return;
   }
 
@@ -184,6 +186,8 @@ export async function handleBlightKeywordTargetSelection(
     message: `${sourceName}: ${getPlayerName(game, controllerId as any)} put ${safeN} -1/-1 counter${safeN === 1 ? '' : 's'} on ${targetName}.`,
     ts: Date.now(),
   });
+
+  await resumeOracleIrAfterBlightChoice(game, gameId, step);
 
   if (typeof game.bumpSeq === 'function') game.bumpSeq();
   broadcastGame(io, game, gameId);

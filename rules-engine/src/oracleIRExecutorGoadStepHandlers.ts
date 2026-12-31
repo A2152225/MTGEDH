@@ -2,6 +2,8 @@ import type { BattlefieldPermanent, GameState, PlayerID } from '../../shared/src
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { applyGoadToCreatures, resolveGoadTargetCreatureIds } from './oracleIRExecutorCreatureStepUtils';
+import { resolveDirectBattlefieldPermanents } from './oracleIRExecutorBattlefieldPermanentSelectors';
+import { isExecutorCreature } from './oracleIRExecutorPermanentUtils';
 
 type StepApplyResult = {
   readonly applied: true;
@@ -24,6 +26,29 @@ export function applyGoadStep(
   ctx: OracleIRExecutionContext,
   controllerId: PlayerID
 ): GoadStepHandlerResult {
+  const linkedTapGroup = String((step as any).linkedTapGroup || '').trim();
+  if (linkedTapGroup) {
+    const battlefield = (state.battlefield || []) as BattlefieldPermanent[];
+    const group = resolveDirectBattlefieldPermanents(battlefield, { kind: 'raw', text: linkedTapGroup } as any, ctx);
+    const selected = [...new Set(group.map(p => String(p.id)))]
+      .filter(id => { const p = battlefield.find(x => String(x.id) === id); return p && isExecutorCreature(p); });
+    if (selected.length === 0) {
+      return { applied: true, state, log: ['No creatures in the preceding group to goad'], lastGoadedCreatures: [] };
+    }
+    const duration = step.duration === 'rest_of_game' ? 'rest_of_game' as const : 'until_your_next_turn' as const;
+    const nextState = applyGoadToCreatures(state, selected, controllerId, duration);
+    if (!nextState) {
+      return { applied: false, message: 'Skipped goad (failed to apply): ' + step.raw, reason: 'failed_to_apply' };
+    }
+    const selectedSet = new Set(selected);
+    return {
+      applied: true,
+      state: nextState,
+      log: ['Goaded ' + selected.length + ' creature(s)'],
+      lastGoadedCreatures: ((nextState.battlefield || []) as BattlefieldPermanent[]).filter(p => selectedSet.has(String(p.id))),
+    };
+  }
+
   const targetText = String((step.target as any)?.text || '').trim().toLowerCase();
   const isChosenCreaturesTarget = /^the chosen creatures?$/i.test(targetText);
   let targetCreatureIds: string[];

@@ -7,13 +7,21 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { resolveAuxDbFile } from './auxDbFile.js';
+import { registerSqliteCloserForTests } from './sqliteTestHandleRegistry.js';
+import { createLazySqliteStatement } from './sqliteLazyStatement.js';
 import { debug, debugWarn, debugError } from "../utils/debug.js";
 
 const DATA_DIR = path.join(process.cwd(), 'server', 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const DB_FILE = resolveAuxDbFile();
-const db = new Database(DB_FILE);
+let usersDb: Database.Database | null = null;
+
+/** Opens the users DB and applies schema + migrations. Re-run when reopened after a test teardown close. */
+function initializeUsersDatabase(): Database.Database {
+  const db = new Database(DB_FILE);
+  usersDb = db;
+  registerSqliteCloserForTests(closeUsersDatabaseForTests);
 
 db.pragma('journal_mode = WAL');
 
@@ -46,7 +54,7 @@ try {
 }
 
 try {
-  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  const userCols = createLazySqliteStatement(getUsersDatabase, 'PRAGMA table_info(users)').all() as Array<{ name: string }>;
   if (!userCols.some((col) => col.name === 'is_admin')) {
     db.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
     debug(2, '[DB] Added is_admin column to users table');
@@ -82,97 +90,118 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions(expires_at);
 `);
+  return db;
+}
+
+/** Idempotent close; the next use lazily reopens the DB and re-prepares cached statements. */
+export function closeUsersDatabaseForTests(): void {
+  const handle = usersDb;
+  usersDb = null;
+  if (!handle) return;
+  try {
+    if (handle.open) handle.close();
+  } catch {
+    // ignore close failures during teardown
+  }
+}
+
+function getUsersDatabase(): Database.Database {
+  if (usersDb && usersDb.open) return usersDb;
+  return initializeUsersDatabase();
+}
+
+initializeUsersDatabase();
 
 // Prepared statements
-const insertUserStmt = db.prepare(`
+const insertUserStmt = createLazySqliteStatement(getUsersDatabase, `
   INSERT INTO users (id, username, display_name, password_hash, email, created_at, is_admin)
   VALUES (@id, @username, @display_name, @password_hash, @email, @created_at, @is_admin)
 `);
 
-const getUserByUsernameStmt = db.prepare(`
+const getUserByUsernameStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT * FROM users WHERE username = ?
 `);
 
-const getUserByEmailStmt = db.prepare(`
+const getUserByEmailStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT * FROM users WHERE email = ? AND email IS NOT NULL AND email != ''
 `);
 
-const deleteUserStmt = db.prepare(`DELETE FROM users WHERE id = ?`);
-const deleteSessionsForUserStmt = db.prepare(`DELETE FROM sessions WHERE user_id = ?`);
-const deleteFriendsForUserStmt = db.prepare(`
+const deleteUserStmt = createLazySqliteStatement(getUsersDatabase, `DELETE FROM users WHERE id = ?`);
+const deleteSessionsForUserStmt = createLazySqliteStatement(getUsersDatabase, `DELETE FROM sessions WHERE user_id = ?`);
+const deleteFriendsForUserStmt = createLazySqliteStatement(getUsersDatabase, `
   DELETE FROM friends WHERE user_id = ? OR friend_id = ?
 `);
 
-const getUserByIdStmt = db.prepare(`
+const getUserByIdStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT * FROM users WHERE id = ?
 `);
 
-const updateUserStmt = db.prepare(`
+const updateUserStmt = createLazySqliteStatement(getUsersDatabase, `
   UPDATE users 
   SET display_name = @display_name, avatar_url = @avatar_url, bio = @bio, last_login = @last_login
   WHERE id = @id
 `);
 
-const updateUserStatusStmt = db.prepare(`
+const updateUserStatusStmt = createLazySqliteStatement(getUsersDatabase, `
   UPDATE users SET status = ? WHERE id = ?
 `);
 
-const updateUserStatsStmt = db.prepare(`
+const updateUserStatsStmt = createLazySqliteStatement(getUsersDatabase, `
   UPDATE users SET games_played = games_played + 1, games_won = games_won + ? WHERE id = ?
 `);
 
-const insertSessionStmt = db.prepare(`
+const insertSessionStmt = createLazySqliteStatement(getUsersDatabase, `
   INSERT INTO sessions (token, user_id, created_at, expires_at)
   VALUES (@token, @user_id, @created_at, @expires_at)
 `);
 
-const getSessionStmt = db.prepare(`
+const getSessionStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT * FROM sessions WHERE token = ? AND expires_at > ?
 `);
 
-const deleteSessionStmt = db.prepare(`
+const deleteSessionStmt = createLazySqliteStatement(getUsersDatabase, `
   DELETE FROM sessions WHERE token = ?
 `);
 
-const deleteExpiredSessionsStmt = db.prepare(`
+const deleteExpiredSessionsStmt = createLazySqliteStatement(getUsersDatabase, `
   DELETE FROM sessions WHERE expires_at < ?
 `);
 
-const insertFriendRequestStmt = db.prepare(`
+const insertFriendRequestStmt = createLazySqliteStatement(getUsersDatabase, `
   INSERT OR REPLACE INTO friends (user_id, friend_id, status, created_at)
   VALUES (@user_id, @friend_id, @status, @created_at)
 `);
 
-const getFriendsStmt = db.prepare(`
+const getFriendsStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT u.id, u.username, u.display_name, u.avatar_url, u.status, u.rating, u.games_played, u.games_won, f.status as friend_status
   FROM friends f
   JOIN users u ON (f.friend_id = u.id)
   WHERE f.user_id = ? AND f.status = 'accepted'
 `);
 
-const getPendingFriendRequestsStmt = db.prepare(`
+const getPendingFriendRequestsStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT u.id, u.username, u.display_name, u.avatar_url, f.created_at
   FROM friends f
   JOIN users u ON (f.user_id = u.id)
   WHERE f.friend_id = ? AND f.status = 'pending'
 `);
 
-const acceptFriendRequestStmt = db.prepare(`
+const acceptFriendRequestStmt = createLazySqliteStatement(getUsersDatabase, `
   UPDATE friends SET status = 'accepted' WHERE user_id = ? AND friend_id = ?
 `);
 
-const deleteFriendStmt = db.prepare(`
+const deleteFriendStmt = createLazySqliteStatement(getUsersDatabase, `
   DELETE FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)
 `);
 
-const searchUsersStmt = db.prepare(`
+const searchUsersStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT id, username, display_name, avatar_url, rating, games_played, games_won
   FROM users
   WHERE username LIKE ? OR display_name LIKE ?
   LIMIT 20
 `);
 
-const getLeaderboardStmt = db.prepare(`
+const getLeaderboardStmt = createLazySqliteStatement(getUsersDatabase, `
   SELECT id, username, display_name, avatar_url, rating, games_played, games_won
   FROM users
   WHERE games_played >= 5

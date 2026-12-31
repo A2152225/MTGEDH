@@ -148,6 +148,12 @@ export function queueOptionalStepChoicePromptsFromOracleIRResult(
       && stepKind !== 'grant_graveyard_permission'
       && stepKind !== 'attach'
       && stepKind !== 'phase_out'
+      && stepKind !== 'create_token'
+      && stepKind !== 'search_library'
+      && stepKind !== 'draw'
+      && stepKind !== 'gain_life'
+      && stepKind !== 'add_counter'
+      && stepKind !== 'tap_matching_permanents'
     ) {
       continue;
     }

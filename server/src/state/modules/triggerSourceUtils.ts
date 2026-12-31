@@ -68,7 +68,11 @@ export function readTriggerEffectCastXValue(state: any, triggerItem: any): numbe
   const live = sourceId
     ? battlefield.find((entry: any) => String(entry?.id || '') === sourceId)
     : undefined;
-  return readFiniteX(live?.xValue)
+  return readFiniteX(triggerItem?.effectData?.xValue)
+    ?? readFiniteX(triggerItem?.effectData?.monstrosityX)
+    ?? readFiniteX(live?.xValue)
+    ?? readFiniteX(live?.monstrosityX)
+    ?? readFiniteX(triggerItem?.sourcePermanentSnapshot?.monstrosityX)
     ?? readFiniteX(live?.card?.xValue)
     ?? readFiniteX(triggerItem?.sourcePermanentSnapshot?.xValue)
     ?? readFiniteX(triggerItem?.sourcePermanentSnapshot?.card?.xValue)

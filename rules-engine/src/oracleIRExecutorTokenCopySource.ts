@@ -231,6 +231,9 @@ function createCopiedTokenPermanent(params: {
     // A token copy was not cast, even when the copied permanent was ("if it was cast" / "if you cast it").
     enteredFromCast: false,
     wasCast: false,
+    wasKicked: false,
+    timesKicked: 0,
+    kickerPaidCount: 0,
     castSourceZone: undefined,
     castFromZone: undefined,
     castFromHand: undefined,
@@ -245,6 +248,16 @@ function createCopiedTokenPermanent(params: {
     (ability) => String(ability).toLowerCase() === 'haste',
   );
   const isCreatureType = cardTypes.some((type) => String(type).toLowerCase() === 'creature');
+  const isPlaneswalkerType = cardTypes.some((type) => String(type).toLowerCase() === 'planeswalker');
+  const parsedBaseLoyalty = Number.parseInt(String(baseCard?.loyalty ?? ''), 10);
+  const resolvedLoyalty = params.overrides.startingLoyalty != null
+    ? params.overrides.startingLoyalty
+    : (isPlaneswalkerType && Number.isFinite(parsedBaseLoyalty) ? parsedBaseLoyalty : undefined);
+  if (resolvedLoyalty !== undefined) tokenCard.loyalty = String(resolvedLoyalty);
+  const mergedCounters: Record<string, number> = {
+    ...(params.withCounters || {}),
+    ...(resolvedLoyalty !== undefined ? { loyalty: resolvedLoyalty } : {}),
+  };
 
   const tokenPermanent = {
     id: tokenId,
@@ -253,7 +266,8 @@ function createCopiedTokenPermanent(params: {
     ownerId: params.controllerId,
     tapped: Boolean(params.entersTapped),
     summoningSickness: isCreatureType && !hasHasteFromOverrides,
-    counters: params.withCounters || {},
+    counters: mergedCounters,
+    ...(resolvedLoyalty !== undefined ? { loyalty: resolvedLoyalty } : {}),
     attachedTo: undefined,
     attachments: [],
     modifiers: [],
@@ -484,7 +498,14 @@ function resolveCopyTokenSource(
     referenceText === 'this equipment' ||
     referenceText === 'this enchantment' ||
     referenceText === 'this vehicle' ||
-    referenceText === 'this token'
+    referenceText === 'this token' ||
+    (() => {
+      const sName = String(ctx.sourceName || '').trim().toLowerCase();
+      if (!sName) return false;
+      if (referenceText === sName) return true;
+      const commaIdx = sName.indexOf(',');
+      return commaIdx > 0 && referenceText === sName.slice(0, commaIdx).trim();
+    })()
   ) {
     const sourceFallback = findSourceObjectOrMovedSourceCard(state, String(ctx.sourceId || '').trim());
     if (sourceFallback) return { kind: 'resolved', sourceObject: sourceFallback };

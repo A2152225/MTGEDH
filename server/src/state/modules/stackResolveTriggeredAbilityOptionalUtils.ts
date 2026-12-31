@@ -22,6 +22,7 @@ import { isOracleIrTriggerPrimaryEnabled } from './oracleIrFeatureFlags.js';
 import { collectTriggerExecutionSteps } from './oracleIrTriggerExecutionHelpers.js';
 import { oracleIrEffectProgramWouldPresentOptionalMay } from './oracleIrEffectProgramServer.js';
 import { recordDoThisOnlyOnceEachTurnOnAccept } from './triggerDoThisOnlyOnceEachTurn.js';
+import { applyOptionalDeclineFollowup } from './triggerOptionalDeclineFollowup.js';
 import { isNoOpOptionalCombatDamagePayLife } from '../../../../rules-engine/src/oracleIRExecutorCombatDamageCounts.js';
 
 /** Set on ctx when an optional may is consumed via Always No / no-until / shortcut no. */
@@ -225,7 +226,8 @@ export function queueOptionalTriggeredAbilityEffectProgram(
 
       if (choice !== 'yes') {
         debug(2, `[resolveTopOfStack] Declined deferred optional triggered ability for ${sourceName}`);
-        return state;
+        applyOptionalDeclineFollowup(ctx, deferredTriggeredAbilityItem, triggerController, sourceName, effectText || description);
+        return (ctx as any).state || state;
       }
 
       const ctxState = (ctx as any).state || state;
@@ -312,6 +314,7 @@ export function tryDeferOptionalTriggeredAbilityMayDecision(
   }
   if (savedTriggerDecision === 'no') {
     debug(2, `[resolveTopOfStack] Optional trigger shortcut auto-no for ${options.sourceName} (${options.triggerController})`);
+    applyOptionalDeclineFollowup(ctx, item, options.triggerController, options.sourceName, effectForOptionalCheck);
     markOptionalMayAutoDeclined(ctx);
     options.bumpSeq();
     return true;
@@ -331,6 +334,7 @@ export function tryDeferOptionalTriggeredAbilityMayDecision(
   const mayPref = mayPrefEntry?.value;
   if (mayPref === 'no') {
     debug(2, `[resolveTopOfStack] Optional mayAutoPreference auto-no for ${options.sourceName} (${options.triggerController})`);
+    applyOptionalDeclineFollowup(ctx, item, options.triggerController, options.sourceName, effectForOptionalCheck);
     markOptionalMayAutoDeclined(ctx);
     options.bumpSeq();
     return true;
@@ -344,6 +348,7 @@ export function tryDeferOptionalTriggeredAbilityMayDecision(
   );
   if (noUntilChoice === 'no') {
     debug(2, `[resolveTopOfStack] Optional no-until-targets auto-no for ${options.sourceName} (${options.triggerController})`);
+    applyOptionalDeclineFollowup(ctx, item, options.triggerController, options.sourceName, effectForOptionalCheck);
     markOptionalMayAutoDeclined(ctx);
     options.bumpSeq();
     return true;

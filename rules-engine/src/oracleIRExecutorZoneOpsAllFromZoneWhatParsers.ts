@@ -135,7 +135,7 @@ export function parseMoveZoneAllFromTargetPlayerHandAndGraveyard(what: {
     raw ===
       "all noncreature, nonland cards from target opponent's hand and graveyard"
   ) {
-    return { cardType: 'noncreature_nonland_permanent' };
+    return { cardType: 'noncreature_nonland' };
   }
   if (
     raw === "all cards from that player's hand and graveyard" ||

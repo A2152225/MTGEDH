@@ -28,6 +28,39 @@ export type LeftoverResidualConditionalResult = {
   readonly replayMutations?: readonly OracleIRReplayMutation[];
 };
 
+/**
+ * Deferred mana-spend rider: "Add {R} or {G}. If that mana is spent on a creature spell, it gains riot."
+ * (Domri, Chaos Bringer) and similar "If that mana is spent on/to cast a <type> spell, it gains <keyword>".
+ * The condition is decided later, when the mana is spent, so resolving the ability only records the rider
+ * on the controller's mana pool (manaSpendRiders) instead of evaluating it as an unsupported condition.
+ */
+const MANA_SPEND_RIDER_RE = /^if that mana is spent (?:on|to cast) an? (.+?) spells?,\s*(.+?)\.?$/i;
+
+function tryRecordManaSpendRider(
+  step: Extract<OracleEffectStep, { kind: 'conditional' }>,
+  state: GameState,
+  controllerId: string | undefined,
+): { state: GameState; log: string[] } | null {
+  const raw = String(step.raw || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+  const match = MANA_SPEND_RIDER_RE.exec(raw);
+  if (!match || !Array.isArray(step.steps) || step.steps.length === 0) return null;
+  const playerId = String(controllerId || '').trim();
+  if (!playerId) return null;
+  const rider = {
+    spentOn: String(match[1] || '').trim().toLowerCase(),
+    effect: String(match[2] || '').trim(),
+    raw,
+  };
+  const pools: Record<string, any> = { ...(((state as any).manaPool || {}) as Record<string, any>) };
+  const pool = { ...(pools[playerId] || {}) };
+  const existing: any[] = Array.isArray(pool.manaSpendRiders) ? pool.manaSpendRiders : [];
+  pool.manaSpendRiders = [...existing, rider];
+  pools[playerId] = pool;
+  return {
+    state: { ...(state as any), manaPool: pools } as GameState,
+    log: [playerId + ' records a mana-spend rider: ' + rider.effect + ' (if that mana is spent on a ' + rider.spentOn + ' spell)'],
+  };
+}
 export function applyLeftoverResidualConditional(
   step: Extract<OracleEffectStep, { kind: 'conditional' }>,
   state: GameState,
@@ -47,6 +80,16 @@ export function applyLeftoverResidualConditional(
     lastExiledCards: last.lastExiledCards,
     lastSacrificedPermanents: last.lastSacrificedPermanents,
   };
+  const manaSpendRider = tryRecordManaSpendRider(step, state, controllerId);
+  if (manaSpendRider) {
+    return {
+      repeatApplied: true,
+      state: manaSpendRider.state,
+      log: manaSpendRider.log,
+      condition: true,
+      appliedSteps: [step],
+    };
+  }
   const repeatKw = tryApplyRepeatKeywordCounterProcess(state, step, merged);
   if (repeatKw?.applied) {
     return {

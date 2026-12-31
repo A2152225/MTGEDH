@@ -22,6 +22,7 @@ import {
 } from '../oracleIrServerPromptResumeUtils.js';
 import { resolveOptionalPayLifeAmount } from './oracleIrServerOptionalStepChoicePrompts.js';
 import { optionalPayLifeAntecedentFields, optionalPayLifePromptDescription } from './oracleIrOptionalPayLifePromptDetails.js';
+import { buildUnlessPayResumeSteps } from './oracleIrServerUnlessPayResumeSteps.js';
 
 export function queueUnlessPayChoicePromptsFromOracleIRResult(
   ctx: GameContext,
@@ -245,6 +246,9 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
       queuedKeys.add(queueKey);
 
       const boundTargetSpellId = String(metadata.targetSpellId || resolveOracleIrBoundTargetSpellId(params.irCtx) || '').trim();
+      if (!boundTargetSpellId && /\btarget\s+(?:[a-z-]+\s+){0,4}spell\b/i.test(String((skippedStep as any).raw || gapRaw || '')) && Array.isArray(state?.stack) && state.stack.some((s: any) => s && String(s.type || '') === 'spell')) {
+        continue;
+      }
       const boundTargetPermanentId = String(metadata.targetPermanentId || '').trim();
       const payOptions = (manaOptions.length > 1 ? manaOptions : [manaCost]).filter(Boolean);
       const options = [
@@ -273,11 +277,7 @@ export function queueUnlessPayChoicePromptsFromOracleIRResult(
         optionalPaymentDeclineChoiceId: 'decline',
         oracleIrUnlessPayChoice: true,
         oracleIrUnlessPayKind: 'mana',
-        oracleIrUnlessPayStepsJson: JSON.stringify([
-          skippedStep,
-          ...((Array.isArray(result.pendingContinuationSteps) ? result.pendingContinuationSteps : [])
-            .filter((followUp) => followUp !== skippedStep)),
-        ]),
+        oracleIrUnlessPayStepsJson: JSON.stringify(buildUnlessPayResumeSteps(state, skippedStep, result, params, boundTargetSpellId)),
         oracleIrControllerId: params.controller,
         oracleIrSourceId: sourceId,
         oracleIrSourceName: sourceName,

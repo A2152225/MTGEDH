@@ -2,6 +2,7 @@ import { extractCreatureTypes as extractCreatureTypesFromTypeLine, normalizeCrea
 import { isStationPermanentCreatureNow } from '../../../rules-engine/src/stationPermanentUtils.js';
 import { permanentLosesCreatureTypeNow } from './modules/batch100CombatAndKeywords.js';
 import { parseIntrinsicAlsoCreatureTypes } from './modules/intrinsicAlsoCreatureTypes.js';
+import { splitSacrificeSubtypeAlternatives } from './sacrificeSubtypeAlternatives.js';
 import { batch107EffectiveTypeLineOverride, batch107PermanentIsLandNotCreature } from './modules/batch107Apply.js';
 
 function normalizeCreatureType(type: string): string {
@@ -200,6 +201,8 @@ export function getCreatureTypesNow(permanent: any): Set<string> {
 export function permanentMatchesSacrificeSubtype(permanent: any, sacrificeType: string, subtype: string | undefined | null): boolean {
   if (!subtype) return true;
   const sub = String(subtype).toLowerCase();
+  const alternatives = splitSacrificeSubtypeAlternatives(sub);
+  if (alternatives) return alternatives.some((alt) => permanentMatchesSacrificeSubtype(permanent, sacrificeType, alt));
   const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
   if (String(sacrificeType || '') === 'creature') {
     if (permanentHasCreatureTypeNow(permanent, sub)) return true;

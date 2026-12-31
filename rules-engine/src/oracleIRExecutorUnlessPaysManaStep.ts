@@ -13,6 +13,7 @@ import { normalizeOracleManaCostString } from './oracleIRExecutorManaUtils';
 import { parseEnergyCostAmount, parseSupportedManaCostString } from './oracleIRExecutorPlayerGraveyardPermissionHelpers';
 import { adjustPlayerCounter, resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import { resolveUnlessPaysManaCostString } from './oracleIRExecutorUnlessPaysManaAmount';
+import { resolveCounterUnlessPaysPlayer, resolveCounterUnlessPaysStackObject } from './oracleIRExecutorCounterUnlessPaysPayer';
 import { payManaCost } from './spellCasting';
 import { createEmptyManaPool, type ManaCost } from './types/mana';
 
@@ -68,8 +69,10 @@ export function evaluateUnlessPaysManaStep(
   step: Extract<OracleEffectStep, { kind: 'unless_pays_mana' }>,
   ctx: OracleIRExecutionContext,
 ): UnlessPaysManaResult {
-  const players = resolvePlayers(state, step.who, ctx);
-  const boundSpellId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '').trim();
+  const counteredObject = resolveCounterUnlessPaysStackObject(state, step, ctx);
+  const counteredController = resolveCounterUnlessPaysPlayer(state, step, ctx);
+  const players = counteredController ? [counteredController] : resolvePlayers(state, step.who, ctx);
+  const boundSpellId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || counteredObject?.id || '').trim();
   const boundPermanentId = String(
     ctx.targetPermanentId
       || ctx.targetCreatureId

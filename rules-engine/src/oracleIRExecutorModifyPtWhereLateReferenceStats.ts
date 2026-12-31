@@ -94,9 +94,14 @@ export function tryEvaluateModifyPtWhereLateReferenceStats(args: {
     const m = raw.match(/^x is ([a-z0-9 ,.'-]+)'s loyalty$/i);
     if (m) {
       const walkerName = String(m[1] || '').trim();
-      const ref = findObjectByName(walkerName) as any;
+      const isSelfRef = /^this\s+(?:permanent|planeswalker|card)$/i.test(walkerName);
+      const sourceId = String(ctx?.sourceId || '').trim();
+      const ref = (isSelfRef
+        ? ((sourceId ? (state.battlefield || []).find((perm: any) => String(perm?.id || '').trim() === sourceId) : undefined)
+            ?? (ctx as any)?.sourceLastKnownPermanent)
+        : findObjectByName(walkerName)) as any;
       if (!ref) return null;
-      const loyalty = Number(ref?.loyalty ?? ref?.card?.loyalty ?? ref?.loyaltyCounters ?? ref?.counters?.loyalty);
+      const loyalty = Number(ref?.counters?.loyalty ?? ref?.loyalty ?? ref?.loyaltyCounters ?? ref?.card?.loyalty);
       return Number.isFinite(loyalty) ? loyalty : null;
     }
   }

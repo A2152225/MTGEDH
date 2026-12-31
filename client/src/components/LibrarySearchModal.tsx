@@ -46,6 +46,10 @@ export interface LibrarySearchModalProps {
   onConfirm: (selectedCardIds: string[], moveTo: string, splitAssignments?: { toBattlefield: string[]; toHand: string[] }) => void;
   onCastWhileSearching?: (cardId: string) => void;
   onCancel: () => void;
+  /** Resolution-time search: cannot be cancelled; "Find nothing" only when canDecline. */
+  resolutionTimeChoice?: boolean;
+  canDecline?: boolean;
+  onDecline?: () => void;
 }
 
 function getDestinationSummary(
@@ -202,6 +206,9 @@ export function LibrarySearchModal({
   onConfirm,
   onCastWhileSearching,
   onCancel,
+  resolutionTimeChoice = false,
+  canDecline = false,
+  onDecline,
 }: LibrarySearchModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -389,9 +396,18 @@ export function LibrarySearchModal({
   const confirmLabel = selectedIds.size === 0 && allowsEmptyConfirm
     ? 'Continue'
     : getConfirmLabel(moveTo, selectedIds.size, entersTapped, splitDestination);
-  const canConfirm = (selectedIds.size > 0 || allowsEmptyConfirm)
+  const canConfirm = selectedIds.size >= minSelections
     && (!splitDestination || splitAssignmentsComplete);
-  const declineLabel = !mandatory && allowsEmptyConfirm ? 'Skip' : 'Fail to Find';
+  const declineLabel = resolutionTimeChoice ? 'Find nothing' : (!mandatory && allowsEmptyConfirm ? 'Skip' : 'Fail to Find');
+  // Resolution-time decline goes through onCancel, which sends declined: true for these searches.
+  const showDeclineButton = !resolutionTimeChoice || canDecline;
+  const handleDeclineClick = () => {
+    if (resolutionTimeChoice) {
+      if (canDecline) onCancel();
+      return;
+    }
+    onCancel();
+  };
   
   // Handle backdrop click - only allow closing if no valid targets
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -403,7 +419,8 @@ export function LibrarySearchModal({
       return;
     }
     
-    // No valid targets - allow closing
+    // No valid targets - allow closing (resolution-time searches never cancel from the backdrop)
+    if (resolutionTimeChoice) return;
     onCancel();
   };
   
@@ -457,8 +474,8 @@ export function LibrarySearchModal({
           <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
             {shuffleAfter && 'Library will be shuffled.'}
           </div>
-          <button
-            onClick={onCancel}
+          {showDeclineButton ? <button
+            onClick={handleDeclineClick}
             style={{
               marginTop: 20,
               padding: '10px 24px',
@@ -471,8 +488,8 @@ export function LibrarySearchModal({
               fontWeight: 500,
             }}
           >
-            OK
-          </button>
+            {resolutionTimeChoice ? 'Find nothing' : 'OK'}
+          </button> : null}
         </div>
       </div>
     );
@@ -917,8 +934,8 @@ export function LibrarySearchModal({
         
         {/* Action buttons */}
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-          <button
-            onClick={onCancel}
+          {showDeclineButton ? <button
+            onClick={handleDeclineClick}
             title="Fail to find - choose not to select a card"
             style={{
               padding: '10px 20px',
@@ -931,7 +948,7 @@ export function LibrarySearchModal({
             }}
           >
             {declineLabel}
-          </button>
+          </button> : null}
           <button
             onClick={handleConfirm}
             disabled={!canConfirm}

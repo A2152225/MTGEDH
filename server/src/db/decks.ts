@@ -2,6 +2,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
 import { resolveAuxDbFile } from './auxDbFile.js';
+import { registerSqliteCloserForTests } from './sqliteTestHandleRegistry.js';
+import { createLazySqliteStatement } from './sqliteLazyStatement.js';
 import type { SavedDeckSummary, SavedDeckDetail, DeckFolder } from '../../../shared/src/decks';
 import { debug, debugWarn, debugError } from "../utils/debug.js";
 
@@ -10,7 +12,13 @@ if (DB_FILE !== ':memory:') {
   const dataDir = path.dirname(DB_FILE);
   if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 }
-const db = new Database(DB_FILE);
+let decksDb: Database.Database | null = null;
+
+/** Opens the decks DB and applies schema + migrations. Re-run when reopened after a test teardown close. */
+function initializeDecksDatabase(): Database.Database {
+  const db = new Database(DB_FILE);
+  decksDb = db;
+  registerSqliteCloserForTests(closeDecksDatabaseForTests);
 
 db.pragma('journal_mode = WAL');
 
@@ -32,7 +40,7 @@ CREATE INDEX IF NOT EXISTS decks_created_at_idx ON decks(created_at DESC);
 
 // Migration: add resolved_cards column if it doesn't exist (for existing databases)
 try {
-  const tableInfo = db.prepare("PRAGMA table_info(decks)").all() as Array<{ name: string }>;
+  const tableInfo = createLazySqliteStatement(getDecksDatabase, "PRAGMA table_info(decks)").all() as Array<{ name: string }>;
   const hasResolvedCards = tableInfo.some(col => col.name === 'resolved_cards');
   if (!hasResolvedCards) {
     db.exec(`ALTER TABLE decks ADD COLUMN resolved_cards TEXT`);
@@ -55,22 +63,43 @@ try {
 } catch (e) {
   debugWarn(1, '[DB] Migration check failed:', e);
 }
+  return db;
+}
 
-const insertStmt = db.prepare(`
+/** Idempotent close; the next use lazily reopens the DB and re-prepares cached statements. */
+export function closeDecksDatabaseForTests(): void {
+  const handle = decksDb;
+  decksDb = null;
+  if (!handle) return;
+  try {
+    if (handle.open) handle.close();
+  } catch {
+    // ignore close failures during teardown
+  }
+}
+
+function getDecksDatabase(): Database.Database {
+  if (decksDb && decksDb.open) return decksDb;
+  return initializeDecksDatabase();
+}
+
+initializeDecksDatabase();
+
+const insertStmt = createLazySqliteStatement(getDecksDatabase, `
   INSERT INTO decks (id, name, text, created_at, created_by_id, created_by_name, card_count, resolved_cards, folder, visibility)
   VALUES (@id, @name, @text, @created_at, @created_by_id, @created_by_name, @card_count, @resolved_cards, @folder, @visibility)
 `);
-const listStmt = db.prepare(`SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks ORDER BY folder, created_at DESC`);
-const listByFolderStmt = db.prepare(`SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE folder = ? ORDER BY created_at DESC`);
-const listPublicStmt = db.prepare(`SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE visibility IS NULL OR visibility != 'private' ORDER BY folder, created_at DESC`);
-const listByOwnerStmt = db.prepare(`SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE created_by_id = ? ORDER BY folder, created_at DESC`);
-const getStmt = db.prepare(`SELECT * FROM decks WHERE id = ?`);
-const renameStmt = db.prepare(`UPDATE decks SET name = ? WHERE id = ?`);
-const updateDeckContentStmt = db.prepare(`UPDATE decks SET name = ?, text = ?, card_count = ?, resolved_cards = COALESCE(?, resolved_cards), visibility = COALESCE(?, visibility) WHERE id = ?`);
-const deleteStmt = db.prepare(`DELETE FROM decks WHERE id = ?`);
-const updateResolvedCardsStmt = db.prepare(`UPDATE decks SET resolved_cards = ? WHERE id = ?`);
-const updateFolderStmt = db.prepare(`UPDATE decks SET folder = ? WHERE id = ?`);
-const listFoldersStmt = db.prepare(`SELECT DISTINCT folder FROM decks WHERE folder != '' ORDER BY folder`);
+const listStmt = createLazySqliteStatement(getDecksDatabase, `SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks ORDER BY folder, created_at DESC`);
+const listByFolderStmt = createLazySqliteStatement(getDecksDatabase, `SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE folder = ? ORDER BY created_at DESC`);
+const listPublicStmt = createLazySqliteStatement(getDecksDatabase, `SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE visibility IS NULL OR visibility != 'private' ORDER BY folder, created_at DESC`);
+const listByOwnerStmt = createLazySqliteStatement(getDecksDatabase, `SELECT id, name, created_at, created_by_id, created_by_name, card_count, folder, visibility, CASE WHEN resolved_cards IS NOT NULL AND resolved_cards != '' THEN 1 ELSE 0 END as has_cached_cards FROM decks WHERE created_by_id = ? ORDER BY folder, created_at DESC`);
+const getStmt = createLazySqliteStatement(getDecksDatabase, `SELECT * FROM decks WHERE id = ?`);
+const renameStmt = createLazySqliteStatement(getDecksDatabase, `UPDATE decks SET name = ? WHERE id = ?`);
+const updateDeckContentStmt = createLazySqliteStatement(getDecksDatabase, `UPDATE decks SET name = ?, text = ?, card_count = ?, resolved_cards = COALESCE(?, resolved_cards), visibility = COALESCE(?, visibility) WHERE id = ?`);
+const deleteStmt = createLazySqliteStatement(getDecksDatabase, `DELETE FROM decks WHERE id = ?`);
+const updateResolvedCardsStmt = createLazySqliteStatement(getDecksDatabase, `UPDATE decks SET resolved_cards = ? WHERE id = ?`);
+const updateFolderStmt = createLazySqliteStatement(getDecksDatabase, `UPDATE decks SET folder = ? WHERE id = ?`);
+const listFoldersStmt = createLazySqliteStatement(getDecksDatabase, `SELECT DISTINCT folder FROM decks WHERE folder != '' ORDER BY folder`);
 
 function normalizeVisibility(value: unknown): 'public' | 'private' {
   return value === 'private' ? 'private' : 'public';

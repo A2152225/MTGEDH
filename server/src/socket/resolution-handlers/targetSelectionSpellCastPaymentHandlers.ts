@@ -28,6 +28,8 @@ import { broadcastGame, emitToPlayer } from "../util.js";
 import { maybeQueueDamageDivisionAfterSpellTargets } from "./queueDamageDivisionAfterSpellTargets.js";
 import { queuePendingCastManaPaymentAfterTargets } from "./queuePendingCastManaPaymentAfterTargets.js";
 import { listPendingQueueSteps, mergeClauseTargets } from "../opponentChosenTargets.js";
+import { applyCounterMoveSpellTargetAnswer } from '../counterMoveTargetClauses.js';
+import { excludeEarlierTargetsFromDistinctSpellSteps, repeatsEarlierDistinctSpellTarget } from '../distinctSpellCastTargets.js';
 import { lockSpellTargetsAndPayAdditionalCosts, shouldLockSpellTargetsBeforeAdditionalCosts } from "./spellCastLockTargetsForAdditionalCosts.js";
 
 /**
@@ -120,6 +122,7 @@ export async function handleSpellCastPaymentTargetSelection(
     const validTargetIds = pendingCast.validTargetIds || [];
     const validTargetSet = new Set(validTargetIds);
     const invalidTargets = selections.filter((t: string) => !validTargetSet.has(t));
+    if (repeatsEarlierDistinctSpellTarget(pendingCast, step, selections)) invalidTargets.push(...selections);
 
     if (invalidTargets.length > 0) {
       debugWarn(1, `[Resolution] Invalid targets selected: ${invalidTargets.join(', ')} for ${cardName}`);
@@ -137,6 +140,20 @@ export async function handleSpellCastPaymentTargetSelection(
       return;
     }
 
+    const counterMoveRemaining = listPendingQueueSteps(gameId)
+      .filter((queueStep: any) =>
+        queueStep?.type === ResolutionStepType.TARGET_SELECTION &&
+        String(queueStep?.spellCastContext?.effectId || '') === String(effectId));
+    if (!applyCounterMoveSpellTargetAnswer(game, pendingCast, step, selections, counterMoveRemaining)) {
+      delete (game.state as any).pendingSpellCasts[effectId];
+      emitToPlayer(io, pid, "error", {
+        code: "INVALID_TARGETS",
+        message: `Invalid targets selected for ${cardName}. The targets don't meet the spell's requirements.`,
+      });
+      broadcastGame(io, game, gameId);
+      return;
+    }
+
     const existingTargets = Array.isArray(pendingCast.targets)
       ? pendingCast.targets.map((targetId: any) => String(targetId))
       : [];
@@ -149,6 +166,8 @@ export async function handleSpellCastPaymentTargetSelection(
         queueStep?.type === ResolutionStepType.TARGET_SELECTION &&
         String((queueStep as any)?.spellCastContext?.effectId || '') === String(effectId)
       );
+
+    excludeEarlierTargetsFromDistinctSpellSteps(pendingCast, step, remainingTargetSteps);
 
     if (remainingTargetSteps.length > 0) {
       debug(2, `[Resolution] Stored ${selections.length} target(s) for ${cardName}; waiting on ${remainingTargetSteps.length} more target step(s)`);

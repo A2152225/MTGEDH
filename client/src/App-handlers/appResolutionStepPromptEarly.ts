@@ -303,6 +303,7 @@ export function handleAppResolutionStepPromptEarly(
             persistMayAutoPreference: true,
             persistTriggerShortcut: isOptionalTriggeredAbilityPrompt,
             ...readResolutionPromptCause(step),
+            resolutionTimeChoice: (step as any).resolutionTimeChoice === true,
           });
           setMayAbilityModalOpen(true);
           return;

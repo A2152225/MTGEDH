@@ -406,7 +406,7 @@ export function useAppPlayCombatHandlers(p: Record<string, any>) {
     setKynaiosChoiceRequest(null);
   };
 
-  const handleOptionChoiceRespond = (selections: string[]) => {
+  const handleOptionChoiceRespond = (selections: string[], declined?: boolean) => {
     if (!safeView?.id || !optionChoiceRequest) return;
 
     socket.emit('submitResolutionResponse', {
@@ -414,6 +414,7 @@ export function useAppPlayCombatHandlers(p: Record<string, any>) {
       stepId: optionChoiceRequest.stepId,
       selections,
       cancelled: false,
+      ...(declined === true ? { declined: true } : {}),
     });
 
     setOptionChoiceModalOpen(false);

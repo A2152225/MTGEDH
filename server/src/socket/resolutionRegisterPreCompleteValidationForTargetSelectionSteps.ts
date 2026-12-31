@@ -23,6 +23,7 @@ import {
 } from "../state/resolution/index.js";
 import { permanentsShareCardType, selectionRequiresSharedCardType } from "../rules-engine/targeting";
 import { debugWarn } from "../utils/debug.js";
+import { isResolutionTimeOptionalChoice } from "./resolution-handlers/resolutionTimeOptionalChoice.js";
 import { isSacrificeFramePrompt, validateSacrificeAnswer } from "../state/modules/oracleIrServerZoneSync-handlers/oracleIrSacrificeChoiceFrame.js";
 import {
   getPreviouslyChosenTargetsForSource,
@@ -97,7 +98,7 @@ export function validateTargetSelectionStepsBeforeComplete(
       return false;
     }
 
-    if ((targetStepData as any).craftMaterialSelection !== true && selectionRequiresSharedCardType(targetStepData.targetDescription, targetStepData.description)) {
+    if ((targetStepData as any).craftMaterialSelection !== true && !(selectedIds.length === 0 && isResolutionTimeOptionalChoice(step)) && selectionRequiresSharedCardType(targetStepData.targetDescription, targetStepData.description)) {
       const battlefield: any[] = Array.isArray((game.state as any)?.battlefield) ? (game.state as any).battlefield : [];
       const selectedPermanents = selectedIds
         .map((id) => battlefield.find((permanent: any) => String(permanent?.id || '') === String(id)))

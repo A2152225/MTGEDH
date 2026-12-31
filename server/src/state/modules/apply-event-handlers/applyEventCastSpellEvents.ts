@@ -541,6 +541,9 @@ export function applyCastSpellEvents(ctx: GameContext, e: GameEvent): boolean {
             if ((e as any).gainsHasteUntilEndOfTurnFromManaSpent === true) {
               applyToStackItem('gainsHasteUntilEndOfTurnFromManaSpent', true);
             }
+            if (Array.isArray((e as any).manaSpendGrantedKeywords) && (e as any).manaSpendGrantedKeywords.length > 0) {
+              applyToStackItem('manaSpendGrantedKeywords', (e as any).manaSpendGrantedKeywords.slice());
+            }
 
             // Positive-only evidence flags
             if ((e as any).manaFromTreasureSpent === true) {

@@ -7,6 +7,7 @@
  * (possibly empty) when it is. An empty array is a legitimate "no matching permanents" result.
  */
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent, GameState } from '../../shared/src';
 import { normalizeCreatureTypeWord } from '../../shared/src/creatureTypes.js';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -163,7 +164,7 @@ export function resolveMassBattlefieldSelector(
       (perm: any) =>
         String(perm?.controller || '').trim() === controllerId &&
         isCreature(perm) &&
-        readNumber(perm?.effectivePower, perm?.power, perm?.card?.power) >= minPower
+        (readFilterPower(perm) ?? readNumber(perm?.effectivePower, perm?.power, perm?.card?.power)) >= minPower
     );
     text = text.slice(0, ifControl.index).trim();
   }

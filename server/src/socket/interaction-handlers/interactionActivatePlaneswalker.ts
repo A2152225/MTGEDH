@@ -7,10 +7,12 @@
  * Public entry symbols: tryHandleActivatePlaneswalker.
  */
 
+import { subtypeCreatureTargetReqs } from './loyaltySubtypeCreatureTargets.js';
 import { getGraveyardManaValueXBounds } from "../../state/modules/spellXCastUtils.js";
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { appendEvent } from "../../db";
 import { parseTargetRequirements } from "../../rules-engine/targeting.js";
+import { adjectiveCreatureTargetReqs, parseAdjectiveCreatureTarget } from "./activatedAdjectiveCreatureTargets.js";
 import { buildActivatedAbilityValidTargets } from "../resolutionActivatedAbilityTargetingUtils.js";
 import { getLoyaltyActivationLimit } from "../../state/modules/triggered-abilities";
 import { triggerAbilityActivatedTriggers } from "../../state/modules/triggers/ability-activated.js";
@@ -80,12 +82,18 @@ export async function tryHandleActivatePlaneswalker(
     const ability = abilities[abilityIndex];
     
     // Check if this ability requires targets
-    const targetReqs = parseTargetRequirements(ability.text, {
+    let targetReqs = parseTargetRequirements(ability.text, {
       gameState: game.state,
       controllerId: String(pid),
       sourceName: cardName,
       sourcePermanent: permanent,
     });
+    // "deals N damage divided as you choose among one or two / one, two, or three targets" names untyped
+    // targets the main parser does not see; use the divided-any-target fallback the generic activated path uses.
+    const dividedTarget = targetReqs.needsTargets ? null : parseAdjectiveCreatureTarget(ability.text);
+    if (dividedTarget?.dividedAnyTargets) targetReqs = { ...targetReqs, ...adjectiveCreatureTargetReqs(dividedTarget) };
+    const subtypeTarget = subtypeCreatureTargetReqs(ability.text, targetReqs);
+    if (subtypeTarget) targetReqs = { ...targetReqs, ...subtypeTarget } as typeof targetReqs;
     
     // Get current loyalty (needed for validation)
     const currentLoyalty = (permanent as any).counters?.loyalty || (permanent as any).loyalty || 0;

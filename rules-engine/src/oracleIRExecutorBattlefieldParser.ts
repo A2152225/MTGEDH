@@ -3,6 +3,7 @@ import {
   isThoseOpponentsSelector,
 } from './oracleIRExecutorPlayerUtils';
 import { splitSelectorKeywordQualifier } from './oracleIRSelectorKeywordQualifier';
+import { mergeFilteredBattlefieldSelector, type FilteredBattlefieldDescriptor } from './oracleIRFilteredBattlefieldDescriptors';
 import { splitSelectorExclusions } from './oracleIRSelectorExclusionQualifier';
 
 export type SimpleBattlefieldSelector = {
@@ -33,6 +34,8 @@ export type SimpleBattlefieldSelector = {
   readonly blockingOnly?: boolean;
   /** "each other creature defending player controls": also exclude the creature just damaged. */
   readonly excludeAntecedentCreature?: boolean;
+  /** Fully parsed compound descriptor used when the basic selector grammar cannot express it. */
+  readonly filteredDescriptor?: FilteredBattlefieldDescriptor;
 };
 
 const BASIC_LAND_BATTLEFIELD_TYPE_NAMES = new Set([
@@ -168,6 +171,12 @@ export function normalizeRepeatedEachAllInList(text: string): string {
 }
 
 export function parseSimpleBattlefieldSelector(
+  target: { readonly kind: string; readonly text?: string; readonly raw?: string }
+): SimpleBattlefieldSelector | null {
+  return mergeFilteredBattlefieldSelector(parseBasicBattlefieldSelector(target), target);
+}
+
+function parseBasicBattlefieldSelector(
   target: { readonly kind: string; readonly text?: string; readonly raw?: string }
 ): SimpleBattlefieldSelector | null {
   if (target.kind !== 'raw') return null;

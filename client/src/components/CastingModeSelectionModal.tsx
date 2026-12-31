@@ -33,6 +33,10 @@ export interface CastingModeSelectionModalProps {
   effectId?: string;
   onConfirm: (selectedMode: string) => void;
   onCancel: () => void;
+  /** Resolution-time choice: hide Cancel; show "Choose none" only when allowed. */
+  hideCancel?: boolean;
+  showChooseNone?: boolean;
+  onChooseNone?: () => void;
 }
 
 export function CastingModeSelectionModal({
@@ -47,6 +51,9 @@ export function CastingModeSelectionModal({
   effectId,
   onConfirm,
   onCancel,
+  hideCancel = false,
+  showChooseNone = false,
+  onChooseNone,
 }: CastingModeSelectionModalProps) {
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
 
@@ -290,6 +297,23 @@ export function CastingModeSelectionModal({
 
         {/* Action buttons */}
         <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 8 }}>
+          {showChooseNone && onChooseNone ? (
+            <button
+              onClick={onChooseNone}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 8,
+                border: '1px solid #555',
+                backgroundColor: 'transparent',
+                color: '#aaa',
+                cursor: 'pointer',
+                fontSize: 14,
+              }}
+            >
+              Choose none
+            </button>
+          ) : null}
+          {!hideCancel ? (
           <button
             onClick={onCancel}
             style={{
@@ -304,6 +328,7 @@ export function CastingModeSelectionModal({
           >
             Cancel
           </button>
+          ) : null}
           <button
             onClick={handleConfirm}
             disabled={!canConfirm}

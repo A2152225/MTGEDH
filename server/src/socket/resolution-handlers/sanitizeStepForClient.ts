@@ -22,6 +22,7 @@ import { getTypeSpecificFields } from "../resolutionStepTypeSpecificFieldsUtils.
 import { ensureGame } from "../util.js";
 import { getPanglacialCastableCards } from "./panglacialSearchCastUtils.js";
 import { getFilteredValidTargetsForStep } from "./resolutionTargetSelectionDistinctTargetUtils.js";
+import { resolutionTimeChoiceClientFields } from "./resolutionTimeOptionalChoice.js";
 import { hydrateSpellPaymentPresentationFieldsForClient } from "./spellPaymentPresentationSanitizeUtils.js";
 import { resolveResolutionPromptCause } from "../../state/modules/resolutionPromptCause.js";
 import { getAffordableXHintForCostPerX } from "../../state/modules/spellXCastUtils.js";
@@ -210,5 +211,6 @@ export function sanitizeStepForClient(gameId: string, step: ResolutionStep): any
     ...(causeFields || {}),
     // Include type-specific fields
     ...typeSpecificFields,
+    ...resolutionTimeChoiceClientFields(step),
   };
 }

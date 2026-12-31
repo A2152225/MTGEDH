@@ -10,6 +10,7 @@
 //   permanentMatchesTargetRequirementStatKeywordFilters,
 //   ParsedTargetRequirementStatKeywordFilters.
 
+import { readFilterStat } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import type { StatRequirement, TargetRestriction } from './targetingSpellSpecTypes.js';
 import {
   isPermanentCurrentlyAttacking,
@@ -200,7 +201,9 @@ export function attachParsedTargetRequirementStatKeywordFilters<T extends object
   return { ...result, ...filters, ...(targetQualifiers ? { targetQualifiers } : {}) };
 }
 
-function readPermanentStat(permanent: any, stat: 'power' | 'toughness'): number {
+function readPermanentStat(permanent: any, stat: 'power' | 'toughness', state?: any): number {
+  const live = state ? readFilterStat(permanent, stat, state) : null;
+  if (live !== null) return live;
   const card = permanent?.card || {};
   const raw = stat === 'power'
     ? (permanent?.effectivePower ?? card?.power)
@@ -220,10 +223,10 @@ function comparisonHolds(statValue: number, comparison: StatRequirement['compari
   }
 }
 
-function permanentMeetsStatRequirement(permanent: any, req: StatRequirement): boolean {
-  const primary = comparisonHolds(readPermanentStat(permanent, req.stat), req.comparison, req.value);
+export function permanentMeetsStatRequirement(permanent: any, req: StatRequirement, state?: any): boolean {
+  const primary = comparisonHolds(readPermanentStat(permanent, req.stat, state), req.comparison, req.value);
   if (!req.orStat) return primary;
-  return primary || comparisonHolds(readPermanentStat(permanent, req.orStat), req.comparison, req.value);
+  return primary || comparisonHolds(readPermanentStat(permanent, req.orStat, state), req.comparison, req.value);
 }
 
 /**
@@ -317,7 +320,7 @@ export function permanentMatchesTargetRequirementStatKeywordFilters(
   casterId?: string,
 ): boolean {
   if (!filters) return true;
-  if (filters.statRequirement && !permanentMeetsStatRequirement(permanent, filters.statRequirement)) {
+  if (filters.statRequirement && !permanentMeetsStatRequirement(permanent, filters.statRequirement, state)) {
     return false;
   }
   const battlefield = Array.isArray(state?.battlefield) ? state.battlefield : [];

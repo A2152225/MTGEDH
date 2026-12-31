@@ -8,6 +8,8 @@
  */
 
 import type { Server } from "socket.io";
+import { findSpellSourceCard } from "../game-actions-handlers/spellTargetsBeforeAdditionalCosts.js";
+import { kickedPreventionReplacement, pendingCastWasKicked } from "../../state/modules/dividedPreventionCast.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { debug } from "../../utils/debug.js";
 import { appendCastSpellContinuationEvent } from "../resolutionSyntheticCastSocketUtils.js";
@@ -33,7 +35,15 @@ export function maybeQueueDamageDivisionAfterSpellTargets(args: {
   const targetIds = normalizeDamageDivisionTargetIds(
     args.finalTargets.length > 0 ? args.finalTargets : pendingCast.targets,
   );
-  const oracleText = pendingCast.card?.oracle_text || spellCastContext?.oracleText || pendingCast.oracleText || '';
+  let oracleText = pendingCast.card?.oracle_text || spellCastContext?.oracleText || pendingCast.oracleText || '';
+  const kickedPrevention = kickedPreventionReplacement(oracleText);
+  if (kickedPrevention !== null) {
+    const source = findSpellSourceCard(game, pid, String(pendingCast.cardId || ''), String(pendingCast.fromZone || 'hand'));
+    if (pendingCastWasKicked(pendingCast) || pendingCastWasKicked(spellCastContext) || pendingCastWasKicked({ card: source })) {
+      oracleText = String(oracleText).replace(/\bprevent the next \d+ damage that would be dealt this turn/i,
+        'Prevent the next ' + kickedPrevention + ' damage that would be dealt this turn');
+    }
+  }
   const xValue = pendingCast.xValue;
   const decision = shouldPromptDamageDivision({
     oracleText,

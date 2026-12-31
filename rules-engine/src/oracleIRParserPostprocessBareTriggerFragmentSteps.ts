@@ -86,7 +86,7 @@ function parseConditionalAttachFragmentSteps(
   sequence: { sequence?: 'then' },
 ): readonly OracleEffectStep[] | null {
   const match = normalized.match(
-    /^if\s+(.+?),\s*(attach\s+(?:it|~|this(?:\s+(?:equipment|artifact|permanent))?)\s+to\s+.+?)(?:\.(?:\s|$)|$)/i,
+    /^if\s+([^.,]+?),\s*(attach\s+(?:it|~|this(?:\s+(?:equipment|artifact|permanent))?)\s+to\s+.+?)(?:\.(?:\s|$)|$)/i,
   );
   if (!match) return null;
 

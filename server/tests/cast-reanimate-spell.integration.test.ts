@@ -7,6 +7,7 @@ import { ensureGame } from '../src/socket/util.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
 import '../src/state/modules/priority.js';
+import { expectBlackZombieWhileOnBattlefield } from './helpers/expectBlackZombieWhileOnBattlefield.js';
 
 async function resetGame(gameId: string) {
   ResolutionQueueManager.removeQueue(gameId);
@@ -1370,17 +1371,10 @@ describe('cast-reanimate-spell integration (cast-side graveyard reanimation)', (
     const reanimated = battlefield.find((perm: any) => perm?.card?.name === 'Grizzled Knight');
     expect(reanimated).toBeDefined();
     expect(reanimated.controller).toBe(playerId);
-    // Subtype "Zombie" added in addition to "Human Knight"
-    expect(String(reanimated.card?.type_line || '').toLowerCase()).toContain('zombie');
-    // Original subtypes preserved
-    expect(String(reanimated.card?.type_line || '').toLowerCase()).toContain('knight');
-    // Black color added in addition to original (white)
-    expect(Array.isArray(reanimated.card?.colors)).toBe(true);
-    expect(reanimated.card.colors).toContain('B');
-    expect(reanimated.card.colors).toContain('W');
 
     const opponentGraveyard = (game.state as any).zones?.[opponentId]?.graveyard || [];
     expect(opponentGraveyard.find((c: any) => c?.id === 'gy_rise_target')).toBeUndefined();
+    expectBlackZombieWhileOnBattlefield(game, reanimated);
   });
 
   it("Vile Rebirth-style: 'Exile target creature card from a graveyard. Create a 2/2 black Zombie creature token.' chains exile and IR-driven token creation", async () => {

@@ -6,6 +6,32 @@ import { beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { getOracleIrGapTelemetrySnapshot, loadOracleIrGapTelemetrySnapshotFromAppendLog } from '../src/state/modules/oracleIrGapTelemetry.js';
 import { ensureLocalCardLookupIndexSync, resetLocalCardLookupForTests } from '../src/services/localCardLookup.js';
 import { resetCompiledOracleIROverlayDatabaseForTests } from '../src/services/oracleIrCompiledOverlayDatabase.js';
+import { closeRegisteredSqliteHandlesForTests, releaseRegisteredSqliteStatementsForTests } from '../src/db/sqliteTestHandleRegistry.js';
+import v8 from 'node:v8';
+import vm from 'node:vm';
+
+/**
+ * Garbage-collect released better-sqlite3 wrappers while the native addon is still loaded.
+ * Their ObjectWrap weak callbacks live inside better_sqlite3.node; if they run after the
+ * worker thread unloads the addon, the process dies with an access violation (0xC0000005).
+ */
+function collectSqliteWrappersForTests(): void {
+  const g = globalThis as { gc?: () => void };
+  try {
+    if (typeof g.gc !== 'function') {
+      v8.setFlagsFromString('--expose-gc');
+      try {
+        g.gc = vm.runInNewContext('gc') as () => void;
+      } finally {
+        v8.setFlagsFromString('--no-expose-gc');
+      }
+    }
+    g.gc?.();
+    g.gc?.();
+  } catch {
+    // gc unavailable: skip; teardown must never fail the run
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerId =
@@ -137,6 +163,11 @@ afterAll(() => {
   // Close our own handles first so the files are actually deletable on Windows.
   resetCompiledOracleIROverlayDatabaseForTests();
   resetLocalCardLookupForTests();
+  // Close every other module-owned connection (decks, users, game DB, precon, issue reports)
+  // so none is finalized after the worker thread unloads better-sqlite3 (exit crash 0xC0000005).
+  closeRegisteredSqliteHandlesForTests();
+  releaseRegisteredSqliteStatementsForTests();
+  collectSqliteWrappersForTests();
 
   // Best-effort cleanup; the game DB handle may keep WAL around on Windows. Anything that
   // survives is reclaimed by sweepStaleTestDatabases() on a later run.

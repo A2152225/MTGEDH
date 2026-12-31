@@ -8,10 +8,12 @@
 // resolveSelfBattlefieldPermanentId, resolveBattlefieldAttachment, BattlefieldAttachmentResolution,
 // applyBattlefieldEntryCharacteristicsToState.
 
+import { readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState } from '../../shared/src';
 import { cardHasCreatureType, isValidCreatureType } from '../../shared/src/creatureTypes';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
+import { grantEntryCharacteristics } from '../../shared/src/entryCharacteristicGrant';
 import { hasExecutorClass } from './oracleIRExecutorPermanentUtils';
 import { getMarkedDamage } from '../../shared/src/markedDamage.js';
 import type { MoveZoneRuntime } from './oracleIRExecutorMoveZoneStepTypes';
@@ -70,6 +72,8 @@ export function permanentDealtDamageThisTurn(perm: any): boolean {
 }
 
 export function getPermanentToughnessValue(perm: any): number | null {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   if (typeof perm?.effectiveToughness === 'number' && Number.isFinite(perm.effectiveToughness)) {
     return perm.effectiveToughness;
   }
@@ -185,6 +189,10 @@ export function resolveBattlefieldAttachment(
 
   if (normalized === 'a creature you control') {
     const controllerId = getControllerId(ctx);
+    const chosen = contextualPermanentIds
+      .map((id) => battlefield.find((perm) => String((perm as any)?.id || '').trim() === id))
+      .filter((perm) => perm && perm?.controller === controllerId && hasExecutorClass(perm as any, 'creature'));
+    if (chosen.length === 1) return { kind: 'resolved', permanentId: String((chosen[0] as any)?.id || '').trim() };
     const controlledCreatures = battlefield.filter(
       perm => perm?.controller === controllerId && hasExecutorClass(perm as any, 'creature')
     );
@@ -292,27 +300,8 @@ export function applyBattlefieldEntryCharacteristicsToState(
     if (!ids.has(permanentId)) return permanent;
 
     const nextPermanent: any = { ...permanent };
-
-    if (normalizedTypes.length > 0) {
-      const grantedTypes = Array.isArray(nextPermanent.grantedTypes) ? [...nextPermanent.grantedTypes] : [];
-      for (const typeName of normalizedTypes) {
-        if (!grantedTypes.includes(typeName)) grantedTypes.push(typeName);
-      }
-      nextPermanent.grantedTypes = grantedTypes;
-      changed = true;
-    }
-
-    if (normalizedColors.length > 0) {
-      const colors = Array.isArray(nextPermanent.colors)
-        ? [...nextPermanent.colors]
-        : (Array.isArray(nextPermanent.card?.colors) ? [...nextPermanent.card.colors] : []);
-      for (const color of normalizedColors) {
-        if (!colors.includes(color)) colors.push(color);
-      }
-      nextPermanent.colors = colors;
-      changed = true;
-    }
-
+    grantEntryCharacteristics(nextPermanent, normalizedTypes, normalizedColors);
+    changed = true;
     return nextPermanent;
   });
 

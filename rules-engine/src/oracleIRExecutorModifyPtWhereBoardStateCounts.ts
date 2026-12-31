@@ -1,3 +1,4 @@
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import { evaluateDevotionReference } from '../../shared/src/devotionReference.js';
 import type { BattlefieldPermanent, GameState } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -552,7 +553,7 @@ export function tryEvaluateModifyPtWhereBoardStateCounts(args: {
         const hasBigCreature = (battlefield as any[]).some((perm: any) => {
           if (String(perm?.controller || perm?.controllerId || '').trim() !== playerId) return false;
           if (!typeLineLower(perm).includes('creature')) return false;
-          const power = Number(perm?.power ?? perm?.card?.power);
+          const power = readFilterPower(perm, state) ?? Number(perm?.power ?? perm?.card?.power);
           return Number.isFinite(power) && power >= 4;
         });
         return count + (hasBigCreature ? 1 : 0);

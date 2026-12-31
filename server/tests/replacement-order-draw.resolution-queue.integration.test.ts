@@ -180,7 +180,7 @@ describe('CR 616.1 replacement order on draws (Tomorrow vs Archmage)', () => {
     expect(search).toBeDefined();
     expect(ResolutionQueueManager.getQueue(gameId).steps.some((s: any) => s?.tomorrowDrawReplacement === true)).toBe(false);
 
-    await handlers['submitResolutionResponse']({ gameId, stepId: search.id, selections: [], cancelled: true });
+    await handlers['submitResolutionResponse']({ gameId, stepId: search.id, selections: [], declined: true });
     const tomorrow = ResolutionQueueManager.getQueue(gameId).steps.find((s: any) => s?.tomorrowDrawReplacement === true) as any;
     expect(tomorrow).toBeDefined();
     expect(((game.state as any).zones[p1].hand || [])).toHaveLength(0);

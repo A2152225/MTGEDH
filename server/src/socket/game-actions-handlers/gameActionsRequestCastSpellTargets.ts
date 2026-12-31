@@ -8,6 +8,7 @@
  * Public entry symbols: tryComputeRequestCastSpellTargets.
  */
 import type { Server, Socket } from "socket.io";
+import { kickedGraveyardExileTargetingText } from "./kickedGraveyardExileTargeting.js";
 import type { PlayerID } from "../../../../shared/src/index.js";
 import { getValidMutateTargets } from "../../state/modules/alternate-costs.js";
 import { permanentRejectsAuraSpellTargets } from "../../rules-engine/auraSpellTargetRestriction.js";
@@ -99,7 +100,7 @@ export function tryComputeRequestCastSpellTargets(
     cardName,
     cardInHand,
     cardForCast,
-    oracleText,
+    oracleText: originalOracleText,
     oracleTextRaw,
     resolvedManaCost,
     manaCost,
@@ -124,6 +125,9 @@ export function tryComputeRequestCastSpellTargets(
     isForcedMutate,
   } = args;
     // Check if this spell requires targets
+    const oracleText = isInstantOrSorcery
+      ? kickedGraveyardExileTargetingText(originalOracleText, options?.forcedAlternateCostId === 'kicker' || Number(chosenTimesKicked || 0) > 0)
+      : originalOracleText;
     const isAura = isAuraSpell(spellTypeLine, oracleText);
     const parsedTargeting = (isInstantOrSorcery && !isAura)
       ? resolveCastSpellParsedTargeting({

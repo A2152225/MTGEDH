@@ -3,6 +3,7 @@
 // (annihilator through registered temporary player effect).
 // Public entry: tryApplyGrantTemporaryAbilityEarlyCases.
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -263,18 +264,8 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
     const targets = battlefield.filter((perm: any) => {
       if (String(perm?.controller || '').trim() !== controllerId) return false;
       if (!permanentMatchesType(perm, 'creature')) return false;
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
-      const toughness = readCharacteristicNumber(
-        (perm as any)?.effectiveToughness,
-        (perm as any)?.baseToughness,
-        (perm as any)?.card?.toughness,
-        (perm as any)?.toughness
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
+      const toughness = (readFilterToughness(perm) ?? readCharacteristicNumber((perm as any)?.effectiveToughness, (perm as any)?.baseToughness, (perm as any)?.card?.toughness, (perm as any)?.toughness));
       if (power !== undefined && power <= 1) return true;
       if (toughness !== undefined && toughness <= 1) return true;
       return false;
@@ -488,12 +479,7 @@ export function tryApplyGrantTemporaryAbilityEarlyCases(
       .filter((perm: any) => {
         const id = String((perm as any)?.id || '').trim();
         if (!boundIds.includes(id) || !permanentMatchesType(perm, 'creature')) return false;
-        const power = readCharacteristicNumber(
-          (perm as any)?.effectivePower,
-          (perm as any)?.basePower,
-          (perm as any)?.card?.power,
-          (perm as any)?.power
-        );
+        const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
         return power !== null && power <= 2;
       })
       .slice(0, maxCount || boundIds.length);

@@ -13,6 +13,7 @@ import {
   shouldSkipSpellUncategorizedFallback,
 } from './oracleIrSpellLegacyRouting.js';
 import { isTargetOnlySpellSpecOwnedByOracleIr } from './oracleIrSpellTargetOnlyLegacyOwnership.js';
+import { readRecordedRevealKind } from './recordedRevealKindChoice.js';
 import { wasSpellCastFromGraveyard } from './stackResolveSpellCopyChoiceUtils.js';
 import type { categorizeSpell } from '../../rules-engine/targeting.js';
 import { isOracleIrSpellPrimaryEnabled } from './oracleIrFeatureFlags.js';
@@ -37,6 +38,9 @@ function buildUncategorizedSpellIrContext(
   const dieRollResults = Array.isArray(dieRollResultsRaw)
     ? dieRollResultsRaw.map(Number).filter((value: number) => Number.isFinite(value))
     : [];
+  // Casting records discarded-card costs on the spell's card unless the stack item carries its own copy.
+  const discardedCostCards = [options.sourceItem?.discardedCostCards, options.sourceItem?.card?.discardedCostCards]
+    .find((cards: unknown): cards is any[] => Array.isArray(cards) && cards.length > 0);
   return buildOracleIRExecutionContext(
     {
       controllerId: caster,
@@ -49,9 +53,7 @@ function buildUncategorizedSpellIrContext(
       ...(dieRollResults.length > 0 ? { dieRollResults } : {}),
       // Additional-cost LKI ("if the modified creature was sacrificed", discarded-card riders).
       ...sacrificedCostLastKnownContext(options.sourceItem),
-      ...(Array.isArray(options.sourceItem?.discardedCostCards) && options.sourceItem.discardedCostCards.length > 0
-        ? { lastDiscardedCards: structuredClone(options.sourceItem.discardedCostCards) }
-        : {}),
+      ...(discardedCostCards ? { lastDiscardedCards: structuredClone(discardedCostCards) } : {}),
       ...(options.castFromGraveyard ? { castFromZone: 'graveyard' } : {}),
       ...oracleIrTargetBindingToBaseContext(targetBinding),
       selectorContext: oracleIrTargetBindingToBaseContext(targetBinding).selectorContext,
@@ -97,6 +99,9 @@ export function tryApplyInstantSorceryUncategorizedSpellFallback(
   if (shouldSkipSpellUncategorizedFallback(options.oracleText, spellName)) {
     return 0;
   }
+
+  // The legacy reveal-until handler honors a choice recorded at cast time; IR would ask again.
+  if (readRecordedRevealKind(options.oracleText, options)) return 0;
 
   if (options.spellSpec) {
     const specOp = String(options.spellSpec.op || '');

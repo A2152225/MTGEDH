@@ -30,6 +30,7 @@ import {
 import { resolveOracleQuantity } from './oracleIRExecutorResolveQuantity';
 import { adjustLife, adjustPlayerCounter, getCardManaValue, getCardTypeLineLower, quantityToNumber, resolvePlayers, resolvePlayersFromDamageTarget } from './oracleIRExecutorPlayerUtils';
 import { resolveBridgedDamageAmount } from './oracleIRExecutorBridgedDamageAmount';
+import { tryApplyPreparedDamageStep } from './oracleIRExecutorConditionalSpellDamage';
 import { resolveSinglePermanentDamageTargetId } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePermanentTarget';
 import { findSourceObject } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionLookups';
 import type { PreventDamageStepHandlerResult } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorDamagePreventionStepTypes';
@@ -37,12 +38,26 @@ import { resolveControlledPermanentCountDamageAmount } from './oracleIRExecutorD
 import { tryApplyForEachPlayerAndTheirCreaturesDamage } from './oracleIRExecutorDamageMassRecipientFallback';
 import { pronounDamageSourceId } from './oracleIRExecutorDamagePronounSource';
 import { resolveDamageTargetFallback } from './oracleIRExecutorDamageExtendedTargetFallback';
+import { parseDamageBattlefieldSelector } from './oracleIRExecutorDamageFilteredMassRecipients';
 import { tryApplyEachPermanentDealsToItsSubject } from './oracleIRExecutorDamageEachToItsSubject';
 import { isSingleTargetDamagePhrase, tryApplyCompoundOrDividedDamage } from './oracleIRExecutorDamageBoundTargetFallback';
 import { permanentIsExcludedAntecedentCreature } from './oracleIRSelectorExclusionQualifier';
 import { applyPreventDamageStep as applyBasePreventDamageStep } from './oracleIRExecutorDamageStepHandlers-handlers/oracleIRExecutorPreventDamageStep';
 import { tryApplyPreventDamageExtensions } from './oracleIRExecutorPreventDamageExtensions';
 import { prepareDamageTargetWithTrailingCondition, tryApplyMisparsedDamageGrant } from './oracleIRExecutorDamageMisparsedGrantAndTrailingCondition';
+import {
+  type DamageRuntime,
+  dedupeReferencedCards,
+  mergeGrantedAbilityNames,
+  permanentTypeLineContains,
+  readFiniteCardStat,
+  readGrantedAbilityNames,
+  readObjectStat,
+  resolveDamageAmountBoundPlayerId,
+  resolveDamageAmountSourceObjects,
+  resolveReferenceDamageAmountFromState,
+  withDamageAmountTargetPlayer,
+} from './oracleIRExecutorDamageAmountHelpers';
 export type { PreventDamageStepHandlerResult };
 
 type StepApplyResult = {
@@ -81,14 +96,6 @@ function normalizeSpecialDamageResult(result: SpecialTargetStepResult): DamageSt
   };
 }
 
-type DamageRuntime = {
-  readonly lastMovedCards?: readonly any[];
-  readonly lastDiscardedCards?: readonly any[];
-  readonly lastExiledCards?: readonly any[];
-  readonly lastSacrificedPermanents?: readonly any[];
-  readonly lastTappedMatchingPermanentCount?: number;
-  readonly lastReferenceAmount?: number;
-};
 
 type DamageSourceKeywords = {
   readonly controllerId: PlayerID | null;
@@ -98,199 +105,6 @@ type DamageSourceKeywords = {
   readonly hasDeathtouch: boolean;
 };
 
-function readGrantedAbilityNames(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const names: string[] = [];
-  for (const value of raw) {
-    const name = typeof value === 'string'
-      ? value.trim()
-      : String((value as any)?.name || (value as any)?.type || '').trim();
-    if (name) names.push(name);
-  }
-  return names;
-}
-
-function mergeGrantedAbilityNames(...lists: unknown[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const list of lists) {
-    for (const name of readGrantedAbilityNames(list)) {
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(name);
-    }
-  }
-  return out;
-}
-
-function readFiniteCardStat(value: unknown): number | null {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-function readObjectStat(source: any, stat: 'power' | 'toughness' | 'mana_value'): number | null {
-  if (!source || typeof source !== 'object') return null;
-  if (stat === 'mana_value') {
-    return getCardManaValue((source as any)?.card ?? source);
-  }
-  return readFiniteCardStat((source as any)?.[stat] ?? (source as any)?.card?.[stat]);
-}
-
-function permanentTypeLineContains(permanent: any, needle: string): boolean {
-  const normalizedNeedle = String(needle || '').trim().toLowerCase();
-  if (!normalizedNeedle) return false;
-  const singular = normalizedNeedle.endsWith('s') ? normalizedNeedle.slice(0, -1) : normalizedNeedle;
-  const typeLine = getCardTypeLineLower(permanent);
-  return new RegExp(`(^|[^a-z])${singular.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s)?($|[^a-z])`, 'i').test(typeLine);
-}
-
-function resolveReferenceDamageAmountFromState(
-  state: GameState,
-  amount: Extract<OracleEffectStep, { kind: 'deal_damage' }>['amount'],
-  ctx: OracleIRExecutionContext
-): number | null {
-  if (amount.kind === 'greatest_power_among_creatures_you_control') {
-    const controllerId = String(ctx.controllerId || '').trim();
-    const powers = ((state.battlefield || []) as any[])
-      .filter(permanent => String(permanent?.controller || '').trim() === controllerId)
-      .filter(permanent => permanentTypeLineContains(permanent, 'creature'))
-      .map(permanent => readObjectStat(permanent, 'power'))
-      .filter((value): value is number => value !== null);
-    return powers.length > 0 ? Math.max(0, ...powers) : 0;
-  }
-
-  if (amount.kind !== 'reference_amount') return null;
-  const raw = String(amount.raw || '').replace(/\u2019/g, "'").trim().toLowerCase();
-  const controllerId = String(ctx.controllerId || '').trim();
-  if (!raw || !controllerId) return null;
-
-  if (raw === 'the number of attacking creatures') {
-    return ((state.battlefield || []) as any[]).filter(permanent =>
-      permanentTypeLineContains(permanent, 'creature') && Boolean(permanent?.attacking)
-    ).length;
-  }
-
-  const controlledCount = resolveControlledPermanentCountDamageAmount(state, raw, ctx);
-  if (controlledCount !== null) return controlledCount;
-
-  return null;
-}
-
-function resolveDamageAmountSourceObjects(
-  state: GameState,
-  source: Extract<OracleEffectStep, { kind: 'deal_damage' }>['source'],
-  ctx: OracleIRExecutionContext,
-  runtime?: DamageRuntime
-): any[] {
-  const ledgerMoved = collectMostRecentLedgerCards(ctx);
-  const moved = ledgerMoved.length > 0
-    ? ledgerMoved
-    : (Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards : []);
-  if (!source || (source as any).kind !== 'raw') {
-    const directSource = findSourceObject(state, String(ctx.sourceId || '').trim());
-    if (directSource) return [directSource];
-    const lastKnownSource = getSourceLastKnownPermanent(state, ctx);
-    return lastKnownSource ? [lastKnownSource] : [];
-  }
-
-  const raw = String((source as any).text || '')
-    .replace(/\u2019/g, "'")
-    .trim()
-    .toLowerCase();
-  if (!raw) return [];
-
-  if (/^that (?:card|creature card)$/.test(raw)) {
-    return moved;
-  }
-
-  if (/^(?:it|this (?:permanent|spell|creature|card))$/.test(raw)) {
-    const directSource = findSourceObject(state, String(ctx.sourceId || '').trim());
-    if (directSource) return [directSource];
-    const lastKnownSource = getSourceLastKnownPermanent(state, ctx);
-    if (lastKnownSource) return [lastKnownSource];
-    return moved.length > 0 ? moved : [];
-  }
-
-  if (/^those creatures$/.test(raw)) {
-    const ids = [
-      ...(Array.isArray(ctx.lastMovedBattlefieldPermanentIds) ? ctx.lastMovedBattlefieldPermanentIds : []),
-      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
-    ]
-      .map((id) => String(id || '').trim())
-      .filter(Boolean);
-    const uniqueIds = [...new Set(ids)];
-    return uniqueIds
-      .map((id) => (state.battlefield || []).find((entry: any) => String(entry?.id || '').trim() === id))
-      .filter(Boolean);
-  }
-
-  const singleCreatureId = resolveSingleCreatureTargetId(state, source as any, ctx);
-  if (singleCreatureId) {
-    const permanent = (state.battlefield || []).find((entry: any) => String(entry?.id || '').trim() === singleCreatureId);
-    return permanent ? [permanent] : [];
-  }
-
-  const selector = parseSimpleBattlefieldSelector({ kind: 'raw', text: normalizeRepeatedEachAllInList(String((source as any).text || '')) } as any);
-  if (selector) {
-    return ((state.battlefield || []) as any[]).filter((permanent: any) => permanentMatchesSelector(permanent, selector, ctx));
-  }
-
-  return [];
-}
-
-function withDamageAmountTargetPlayer(
-  ctx: OracleIRExecutionContext,
-  playerId: PlayerID,
-): OracleIRExecutionContext {
-  return {
-    ...ctx,
-    selectorContext: {
-      ...(ctx.selectorContext || {}),
-      targetPlayerId: playerId,
-    },
-  };
-}
-
-// The runtime and the execution context both remember the last moved cards, so the same card is
-// usually present twice. Summing stats over that list would double a single card's value.
-function dedupeReferencedCards(cards: readonly any[]): any[] {
-  const seen = new Set<unknown>();
-  const out: any[] = [];
-  for (const card of cards) {
-    const id = String(card?.id ?? card?.card?.id ?? '').trim();
-    const key: unknown = id || card;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(card);
-  }
-  return out;
-}
-
-function resolveDamageAmountBoundPlayerId(
-  state: GameState,
-  step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
-  ctx: OracleIRExecutionContext,
-  players: readonly PlayerID[],
-): PlayerID | undefined {
-  if (players[0]) return players[0];
-  const creatureId = String(
-    ctx.targetCreatureId
-    || ctx.selectorContext?.targetCreatureId
-    || ctx.selectorContext?.targetPermanentId
-    || ctx.targetPermanentId
-    || resolveSingleCreatureTargetId(state, step.target as any, ctx)
-    || resolveSinglePermanentDamageTargetId(state, step.target, ctx)
-    || '',
-  ).trim();
-  if (!creatureId) return undefined;
-  const creature = ((state.battlefield || []) as any[]).find(
-    (entry) => String(entry?.id || '').trim() === creatureId,
-  );
-  const controller = String(creature?.controller || creature?.controllerId || '').trim();
-  return controller ? (controller as PlayerID) : undefined;
-}
-
 function resolveDamageAmount(
   state: GameState,
   amount: Extract<OracleEffectStep, { kind: 'deal_damage' }>['amount'],
@@ -299,6 +113,10 @@ function resolveDamageAmount(
   runtime?: DamageRuntime,
   whereX?: Extract<OracleEffectStep, { kind: 'deal_damage' }>['whereX']
 ): number | null {
+  if (amount.kind === 'reference_amount' && String(amount.raw || '').trim().toLowerCase() === 'the number of cards in your hand') {
+    const liveHand = resolveReferenceDamageAmountFromState(state, amount, ctx);
+    if (liveHand !== null) return liveHand;
+  }
   const fromOracle = resolveOracleQuantity(state, ctx.controllerId, amount, ctx, {
     whereX,
     runtime: runtime as any,
@@ -311,7 +129,7 @@ function resolveDamageAmount(
   if (stateReferenceAmount !== null) return stateReferenceAmount;
   if (amount.kind === 'reference_amount') {
     const runtimeAmount = Number(
-      runtime?.lastReferenceAmount ?? (ctx as { lastReferenceAmount?: number }).lastReferenceAmount ?? ctx.referenceAmount,
+      runtime?.lastReferenceAmount ?? (ctx as { lastReferenceAmount?: number }).lastReferenceAmount ?? ctx.referenceAmount ?? (ctx as any).countersRemovedThisWay,
     );
     return Number.isFinite(runtimeAmount) ? Math.max(0, runtimeAmount) : null;
   }
@@ -557,7 +375,7 @@ function applyDamageToMatchingBattlefield(
   const sourcePermanentId = String(ctx.sourceId || '').trim() || undefined;
 
   const updatedBattlefield = (state.battlefield || []).map(permanent => {
-    if (!matcher(permanent)) return permanent as any;
+    if ((permanent as any)?.phasedOut || !matcher(permanent)) return permanent as any;
     const targetPermanentId = String((permanent as any)?.id || '').trim() || undefined;
     let finalAmount = amount;
     if (!skipPrevention) {
@@ -633,6 +451,16 @@ function resolveMixedDamagePlayers(
 }
 
 export function applyDealDamageStep(
+  state: GameState,
+  step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
+  ctx: OracleIRExecutionContext,
+  runtime?: DamageRuntime
+): DamageStepHandlerResult {
+  return tryApplyPreparedDamageStep(state, step, ctx, (s, st, c) => applyDealDamageStepInner(s, st, c, runtime))
+    ?? applyDealDamageStepInner(state, step, ctx, runtime);
+}
+
+function applyDealDamageStepInner(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'deal_damage' }>,
   ctx: OracleIRExecutionContext,
@@ -926,7 +754,7 @@ export function applyDealDamageStep(
   if ((step.target as any)?.kind === 'raw') {
     const rawText = String(((step.target as any).text || '') as any).trim();
     const normalized = normalizeRepeatedEachAllInList(rawText);
-    const selector = isSingleTargetDamagePhrase(rawText) ? null : parseSimpleBattlefieldSelector({ kind: 'raw', text: normalized } as any);
+    const selector = isSingleTargetDamagePhrase(rawText) ? null : parseDamageBattlefieldSelector(normalized);
 
     if (selector) {
       const disallowed = selector.types.some(

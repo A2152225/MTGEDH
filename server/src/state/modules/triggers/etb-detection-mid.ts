@@ -5,6 +5,7 @@
  */
 
 import { timingTriggerEffect } from "./timing-effect-extraction.js";
+import { entersOrEventSuffixForCard } from "./commaNameTransformEventSuffix.js";
 import { parseChosenTypeCreatureEtbTrigger } from "../chosen-creature-type.js";
 import { parseMillFromOracleText } from "../../../../../rules-engine/src/keywordActions/mill.js";
 import { isModalChooseModesEffectText } from "../inferTriggeredAbilityTargetMetadata.js";
@@ -33,7 +34,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
   } = state;
 
   const etbPattern = new RegExp(
-    `when(?:ever)?\\s+(?:${etbAlternatives.join('|')})\\s+(?:enters(?: the battlefield)?|comes into play)(?:\\s+or\\s+${ENTERS_OR_EVENT_SUFFIX})?[,]?\\s*([^.]+)`,
+    `when(?:ever)?\\s+(?:${etbAlternatives.join('|')})\\s+(?:enters(?: the battlefield)?|comes into play)(?:\\s+or\\s+${entersOrEventSuffixForCard(cardName, card, oracleText)}|\\s+and\\s+whenever\\s+[^,]+)?[,]?\\s*([^.]+)`,
     'i',
   );
   // Keyword reminders can contain a parenthetical "when this creature enters"
@@ -138,7 +139,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
       // a mode first; only some modes have targets, so do not require a stack target.
       const modalChooseModes = isModalChooseModesEffectText(effectText);
       const targetType = modalChooseModes ? undefined : detectTargetType(effectText);
-      const requiresTarget = !modalChooseModes && (/\btarget\b/i.test(effectText) || !!targetType);
+      const requiresTarget = !modalChooseModes && (/\btargets?\b/i.test(effectText) || !!targetType);
       
       // Detect targeting constraint (e.g., "opponent controls" or "you control")
       let targetConstraint: 'opponent' | 'you' | undefined = undefined;
@@ -536,7 +537,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
       mandatory: !effectText.toLowerCase().includes('you may'),
       controlledOnly: /equipments?\s+you\s+control|under your control/i.test(matchText),
       nontokenOnly: /\b(?:nontoken|non-token)\b/i.test(matchText),
-      requiresTarget: /\btarget\b/i.test(effectText) || !!targetType,
+      requiresTarget: /\btargets?\b/i.test(effectText) || !!targetType,
       targetType,
     });
   }
@@ -563,7 +564,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
         mandatory: !effectText.toLowerCase().includes('you may'),
         controlledOnly: /artifacts?\s+you\s+control|under your control/i.test(matchText),
         nontokenOnly: /\b(?:nontoken|non-token)\b/i.test(matchText),
-        requiresTarget: /\btarget\b/i.test(effectText) || !!targetType,
+        requiresTarget: /\btargets?\b/i.test(effectText) || !!targetType,
         targetType,
       });
     }
@@ -585,7 +586,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
       mandatory: !effectText.toLowerCase().includes('you may'),
       controlledOnly: /enchantments?\s+you\s+control|under your control/i.test(matchText),
       nontokenOnly: /\b(?:nontoken|non-token)\b/i.test(matchText),
-      requiresTarget: /\btarget\b/i.test(effectText) || !!targetType,
+      requiresTarget: /\btargets?\b/i.test(effectText) || !!targetType,
       targetType,
     });
   }
@@ -607,7 +608,7 @@ export function appendEtbDetectionMid(state: EtbDetectionState): void {
       mandatory: !effectText.toLowerCase().includes('you may'),
       controlledOnly: /planeswalkers?\s+you\s+control|under your control/i.test(matchText),
       nontokenOnly: /\b(?:nontoken|non-token)\b/i.test(matchText),
-      requiresTarget: /\btarget\b/i.test(effectText) || !!targetType,
+      requiresTarget: /\btargets?\b/i.test(effectText) || !!targetType,
       targetType,
     });
   }

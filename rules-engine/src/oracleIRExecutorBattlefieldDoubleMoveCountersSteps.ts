@@ -13,12 +13,14 @@ import type {
 import { buildContextualBattlefieldTargetIds } from './oracleIRExecutorBattlefieldContextualTargets';
 import { normalizeBattlefieldTargetReferenceText } from './oracleIRExecutorBattlefieldTargetReferenceText';
 import { resolveDirectBattlefieldPermanents } from './oracleIRExecutorBattlefieldPermanentSelectors';
+import { collectBoundBattlefieldIds } from './oracleIRExecutorBattlefieldBoundIds';
 import { quantityToNumber } from './oracleIRExecutorPlayerUtils';
 import {
   trySpecialDoubleCountersStep,
   trySpecialMoveCountersStep,
 } from './oracleIRExecutorSpecialTargetHandlers';
 import { effectiveStepTarget } from './oracleIRExecutorExtendedTargetResolution';
+import { resolveTargetedCounterMoveAmountChoice } from './oracleIRExecutorMoveCountersAmountChoice';
 
 export function applyDoubleCountersStep(
   state: GameState,
@@ -138,6 +140,8 @@ export function applyMoveCountersStep(
   ctx: OracleIRExecutionContext,
   runtime?: RecentBattlefieldRuntime
 ): BattlefieldStepHandlerResult {
+  const amountChoice = resolveTargetedCounterMoveAmountChoice(state, step, ctx);
+  if (amountChoice) return amountChoice;
   const special = trySpecialMoveCountersStep(state, step, ctx, runtime);
   if (special) return special;
 
@@ -161,7 +165,9 @@ export function applyMoveCountersStep(
       if (requestedCounter && counterName !== requestedCounter) continue;
       const available = Math.max(0, Number(rawCount) || 0);
       if (available <= 0) continue;
-      const moveCount = amountIsAll ? available : Math.min(available, Math.max(0, Number(fixedAmount) || 0));
+      const remaining = amountIsAll ? available : Math.max(0, (Number(fixedAmount) || 0) - moved);
+    if (!amountIsAll && remaining <= 0) break;
+    const moveCount = amountIsAll ? available : Math.min(available, remaining);
       if (moveCount <= 0) continue;
       fromCounters[counterName] = available - moveCount;
       if (fromCounters[counterName] <= 0) delete fromCounters[counterName];
@@ -255,6 +261,9 @@ export function applyMoveCountersStep(
       const selfToIndex = selfToId
         ? battlefield.findIndex((perm: any) => String(perm?.id || '').trim() === selfToId)
         : -1;
+      if (selfToIndex >= 0 && selfToIndex === liveSourceIndex) {
+        return { applied: true, state, log: ['Source and destination are the same permanent (CR 122.5)'] };
+      }
       if (selfToIndex >= 0 && selfToIndex !== liveSourceIndex) {
         const amountIsAll = (step.amount as any)?.kind === 'all';
         const selfFromCounters = { ...((fromObject.counters || {}) as Record<string, number>) };
@@ -275,8 +284,72 @@ export function applyMoveCountersStep(
     }
   }
 
-  const fromTargets = resolveDirectBattlefieldPermanents(battlefield, step.from as any, ctx);
-  const toTargets = resolveDirectBattlefieldPermanents(battlefield, step.to as any, ctx);
+  // Mass-source deterministic move: "move all +1/+1 counters from all creatures onto it" (Spike Cannibal).
+  if (/^(?:all|each)\b/i.test(fromText) && (step.amount as any)?.kind === 'all') {
+    const massFrom = resolveDirectBattlefieldPermanents(battlefield, step.from as any, ctx);
+    const sourceId = String(ctx.sourceId || '').trim();
+    const massTo = /^(?:it|this (?:creature|permanent|artifact|enchantment|land|planeswalker))$/i.test(toText) && sourceId
+      ? battlefield.filter((perm: any) => String(perm?.id || '').trim() === sourceId)
+      : resolveDirectBattlefieldPermanents(battlefield, step.to as any, ctx);
+    if (massTo.length === 1) {
+      const destId = String((massTo[0] as any)?.id || '').trim();
+      const destIdx = battlefield.findIndex((perm: any) => String(perm?.id || '').trim() === destId);
+      if (destIdx >= 0) {
+        const requestedCounter = String(step.counter || '').trim();
+        const destPerm: any = battlefield[destIdx] || {};
+        const destCounters: Record<string, number> = { ...((destPerm.counters || {}) as Record<string, number>) };
+        let totalMoved = 0;
+        for (const srcPerm of massFrom) {
+          const srcId = String((srcPerm as any)?.id || '').trim();
+          if (!srcId || srcId === destId) continue;
+          const srcIdx = battlefield.findIndex((perm: any) => String(perm?.id || '').trim() === srcId);
+          if (srcIdx < 0) continue;
+          const curPerm: any = battlefield[srcIdx] || {};
+          const srcCounters: Record<string, number> = { ...((curPerm.counters || {}) as Record<string, number>) };
+          let movedFromThis = 0;
+          for (const [counterName, rawCount] of Object.entries(srcCounters)) {
+            if (requestedCounter && counterName !== requestedCounter) continue;
+            const available = Math.max(0, Number(rawCount) || 0);
+            if (available <= 0) continue;
+            delete srcCounters[counterName];
+            destCounters[counterName] = Math.max(0, Number(destCounters[counterName]) || 0) + available;
+            movedFromThis += available;
+          }
+          if (movedFromThis > 0) {
+            battlefield[srcIdx] = { ...curPerm, counters: srcCounters } as any;
+            totalMoved += movedFromThis;
+          }
+        }
+        if (totalMoved > 0) {
+          battlefield[destIdx] = { ...destPerm, counters: destCounters } as any;
+          return {
+            applied: true,
+            state: { ...(state as any), battlefield } as GameState,
+            log: [`Moved ${totalMoved} counter(s) onto ${String(destPerm?.card?.name || destPerm?.name || destId)}`],
+          };
+        }
+        return { applied: true, state, log: ['No matching counters to move'] };
+      }
+    }
+  }
+
+  let fromTargets = resolveDirectBattlefieldPermanents(battlefield, step.from as any, ctx);
+  let toTargets = resolveDirectBattlefieldPermanents(battlefield, step.to as any, ctx);
+  // Two-target move_counters: "from target A onto target B" uses ordered bound targets (CR 115.1).
+  if (
+    (/^(?:another )?target\b/i.test(fromText) && /^(?:(?:another|a second|other) )?target\b/i.test(toText))
+    || /\bfrom\s+(?:another\s+)?target\b[^.;]*\bonto\s+(?:another\s+|a second\s+|other\s+)?target\b/i.test(String(step.raw || ''))
+  ) {
+    const boundIds = collectBoundBattlefieldIds(ctx);
+    if (boundIds.length >= 2) {
+      const firstPerm = battlefield.find((perm: any) => String(perm?.id || '').trim() === boundIds[0]);
+      const secondPerm = battlefield.find((perm: any) => String(perm?.id || '').trim() === boundIds[1]);
+      if (firstPerm && secondPerm) {
+        fromTargets = [firstPerm];
+        toTargets = [secondPerm];
+      }
+    }
+  }
 
   if (fromTargets.length !== 1 || toTargets.length !== 1) {
     return {
@@ -289,7 +362,10 @@ export function applyMoveCountersStep(
 
   const fromId = String((fromTargets[0] as any)?.id || '').trim();
   const toId = String((toTargets[0] as any)?.id || '').trim();
-  if (!fromId || !toId || fromId === toId) {
+  if (fromId && toId && fromId === toId) {
+    return { applied: true, state, log: ['Source and destination are the same permanent (CR 122.5)'] };
+  }
+  if (!fromId || !toId) {
     return {
       applied: false,
       message: `Skipped move counters (invalid source or destination): ${step.raw}`,
@@ -309,6 +385,10 @@ export function applyMoveCountersStep(
 
   const fromPermanent: any = battlefield[fromIndex] || {};
   const toPermanent: any = battlefield[toIndex] || {};
+  if (/\bonto\b[^.;]*\bwith the same controller\b/i.test(String(step.raw || ''))
+      && String(fromPermanent.controller || '') !== String(toPermanent.controller || '')) {
+    return { applied: true, state, log: ['Counter move targets no longer share a controller'] };
+  }
   const fromCounters: Record<string, number> = { ...((fromPermanent.counters || {}) as Record<string, number>) };
   const toCounters: Record<string, number> = { ...((toPermanent.counters || {}) as Record<string, number>) };
   const requestedCounter = String(step.counter || '').trim();
@@ -320,6 +400,9 @@ export function applyMoveCountersStep(
   const amountIsAll = (step.amount as any)?.kind === 'all' || ((step.amount as any)?.kind === 'any_number' && !Number.isFinite(anyNumberChoice));
   const fixedAmount = amountIsAll ? null : Number.isFinite(anyNumberChoice) ? anyNumberChoice : quantityToNumber(step.amount as any, ctx);
 
+  if (anyNumberChoice === 0) {
+    return { applied: true, state, log: ['No counters moved'], count: 0 };
+  }
   if (!amountIsAll && (!Number.isFinite(Number(fixedAmount)) || Number(fixedAmount) <= 0)) {
     return {
       applied: false,
@@ -352,10 +435,13 @@ export function applyMoveCountersStep(
   battlefield[fromIndex] = { ...fromPermanent, counters: fromCounters } as any;
   battlefield[toIndex] = { ...toPermanent, counters: toCounters } as any;
 
+  (ctx as any).lastReferenceAmount = moved;
+  (ctx as any).referenceAmount = moved;
   return {
     applied: true,
     state: { ...(state as any), battlefield } as GameState,
     log: [`Moved ${moved} counter(s)`],
-  };
+    count: moved,
+  } as any;
 }
 

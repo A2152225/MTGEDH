@@ -98,18 +98,29 @@ export function tryEvaluateConditionalKicked(
     return false;
   }
 
-  if (normalizedRaw === 'it was kicked' || normalizedRaw === 'this spell was kicked') {
-    return resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks) === true;
-  }
-
-  if (normalizedRaw === 'that spell was kicked') {
-    const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
-    return kicked === null ? null : kicked;
-  }
-
-  if (normalizedRaw === 'this creature was kicked') {
-    const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
-    return kicked === null ? false : kicked;
+  const kickedSubjectMatch = normalizedRaw.match(/^(.+?) (?:was|were) kicked$/i);
+  if (kickedSubjectMatch) {
+    const subject = String(kickedSubjectMatch[1] || '').trim().toLowerCase();
+    const srcName = String(ctx.sourceName || (sourceRefForEarlyChecks as any)?.card?.name || '').trim().toLowerCase();
+    const srcShort = srcName.includes(',') ? srcName.split(',')[0].trim() : srcName;
+    const isSelfKicked =
+      subject === 'it' ||
+      subject === 'this spell' ||
+      subject === 'this creature' ||
+      subject === 'this permanent' ||
+      subject === 'this artifact' ||
+      subject === 'this enchantment' ||
+      subject === 'he' ||
+      subject === 'she' ||
+      subject === 'they' ||
+      (srcName && (subject === srcName || subject === srcShort));
+    if (isSelfKicked) {
+      return resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks) === true;
+    }
+    if (subject === 'that spell') {
+      const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
+      return kicked === null ? null : kicked;
+    }
   }
 
   if (normalizedRaw === 'it was kicked twice') {
@@ -156,16 +167,24 @@ export function tryEvaluateConditionalKicked(
     }
   }
 
-  if (
-    normalizedRaw === "it wasn't kicked" ||
-    normalizedRaw === 'it was not kicked' ||
-    normalizedRaw === "this spell wasn't kicked" ||
-    normalizedRaw === 'this spell was not kicked' ||
-    normalizedRaw === "this creature wasn't kicked" ||
-    normalizedRaw === 'this creature was not kicked'
-  ) {
-    const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
-    return kicked === null ? null : !kicked;
+  const notKickedMatch = normalizedRaw.match(/^(.+?) (?:wasn't|was not|weren't|were not) kicked$/i);
+  if (notKickedMatch) {
+    const subject = String(notKickedMatch[1] || '').trim().toLowerCase();
+    const srcName = String(ctx.sourceName || (sourceRefForEarlyChecks as any)?.card?.name || '').trim().toLowerCase();
+    const srcShort = srcName.includes(',') ? srcName.split(',')[0].trim() : srcName;
+    if (
+      subject === 'it' ||
+      subject === 'this spell' ||
+      subject === 'this creature' ||
+      subject === 'this permanent' ||
+      subject === 'he' ||
+      subject === 'she' ||
+      subject === 'they' ||
+      (srcName && (subject === srcName || subject === srcShort))
+    ) {
+      const kicked = resolveKickedStatus(nextState, ctx, sourceRefForEarlyChecks);
+      return kicked === null ? null : !kicked;
+    }
   }
 
   if (normalizedRaw === 'you rolled doubles') {

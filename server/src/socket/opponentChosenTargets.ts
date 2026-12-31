@@ -28,6 +28,7 @@ import { debug, debugWarn } from "../utils/debug.js";
 import { broadcastGame, getPlayerName } from "./util.js";
 import { chooserFacingTargetSpec, countOpponentChosenTargetSlots } from "../state/modules/opponentChosenTargetRouting.js";
 import { canPermanentBeTargetedByPlayer } from "../rules-engine/targeting.js";
+import { filterCounterMoveDestinations } from './counterMoveTargetClauses.js';
 
 const OPPONENT_CHOICE_RE = /\b(?:of an opponent['\u2019]s choice|chosen by an opponent|an opponent chooses)\b/gi;
 const CHOOSER_CONTROLS_RE = /\bof an opponent['\u2019]s choice they control\b/i;
@@ -301,6 +302,10 @@ export function queueMixedChooserFollowupTargetStep(
       : {}),
   };
   delete spec.mixedChooserFollowup;
+  if (followup.counterMoveDestination && selectedIds.length > 0) {
+    spec.validTargets = filterCounterMoveDestinations(game, selectedIds[0], Array.isArray(spec.validTargets) ? spec.validTargets : [], followup.counterMoveDestination);
+    spec.secondTarget = true;
+  }
   if (followup.mixedChooserSameChooser === true) {
     // "Attach target A to target B": the same player picks the next clause's target.
     ResolutionQueueManager.addStep(gameId, spec);

@@ -490,7 +490,7 @@ export function tryApplyMoveZoneGuardsFromOneOfThemSplit(args: MoveZoneGuardArgs
       state: { ...(nextState as any), players: updatedPlayers } as GameState,
       log: [
         `Exiled ${toExile.length} card(s) from hand and graveyard${
-          parsedTargetPlayerHandAndGy.cardType === 'noncreature_nonland_permanent' ? ' (noncreature nonland)' : ''
+          parsedTargetPlayerHandAndGy.cardType === 'noncreature_nonland' ? ' (noncreature nonland)' : ''
         }`,
       ],
     });

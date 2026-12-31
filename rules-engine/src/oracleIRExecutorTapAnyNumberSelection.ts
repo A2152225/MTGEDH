@@ -24,6 +24,8 @@ export type AnyNumberTapSelector = {
   readonly cardType?: string;
   /** Subtypes for the prompt filter, when the phrase names no card type (e.g. "gate"). */
   readonly subtypes: readonly string[];
+  /** Upper bound for "up to N <type>" resolution-time choices; undefined for "any number of". */
+  readonly maxCount?: number;
 };
 
 function singularWord(word: string): string {
@@ -34,11 +36,27 @@ function singularWord(word: string): string {
   return lower;
 }
 
+const UP_TO_COUNT_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
 export function parseAnyNumberTapSelector(text: string): AnyNumberTapSelector | null {
   const lower = String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const match = lower.match(/^any number of (?:target )?(.+)$/);
-  if (!match) return null;
-  let rest = String(match[1] || '').trim();
+  let rest = '';
+  let maxCount: number | undefined;
+  const anyMatch = lower.match(/^any number of (?:target )?(.+)$/);
+  if (anyMatch) {
+    rest = String(anyMatch[1] || '').trim();
+  } else {
+    const upToMatch = lower.match(/^up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(.+)$/);
+    if (!upToMatch) return null;
+    const rawCount = String(upToMatch[1] || '').trim();
+    const parsedCount = UP_TO_COUNT_WORDS[rawCount] ?? Number.parseInt(rawCount, 10);
+    if (!Number.isFinite(parsedCount) || parsedCount <= 0) return null;
+    maxCount = parsedCount;
+    rest = String(upToMatch[2] || '').trim();
+  }
   let tapStatus: AnyNumberTapSelector['tapStatus'] = 'any';
   const status = rest.match(/^(untapped|tapped)\s+(.+)$/);
   if (status) {
@@ -57,7 +75,14 @@ export function parseAnyNumberTapSelector(text: string): AnyNumberTapSelector | 
   const cardType = parseSimplePermanentTypeFromText(rest) || undefined;
   const subtypes = cardType ? [] : rest.split(/\s+(?:and\/or|or)\s+/).map(singularWord).filter(Boolean);
   if (!cardType && (subtypes.length !== 1 || subtypes[0].includes(' '))) return null;
-  return { phrase: rest, controller, tapStatus, ...(cardType ? { cardType } : {}), subtypes };
+  return {
+    phrase: rest,
+    controller,
+    tapStatus,
+    ...(cardType ? { cardType } : {}),
+    subtypes,
+    ...(maxCount !== undefined ? { maxCount } : {}),
+  };
 }
 
 export function permanentMatchesAnyNumberTapSelector(
@@ -133,7 +158,8 @@ export function tryApplyAnyNumberTapOrUntapStep(
       options: { classification: 'player_choice', metadata: { haltForPlayerChoice: true } },
     };
   }
-  const ids = Array.from(new Set(chosen));
+  const uniqueIds = Array.from(new Set(chosen));
+  const ids = selector.maxCount !== undefined ? uniqueIds.slice(0, selector.maxCount) : uniqueIds;
   return {
     applied: true,
     state: applyTapOrUntapToBattlefield(state, ids, action),

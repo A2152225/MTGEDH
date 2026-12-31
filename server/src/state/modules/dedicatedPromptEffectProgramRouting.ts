@@ -15,6 +15,7 @@ import { ResolutionStepType } from '../resolution/index.js';
 import { uid } from '../utils.js';
 import { debug } from '../../utils/debug.js';
 import { queueResolveTopOfStackPrompt } from './resolutionPromptEvents.js';
+import { tryQueueRecordedRevealKindPrompt } from './recordedRevealKindChoice.js';
 import { isDanceWithCalamitySpell, isLimDulsVaultSpell } from './oracleIrSpellLegacySpellShapeUtils.js';
 
 export interface DedicatedPromptSpellParams {
@@ -24,6 +25,7 @@ export interface DedicatedPromptSpellParams {
   readonly effectiveCard?: any;
   readonly card?: any;
   readonly sourceImage?: string;
+  readonly sourceItem?: any;
 }
 
 /**
@@ -44,6 +46,9 @@ export function tryRouteDedicatedPromptSpellBeforeEffectProgram(
     debug(2, '[oracleIR] ' + name + ': dedicated Dance with Calamity prompt owns the exile loop; skipping Effect Program');
     return true;
   }
+
+  // A land/nonland choice recorded at cast time is honored rather than asked again.
+  if (tryQueueRecordedRevealKindPrompt(ctx, params)) return true;
 
   if (!isLimDulsVaultSpell(name, oracleTextLower)) return false;
 

@@ -8,6 +8,7 @@
 //
 // Public entry: evaluateForEachCountPhraseFallbacks
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import { countLedgerExiledFromZone, evaluateActedThisWayCount } from './oracleIRExecutorActedThisWayCounts';
@@ -302,8 +303,8 @@ function evaluateBoardFilter(state: GameState, controllerId: string, expr: strin
       if (String(perm?.controller || '') !== controllerId) return false;
       if (!typeLineOf(perm).includes('creature')) return false;
       const card = perm?.card || {};
-      const power = Number(perm?.power ?? card.power);
-      const toughness = Number(perm?.toughness ?? card.toughness);
+      const power = readFilterPower(perm, state) ?? Number(perm?.power ?? card.power);
+      const toughness = readFilterToughness(perm, state) ?? Number(perm?.toughness ?? card.toughness);
       return Number.isFinite(power) && Number.isFinite(toughness) && toughness > power;
     }).length;
   }
@@ -333,7 +334,7 @@ function evaluateBoardFilter(state: GameState, controllerId: string, expr: strin
     for (const perm of battlefieldOf(state)) {
       if (String((perm as any)?.controller || '') !== controllerId) continue;
       if (!typeLineOf(perm).includes('creature')) continue;
-      const power = Number((perm as any)?.power ?? (perm as any)?.card?.power);
+      const power = readFilterPower(perm, state) ?? Number((perm as any)?.power ?? (perm as any)?.card?.power);
       if (Number.isFinite(power)) powers.add(power);
     }
     return powers.size;
@@ -385,6 +386,36 @@ function evaluateBoardFilter(state: GameState, controllerId: string, expr: strin
         String(perm?.controller || '') === id && typeLineOf(perm).includes('creature')).length;
       return theirs < mine;
     }).length;
+  }
+  if (/^nontoken permanents? you control that entered(?: the battlefield)? this turn$/.test(expr)) {
+    return battlefieldOf(state).filter((perm: any) =>
+      String(perm?.controller || '') === controllerId
+      && perm?.isToken !== true
+      && perm?.enteredThisTurn === true
+    ).length;
+  }
+  if (/^cards? you(?:'ve| have)? discarded this turn$/.test(expr)) {
+    const map = (state as any)?.cardsDiscardedThisTurn;
+    const count = Number(map?.[controllerId] ?? 0);
+    return Number.isFinite(count) ? Math.max(0, count) : 0;
+  }
+  const gyThreshold = expr.match(/^graveyards? with (\d+|one|two|three|four|five|six|seven|eight|nine|ten) or more cards in (?:it|them)$/);
+  if (gyThreshold) {
+    const gyWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const need = gyWords[gyThreshold[1]] ?? Number.parseInt(gyThreshold[1], 10);
+    if (Number.isFinite(need)) {
+      const players = Array.isArray((state as any)?.players) ? (state as any).players : [];
+      const zones = (state as any)?.zones || {};
+      return players.filter((p: any) => {
+        const pid = String(p?.id || '').trim();
+        const gy = Array.isArray(zones?.[pid]?.graveyard)
+          ? zones[pid].graveyard
+          : Array.isArray(p?.graveyard)
+            ? p.graveyard
+            : [];
+        return gy.length >= need;
+      }).length;
+    }
   }
   return null;
 }

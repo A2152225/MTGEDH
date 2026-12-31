@@ -13,6 +13,7 @@ export type CopyTokenOverrides = {
   readonly addAbilities?: readonly string[];
   readonly removeManaCost?: boolean;
   readonly removeLegendary?: boolean;
+  readonly startingLoyalty?: number;
 };
 
 const COPY_TOKEN_KEYWORDS = [
@@ -201,6 +202,8 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
     .trim();
   const normalized = normalizeExceptionText(structuralException);
   const directAbilities = extractCopyGrantedAbilities(exceptionText);
+  const startingLoyaltyMatch = normalized.match(/\bstarting loyalty is (\d+)\b/i);
+  const startingLoyalty = startingLoyaltyMatch ? Number.parseInt(startingLoyaltyMatch[1], 10) : undefined;
   const removeLegendary =
     /\bisn'?t legendary\b/i.test(normalized) ||
     /\b(?:it'?s|they'?re|the tokens?|the token)\s+not\s+legendary\b/i.test(normalized) ||
@@ -246,6 +249,7 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
         : {}),
       ...(abilities.length > 0 ? { addAbilities: abilities } : {}),
       ...(removeLegendary ? { removeLegendary: true } : {}),
+      ...(startingLoyalty != null ? { startingLoyalty } : {}),
     };
   }
 
@@ -374,9 +378,11 @@ export function parseCopyTokenOverrides(exceptionText: string): CopyTokenOverrid
     || (replaceSubtypes && replaceSubtypes.length > 0)
     || addArtifact
     || foodCopyLosesOtherTypes
+    || startingLoyalty != null
   ) {
     return {
       ...(removeLegendary ? { removeLegendary: true } : {}),
+      ...(startingLoyalty != null ? { startingLoyalty } : {}),
       ...(directAbilities.length > 0 ? { addAbilities: directAbilities } : {}),
       ...(removeManaCost ? { removeManaCost: true } : {}),
       ...(colors.length > 0 ? { colors: dedupeStrings(colors) } : {}),
@@ -447,6 +453,16 @@ export function applyCopyTokenOverrides(
   if (overrides.toughness != null) {
     card.toughness = String(overrides.toughness);
     if (permanent) permanent.baseToughness = overrides.toughness;
+  }
+
+  if (overrides.startingLoyalty != null) {
+    card.loyalty = String(overrides.startingLoyalty);
+    if (permanent) {
+      permanent.loyalty = overrides.startingLoyalty;
+      const c = (permanent.counters && typeof permanent.counters === 'object' ? { ...(permanent.counters as Record<string, number>) } : {});
+      c.loyalty = overrides.startingLoyalty;
+      permanent.counters = c;
+    }
   }
 
   if (overrides.removeManaCost) {

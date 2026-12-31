@@ -32,6 +32,7 @@ export type StampCastSpellStackItemFromHandArgs = {
   manaProducedByPermanentBeforeSpellPayment: any;
   gainsHasteUntilEndOfTurnFromManaSpent: boolean;
   cantBeCounteredFromCavern: boolean;
+  manaSpendGrantedKeywords?: string[];
   manaFromTreasureSpent: true | undefined;
   manaFromTreasureSpentKnown: boolean | undefined;
   snowManaSpentByColor: Record<string, number> | undefined;
@@ -69,6 +70,7 @@ export function stampCastSpellStackItemFromHand(
     manaProducedByPermanentBeforeSpellPayment,
     gainsHasteUntilEndOfTurnFromManaSpent,
     cantBeCounteredFromCavern,
+    manaSpendGrantedKeywords,
     manaFromTreasureSpent,
     manaFromTreasureSpentKnown,
     snowManaSpentByColor,
@@ -195,6 +197,12 @@ export function stampCastSpellStackItemFromHand(
                 (topStackItem as any).cantBeCountered = true;
                 if ((topStackItem as any).card && typeof (topStackItem as any).card === 'object') {
                   (topStackItem as any).card.cantBeCountered = true;
+                }
+              }
+              if (Array.isArray(manaSpendGrantedKeywords) && manaSpendGrantedKeywords.length > 0) {
+                (topStackItem as any).manaSpendGrantedKeywords = manaSpendGrantedKeywords.slice();
+                if ((topStackItem as any).card && typeof (topStackItem as any).card === 'object') {
+                  (topStackItem as any).card.manaSpendGrantedKeywords = manaSpendGrantedKeywords.slice();
                 }
               }
 

@@ -72,6 +72,7 @@ import {
   createOracleIRContextWithEffectProgramBindings,
   createOracleIROptionsWithEffectProgramBindings,
 } from './effectProgramOracleRunner-handlers/effectProgramOracleRunnerContextBindings';
+import { bindProgramEntry, prepareProgramEntryRider } from './effectProgramOracleRunner-handlers/effectProgramEntryRiders';
 import { findDeclinedOptionalAntecedentOutcome } from './effectProgramOracleRunner-handlers/effectProgramOracleRunnerDeclinedOptional';
 import {
   createDirectOracleIRCommandExecutionEvent,
@@ -152,8 +153,11 @@ export function createOracleIRCommandHandler(
       return graveyardPermissionModifierResult;
     }
 
-    const executionCtx = createOracleIRContextWithEffectProgramBindings(ctx, runtime);
-    const original: OracleEffectStep & OracleEffectStepThisWayBinding = oracleCommand.step;
+    const boundCtx = createOracleIRContextWithEffectProgramBindings(ctx, runtime);
+    const rider = prepareProgramEntryRider(runtime, oracleCommand.step, boundCtx);
+    if (rider === 'skip') return { state, events: [createDirectOracleIRCommandExecutionEvent(step.id, [oracleCommand.step.kind], [])] };
+    const executionCtx = rider?.ctx ?? boundCtx;
+    const original: OracleEffectStep & OracleEffectStepThisWayBinding = rider?.step ?? oracleCommand.step;
     const index = programAntecedent(runtime, original.thisWayAntecedentStepIndex);
     const execution = applyOracleIRStepsToGameState(
       state,
@@ -161,7 +165,7 @@ export function createOracleIRCommandHandler(
       executionCtx,
       createOracleIROptionsWithEffectProgramBindings(options, runtime, step)
     );
-    const bindings = bindProgramOutcome(runtime, executionCtx, original, execution);
+    const bindings = { ...bindProgramOutcome(runtime, executionCtx, original, execution), ...bindProgramEntry(runtime, step, state, execution.state) };
     if (execution.lastStepOutcome) {
       bindings[LAST_ACTION_OUTCOME_BINDING] = execution.lastStepOutcome;
     }

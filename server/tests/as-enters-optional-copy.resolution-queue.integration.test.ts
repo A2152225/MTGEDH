@@ -93,7 +93,7 @@ describe('optional enters-as-copy picker (Clone family type filters)', () => {
     )).toMatchObject({ copyFromGraveyard: true, copyType: 'creature' });
   });
 
-  it('queues an optional picker and allows declining (cancel to skip)', async () => {
+  it('queues an optional picker and allows declining (choose none)', async () => {
     const gameId = createGameId(); tracked.add(gameId);
     await resetGame(gameId);
     createGameIfNotExists(gameId, 'commander', 40);
@@ -115,7 +115,9 @@ describe('optional enters-as-copy picker (Clone family type filters)', () => {
     const emitted: any[] = [];
     const { socket, handlers } = createMockSocket(p1, emitted, gameId);
     registerResolutionHandlers(createMockIo(emitted, [socket]), socket);
-    await handlers['submitResolutionResponse']({ gameId, stepId: step.id, selections: [], cancelled: true });
+    await handlers['submitResolutionResponse']({ gameId, stepId: step.id, selections: [], cancelled: false });
+    expect(emitted.filter((e) => e.event === 'error')).toEqual([]);
+    expect(ResolutionQueueManager.getQueue(gameId).steps.some((s: any) => s.id === step.id)).toBe(false);
     const steel = (game.state as any).battlefield.find((p: any) => p.id === 'steel_1');
     expect(steel.copiedFromPermanentId).toBeFalsy();
     expect(steel.card?.name).toBe('Sculpting Steel');

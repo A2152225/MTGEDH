@@ -59,7 +59,8 @@ describe('Oracle IR gap batch 243 support', () => {
         }),
         expect.objectContaining({
           kind: 'grant_temporary_ability',
-          target: expect.objectContaining({ text: 'dinosaurs you control other than this creature' }),
+          // Target text keeps the sentence's capital "Dinosaurs"; matching is case-insensitive.
+          target: expect.objectContaining({ text: expect.stringMatching(/^dinosaurs you control other than this creature$/i) }),
         }),
       ])
     );

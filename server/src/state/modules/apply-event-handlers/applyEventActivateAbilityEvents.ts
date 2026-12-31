@@ -8,6 +8,7 @@
 import type { GameContext } from "../../context";
 import type { GameEvent } from "../../types";
 import { recordCardPutIntoGraveyardThisTurn } from "../turn-tracking.js";
+import { recordCycleByCardName } from "../cyclesByCardNameTracking.js";
 import { filterLibraryCardsForSearch } from "../../../socket/library-search.js";
 import { updateCounters, movePermanentToGraveyard } from "../counters_tokens";
 import { generateDeterministicId, applyRecordedLifePayment } from "../applyEventReplayZoneCommanderManaHelpers.js";
@@ -484,6 +485,7 @@ export function applyActivateAbilityEvents(ctx: GameContext, e: GameEvent): bool
           if (manaPool && cyclingCost) {
             consumeRecordedManaCostFromPool(manaPool as Record<string, number>, cyclingCost);
           }
+          recordCycleByCardName(ctx.state, pid, cardName);
 
           const stateAny = ctx.state as any;
           stateAny.stack = Array.isArray(stateAny.stack) ? stateAny.stack : [];

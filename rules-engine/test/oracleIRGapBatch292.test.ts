@@ -20,7 +20,9 @@ describe('Oracle IR gap batch 292 — selector cluster fixes', () => {
         kind: 'raw',
         text: 'all creature cards in all graveyards that were put there from the battlefield this turn',
       })
-    ).toEqual({ cardType: 'creature', putIntoGraveyardThisTurn: true });
+    // "put there from the battlefield this turn" also records the origin restriction, so discarded or
+    // milled cards this turn are not returned.
+    ).toEqual({ cardType: 'creature', putIntoGraveyardThisTurn: true, putIntoGraveyardFromBattlefieldThisTurn: true });
   });
 
   it('parses Memory Theft adventure card from exile', () => {

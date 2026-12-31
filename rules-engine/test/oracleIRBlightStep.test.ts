@@ -48,7 +48,7 @@ describe('applyBlightStep', () => {
     }
   });
 
-  it('requires player choice when spell cast targets include the opponent player id', () => {
+  it('does not treat a player id as a chosen creature when spell cast targets include the opponent player id', () => {
     const step = {
       kind: 'blight',
       who: { kind: 'target_opponent' },
@@ -59,7 +59,7 @@ describe('applyBlightStep', () => {
     const result = applyBlightStep(
       {
         players: [{ id: p1 }, { id: p2 }],
-        battlefield: [makeCreature('c1', p2)],
+        battlefield: [makeCreature('c1', p2), makeCreature('c2', p2)],
       } as any,
       step,
       {
@@ -76,6 +76,38 @@ describe('applyBlightStep', () => {
     expect('message' in result).toBe(true);
     if ('message' in result) {
       expect(result.reason).toBe('player_choice_required');
+    }
+  });
+
+  it('blights the only eligible creature of the targeted opponent', () => {
+    const step = {
+      kind: 'blight',
+      who: { kind: 'target_opponent' },
+      amount: { kind: 'number', value: 2 },
+      raw: 'Target opponent blights 2.',
+    } as Extract<OracleEffectStep, { kind: 'blight' }>;
+
+    const result = applyBlightStep(
+      {
+        players: [{ id: p1 }, { id: p2 }],
+        battlefield: [makeCreature('c0', p1), makeCreature('c1', p2)],
+      } as any,
+      step,
+      {
+        controllerId: p1,
+        sourceName: 'Test Blight',
+        selectorContext: {
+          targetOpponentId: p2,
+          targetPlayerId: p2,
+          chosenObjectIds: [p2],
+        },
+      } as any,
+    );
+
+    expect('state' in result).toBe(true);
+    if ('state' in result) {
+      const counters = (result.state.battlefield || []).map((perm: any) => perm.counters?.['-1/-1'] || 0);
+      expect(counters).toEqual([0, 2]);
     }
   });
 

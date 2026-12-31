@@ -11,6 +11,7 @@ import { pushCardToPlayerGraveyardWithReplacements } from "../../state/modules/g
 import { canPayLifeAmount } from "../../state/modules/batch97PayLife.js";
 import { ResolutionQueueManager, ResolutionStepType } from "../../state/resolution/index.js";
 import { queueCycleTriggeredAbilities } from "../../state/modules/triggers/cycle.js";
+import { recordCycleByCardName } from "../../state/modules/cyclesByCardNameTracking.js";
 import { queueDiscardTriggeredAbilities } from "../../state/modules/triggers/discard.js";
 import { broadcastGame, getPlayerName } from "../util.js";
 import type { CyclingActivationDefinition } from "./interactionCyclingActivationDefinitions.js";
@@ -132,6 +133,7 @@ export function completeCyclingAfterCostPaid(args: {
   zones.handCount = zones.hand.length;
   zones.graveyardCount = zones.graveyard.length;
 
+  recordCycleByCardName(game.state, playerId, cardName);
   game.state.stack = game.state.stack || [];
   const abilityStackId = `ability_cycling_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   game.state.stack.push({

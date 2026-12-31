@@ -10,7 +10,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initDb, createGameIfNotExists, deleteGame } from '../src/db/index.js';
 import { ensureGame } from '../src/socket/util.js';
 import '../src/state/modules/priority.js';
-import { initializePriorityResolutionHandler } from '../src/socket/resolution.js';
+import { initializePriorityResolutionHandler, registerResolutionHandlers } from '../src/socket/resolution.js';
+import { isOracleIrTriggerPrimaryEnabled } from '../src/state/modules/oracleIrFeatureFlags.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
 import { resumeEffectProgramResolution, drainPendingOptionalAutoChoices } from '../src/state/effects/index.js';
@@ -93,6 +94,31 @@ function pendingOptionalMaySteps(gameId: string) {
   );
 }
 
+/**
+ * IR-primary mode follows CR 603.3d and 603.5: the target is chosen first and the "may" choice is
+ * made as that one ability resolves. Choose a target there so the may prompt opens.
+ */
+async function chooseTargetBeforeMay(game: any, gameId: string, playerId: string) {
+  if (!isOracleIrTriggerPrimaryEnabled()) return;
+  const targetStep = ResolutionQueueManager.getQueue(gameId).steps.find((s: any) => s.targetedTriggeredAbility === true) as any;
+  expect(targetStep).toBeDefined();
+  expect(pendingOptionalMaySteps(gameId)).toHaveLength(0);
+  (game as any).gameId = gameId;
+  games.set(gameId as any, game);
+  const handlers: Record<string, Function> = {};
+  const errors: any[] = [];
+  const socket: any = {
+    data: { playerId, spectator: false, gameId },
+    rooms: new Set<string>([gameId]),
+    on: (event: string, handler: Function) => { handlers[event] = handler; },
+    emit: (event: string, payload: any) => { if (event === 'error') errors.push(payload); },
+  };
+  const io: any = { ...createNoopIo(), sockets: { sockets: new Map([['s_0', socket]]) } };
+  registerResolutionHandlers(io, socket);
+  await handlers['submitResolutionResponse']({ gameId, stepId: String(targetStep.id), selections: ['sol_ring_1'], cancelled: false });
+  expect(errors).toEqual([]);
+}
+
 describe('Aura Shards Always No', () => {
   const gameId = 'test_aura_shards_always_no';
   const playerId = 'p1';
@@ -122,6 +148,7 @@ describe('Aura Shards Always No', () => {
     pushAuraShardsTrigger(game, playerId, 'trigger_3');
 
     game.resolveTopOfStack();
+    await chooseTargetBeforeMay(game, gameId, playerId);
     const step1 = pendingOptionalMaySteps(gameId)[0];
     expect(step1).toBeDefined();
 
@@ -209,9 +236,16 @@ describe('Aura Shards Always No', () => {
       if (((game.state as any).stack || []).length >= before) break;
     }
 
+    await chooseTargetBeforeMay(game, localGameId, playerId);
     const queuedBeforePref = pendingOptionalMaySteps(localGameId);
-    expect(queuedBeforePref.length).toBeGreaterThan(1);
-    expect(((game.state as any).stack || []).length).toBe(0);
+    if (isOracleIrTriggerPrimaryEnabled()) {
+      // CR 608.1: one ability resolves at a time; the other seven wait on the stack.
+      expect(queuedBeforePref).toHaveLength(1);
+      expect((game.state as any).stack || []).toHaveLength(7);
+    } else {
+      expect(queuedBeforePref.length).toBeGreaterThan(1);
+      expect(((game.state as any).stack || []).length).toBe(0);
+    }
 
     (game.state as any).mayAutoPreferences = {
       [playerId]: { [prefKey]: 'no' },
@@ -220,6 +254,12 @@ describe('Aura Shards Always No', () => {
     const drained = drainPendingOptionalAutoChoices(game, localGameId, playerId);
     expect(drained).toBe(queuedBeforePref.length);
     expect(pendingOptionalMaySteps(localGameId)).toHaveLength(0);
+    if (isOracleIrTriggerPrimaryEnabled()) {
+      game.resolveTopOfStack();
+      expect(ResolutionQueueManager.getQueue(localGameId).steps).toHaveLength(0);
+      expect((game.state as any).stack || []).toHaveLength(0);
+      expect((game.state as any).battlefield).toHaveLength(3);
+    }
 
     await resetGame(localGameId);
   });
@@ -250,7 +290,22 @@ describe('Aura Shards Always No', () => {
 
     pushAuraShardsTrigger(game, playerId, 'trigger_new_target');
     game.resolveTopOfStack();
+    await chooseTargetBeforeMay(game, gameId, playerId);
     expect(pendingOptionalMaySteps(gameId).length).toBeGreaterThan(0);
     expect((game.state as any).mayAutoPreferences?.[playerId]?.[prefKey]).toBeUndefined();
+  });
+
+  it('honors an Always No saved without the leading "you may" before asking for a target', () => {
+    createGameIfNotExists(gameId, 'commander', 40);
+    const game = ensureGame(gameId)!;
+    setupAuraShardsGame(game, playerId);
+    (game.state as any).mayAutoPreferences = {
+      [playerId]: { 'aura shards:destroy target artifact or enchantment': 'no' },
+    };
+    pushAuraShardsTrigger(game, playerId, 'trigger_alias_1');
+    pushAuraShardsTrigger(game, playerId, 'trigger_alias_2');
+    game.resolveTopOfStack();
+    expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
+    expect((game.state as any).stack || []).toHaveLength(0);
   });
 });

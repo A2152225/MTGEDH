@@ -97,6 +97,15 @@ export function getTypeSpecificFields(step: ResolutionStep): Record<string, any>
         if ((step as any).vehicleId != null) fields.vehicleId = (step as any).vehicleId;
         if ((step as any).crewPower != null) fields.crewPower = (step as any).crewPower;
       }
+      // Client-safe markers for the prompt's Cancel and "Choose none" buttons.
+      for (const key of ['battlefieldAbilityTargetSelection', 'spellAnyNumberSacrificeCost', 'oracleIrKeeperChoice'] as const) {
+        const value = (step as any)[key];
+        if (typeof value === 'boolean') fields[key] = value;
+      }
+      {
+        const effectId = (step as any).spellCastContext?.effectId;
+        if (typeof effectId === 'string') fields.spellCastContext = { effectId };
+      }
       break;
 
     case ResolutionStepType.COUNTER_TARGET:

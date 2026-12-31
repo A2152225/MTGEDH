@@ -17,6 +17,7 @@ import { parseNoUntilTargetsChangeFingerprint } from "../../../../shared/src/may
 import { buildOptionalEffectKey, findMayAutoPreferenceEntry } from "../../../../shared/src/optionalEffectKey.js";
 import { appendEvent } from "../../db/index.js";
 import type { GameContext } from "../../state/context.js";
+import { applyOptionalDeclineFollowup } from "../../state/modules/triggerOptionalDeclineFollowup.js";
 import {
   drainPendingOptionalAutoChoices,
   persistEffectProgramChoiceResolutionEvent,
@@ -195,6 +196,15 @@ export async function handleOptionalTriggeredAbilityChoiceResponse(
 
   if (!shouldResolve) {
     debug(2, `[Resolution] Declined deferred optional triggered ability for ${sourceName}`);
+    if (deferredTriggeredAbilityItem && typeof deferredTriggeredAbilityItem === 'object') {
+      applyOptionalDeclineFollowup(
+        game as GameContext,
+        deferredTriggeredAbilityItem,
+        (playerId || deferredTriggeredAbilityItem.controller) as PlayerID,
+        sourceName,
+        String(stepData?.effectText || stepData?.fullAbilityText || ''),
+      );
+    }
     // Always No / no-until / shortcut-no: drain remaining auto-declinable tops
     // without requiring Resolve All / pass priority for each skipped trigger.
     maybeDrainAutoDeclinedOptionalStackAfterDecline(game, gameId, playerId, sourceName, step);

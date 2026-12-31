@@ -9,8 +9,24 @@ import { handleAppResolutionStepPromptLate } from "./appResolutionStepPromptLate
 import { socket } from "../socket";
 import { buildResolutionResponsePayload, matchesPromptFingerprint } from "../utils/loopShortcuts";
 import { decideRedundantFreeSpellPayment } from "../utils/redundantFreeSpellPayment";
+import { useResolutionStepCompletedClose } from "./resolutionStepCompletedClose";
 
 export function useAppResolutionStepPromptEffects(p: Record<string, any>) {
+  useResolutionStepCompletedClose({
+    gameId: p.safeView?.id,
+    closers: [
+      { data: p.setOptionChoiceRequest, idKey: 'stepId', open: p.setOptionChoiceModalOpen },
+      { data: p.setLibrarySearchData, idKey: 'stepId', open: p.setLibrarySearchModalOpen },
+      { data: p.setCastingModeModalData, idKey: 'resolutionStepId', open: p.setCastingModeModalOpen },
+      { data: p.setModalSpellModalData, idKey: 'resolutionStepId', open: p.setModalSpellModalOpen },
+      { data: p.setMayAbilityModalData, idKey: 'stepId', open: p.setMayAbilityModalOpen },
+      { data: p.setSquadCostModalData, idKey: 'resolutionStepId', open: p.setSquadCostModalOpen },
+      { data: p.setTargetModalData, idKey: 'stepId', open: p.setTargetModalOpen },
+    ],
+    setMinimizedResolutionStep: p.setMinimizedResolutionStep,
+    setActiveResolutionPrompt: p.setActiveResolutionPrompt,
+  });
+
   const {
     confirmId,
     connected,

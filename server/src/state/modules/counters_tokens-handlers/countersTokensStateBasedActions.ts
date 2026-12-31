@@ -42,6 +42,7 @@ import { queueRound67StateTriggers } from "../triggers/round67GameTriggers.js";
 import { pollIrEventWatchers } from "../triggers/irEventWatchers.js";
 import { queueBecomesUnattachedTriggers } from "../triggerBecomesUnattached.js";
 import { queueSagaEntryChapterTriggers } from "../triggerSagaEntryChapters.js";
+import { restoreEntryGrantsOutsideBattlefield } from '../../../../../shared/src/entryCharacteristicGrant.js';
 import { restoreAssimilatedCardsOutsideBattlefield } from "../../../../../rules-engine/src/trekAssimilateZoneReset.js";
 import { processBattleDefeatSBAs } from "../battleSiegeDefeat.js";
 
@@ -134,6 +135,7 @@ function runSBAUnbatched(ctx: GameContext) {
   const { state, bumpSeq } = ctx;
   // R32: CR 400.7 - assimilated cards that left the battlefield get their printed type line back.
   restoreAssimilatedCardsOutsideBattlefield(state);
+  restoreEntryGrantsOutsideBattlefield(state);
 
   // A legend-rule choice is itself part of performing state-based actions. Do not
   // enqueue duplicate prompts while the affected controllers are still choosing.

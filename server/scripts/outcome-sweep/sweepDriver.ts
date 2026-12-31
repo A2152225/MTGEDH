@@ -17,6 +17,8 @@ import {
   SWEEP_SOURCE_CARD_ID, type SweepCard,
 } from './sweepBoard.js';
 import { applyDyingCounters } from './sweepBoardDyingCounterSeeds.js';
+import { seedPatternBoardForText } from './sweepPatternBoardSeeds.js';
+import { seedCountedManaBoard } from './sweepCountedManaBoardSeeds.js';
 import { closeSweepTable, openSweepTable, type SweepTable } from './sweepHarness.js';
 import {
   apply, calibratedNoise, changeVerdict, errorText, failureVerdict, meaningfulWeak, phase, runAction,
@@ -27,7 +29,16 @@ import {
   oracleFamily, unsupportedCardReason, untestedTriggerKinds, zoneOnlyAbility,
 } from './sweepFamilies.js';
 import { activationXValue, zoneAbilityPhases } from './sweepZoneAbilities.js';
-import { topUpLoyaltyForMinusAbility } from './sweepLoyaltyTopUp.js';
+import { planeswalkerLoyaltyAbilityId, topUpLoyaltyForMinusAbility } from './sweepLoyaltyTopUp.js';
+import { seedFilteredMassRemoval, seedFriendlyAttachTarget } from './sweepFilteredBoardSeeds.js';
+import { prepareUntapActivation, seedUntapBoardForText } from './sweepUntapBoardSeeds.js';
+import { kickedSelfEntryChanges, kickerCastOption } from './sweepKickerCastOption.js';
+import { seedRequirementBoardForText } from './sweepRequirementSeeds.js';
+import { seedHistoryAndCounters } from './sweepHistoryCounterSeeds.js';
+import { seedAm109ForText } from './sweepAm109ConditionSeeds.js';
+import { seedAm109bForText } from './sweepAm109bSeeds.js';
+import { castOnlyTiming, seedAm111ForText, seedCastOnlyAttackers } from './sweepAm111SetupSeeds.js';
+import { clearArtifactManaValueSeed, restoreSourceForRoomAbility, seedArtifactManaValue, seedForEachCounterStack, seedConditionForText, seedMassRemovalForText, seedRoomForText, withSpellArtifactManaValueSeed } from './sweepConditionalBoardSeeds.js';
 
 export type { SweepCardOutcome, SweepClass, SweepPhaseKind, SweepPhaseOutcome } from './sweepPhaseCore.js';
 
@@ -75,6 +86,22 @@ function castFaceIndex(card: SweepCard): { faceIndex?: number } {
   return faced && ['modal_dfc', 'split', 'adventure', 'omen', 'prepare'].includes(String(card.layout || '')) ? { faceIndex: 0 } : {};
 }
 
+/**
+ * Kicker cards are cast through castSpellFromHand, the client path that honours alternateCostId 'kicker',
+ * timesKicked and xValue. A kicked spell whose own mana cost contains {X} uses requestCastSpell, which asks the
+ * caster to choose X just as it does for unkicked spells.
+ */
+function castSpellForSweep(table: SweepTable, card: SweepCard, text: string, gameId: string): unknown {
+  const kicker = kickerCastOption(text);
+  const payload = { gameId, cardId: SWEEP_SOURCE_CARD_ID, ...castFaceIndex(card), ...kicker };
+  const manaCost = String(table.game.state?.zones?.[SWEEP_P1]?.hand?.find((c: any) => String(c?.id) === SWEEP_SOURCE_CARD_ID)?.mana_cost
+    ?? primaryFace(card).mana_cost ?? '');
+  const askForX = kicker.xValue === undefined && /\{X\}/i.test(manaCost);
+  return Object.keys(kicker).length > 0 && !askForX
+    ? table.handlers[SWEEP_P1].castSpellFromHand(payload)
+    : table.handlers[SWEEP_P1].requestCastSpell(payload);
+}
+
 /** Abilities written inside quotes are granted to other objects (tokens, equipped creature), not the source's own. */
 function isQuotedGrant(oracle: string, ability: { cost: string; fullText: string }): boolean {
   const unquoted = oracle.replace(/"[^"]*"/g, ' ');
@@ -96,19 +123,54 @@ async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: st
   // A spell's own text, or a permanent's enter trigger, that targets a spell or ability needs those on the stack first.
   const etbLine = isPermanent ? etbTriggerLine(text, name) : undefined;
   const stackText = isPermanent ? etbLine || '' : text;
-  const seeded = needsStackTarget(stackText) ? seedSituationStack(table.game.state, stackText) : [];
+  const seeded = needsStackTarget(stackText) ? seedSituationStack(table.game.state, stackText) : seedForEachCounterStack(table, stackText);
   // A sorcery-speed permanent cannot be cast over a non-empty stack (requestCastSpell ignores a client timing flag);
   // the seeded stack stands in for "in response", so its hand copy is given flash (recorded as timing_bypass).
   const timingBypass = seeded.length > 0 && !/\bInstant\b/.test(faceType) && !/\bflash\b/i.test(text);
+  const roomSeeded = seedRoomForText(table, stackText, SWEEP_P1);
+  const massSeeded = seedMassRemovalForText(table, stackText, SWEEP_P2);
+  const conditionSeeded = seedConditionForText(table, stackText, SWEEP_P1);
+  const patternSeeded = seedPatternBoardForText(table, stackText, SWEEP_P1);
+  const filteredSeeded = [...seedFilteredMassRemoval(table, stackText, SWEEP_P1), ...seedCountedManaBoard(table, stackText, SWEEP_P1)];
+  const attachSeeded = seedFriendlyAttachTarget(table, stackText, SWEEP_P1);
+  const untapSeeded = seedUntapBoardForText(table.game.state, isPermanent ? text : stackText, SWEEP_P1);
+  const requirementSeeded = seedRequirementBoardForText(table, isPermanent ? text : stackText, SWEEP_P1);
+  const historyText = isPermanent
+    ? [stackText, ...text.split('\n').filter((line) => !line.includes(':') && /\b(?:enters? with|cast this spell|as this .{0,30} enters)\b/i.test(line))].join('\n')
+    : stackText;
+  const historySeeded = seedHistoryAndCounters(table, historyText, SWEEP_P1);
+  const am109Seeded = [...seedAm109ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm109bForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm111ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedCastOnlyAttackers(table, text, SWEEP_P1)];
   if (timingBypass) grantSeededFlash(table);
   const gameId = table.gameId;
-  const run = isLand
-    ? await runAction(table, () => table.handlers[SWEEP_P1].playLand({ gameId, cardId: SWEEP_SOURCE_CARD_ID }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] })
-    : await runAction(table, () => table.handlers[SWEEP_P1].requestCastSpell({ gameId, cardId: SWEEP_SOURCE_CARD_ID, ...castFaceIndex(card) }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
+  const castTiming = isPermanent ? null : castOnlyTiming(text);
+  const savedCastTiming = { phase: table.game.state.phase, step: table.game.state.step, turnPlayer: table.game.state.turnPlayer };
+  if (castTiming) {
+    table.game.state.phase = castTiming.phase;
+    table.game.state.step = castTiming.step;
+    if (castTiming.opponentTurn) table.game.state.turnPlayer = SWEEP_P2;
+  }
+  let castRun;
+  try {
+    castRun = await withSpellArtifactManaValueSeed(table, text, SWEEP_P1, isLand, () => isLand
+    ? runAction(table, () => table.handlers[SWEEP_P1].playLand({ gameId, cardId: SWEEP_SOURCE_CARD_ID }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] })
+    : runAction(table, () => castSpellForSweep(table, card, text, gameId), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] }));
+  } finally {
+    table.game.state.phase = savedCastTiming.phase;
+    table.game.state.step = savedCastTiming.step;
+    table.game.state.turnPlayer = savedCastTiming.turnPlayer;
+  }
+  const { run, note: artifactSeeded } = castRun;
   const kind: SweepPhaseKind = isLand ? 'play' : 'cast';
   const main = phase(kind, isPermanent ? 'permanent' : 'spell', isPermanent ? `enter: ${faceType}` : text, run);
   if (seeded.length > 0) main.notes.push(`stack_seeded:${seeded.join(',')}`);
   if (timingBypass) main.notes.push('timing_bypass:seeded_stack');
+  if (roomSeeded) main.notes.push(roomSeeded);
+  if (artifactSeeded) main.notes.push(artifactSeeded);
+  if (massSeeded) main.notes.push(massSeeded);
+  main.notes.push(...patternSeeded, ...filteredSeeded);
+  if (attachSeeded) main.notes.push(attachSeeded);
+  if (conditionSeeded) main.notes.push(conditionSeeded);
+  main.notes.push(...untapSeeded, ...requirementSeeded, ...historySeeded, ...am109Seeded);
   const failure = failureVerdict(run);
   const onBattlefield = Boolean(findSource(table));
   if (failure) {
@@ -127,15 +189,27 @@ async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: st
   if (counters) main.notes.push(`source_counters:${counters}`);
   if (etbLine) {
     const etb = phase('etb', 'etb_trigger', etbLine, run);
+    if (roomSeeded) etb.notes.push(roomSeeded);
+    etb.notes.push(...patternSeeded, ...filteredSeeded);
+    if (attachSeeded) etb.notes.push(attachSeeded);
+    if (conditionSeeded) etb.notes.push(conditionSeeded);
+    etb.notes.push(...untapSeeded, ...requirementSeeded, ...historySeeded);
     if (seeded.length > 0) etb.notes.push(`stack_seeded:${seeded.join(',')}`);
     if (failure) apply(etb, { cls: 'skipped', detail: `entry_failed:${failure.cls}` });
     else if (!onBattlefield && run.diff.strong.length === 0 && run.settle.resolvePrompts.length === 0) apply(etb, { cls: 'skipped', detail: 'not_on_battlefield' });
-    else apply(etb, changeVerdict(run.diff, run.settle.resolvePrompts));
+    else {
+      const selfChanges = run.gaps.length === 0 ? kickedSelfEntryChanges(table.game, card, text, SWEEP_SOURCE_CARD_ID) : [];
+      if (selfChanges.length > 0) {
+        run.diff.strong.push(...selfChanges);
+        etb.changes.push(...selfChanges);
+      }
+      apply(etb, changeVerdict(run.diff, run.settle.resolvePrompts));
+    }
     out.push(etb);
   }
 }
 
-async function activationPhases(table: SweepTable, text: string, out: SweepPhaseOutcome[]): Promise<void> {
+async function activationPhases(table: SweepTable, text: string, out: SweepPhaseOutcome[], card: SweepCard): Promise<void> {
   let perm = findSource(table);
   if (!perm) return;
   const oracle = String(perm.card?.oracle_text || text || '').toLowerCase();
@@ -145,6 +219,11 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     const ability = abilities[index];
     const label = `ability_${index}`;
     perm = findSource(table);
+    let sourceReplaced = false;
+    if (!perm && index > 0 && !isQuotedGrant(oracle, ability) && !zoneOnlyAbility(ability.fullText)) {
+      perm = restoreSourceForRoomAbility(table, () => sourcePermanent(card), ability.fullText);
+      sourceReplaced = Boolean(perm);
+    }
     if (!perm) {
       out.push(apply(phase('activate', label, ability.fullText), { cls: 'skipped', detail: 'source_left_battlefield' }));
       continue;
@@ -162,7 +241,8 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     resetBetweenPhases(table);
     readyPermanent(table, perm);
     if (/\{q\}/i.test(ability.cost)) perm.tapped = true;
-    const loyaltyTopUp = topUpLoyaltyForMinusAbility(perm, ability, index);
+    // Loyalty abilities are activated by loyalty-line id (pw-ability-K), so the ability text is the line the server activates.
+    const loyaltyTopUp = topUpLoyaltyForMinusAbility(perm, ability);
     const seeded = needsStackTarget(ability.effect) || needsStackTarget(ability.fullText)
       ? seedSituationStack(table.game.state, `${ability.effect}\n${ability.fullText}`)
       : [];
@@ -183,16 +263,27 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
       table.game.state.step = 'UPKEEP';
       if (timing === 'opponent_upkeep') table.game.state.turnPlayer = actor === SWEEP_P1 ? SWEEP_P2 : SWEEP_P1;
     }
+    const roomSeeded = seedRoomForText(table, ability.fullText, actor);
+    const artifactSeeded = seedArtifactManaValue(table, ability, actor, perm);
+    const conditionSeeded = seedConditionForText(table, ability.fullText, actor, perm);
+    const patternSeeded = seedPatternBoardForText(table, ability.fullText, actor, perm);
+    const filteredSeeded = [...seedFilteredMassRemoval(table, ability.fullText, actor), ...seedCountedManaBoard(table, ability.fullText, actor)];
+    const attachSeeded = seedFriendlyAttachTarget(table, ability.fullText, actor, perm);
+    const untapSeeded = prepareUntapActivation(table.game.state, perm, ability.fullText, actor);
+    const requirementSeeded = seedRequirementBoardForText(table, ability.fullText, actor, perm);
+    const historySeeded = seedHistoryAndCounters(table, ability.fullText, actor, perm);
+    const am109Seeded = [...seedAm109ForText(table, ability.fullText, actor, perm), ...seedAm109bForText(table, ability.fullText, actor, perm), ...seedAm111ForText(table, ability.fullText, actor, perm)];
     let run: Awaited<ReturnType<typeof runAction>>;
     try {
       run = await runAction(
         table,
         () => table.handlers[actor].activateBattlefieldAbility({
-          gameId: table.gameId, permanentId: permId, abilityId: `${SWEEP_SOURCE_CARD_ID}-ability-${index}`, ...activationXValue(ability),
+          gameId: table.gameId, permanentId: permId, abilityId: planeswalkerLoyaltyAbilityId(perm, abilities, index) ?? `${SWEEP_SOURCE_CARD_ID}-ability-${index}`, ...activationXValue(ability),
         }),
         { ignoreSigOfPermId: permId },
       );
     } finally {
+      clearArtifactManaValueSeed(table);
       table.game.state.phase = savedTiming.phase;
       table.game.state.step = savedTiming.step;
       table.game.state.turnPlayer = savedTiming.turnPlayer;
@@ -201,6 +292,13 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     if (seeded.length > 0) outcome.notes.push(`stack_seeded:${seeded.join(',')}`);
     if (actor !== SWEEP_P1) outcome.notes.push('activated_as:' + actor);
     if (loyaltyTopUp) outcome.notes.push(loyaltyTopUp);
+    if (roomSeeded) outcome.notes.push(roomSeeded);
+    if (artifactSeeded) outcome.notes.push(artifactSeeded);
+    if (conditionSeeded) outcome.notes.push(conditionSeeded);
+    outcome.notes.push(...patternSeeded, ...filteredSeeded);
+    if (attachSeeded) outcome.notes.push(attachSeeded);
+    outcome.notes.push(...untapSeeded, ...requirementSeeded, ...historySeeded, ...am109Seeded);
+    if (sourceReplaced) outcome.notes.push('source_replaced_for_room_ability');
     outcome.family = oracleFamily(ability.effect);
     outcome.conditional = isConditionalText(ability.fullText);
     const failure = failureVerdict(run);
@@ -229,12 +327,19 @@ async function deathPhase(table: SweepTable, text: string, name: string, out: Sw
   resetBetweenPhases(table);
   const seeded = applyDyingCounters(perm, line);
   const stackSeeded = needsStackTarget(line) ? seedSituationStack(table.game.state, line) : [];
+  const roomSeeded = seedRoomForText(table, line, sweepActivatingPlayer(table, perm));
+  const patternSeeded = seedPatternBoardForText(table, line, sweepActivatingPlayer(table, perm), perm);
+  const filteredSeeded = [...seedFilteredMassRemoval(table, line, sweepActivatingPlayer(table, perm)), ...seedCountedManaBoard(table, line, sweepActivatingPlayer(table, perm))];
+  const historySeeded = seedHistoryAndCounters(table, line, sweepActivatingPlayer(table, perm), perm);
+  const am109Seeded = [...seedAm109ForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm109bForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm111ForText(table, line, sweepActivatingPlayer(table, perm), perm)];
   const run = await runAction(table, () => table.game.movePermanentToGraveyard(String(perm.id), true), {
     ignoreCardIds: [SWEEP_SOURCE_CARD_ID], resolveIgnoreCardIds: [],
   });
   const outcome = phase('death', 'dies_trigger', line, run);
   if (Object.keys(seeded).length > 0) outcome.notes.push(`seeded_dying_counters:${JSON.stringify(seeded)}`);
+  if (roomSeeded) outcome.notes.push(roomSeeded);
   if (stackSeeded.length > 0) outcome.notes.push(`stack_seeded:${stackSeeded.join(',')}`);
+  outcome.notes.push(...patternSeeded, ...filteredSeeded, ...historySeeded, ...am109Seeded);
   out.push(apply(outcome, failureVerdict(run) || changeVerdict(run.diff, [...run.settle.castPrompts, ...run.settle.resolvePrompts])));
 }
 
@@ -251,22 +356,41 @@ async function runCardPhases(table: SweepTable, card: SweepCard, out: SweepPhase
     out.push(apply(phase('cast', 'placed_directly', 'source placed on battlefield for ability phases'), { cls: 'skipped', detail: 'placed_directly' }));
   }
   if (isPermanent) {
-    await activationPhases(table, text, out);
+    await activationPhases(table, text, out, card);
     await deathPhase(table, text, String(card.name || ''), out);
   }
   await zoneAbilityPhases(card, `${table.gameId}_zone`, index, out);
 }
 
+/**
+ * The engine reports a skipped turn-face-up step through Oracle IR telemetry (turn_face_up) without recording an
+ * automation gap, so a face-up / morph effect that did nothing can still look ok (weak delayed-trigger bookkeeping).
+ * Transform / convert steps share the turn_face_up label and are left alone: only clauses about face up / face down match.
+ */
+export function skippedFaceUpStep(telemetry: string[]): boolean {
+  return telemetry.some((line) => /(?:skipped|unwired|unapplied)_mandatory_step:\s*turn_face_(?:up|down)\b/.test(line)
+    && /face[- ](?:up|down)|\bmorph\b|\bmanifest\b/i.test(line) && !/\b(?:transform|convert)/i.test(line));
+}
 function summarize(card: SweepCard, phases: SweepPhaseOutcome[], started: number, telemetry: string[], untested: string[]): SweepCardOutcome {
   const face = primaryFace(card);
   let worst: SweepPhaseOutcome | undefined;
   for (const entry of phases) if (!worst || CLASS_RANK[entry.class] > CLASS_RANK[worst.class]) worst = entry;
+  if (worst && worst.class === 'ok' && skippedFaceUpStep(telemetry)) {
+    const scopes = telemetry.filter((line) => skippedFaceUpStep([line])).map((line) => line.split(':')[1] || '');
+    const scopePhases: Record<string, string[]> = { activated: ['activate'], spell: ['cast', 'play'], trigger: ['etb', 'death'] };
+    const wanted = new Set(scopes.flatMap((scope) => scopePhases[scope] || []));
+    for (const entry of phases) {
+      if (entry.class === 'ok' && (wanted.size === 0 || wanted.has(entry.phase))) apply(entry, { cls: 'noop', detail: 'skipped_face_up_step' });
+    }
+    worst = undefined;
+    for (const entry of phases) if (!worst || CLASS_RANK[entry.class] > CLASS_RANK[worst.class]) worst = entry;
+  }
   return {
     name: String(card.name || ''),
     set: card.set,
     typeLine: String(face.type_line || card.type_line || ''),
-    class: worst ? worst.class : 'skipped',
-    detail: worst ? `${worst.phase}:${worst.detail || worst.family}` : 'no_phases',
+    class: worst && worst.class === 'ok' && skippedFaceUpStep(telemetry) ? 'noop' : worst ? worst.class : 'skipped',
+    detail: worst && worst.class === 'ok' && skippedFaceUpStep(telemetry) ? worst.phase + ':skipped_face_up_step' : worst ? worst.phase + ':' + (worst.detail || worst.family) : 'no_phases',
     phases,
     telemetry,
     untestedTriggers: untested,

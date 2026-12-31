@@ -22233,7 +22233,8 @@ describe('Oracle IR Executor', () => {
     // the stack (rule 608.2b: nothing happens), so it is applied rather than skipped.
     expect(result.appliedSteps.some(s => s.kind === 'counter_spell')).toBe(true);
     expect(result.skippedSteps.some(s => s.kind === 'counter_spell')).toBe(false);
-    expect(result.log.some(line => /no spell left on the stack to counter/i.test(line))).toBe(true);
+    // The engine's logged no-op reads "No legal spell left on the stack to counter".
+    expect(result.log.some(line => /no (?:legal )?spell left on the stack to counter/i.test(line))).toBe(true);
     expect(result.automationGaps.some(gap => String(gap.raw || '').toLowerCase().includes('counter that spell'))).toBe(false);
     expect(remainingIds).toEqual(['safe-artifact-after-split']);
   });

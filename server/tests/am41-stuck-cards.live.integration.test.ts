@@ -20,12 +20,45 @@ const STUCK_19 = [
 type Row = { name: string; phases: Array<{ phase: string; cls: string; detail: string; changes: string[]; prompts: string[] }> };
 const rows = new Map<string, Row>();
 
+/** Cards whose activated ability needs a creature card put into a graveyard this turn. */
+const NEEDS_DEATH_THIS_TURN = new Set(['Abyssal Harvester']);
+
+/** The sweep board's graveyard cards predate this turn: have p2's seeded Bears die for real instead. */
+async function withCreatureDiedThisTurn<T>(run: () => Promise<T>): Promise<T> {
+  const registry = games as any;
+  const set = registry.set;
+  let died = 0;
+  registry.set = function (id: string, game: any) {
+    // The harness seeds the board synchronously right after registering the game.
+    queueMicrotask(() => {
+      const zone = game.state?.zones?.p2;
+      const card = zone?.graveyard?.find((c: any) => c.id === 'p2_gy_0');
+      if (!card) return;
+      zone.graveyard = zone.graveyard.filter((c: any) => c !== card);
+      zone.graveyardCount = zone.graveyard.length;
+      game.state.battlefield.push({ id: 'perm_p2_gy_0', controller: 'p2', owner: 'p2', tapped: false, counters: {},
+        basePower: 2, baseToughness: 2, card: { ...card, zone: 'battlefield' } });
+      if (game.movePermanentToGraveyard('perm_p2_gy_0', true)) died += 1;
+    });
+    return set.call(registry, id, game);
+  };
+  try {
+    const result = await run();
+    expect(died, 'a creature died this turn').toBeGreaterThan(0);
+    return result;
+  } finally {
+    delete registry.set;
+  }
+}
+
 async function sweepNamed(names: string[]): Promise<void> {
   const cards = await selectSweepCards(parseSweepArgs(['--name', names.join('|'), '--exact']));
   let i = 41000;
   for (const card of cards) {
     i += 1;
-    const out: any = await sweepOneCard(card as any, { index: i, timeoutMs: 30000 });
+    const index = i;
+    const run = () => sweepOneCard(card as any, { index, timeoutMs: 30000 });
+    const out: any = NEEDS_DEATH_THIS_TURN.has(String(card.name)) ? await withCreatureDiedThisTurn(run) : await run();
     rows.set(String(card.name), {
       name: String(card.name),
       phases: (out.phases || []).map((p: any) => ({
@@ -127,7 +160,7 @@ describe.each([['legacy', '0'], ['IR primary', '1']] as const)('AM-41 stuck swee
   }, 120000);
 
   it('Abyssal Harvester exiles a creature card put into a graveyard this turn and makes a Nightmare token copy', async () => {
-    const stamped = await sweepWithGraveyardCardsPutThereThisTurn(['Abyssal Harvester']);
+    const stamped = rows;
     const activate = stamped.get('Abyssal Harvester')?.phases.find((p) => p.phase === 'activate');
     expect(activate, JSON.stringify(stamped.get('Abyssal Harvester'))).toBeTruthy();
     expect(activate!.cls, JSON.stringify(activate)).toBe('ok');

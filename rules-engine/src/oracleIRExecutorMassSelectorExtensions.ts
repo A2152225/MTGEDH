@@ -9,6 +9,7 @@
  * Public entry: normalizeMassSelectorPhrasing, massSelectorWord, numericQualifierPred, MassSelectorWord.
  */
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState } from '../../shared/src';
 import { normalizeCreatureTypeWord } from '../../shared/src/creatureTypes.js';
 import { isCommanderPermanent } from './oracleIRExecutorBattlefieldOps';
@@ -40,10 +41,14 @@ function numberOf(...values: unknown[]): number | null {
 }
 
 function powerOf(perm: any): number | null {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   return numberOf(perm?.effectivePower, perm?.power, perm?.basePower, perm?.card?.power);
 }
 
 function toughnessOf(perm: any): number | null {
+  const live = readFilterToughness(perm);
+  if (live !== null) return live;
   return numberOf(perm?.effectiveToughness, perm?.toughness, perm?.baseToughness, perm?.card?.toughness);
 }
 

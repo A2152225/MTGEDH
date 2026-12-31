@@ -21,6 +21,8 @@ import { extractOptionChoiceSelectionId } from "../resolution-handlers/resolutio
 import { restartSpellCastAfterAdditionalCost } from "../resolution-handlers/spellCastRestartAfterAdditionalCost.js";
 import { findSpellSourceCard, withoutLockedTargets } from "./spellTargetsBeforeAdditionalCosts.js";
 import { tryPayInlineCastAdditionalLifeCost } from "./payCastSpellAdditionalLifeCost.js";
+import { ANY_NUMBER_SACRIFICE, queueAnyNumberSacrificeCost } from "./spellAnyNumberSacrificeCost.js";
+import { queueKickerReturnCost } from "./nonManaKickerCastCost.js";
 
 const PAY_COST_OPTION = 'pay_additional_cost';
 const PAY_INSTEAD_OPTION = 'pay_instead';
@@ -56,7 +58,7 @@ function canPayPrintedCost(game: any, playerId: string, cardId: string, addition
     }).length >= amount;
   }
   const pool = (game.state?.battlefield || []).filter((p: any) =>
-    p && String(p.controller || '') === String(playerId) && permanentMatchesAdditionalCostTypeFilter(p, additionalCost?.filter));
+    p && String(p.controller || '') === String(playerId) && permanentMatchesAdditionalCostTypeFilter(p, additionalCost?.filter, game.state));
   return withoutLockedTargets(pool, lockedTargets, oracleText).length >= amount;
 }
 
@@ -75,6 +77,21 @@ export function queueAdditionalCostOrPayChoice(args: {
 }): any | null {
   const { game, gameId, playerId, cardId, cardName, card, additionalCost, effectId } = args;
   const type = String(additionalCost?.type || '');
+  if (type === ANY_NUMBER_SACRIFICE) return queueAnyNumberSacrificeCost(args);
+  if (type === 'return') {
+    const pending = game.state?.pendingSpellCasts?.[effectId] || {};
+    const step = queueKickerReturnCost({
+      game, gameId, playerId, cardId, cardName, cardInHand: card, cardForCast: pending.card,
+      effectId, additionalCost, selectedFaceIndex: pending.faceIndex, castSourceZone: pending.fromZone,
+      chosenXValue: pending.xValue, options: { forcedAlternateCostId: pending.forcedAlternateCostId || 'kicker' },
+      isFreeCast: pending.castWithoutPayingManaCost === true,
+      bypassExilePermissionCheck: pending.bypassExilePermissionCheck,
+      ignoreTimingRestrictions: pending.ignoreTimingRestrictions,
+    });
+    // No legal return: stop this cast without paying or casting the kicked spell.
+    if (!step) return { cancelledKickerReturnCost: true };
+    return { ...(step as any) };
+  }
   if (type !== 'discard' && type !== 'sacrifice' && type !== 'reveal') return null;
   if (String(card?.additionalCostOrPayChoice || '') === 'cost') return null;
   const orPayMana = String(additionalCost?.orPayMana || '').trim();

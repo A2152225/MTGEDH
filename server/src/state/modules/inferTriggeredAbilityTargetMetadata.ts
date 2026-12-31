@@ -105,7 +105,7 @@ export function evaluateUpToXTargetCount(lowerEffectText: string, context?: Dyna
 export function isModalChooseModesEffectText(effectText: string): boolean {
   const text = String(effectText || '');
   if (!/[\u2022•]/.test(text)) return false;
-  return /\b(?:you may )?choose (?:one|two|three|\d+|one or more|any number)(?:\s*[.\u2014\u2013-]| at random)/i.test(text);
+  return /\b(?:you may )?choose (?:one|two|three|\d+|one or more|any number)(?:\s+that\s+hasn['\u2019]t\s+been\s+chosen(?:\s+this\s+turn)?)?(?:\s*[.\u2014\u2013-]| at random)/i.test(text);
 }
 
 
@@ -174,6 +174,18 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
 
   const effectTextForTargets = effectTextWithoutReflexiveFollowup(effectText);
   const lower = String(effectTextForTargets || '').toLowerCase();
+  const supportMatch = lower.match(/\bsupport\s+(\d+)\b/);
+  if (supportMatch && !lower.includes('target')) {
+    const supportCount = Number.parseInt(String(supportMatch[1] || '0'), 10);
+    if (Number.isFinite(supportCount) && supportCount > 0) {
+      return {
+        requiresTarget: true,
+        targetType: 'creature',
+        minTargets: 0,
+        maxTargets: supportCount,
+      };
+    }
+  }
   const requiresTarget = lower.includes('target');
   let targetType: string | undefined;
   let targetZone: 'graveyard' | undefined;
@@ -414,6 +426,26 @@ export function inferTriggeredAbilityTargetMetadata(effectText: string, context?
     else if (lower.includes('any target')) targetType = 'any';
     // "divided as you choose among one, two, or three targets" (Gang of Devils): untyped counted targets are any targets.
     else if (/\b(?:one or two|one, two, or three|one or more|any number of|up to (?:one|two|three|four|five|\d+)|two|three|four|five|x|\d+) (?:other )?targets\b/.test(lower)) targetType = 'any';
+    else {
+      // Single or multi-subtype creature target (e.g., "Exile target Skeleton, Spirit, or Zombie.")
+      const subtypeTargetMatch = lower.match(/\btarget\s+([a-z][a-z'\-]*(?:(?:,\s*(?:(?:or|and\/or)\s+)?|\s+(?:or|and\/or)\s+)[a-z][a-z'\-]*){0,4})(?=\.|,|\s+(?:you|an|that|with|from|in|on|to|and|until|$))/);
+      if (subtypeTargetMatch) {
+        const parts = String(subtypeTargetMatch[1] || '')
+          .split(/\s*,\s*(?:(?:or|and\/or)\s+)?|\s+(?:or|and\/or)\s+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        const normalizedSubtypes = parts.map((p) => normalizeCreatureTypeWord(p)).filter((w): w is string => Boolean(w));
+        if (parts.length > 0 && normalizedSubtypes.length === parts.length) {
+          targetType = 'creature';
+          targetFilterTypes = normalizedSubtypes.map((w) => w.toLowerCase());
+          // A lone subtype ("target Symbiote, where X is ...") is also reported as a required type word.
+          // A disjunction ("Skeleton, Spirit, or Zombie") stays an any-of list in targetFilterTypes.
+          if (normalizedSubtypes.length === 1) {
+            targetFilterRequiredTypeWords = Array.from(new Set([...(targetFilterRequiredTypeWords || []), normalizedSubtypes[0]!.toLowerCase()]));
+          }
+        }
+      }
+    }
   }
 
   // Non-GY "up to N target" / "N target" counts (GY branch already sets these when applicable).

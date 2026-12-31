@@ -11,6 +11,7 @@ import path from 'node:path';
 import { calibrateSweepNoise, sweepOneCard } from './sweepDriver.js';
 import { initOutcomeSweepHarness, installSweepConsoleCapture } from './sweepHarness.js';
 import type { SweepCard } from './sweepBoard.js';
+import { appendSweepResultLine } from './sweepResultAppend.js';
 
 function arg(flag: string): string {
   const index = process.argv.indexOf(flag);
@@ -37,7 +38,7 @@ async function main(): Promise<void> {
     if (skipNames.has(String(card.name))) continue;
     fs.writeFileSync(inflightFile, JSON.stringify({ name: card.name, set: card.set, typeLine: card.type_line, at: Date.now() }), 'utf8');
     const outcome = await sweepOneCard(card, { index: from + i, timeoutMs });
-    fs.appendFileSync(resultsFile, `${JSON.stringify(outcome)}\n`, 'utf8');
+    appendSweepResultLine(resultsFile, `${JSON.stringify(outcome)}\n`);
   }
   try { fs.rmSync(inflightFile, { force: true }); } catch { /* best effort */ }
 }

@@ -182,14 +182,19 @@ export function tryEvaluateConditionalUnlessPayYouDoOtherwise(
   }
 
   {
-    const youDiscardThisWayMatch = normalizedRaw.match(/^you discard (?:a|an) (.+?) card this way$/i);
+    const youDiscardThisWayMatch = normalizedRaw.match(/^(?:you|that player|they) discard(?:s|ed)? (?:a|an) (.+?) cards? this way$/i);
     if (youDiscardThisWayMatch) {
       if (lastActionOutcome?.kind === 'impossible') return false;
-      if (lastActionOutcome?.stepKind !== 'discard') return null;
-
       const descriptor = String(youDiscardThisWayMatch[1] || '').trim().toLowerCase();
       const discardedCards = resolveAntecedentDiscardedCards(ctx, { lastDiscardedCards }) as any[];
-      return discardedCards.some((card: any) => matchesCardTypeDescriptor(card, descriptor));
+      const movedAfterDiscard = discardedCards.length > 0
+        ? discardedCards
+        : (Array.isArray(lastMovedCards) && lastMovedCards.length > 0 ? lastMovedCards : []);
+      if (movedAfterDiscard.length > 0) {
+        return movedAfterDiscard.some((card: any) => matchesCardTypeDescriptor(card, descriptor));
+      }
+      if (lastActionOutcome?.stepKind !== 'discard') return null;
+      return false;
     }
   }
 

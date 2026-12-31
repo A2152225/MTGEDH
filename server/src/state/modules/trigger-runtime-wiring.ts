@@ -553,17 +553,54 @@ function parseTriggerEffectStepsUncached(effectText: string, cardName: string): 
   // A leading "if" on the whole effect keeps "repeat this process" and
   // "if you search your library this way, shuffle" as unknown steps. The full
   // parse expands that process and the shuffle.
-  if (bareFragment && bareFragment.length > 0 && !bareFragmentLeavesProcessTailUnknown(bareFragment)) {
+  const countUnknownSteps = (steps: readonly OracleEffectStep[]): number => {
+    let count = 0;
+    for (const s of steps) {
+      if (s.kind === 'unknown') count += 1;
+      const nested = (s as { steps?: readonly OracleEffectStep[] }).steps;
+      if (Array.isArray(nested)) count += countUnknownSteps(nested);
+    }
+    return count;
+  };
+  const bareUnknowns = bareFragment && bareFragment.length > 0 ? countUnknownSteps(bareFragment) : Infinity;
+  const bareDropsSecondConditional = Boolean(
+    bareFragment && bareFragment.length === 1 && /\.\s+if\b/i.test(rawText)
+  );
+  if (bareFragment && bareFragment.length > 0 && bareUnknowns === 0 && !bareDropsSecondConditional && !bareFragmentLeavesProcessTailUnknown(bareFragment)) {
     return splitDrawAndLoseLifeSteps(bareFragment);
   }
 
   if (isExternallyHandledOracleFragmentText(rawText)) return [];
 
-  const parsed = parseOracleTextToIR(normalizeTriggerEffectForIrAudit(effectText), cardName);
-  const repairedAbilities = repairRandomChooseModeSagaAbilities(
-    repairGapClosureAbilitySteps(parsed.abilities || []),
-  );
-  return flattenOracleResolutionSteps(repairedAbilities);
+  const runFullParse = (textToParse: string): OracleEffectStep[] => {
+    const parsed = parseOracleTextToIR(textToParse, cardName);
+    const repairedAbilities = repairRandomChooseModeSagaAbilities(
+      repairGapClosureAbilitySteps(parsed.abilities || []),
+    );
+    return flattenOracleResolutionSteps(repairedAbilities);
+  };
+
+  let fullSteps: OracleEffectStep[] = [];
+  if (/^if\s+/i.test(rawText)) {
+    const framed = parseOracleTextToIR(`When this permanent enters, ${rawText}`, cardName);
+    const framedAbilities = repairRandomChooseModeSagaAbilities(
+      repairGapClosureAbilitySteps(framed.abilities || []),
+    );
+    fullSteps = framedAbilities.flatMap((ability) => (Array.isArray(ability?.steps) ? ability.steps : []));
+  }
+  if (fullSteps.length === 0) {
+    fullSteps = runFullParse(normalizeTriggerEffectForIrAudit(effectText));
+  }
+  if (
+    fullSteps.length > 0
+    && (bareUnknowns === Infinity || countUnknownSteps(fullSteps) < bareUnknowns || (countUnknownSteps(fullSteps) <= bareUnknowns && (bareDropsSecondConditional || fullSteps.length >= (bareFragment?.length || 0))))
+  ) {
+    return splitDrawAndLoseLifeSteps(fullSteps);
+  }
+  if (bareFragment && bareFragment.length > 0 && !bareFragmentLeavesProcessTailUnknown(bareFragment)) {
+    return splitDrawAndLoseLifeSteps(bareFragment);
+  }
+  return fullSteps;
 }
 
 /**

@@ -93,7 +93,7 @@ export function buildAiCostAndExploreStepResponse(
       const amount = Math.max(0, Number(stepData.amount ?? 0));
       const costType = String(stepData.costType || 'discard');
 
-      const pool: any[] = costType === 'sacrifice'
+      const pool: any[] = costType === 'sacrifice' || costType === 'return'
         ? (Array.isArray(stepData.availableTargets) ? stepData.availableTargets : [])
         : (Array.isArray(stepData.availableCards) ? stepData.availableCards : []);
 

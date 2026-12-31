@@ -225,6 +225,14 @@ export function applyPhaseOutStep(
     }
   }
   if (targetIds.length === 0) {
+    const targetTextLower = String((step.target as any)?.text || '').trim().toLowerCase();
+    if (
+      /^those (?:permanents|creatures|artifacts|enchantments|lands|planeswalkers)$/.test(targetTextLower)
+      && Array.isArray(ctx.selectorContext?.chosenObjectIds)
+      && ctx.selectorContext!.chosenObjectIds.length === 0
+    ) {
+      return { applied: true, state, log: ['Phased out 0 permanent(s)'] };
+    }
     return {
       applied: false,
       message: `Skipped phase out (no deterministic target): ${step.raw}`,

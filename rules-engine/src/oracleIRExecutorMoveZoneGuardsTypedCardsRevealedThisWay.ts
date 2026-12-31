@@ -409,6 +409,8 @@ export function tryApplyMoveZoneGuardsFromTypedCardsRevealedThisWay(args: MoveZo
     if (
       (parsedTypedCardFromAmongThem.bfLibraryBottomSplit &&
         (step.to === 'library' || step.to === 'battlefield')) ||
+      (parsedTypedCardFromAmongThem.handLibraryBottomSplit &&
+        (step.to === 'library' || step.to === 'hand')) ||
       (parsedTypedCardFromAmongThem.bfGraveyardSplit && step.to === 'graveyard')
     ) {
       const candidateIds = resolveContextualCardIdsInZones(nextState, ctx, runtime, [
@@ -449,12 +451,13 @@ export function tryApplyMoveZoneGuardsFromTypedCardsRevealedThisWay(args: MoveZo
       const movedBattlefieldIds: string[] = [];
       const entersTapped =
         step.entersTapped || parsedTypedCardFromAmongThem.entersTappedFromWhat === true;
+      const primaryDest = parsedTypedCardFromAmongThem.handLibraryBottomSplit ? 'hand' : 'battlefield';
       for (const cardId of bfIds) {
         const location = findBoundCardZoneLocation(workingState, cardId);
         if (!location) continue;
         const result =
           location.zone === 'library'
-            ? moveContextualCardToDestination(workingState, location, cardId, 'battlefield', {
+            ? moveContextualCardToDestination(workingState, location, cardId, primaryDest, {
                 controllerId,
                 ctx,
                 cardType: effectiveCriteria.cardType,

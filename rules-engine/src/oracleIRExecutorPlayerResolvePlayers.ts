@@ -5,6 +5,7 @@
 // countControlledLands, listEligibleChooseOpponentIds,
 // isThatOwnerOrControllerSelector, isThoseOpponentsSelector.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OraclePlayerSelector } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -77,7 +78,7 @@ function resolvePlayersFromRawSelectorText(
         if (String(perm?.controller || '').trim() !== String(playerId)) return false;
         const typeLine = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
         if (!typeLine.includes('creature')) return false;
-        const power = Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
+        const power = readFilterPower(perm) ?? Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
         return Number.isFinite(power) && power >= 4;
       }),
     );

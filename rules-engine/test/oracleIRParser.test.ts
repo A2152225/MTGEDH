@@ -71,10 +71,6 @@ function collectStepsFromIrText(text: string, cardName: string): readonly any[] 
 
 const CANONICALLY_PRUNED_RESIDUAL_CASES = new Set([
   'Guided Passage',
-  // Celeborn the Wise now lowers its pump into a structured modify_pt, so it is no longer pruned.
-  // Far Traveler was listed here, but "Commander creatures you own have \"At the beginning of your end
-  // step, ...\"" grants a real triggered ability. It now lowers into grant_static_ability like the
-  // identically worded Guild Artisan row in oracleIRCurrentBatch.
   'Werewhat',
   'Raggadragga, Goreguts Boss',
   'Revoke Privileges',
@@ -97,6 +93,9 @@ const CANONICALLY_PRUNED_RESIDUAL_CASES = new Set([
   'Hand of Vecna',
   'Ignis Scientia',
   'Tormented Thoughts',
+  // Reminder text only (CR 207.2): a truncated cleave cost line and a haste reminder tail.
+  'Dig Up',
+  'Swiftfoot Boots',
 ]);
 
 function expectStructuredOrCanonicallyPruned(ir: any, cardName: string): void {
@@ -2887,7 +2886,8 @@ When The Spot dies, put him on the bottom of his owner's library. If you do, ret
     expect(ir.abilities[0]?.steps).toEqual([
       expect.objectContaining({
         kind: 'destroy',
-        target: { kind: 'raw', text: 'target [attacking] creature' },
+        // Unpaid cleave keeps the bracketed words (CR 702.148a).
+        target: { kind: 'raw', text: 'target attacking creature' },
       }),
     ]);
     expect(
@@ -14760,6 +14760,7 @@ When The Spot dies, put him on the bottom of his owner's library. If you do, ret
         toughnessUsesX: true,
         duration: 'end_of_turn',
         condition: { kind: 'where', raw: 'X is the number of players being attacked' },
+        whereX: { kind: 'where', raw: 'the number of players being attacked' },
         raw: 'This creature gets +X/+X until end of turn where X is the number of players being attacked',
       },
     ]);
@@ -17012,6 +17013,7 @@ This creature has protection from each of the exiled card's card types. (Artifac
         target: { kind: 'raw', text: 'target creature' },
         counter: '+1/+1',
         amount: { kind: 'x' },
+        whereX: { kind: 'where', raw: "this card's power" },
         raw: "Put X +1/+1 counters on target creature, where X is this card's power.",
       },
     ]);

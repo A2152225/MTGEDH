@@ -17,6 +17,7 @@
  */
 
 import type { Socket } from "socket.io";
+import { getResolutionTimeChoicePolicy } from "./resolution-handlers/resolutionTimeChoicePolicy.js";
 import {
   ResolutionStepType,
   type ResolutionStep,
@@ -334,7 +335,7 @@ export function validateLibrarySearchBeforeComplete(
     return false;
   }
 
-  const minSelections = Math.max(0, Number(stepAny.minSelections ?? 0));
+  const minSelections = getResolutionTimeChoicePolicy(stepAny)?.minSelections ?? Math.max(0, Number(stepAny.minSelections ?? 0));
   let maxSelections = Number(stepAny.maxSelections);
   if (!Number.isFinite(maxSelections)) maxSelections = Infinity;
   if (maxSelections < minSelections) maxSelections = minSelections;

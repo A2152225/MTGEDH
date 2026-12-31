@@ -31,6 +31,7 @@ import { uid } from "../../state/utils";
 import { forkStackCopy } from "../../state/modules/oracleIrStackAnnouncement.js";
 import { debug, debugWarn } from "../../utils/debug.js";
 import { getPlayerName } from "../util";
+import { stampNoTargetSpellCostPrompts } from "./noTargetSpellCostCancelStamp.js";
 
 export function persistQueuedSpellCastStepContinuation(
   gameId: string,
@@ -38,6 +39,7 @@ export function persistQueuedSpellCastStepContinuation(
   payload: Record<string, unknown>
 ): void {
   try {
+    stampNoTargetSpellCostPrompts(gameId, payload);
     appendEvent(gameId, (game as any).seq ?? 0, 'castSpellContinuation', payload);
   } catch (err) {
     debugWarn(1, '[game-actions] appendEvent(castSpellContinuation queued-step) failed:', err);

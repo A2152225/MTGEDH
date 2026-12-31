@@ -6,6 +6,7 @@ import '../src/state/modules/priority.js';
 import { initializePriorityResolutionHandler, registerResolutionHandlers } from '../src/socket/resolution.js';
 import { ResolutionQueueManager } from '../src/state/resolution/index.js';
 import { games } from '../src/socket/socket.js';
+import { isOracleIrTriggerPrimaryEnabled } from '../src/state/modules/oracleIrFeatureFlags.js';
 
 function createNoopIo() {
   return {
@@ -64,6 +65,11 @@ async function resetGame(gameId: string) {
   await deleteGame(gameId);
 }
 
+// IR-primary mode asks the same may-choice inside the trigger's own effect program (CR 603.5:
+// the choice is made as the ability resolves). optional-triggered-ability-choice pins that family
+// for this same fixture. Replay then resumes from the recorded binding instead of a deferred item.
+const mayFamily = () => (isOracleIrTriggerPrimaryEnabled() ? 'trigger_resolution' : 'optional_triggered_ability');
+
 describe('optional triggered ability persistence (integration)', () => {
   const acceptGameId = 'test_optional_trigger_persistence_accept';
   const declineGameId = 'test_optional_trigger_persistence_decline';
@@ -101,7 +107,7 @@ describe('optional triggered ability persistence (integration)', () => {
     game.resolveTopOfStack();
 
     const queue = ResolutionQueueManager.getQueue(acceptGameId);
-    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === 'optional_triggered_ability');
+    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === mayFamily());
     expect(step).toBeDefined();
     expect((step as any).optionalTriggeredAbilityPrompt).toBeUndefined();
 
@@ -114,7 +120,7 @@ describe('optional triggered ability persistence (integration)', () => {
         sourceName: "Soul's Attendant",
       },
       effectProgram: {
-        effectProgramFamily: 'optional_triggered_ability',
+        effectProgramFamily: mayFamily(),
       },
     });
     expect(promptEvent.payload.queuedResolutionStep.optionalTriggeredAbilityPrompt).toBeUndefined();
@@ -139,17 +145,28 @@ describe('optional triggered ability persistence (integration)', () => {
       choice: 'yes',
       sourceName: "Soul's Attendant",
       effectProgram: {
-        effectProgramFamily: 'optional_triggered_ability',
+        effectProgramFamily: mayFamily(),
         effectProgramBindingKey: (step as any).effectProgramBindingKey,
       },
       choiceBinding: {
         bindingKey: (step as any).effectProgramBindingKey,
       },
     });
-    expect((choiceEvent.payload as any).deferredTriggeredAbilityItem).toMatchObject({
-      sourceName: "Soul's Attendant",
-      optionalTriggeredAbilityDecisionApplied: true,
-    });
+    if (isOracleIrTriggerPrimaryEnabled()) {
+      // A deferred item here would divert replay from the effect-program binding path.
+      expect((choiceEvent.payload as any).deferredTriggeredAbilityItem).toBeUndefined();
+      expect(choiceEvent.payload).toMatchObject({
+        sourceId: 'soul_attendant_1',
+        resolvedStepId: String((step as any).id),
+        effectProgram: { effectProgramId: (step as any).effectProgramId },
+        choiceBinding: { response: { playerId, selections: ['yes'], cancelled: false } },
+      });
+    } else {
+      expect((choiceEvent.payload as any).deferredTriggeredAbilityItem).toMatchObject({
+        sourceName: "Soul's Attendant",
+        optionalTriggeredAbilityDecisionApplied: true,
+      });
+    }
     expect((game.state as any).life[playerId]).toBe(41);
   });
 
@@ -167,7 +184,7 @@ describe('optional triggered ability persistence (integration)', () => {
     game.resolveTopOfStack();
 
     const queue = ResolutionQueueManager.getQueue(declineGameId);
-    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === 'optional_triggered_ability');
+    const step = queue.steps.find((queuedStep: any) => (queuedStep as any).effectProgramFamily === mayFamily());
     expect(step).toBeDefined();
     expect((step as any).optionalTriggeredAbilityPrompt).toBeUndefined();
 
@@ -181,7 +198,7 @@ describe('optional triggered ability persistence (integration)', () => {
       gameId: declineGameId,
       stepId: String((step as any).id),
       selections: ['no'],
-      cancelled: true,
+      declined: true,
     });
 
     const choiceEvent = getEvents(declineGameId).find((event: any) => String(event?.type || '') === 'optionalTriggeredAbilityChoice') as any;
@@ -191,7 +208,7 @@ describe('optional triggered ability persistence (integration)', () => {
       choice: 'no',
       sourceName: "Soul's Attendant",
       effectProgram: {
-        effectProgramFamily: 'optional_triggered_ability',
+        effectProgramFamily: mayFamily(),
         effectProgramBindingKey: (step as any).effectProgramBindingKey,
       },
       choiceBinding: {

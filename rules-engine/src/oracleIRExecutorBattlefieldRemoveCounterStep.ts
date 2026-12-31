@@ -90,7 +90,8 @@ export function resolveRemoveCounterTargets(
     }
   }
 
-  if (/^it$/i.test(normalizedTargetText) || /^this (?:creature|permanent)$/i.test(normalizedTargetText)) {
+  const fromSelfMatch = normalizedTargetText.match(/\bfrom\s+(this (?:permanent|creature|planeswalker|artifact|land|enchantment)|it|~)$/i);
+  if (/^it$/i.test(normalizedTargetText) || /^this (?:creature|permanent|planeswalker)$/i.test(normalizedTargetText) || Boolean(fromSelfMatch)) {
     const sourceId = String(ctx.sourceId || '').trim();
     if (sourceId) {
       const source = battlefield.find((perm: any) => String(perm?.id || '').trim() === sourceId);
@@ -186,6 +187,14 @@ export function applyRemoveCounterStep(
     String((state.players || [])[0]?.id || '').trim()) as PlayerID;
   const removeAllCounters = step.amount.kind === 'all' || step.amount.kind === 'any_number';
   let amountValue = step.amount.kind === 'number' ? step.amount.value : null;
+  if (!removeAllCounters && (amountValue === null || step.amount.kind === 'x') && /equal to that card['’]s mana value/i.test(String(step.raw || ''))) {
+    const moved = Array.isArray(ctx.lastMovedCards) ? ctx.lastMovedCards : [];
+    const refCard: any = moved.length > 0 ? moved[moved.length - 1] : null;
+    if (refCard) {
+      const mv = Number(refCard.cmc ?? refCard.manaValue ?? 0);
+      amountValue = Number.isFinite(mv) ? Math.max(0, mv) : 0;
+    }
+  }
   if (!removeAllCounters && amountValue === null) {
     const resolvedAmount = resolveOracleQuantity(state, controllerId, step.amount, ctx, {
       whereX: (step as any).whereX,
@@ -387,10 +396,11 @@ export function applyRemoveCounterStep(
     const currentCount = Number(battlefieldTarget?.counters?.[counterName] ?? 0);
     const normalizedCount = Number.isFinite(currentCount) ? currentCount : 0;
     const leaveOne = /\ball but one\b/i.test(String(step.raw || ''));
+    const clampToAvailable = /\ba number of\s+\S+\s+counters?\s+equal to\b/i.test(String(step.raw || ''));
     const removedCount = removeAllCounters
       ? (leaveOne ? Math.max(0, normalizedCount - 1) : normalizedCount)
-      : amountValue || 0;
-    if (!removeAllCounters && normalizedCount < (amountValue || 0)) {
+      : (clampToAvailable ? Math.min(normalizedCount, amountValue || 0) : (amountValue || 0));
+    if (!removeAllCounters && !clampToAvailable && normalizedCount < (amountValue || 0)) {
       return {
         applied: false,
         message: `Skipped remove counter (not enough counters): ${step.raw}`,
@@ -419,6 +429,7 @@ export function applyRemoveCounterStep(
       return {
         ...perm,
         counters,
+        ...(counterName.toLowerCase() === 'loyalty' && typeof perm?.loyalty === 'number' ? { loyalty: nextCount } : {}),
       };
     });
 

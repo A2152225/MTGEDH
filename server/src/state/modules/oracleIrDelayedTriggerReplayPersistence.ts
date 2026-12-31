@@ -7,18 +7,25 @@
 
 import type { GameContext } from '../context.js';
 import { appendEvent } from '../../db/index.js';
+import { debugWarn } from '../../utils/debug.js';
 
 function appendDelayedTriggerEvent(ctx: GameContext, payload: Record<string, unknown>): void {
   if ((ctx as any).isReplaying) return;
   const gameId = String((ctx as any).gameId || '').trim();
   if (!gameId || gameId === 'unknown') return;
-  appendEvent(
-    gameId,
-    Number((ctx as any).seq?.value ?? (ctx as any).seq ?? (ctx.state as any)?.seq ?? 0),
-    'executeEffect',
-    payload,
-  );
-  if (typeof (ctx as any).bumpSeq === 'function') (ctx as any).bumpSeq();
+  // Same contract as the other replay-diff writers: the effect is already applied, so a failed
+  // append must not report the whole resolution as unhandled.
+  try {
+    appendEvent(
+      gameId,
+      Number((ctx as any).seq?.value ?? (ctx as any).seq ?? (ctx.state as any)?.seq ?? 0),
+      'executeEffect',
+      payload,
+    );
+    if (typeof (ctx as any).bumpSeq === 'function') (ctx as any).bumpSeq();
+  } catch (err) {
+    debugWarn(1, '[OracleIR] appendEvent(delayed trigger) failed:', err);
+  }
 }
 
 export function snapshotDelayedTriggerIds(state: any): Set<string> {

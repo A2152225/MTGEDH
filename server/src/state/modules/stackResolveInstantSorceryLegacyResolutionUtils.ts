@@ -17,6 +17,7 @@ import {
   tryHandleInstantSorceryLegacyModalResolution,
 } from './stackResolveSpellLegacyModalUtils.js';
 import { finalizeResolvedInstantOrSorceryResolution } from './stackResolveSpellZoneUtils.js';
+import { mirrorDeferredResolvedSpellToPlayerZones } from './stackResolveDeferredSpellZoneMirror.js';
 import { applyGraveyardPermissionEffectsFromText } from './graveyard-permissions.js';
 import { resyncPreparedExileCopiesWithControllers } from './prepared.js';
 import { ResolutionQueueManager } from '../resolution/index.js';
@@ -134,14 +135,16 @@ export function tryResolveInstantSorceryLegacyResolution(
       resyncPreparedExileCopiesWithControllers(state);
       return true;
     }
-    if (finalizeResolvedInstantOrSorceryResolution(ctx, {
+    const finalized = finalizeResolvedInstantOrSorceryResolution(ctx, {
       controller,
       card,
       effectiveCard,
       item,
       oracleText,
       oracleTextLower,
-    })) {
+    });
+    mirrorDeferredResolvedSpellToPlayerZones(ctx, card);
+    if (finalized) {
       bumpSeq?.();
       return true;
     }

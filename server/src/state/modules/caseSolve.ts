@@ -4,6 +4,7 @@
 // (condition kind source_is_solved). Unrecognised "To solve" conditions never solve.
 // Public entry symbols: evaluateCaseSolveCondition, processCaseSolveAtEndStep.
 
+import { readFilterPower } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import { parseNumberWord } from '../../../../shared/src/textUtils.js';
 import { debug } from '../../utils/debug.js';
 
@@ -60,7 +61,7 @@ export function evaluateCaseSolveCondition(text: string, controller: string, sta
   }
   if ((m = t.match(/^Creatures you control have total power (\d+) or greater$/i))) {
     const total = mine.filter((perm) => /\bcreature\b/.test(typeLineOf(perm)))
-      .reduce((sum, perm) => sum + Number(perm?.effectivePower ?? perm?.basePower ?? perm?.card?.power ?? 0), 0);
+      .reduce((sum, perm) => sum + (readFilterPower(perm, state) ?? Number(perm?.effectivePower ?? perm?.basePower ?? perm?.card?.power ?? 0)), 0);
     return total >= Number(m[1]);
   }
   if (/^You have no cards in hand$/i.test(t)) {

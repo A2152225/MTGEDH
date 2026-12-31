@@ -163,6 +163,7 @@ export function handleReflexiveDiscardWhenYouDo(
       return;
     }
 
+    if (stepData.reflexiveDiscardAlternativeManaCost && choiceId !== 'discard') return;
     const zones = game.state?.zones?.[controllerId];
     const hand: any[] = Array.isArray(zones?.hand) ? zones.hand : [];
     if (hand.length < discardCount) {

@@ -165,6 +165,33 @@ export function resolveLifeReferenceAmount(
   runtime: { lastMovedCards?: readonly unknown[] } | undefined,
   controllerId: string,
 ): number | null {
+  const allButMatch = normalized.match(/^all but (\d+|one|two|three|four|five)(?: life)?$/i);
+  if (allButMatch) {
+    const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    const keep = words[allButMatch[1].toLowerCase()] ?? Number.parseInt(allButMatch[1], 10);
+    if (Number.isFinite(keep)) {
+      const lifeMap = (state as any)?.life || {};
+      const player = (state.players || []).find((entry: any) => String(entry?.id || '') === controllerId) as any;
+      const currentLife = Number(lifeMap[controllerId] ?? player?.life ?? NaN);
+      if (Number.isFinite(currentLife)) {
+        return Math.max(0, currentLife - keep);
+      }
+    }
+  }
+
+  if (/^the total life lost by all players this turn$/i.test(normalized)) {
+    const lostMap = (state as any)?.lifeLostThisTurn;
+    if (lostMap && typeof lostMap === 'object') {
+      let total = 0;
+      for (const val of Object.values(lostMap)) {
+        const n = Number(val);
+        if (Number.isFinite(n) && n > 0) total += n;
+      }
+      return total;
+    }
+    return 0;
+  }
+
   const destroyedThisWay = resolveDestroyedThisWayAmount(normalized, ctx, runtime);
   if (destroyedThisWay !== null) return destroyedThisWay;
 

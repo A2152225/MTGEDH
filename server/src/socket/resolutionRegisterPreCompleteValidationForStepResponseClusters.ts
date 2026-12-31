@@ -264,7 +264,7 @@ export function validateStepResponseClusterStepsBeforeComplete(
       }
 
       const targetCount = Math.max(1, Number(stepAny.targetCount || 1));
-      const minTargetCount = Number.isFinite(Number(stepAny.minTargetCount)) ? Math.max(1, Number(stepAny.minTargetCount)) : targetCount;
+      const minTargetCount = stepAny.minTargetCount !== undefined && Number.isFinite(Number(stepAny.minTargetCount)) ? Math.max(0, Number(stepAny.minTargetCount)) : targetCount;
       if (targetIds.length < minTargetCount || targetIds.length > targetCount) {
         socket.emit('error', { code: 'INVALID_TARGET_COUNT', message: `Expected ${targetCount} target(s), got ${targetIds.length}` });
         return false;

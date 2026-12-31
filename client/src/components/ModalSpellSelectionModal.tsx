@@ -38,6 +38,10 @@ export interface ModalSpellSelectionProps {
   canRepeatModes?: boolean;
   onConfirm: (selectedModeIds: string[]) => void;
   onCancel: () => void;
+  /** Resolution-time choice: hide Cancel; show "Choose none" only when allowed. */
+  hideCancel?: boolean;
+  showChooseNone?: boolean;
+  onChooseNone?: () => void;
 }
 
 function formatPCost(cost: number): string {
@@ -57,6 +61,9 @@ export function ModalSpellSelectionModal({
   canRepeatModes = false,
   onConfirm,
   onCancel,
+  hideCancel = false,
+  showChooseNone = false,
+  onChooseNone,
 }: ModalSpellSelectionProps) {
   // Ordered list so Season repeats preserve multiplicity.
   const [selectedModes, setSelectedModes] = useState<string[]>([]);
@@ -351,6 +358,23 @@ export function ModalSpellSelectionModal({
         </div>
 
         <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+          {showChooseNone && onChooseNone ? (
+            <button
+              onClick={onChooseNone}
+              style={{
+                padding: '12px 24px',
+                borderRadius: 8,
+                border: '1px solid #4a4a6a',
+                backgroundColor: 'transparent',
+                color: '#fff',
+                cursor: 'pointer',
+                fontSize: 14,
+              }}
+            >
+              Choose none
+            </button>
+          ) : null}
+          {!hideCancel ? (
           <button
             onClick={onCancel}
             style={{
@@ -365,6 +389,7 @@ export function ModalSpellSelectionModal({
           >
             Cancel
           </button>
+          ) : null}
           <button
             onClick={handleConfirm}
             disabled={!canConfirm}

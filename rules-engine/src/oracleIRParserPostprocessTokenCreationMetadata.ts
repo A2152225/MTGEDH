@@ -223,6 +223,8 @@ function hasCreateTokenStepInTree(steps: readonly OracleEffectStep[] | undefined
     // A delayed trigger that creates the token later (Ochre Jelly) already owns that creation.
     if (step.kind === 'schedule_delayed_trigger' && /\bcreates?\b[\s\S]*\btokens?\b/i.test(String((step as any).effect || ''))) return true;
     if (hasCreateTokenStepInTree((step as any).steps)) return true;
+    // "... unless its controller pays {2}. If they do, you create ..." keeps the token in the pay branch.
+    if (hasCreateTokenStepInTree((step as any).paidSteps)) return true;
     if (Array.isArray((step as any).modes)) {
       for (const mode of (step as any).modes) {
         if (hasCreateTokenStepInTree(mode?.steps)) return true;

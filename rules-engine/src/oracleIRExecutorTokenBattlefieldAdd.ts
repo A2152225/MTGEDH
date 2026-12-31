@@ -608,7 +608,11 @@ function addTokensToBattlefield(
   const parsedCharacteristics = resolveTokenCharacteristicsFromOracleStep(tokenHint, clauseRaw);
   // X/X tokens: resolve X like an X token amount ("where X is ..." or the announced X).
   const tokenCharacteristics = parsedCharacteristics && applyVariableTokenPowerToughness(parsedCharacteristics, tokenHint, clauseRaw, () =>
-    resolveTokenAmount(state, { kind: 'create_token', who: { kind: 'you' }, amount: { kind: 'x' }, token: tokenHint, raw: clauseRaw } as any, ctx, runtime));
+    (() => {
+      const wm = String(clauseRaw || '').match(/,?\s*where\s+x\s+is\s+([^.;]+)/i);
+      const whereRaw = wm ? String(wm[1] || '').replace(/\s+with\s+"[\s\S]*$/i, '').trim() : '';
+      return resolveTokenAmount(state, { kind: 'create_token', who: { kind: 'you' }, amount: { kind: 'x' }, token: tokenHint, raw: clauseRaw, ...(whereRaw ? { whereX: { kind: 'where', raw: whereRaw } } : {}) } as any, ctx, runtime);
+    })());
   if (parsedCharacteristics && !tokenCharacteristics) {
     return { applied: false, message: `Skipped token creation (unknown X power/toughness): ${clauseRaw}`, reason: 'unknown_amount', options: { classification: 'ambiguous' } };
   }

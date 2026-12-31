@@ -20,21 +20,19 @@ import { opponentsHaveCantWinEffect } from './winEffectCards';
 import { applyLoseGameStep } from './oracleIRExecutorLoseGameStep';
 import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
 import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
+import { applyPerCreatureFlipPrevention, perCreatureFlipIds } from './oracleIRLinkedGroupSpellExecution';
 import {
   applyAssembleStep,
   applyBecomeMonarchStep,
   applyAbandonSchemeStep,
-  applyChaosEnsuesStep,
   applyClashStep,
   applyCollectEvidenceStep,
   applyDrawStep,
   applyLearnStep,
   applyOpenAttractionStep,
-  applyPlaneswalkStep,
   applyRollVisitAttractionsStep,
   applySetInMotionStep,
   applyTakeInitiativeStep,
-  applyVentureIntoDungeonStep,
 } from './oracleIRExecutorPlayerStepHandlers';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
 import type {
@@ -48,6 +46,7 @@ import {
   flushMainLoopFamilyMutableState,
   pickMainLoopFamilyCore,
 } from './oracleIRExecutorMainLoopStepTypes';
+import { applyMainLoopDungeonAndPlanechaseSteps } from './oracleIRExecutorMainLoopDungeonPlanechaseSteps';
 
 function getLastDieRollResultForPlayer(state: GameState, playerId: PlayerID): number | null {
   const playerRoll = (state as any)?.lastDieRollByPlayer?.[playerId];
@@ -254,7 +253,14 @@ export function tryApplyMainLoopCoinDieDrawSteps(
 
   switch (step.kind) {
       case 'flip_coin': {
-        const leftoverFlip = tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
+        const linkedFlips = (step as any).linkedPerCreaturePrevention;
+        const linkedFlipIds = linkedFlips ? perCreatureFlipIds(nextState, linkedFlips.group) : [];
+        if (linkedFlips && linkedFlipIds.length === 0) {
+          appliedSteps.push(step);
+          log.push('No creatures for individual coin flips');
+          break;
+        }
+        const leftoverFlip = linkedFlips ? undefined : tryApplyAfterLaterNextResidualStep(nextState, step, currentCtx);
         if (leftoverFlip?.applied && leftoverFlip.state) {
           nextState = leftoverFlip.state;
           log.push(...(leftoverFlip.log || []));
@@ -275,7 +281,7 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         }
 
         const call = step.call || 'heads';
-        const flipCount = resolveFlipCoinCount(step, currentCtx);
+        const flipCount = linkedFlips ? linkedFlipIds.length : resolveFlipCoinCount(step, currentCtx);
         if (flipCount === 'choice_required') {
           recordSkippedStep(
             step,
@@ -302,6 +308,10 @@ export function tryApplyMainLoopCoinDieDrawSteps(
           if (forceHeadsWin) markCoinFlipEventThisTurn(nextState, playerId);
           const generateOneFlip = (): 'heads' | 'tails' | undefined => {
             if (forceHeadsWin) return 'heads';
+            // A caller-supplied flip result (wonCoinFlip) fixes the controller's own flips.
+            if (typeof currentCtx.wonCoinFlip === 'boolean' && String(playerId) === String(currentCtx.controllerId || '')) {
+              return currentCtx.wonCoinFlip ? call : (call === 'heads' ? 'tails' : 'heads');
+            }
             // Each listed player flips independently (Mana Clash). A prior win/loss
             // is recorded on ctx for "if you win the flip" clauses, not reused as this result.
             if (currentCtx.interactivePlayerChoices === true) {
@@ -397,6 +407,11 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         }
 
         nextState = stateAny as GameState;
+        if (linkedFlips) {
+          const prevention = applyPerCreatureFlipPrevention(nextState, step, currentCtx, linkedFlipIds);
+          nextState = prevention.state;
+          log.push(...prevention.log);
+        }
         currentCtx = {
           ...currentCtx,
           wonCoinFlip: lastWon,
@@ -549,10 +564,15 @@ export function tryApplyMainLoopCoinDieDrawSteps(
                 .map((id: unknown) => String(id || '').trim())
                 .filter(Boolean)
             : [];
-          if (antecedentIds.length > 0) {
+          const drawnMoved = Array.isArray((appliedResult as any).lastMovedCards) ? (appliedResult as any).lastMovedCards : [];
+          if (drawnMoved.length > 0) {
+            lastMovedCards = [...drawnMoved];
+          }
+          if (antecedentIds.length > 0 || drawnMoved.length > 0) {
             currentCtx = {
               ...currentCtx,
-              lastAntecedentBattlefieldPermanentIds: antecedentIds,
+              ...(antecedentIds.length > 0 ? { lastAntecedentBattlefieldPermanentIds: antecedentIds } : {}),
+              ...(drawnMoved.length > 0 ? { lastMovedCards } : {}),
             };
           }
         });
@@ -709,150 +729,26 @@ export function tryApplyMainLoopCoinDieDrawSteps(
         applyHandledStepResult(step, result);
         break;
       }
-      case 'venture_into_dungeon': {
-        const result = applyVentureIntoDungeonStep(nextState, step, currentCtx);
-        const applied = applyHandledStepResult(step, result);
-        if (!applied) break;
-
-        const dungeonRoomEffectText = String((result as any).lastDungeonRoomEffectText || '').trim();
-        if (!dungeonRoomEffectText) break;
-
-        const dungeonName = String((result as any).lastDungeonName || 'Dungeon').trim() || 'Dungeon';
-        const dungeonRoomName = String((result as any).lastDungeonRoomName || 'Room').trim() || 'Room';
-        const roomIr = parseOracleTextToIR(dungeonRoomEffectText, `${dungeonName} - ${dungeonRoomName}`);
-        const roomSteps = roomIr.abilities.flatMap(ability => ability.steps);
-        if (roomSteps.length === 0) break;
-
-        const roomResult = recurse(nextState, roomSteps, currentCtx, options);
-        nextState = roomResult.state;
-        log.push(`[oracle-ir] Resolved dungeon room ability from ${dungeonName} (${dungeonRoomName})`);
-        log.push(...roomResult.log);
-        appliedSteps.push(...roomResult.appliedSteps);
-        skippedSteps.push(...roomResult.skippedSteps);
-        automationGaps.push(...roomResult.automationGaps);
-        pendingOptionalSteps.push(...roomResult.pendingOptionalSteps);
-        absorbExecutionReplayMutations(roomResult);
+      case 'venture_into_dungeon':
+      case 'planeswalk':
+      case 'chaos_ensues':
+        applyMainLoopDungeonAndPlanechaseSteps({
+          step,
+          get nextState() { return nextState; },
+          set nextState(value) { nextState = value; },
+          get currentCtx() { return currentCtx; },
+          set currentCtx(value) { currentCtx = value; },
+          applyHandledStepResult,
+          recurse,
+          options,
+          log,
+          appliedSteps,
+          skippedSteps,
+          automationGaps,
+          pendingOptionalSteps,
+          absorbExecutionReplayMutations,
+        });
         break;
-      }
-      case 'planeswalk': {
-        const result = applyPlaneswalkStep(nextState, step, currentCtx);
-        const applied = applyHandledStepResult(step, result);
-        if (!applied) break;
-
-        const phenomena = Array.isArray((nextState as any)?.lastPlaneswalkPhenomena)
-          ? [...(nextState as any).lastPlaneswalkPhenomena]
-          : [];
-        delete (nextState as any).lastPlaneswalkPhenomena;
-
-        for (const phenomenon of phenomena) {
-          const phenomenonOracle = String(
-            phenomenon?.oracle_text || phenomenon?.card?.oracle_text || '',
-          ).trim();
-          if (!phenomenonOracle) continue;
-          const phenomenonIr = parseOracleTextToIR(
-            phenomenonOracle,
-            String(phenomenon?.name || phenomenon?.card?.name || 'Phenomenon'),
-          );
-          const encounterSteps = phenomenonIr.abilities
-            .filter((ability) => {
-              const condition = String((ability as any)?.triggerCondition || '').trim().toLowerCase();
-              return condition.startsWith('you encounter') || condition.startsWith('you planeswalk here');
-            })
-            .flatMap((ability) => ability.steps);
-          if (encounterSteps.length === 0) continue;
-          const encounterCtx: OracleIRExecutionContext = {
-            ...currentCtx,
-            sourceId: String(phenomenon?.id || phenomenon?.card?.id || currentCtx.sourceId || '').trim() || currentCtx.sourceId,
-            sourceName: String(phenomenon?.name || phenomenon?.card?.name || currentCtx.sourceName || '').trim() || currentCtx.sourceName,
-          };
-          const encounterResult = recurse(nextState, encounterSteps, encounterCtx, options);
-          nextState = encounterResult.state;
-          log.push(`[oracle-ir] Replayed encounter for ${String(phenomenon?.name || 'Phenomenon')}`);
-          log.push(...encounterResult.log);
-          appliedSteps.push(...encounterResult.appliedSteps);
-          skippedSteps.push(...encounterResult.skippedSteps);
-          automationGaps.push(...encounterResult.automationGaps);
-          pendingOptionalSteps.push(...encounterResult.pendingOptionalSteps);
-          absorbExecutionReplayMutations(encounterResult);
-        }
-
-        const plane = (nextState as any)?.currentPlane ?? (nextState as any)?.activePlane ?? null;
-        const planeOracle = String(plane?.oracle_text || plane?.card?.oracle_text || '').trim();
-        if (planeOracle) {
-          const planeIr = parseOracleTextToIR(
-            planeOracle,
-            String(plane?.name || plane?.card?.name || 'Plane'),
-          );
-          const hereSteps = planeIr.abilities
-            .filter((ability) => {
-              const condition = String((ability as any)?.triggerCondition || '').trim().toLowerCase();
-              return (
-                condition === 'you planeswalk here'
-                || condition.startsWith('you planeswalk to ')
-                || condition.startsWith('you planeswalk here')
-              );
-            })
-            .flatMap((ability) => ability.steps);
-          if (hereSteps.length > 0) {
-            const hereCtx: OracleIRExecutionContext = {
-              ...currentCtx,
-              sourceId: String(plane?.id || plane?.card?.id || currentCtx.sourceId || '').trim() || currentCtx.sourceId,
-              sourceName: String(plane?.name || plane?.card?.name || currentCtx.sourceName || '').trim() || currentCtx.sourceName,
-            };
-            const hereResult = recurse(nextState, hereSteps, hereCtx, options);
-            nextState = hereResult.state;
-            log.push(`[oracle-ir] Replayed planeswalk-here for ${String(plane?.name || 'Plane')}`);
-            log.push(...hereResult.log);
-            appliedSteps.push(...hereResult.appliedSteps);
-            skippedSteps.push(...hereResult.skippedSteps);
-            automationGaps.push(...hereResult.automationGaps);
-            pendingOptionalSteps.push(...hereResult.pendingOptionalSteps);
-            absorbExecutionReplayMutations(hereResult);
-          }
-        }
-        break;
-      }
-      case 'chaos_ensues': {
-        const result = applyChaosEnsuesStep(nextState, step, currentCtx);
-        const applied = applyHandledStepResult(step, result);
-        if (!applied) break;
-
-        const plane = (nextState as any)?.currentPlane ?? (nextState as any)?.activePlane ?? null;
-        const planeOracle = String(plane?.oracle_text || plane?.card?.oracle_text || '').trim();
-        if (!planeOracle) break;
-
-        // Prefer modern "chaos ensues" phrasing; normalize CHAOS rolls inline.
-        const normalizedOracle = planeOracle
-          .replace(/whenever you roll \{CHAOS\},?/gi, 'Whenever chaos ensues,')
-          .replace(/(^|\n)\s*\{CHAOS\}\s*(?=\S)/gi, '$1Whenever chaos ensues, ');
-        const planeIr = parseOracleTextToIR(
-          normalizedOracle,
-          String(plane?.name || plane?.card?.name || currentCtx.sourceName || 'Plane'),
-        );
-        const chaosSteps = planeIr.abilities
-          .filter((ability) => {
-            const condition = String((ability as any)?.triggerCondition || '').trim().toLowerCase();
-            return condition === 'chaos ensues' || condition === 'you roll {chaos}';
-          })
-          .flatMap((ability) => ability.steps);
-        if (chaosSteps.length === 0) break;
-
-        const chaosCtx: OracleIRExecutionContext = {
-          ...currentCtx,
-          sourceId: String(plane?.id || plane?.card?.id || currentCtx.sourceId || '').trim() || currentCtx.sourceId,
-          sourceName: String(plane?.name || plane?.card?.name || currentCtx.sourceName || '').trim() || currentCtx.sourceName,
-        };
-        const chaosResult = recurse(nextState, chaosSteps, chaosCtx, options);
-        nextState = chaosResult.state;
-        log.push(`[oracle-ir] Replayed chaos ensues for ${String(plane?.name || plane?.card?.name || 'Plane')}`);
-        log.push(...chaosResult.log);
-        appliedSteps.push(...chaosResult.appliedSteps);
-        skippedSteps.push(...chaosResult.skippedSteps);
-        automationGaps.push(...chaosResult.automationGaps);
-        pendingOptionalSteps.push(...chaosResult.pendingOptionalSteps);
-        absorbExecutionReplayMutations(chaosResult);
-        break;
-      }
       case 'assemble': {
         const result = applyAssembleStep(nextState, step, currentCtx);
         applyHandledStepResult(step, result, (appliedResult) => {

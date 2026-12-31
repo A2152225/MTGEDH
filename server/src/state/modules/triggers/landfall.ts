@@ -134,17 +134,33 @@ function isLandfallScopeLine(line: { condition?: any }): boolean {
   });
 }
 
+function isGraveyardOnlyLandfallLine(line: string, cardName: string): boolean {
+  if (!/\b(?:landfall|whenever a (?:\w+\s+)?land\b)/i.test(line)) return false;
+  if (/\bif\s+this\s+card\s+is\s+in\s+your\s+graveyard\b/i.test(line)) return true;
+  if (/\b(?:return|put)\s+(?:this card|it)\s+from your graveyard\b/i.test(line)) return true;
+  if (cardName) {
+    const esc = escapeRegExp(cardName);
+    if (new RegExp(`\\bif\\s+${esc}\\s+is\\s+in\\s+your\\s+graveyard\\b`, 'i').test(line)) return true;
+    if (new RegExp(`\\b(?:return|put)\\s+${esc}\\s+from your graveyard\\b`, 'i').test(line)) return true;
+  }
+  return false;
+}
+
 function canLandfallTriggerFromGraveyard(card: any): boolean {
   const oracleText = String(card?.oracle_text || card?.oracleText || '');
   if (!oracleText) return false;
-  if (/\bif\s+this\s+card\s+is\s+in\s+your\s+graveyard\b/i.test(oracleText)) {
-    return true;
-  }
-
   const cardName = String(card?.name || '').trim();
-  if (!cardName) return false;
+  return oracleText.split(/\r?\n/).some((line) => isGraveyardOnlyLandfallLine(line, cardName));
+}
 
-  return new RegExp(`\\bif\\s+${escapeRegExp(cardName)}\\s+is\\s+in\\s+your\\s+graveyard\\b`, 'i').test(oracleText);
+function isGraveyardOnlyBattlefieldLandfall(card: any, effect: string): boolean {
+  const cardName = String(card?.name || '').trim();
+  if (/(?:return|put)\s+(?:this card|it)\s+from your graveyard\b/i.test(effect)) return true;
+  const oracleText = String(card?.oracle_text || card?.oracleText || '');
+  const trimmed = String(effect || '').trim().toLowerCase();
+  if (!oracleText || !trimmed) return false;
+  return oracleText.split(/\r?\n/).some((line) =>
+    line.toLowerCase().includes(trimmed) && isGraveyardOnlyLandfallLine(line, cardName));
 }
 
 function getControllerGraveyard(ctx: GameContext, controllerId: string): any[] {
@@ -585,6 +601,7 @@ export function getLandfallTriggers(
     // them by the printed subject, and the IR loop below only adds lines no legacy entry covers.
     const permTriggers = detectLandfallTriggers(permanent.card, permanent, (ctx as any)?.state);
     for (const trigger of permTriggers) {
+      if (isGraveyardOnlyBattlefieldLandfall(permanent.card, String(trigger.effect || ''))) continue;
       const triggerType = String((trigger as any).triggerType || '');
       const isOpponentLandTrigger =
         triggerType === 'opponent_land_enter'
@@ -682,6 +699,7 @@ export function getLandfallTriggers(
     }).filter((line) => event === 'plays_land' || isLandfallScopeLine(line))));
     for (const line of landfallIrLines) {
       const normalized = line.effect.toLowerCase();
+      if (isGraveyardOnlyBattlefieldLandfall(permanent.card, normalized)) continue;
       if (triggers.some((existing) => (
         sameTriggerSource(existing, permanent)
         && parsedEffectDuplicates(existing.effect || '', line)

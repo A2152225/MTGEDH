@@ -84,18 +84,19 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
 
       debug(2, `[castSpellFromHand] Queued discard of ${discardAmount} card(s) for ${cardInHand.name}`);
       return true; // Wait for discard selection via Resolution Queue
-    } else if (additionalCost.type === 'sacrifice') {
+    } else if (additionalCost.type === 'sacrifice' && (!additionalCost.sacrificeIsX || Number(xValue) > 0)) {
+      const sacrificeAmount = additionalCost.sacrificeIsX ? Math.max(1, Math.floor(Number(xValue))) : additionalCost.amount;
       // Find valid sacrifice st.targets
       const battlefield = game.state?.battlefield || [];
       const validSacrificeTargets = battlefield.filter((p: any) => {
         if (p.controller !== playerId) return false;
-        return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter);
+        return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter, game.state);
       });
       
-      if (validSacrificeTargets.length < additionalCost.amount) {
+      if (validSacrificeTargets.length < sacrificeAmount) {
         socket.emit("error", {
           code: "CANNOT_PAY_COST",
-          message: `Cannot cast ${cardInHand.name}: You need to sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
+          message: `Cannot cast ${cardInHand.name}: You need to sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
         });
         return true;
       }
@@ -111,14 +112,14 @@ export function tryPromptCastSpellFromHandMandatoryCost(ctx: CastSpellFromHandCo
           sourceId: cardId,
           sourceName: cardInHand.name,
           sourceImage: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-          description: `As an additional cost to cast ${cardInHand.name}, sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''}.`,
+          description: `As an additional cost to cast ${cardInHand.name}, sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''}.`,
           mandatory: true,
           cardId,
           cardName: cardInHand.name,
           costType: 'sacrifice',
-          amount: additionalCost.amount,
+          amount: sacrificeAmount,
           filter: additionalCost.filter,
-          title: `Sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''} to cast ${cardInHand.name}`,
+          title: `Sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''} to cast ${cardInHand.name}`,
           imageUrl: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
           availableTargets: validSacrificeTargets.map((p: any) => ({
           id: p.id,

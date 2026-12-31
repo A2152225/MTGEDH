@@ -2,6 +2,7 @@
 // Cluster: applyCantAttackStep.
 // Public entry: applyCantAttackStep.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -87,12 +88,7 @@ export function applyCantAttackStep(
     const handSize = Array.isArray(player?.hand) ? player.hand.length : 0;
     const creatures = battlefield.filter((perm: any) => {
       if (!permanentMatchesType(perm, 'creature')) return false;
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
       return power !== undefined && power > handSize;
     });
     if (creatures.length === 0) {
@@ -311,8 +307,9 @@ export function applyCantAttackStep(
     };
   }
 
-  if (/^each creature with mana value x can't attack this turn$/i.test(String(step.raw || ''))) {
-    const xValue = Number(ctx.xValue);
+  const mvCantAttackMatch = String(step.raw || '').match(/^each creature with mana value (x|\d+) can't attack this turn$/i);
+  if (mvCantAttackMatch) {
+    const xValue = /^\d+$/.test(mvCantAttackMatch[1]) ? Number(mvCantAttackMatch[1]) : Number(ctx.xValue);
     if (!Number.isFinite(xValue)) {
       return {
         applied: false,

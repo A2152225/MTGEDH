@@ -343,7 +343,7 @@ export function registerGameActions(io: Server, socket: Socket) {
   // This handler checks if targets are needed and requests them first,
   // then triggers payment after targets are selected.
   // =====================================================================
-  socket.on("requestCastSpell", async (payload?: { gameId?: unknown; cardId?: unknown; faceIndex?: unknown; fused?: unknown; fromZone?: unknown }) =>
+  socket.on("requestCastSpell", async (payload?: { gameId?: unknown; cardId?: unknown; faceIndex?: unknown; fused?: unknown; fromZone?: unknown; timesKicked?: unknown; alternateCostId?: unknown; xValue?: unknown }) =>
     handleRequestCastSpellRequest(io, socket, ensureInGameRoom, requestCastSpellForSocket, payload));
 
   // =====================================================================

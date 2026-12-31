@@ -498,8 +498,17 @@ export function useAppPlayModalHandlers(p: Record<string, any>) {
 
   const handleLibrarySearchCancel = () => {
     if (!safeView || !librarySearchData) return;
-    
-    socket.emit("submitResolutionResponse", {
+
+    // Resolution-time search: never cancel. "Find nothing" sends the explicit decline instead.
+    const resolutionTime = (librarySearchData as any).resolutionTimeChoice === true;
+    if (resolutionTime && (librarySearchData as any).canDecline !== true) return;
+    socket.emit("submitResolutionResponse", resolutionTime ? {
+      gameId: safeView.id,
+      stepId: (librarySearchData as any).stepId,
+      selections: [],
+      cancelled: false,
+      declined: true,
+    } : {
       gameId: safeView.id,
       stepId: (librarySearchData as any).stepId,
       selections: [],

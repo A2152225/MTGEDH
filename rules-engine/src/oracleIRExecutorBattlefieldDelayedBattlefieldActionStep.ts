@@ -20,6 +20,7 @@ import {
   resolveAttachmentReferencePermanents,
 } from './oracleIRExecutorBattlefieldSacrificeWhat';
 import { permanentMatchesType } from './oracleIRExecutorBattlefieldOps';
+import { getSourceLastKnownPermanent } from './oracleIRExecutorSourceLastKnown';
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { typeLineHasSubtype } from './oracleIRExecutorBattlefieldSubtypeUtils';
 import { resolvePlayers } from './oracleIRExecutorPlayerUtils';
@@ -276,8 +277,26 @@ export function applyScheduleDelayedBattlefieldActionStep(
       .map(id => battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === id))
       .find((perm): perm is BattlefieldPermanent => Boolean(perm) && String((perm as any).id) !== sourceId && players.includes((perm as any).controller))
     : undefined;
+  // "Sacrifice it" after "Equipped/Enchanted creature ..." on an Aura/Equipment that was sacrificed as a
+  // cost refers to the creature it was attached to (CR 608.2h last known information), e.g. Wings of Hubris.
+  const attachedPronounTarget = !pronounTarget
+    && /^it$/i.test(String((step.object as any)?.text || '').trim())
+    && sourceId
+    && !battlefield.some((perm: any) => String((perm as any)?.id || '').trim() === sourceId)
+    ? (() => {
+        const lastKnown = getSourceLastKnownPermanent(state, ctx);
+        const oracle = String(lastKnown?.card?.oracle_text || lastKnown?.oracle_text || '');
+        if (!lastKnown || !/\b(?:equipped|enchanted) (?:creature|permanent|land)\b/i.test(oracle)) return undefined;
+        const hostId = String(lastKnown.attachedTo || lastKnown.enchanting || '').trim();
+        if (!hostId || hostId === sourceId) return undefined;
+        return battlefield.find((perm: any) =>
+          String((perm as any)?.id || '').trim() === hostId && players.includes((perm as any).controller));
+      })()
+    : undefined;
   if (pronounTarget) {
     toSchedule.push(pronounTarget);
+  } else if (attachedPronounTarget) {
+    toSchedule.push(attachedPronounTarget);
   } else if (namedSelfReference || parsed?.mode === 'self') {
     const selfPermanent = sourceId
       ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === sourceId)

@@ -38,6 +38,48 @@ export function queueChooseNumberPromptsFromOracleIRResult(
 
   for (const gap of result.automationGaps || []) {
     if (!isOracleIrPlayerChoiceGap(gap)) continue;
+    const moveMeta = (gap as any).metadata;
+    if (String(gap.stepKind || '') === 'move_counters' && moveMeta?.counterMoveAmountChoice === true) {
+      const moveStep = findSkippedOracleStep(result, gap);
+      if (!moveStep || moveStep.kind !== 'move_counters') continue;
+      const maxValue = Math.max(0, Math.floor(Number(moveMeta.maxValue) || 0));
+      const counter = String(moveMeta.counter || '');
+      const queueKey = `move_counters:${String(moveMeta.fromId)}:${String(moveMeta.toId)}:${counter}`;
+      if (queuedKeys.has(queueKey)) continue;
+      queuedKeys.add(queueKey);
+      let answers: Record<string, number> = {};
+      try {
+        answers = JSON.parse(String(moveMeta.previousAnswers || '{}'));
+      } catch {
+        answers = {};
+      }
+      const chooser = params.controller;
+      ResolutionQueueManager.addStep(gameId, attachOracleIrResumeMetadata({
+        type: ResolutionStepType.X_VALUE_SELECTION,
+        playerId: chooser,
+        description: `${sourceName}: Choose how many ${counter} counters to move from ${String(moveMeta.fromName)} to ${String(moveMeta.toName)} (0 to ${maxValue}).`,
+        mandatory: true,
+        cancellable: false,
+        resolutionTimeChoice: true,
+        sourceId,
+        sourceName,
+        minValue: 0,
+        maxValue,
+        oracleIrChooseNumberChoice: true,
+        oracleIrCounterMoveAmountChoice: {
+          fromId: String(moveMeta.fromId || ''),
+          toId: String(moveMeta.toId || ''),
+          counter,
+          answers,
+        },
+        oracleIrAnsweredGapRaws: [String(moveStep.raw || '').trim()].filter(Boolean),
+        oracleIrChoiceStepJson: JSON.stringify([moveStep]),
+        oracleIrControllerId: params.controller,
+        oracleIrSourceId: sourceId,
+        oracleIrSourceName: sourceName,
+      } as any, result, params) as any);
+      continue;
+    }
     if (String(gap.stepKind || '') !== 'choose_number') continue;
 
     const step = findSkippedOracleStep(result, gap);

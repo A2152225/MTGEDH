@@ -11,6 +11,7 @@
  * Public entry symbols: handleCompleteCastSpellRequest.
  */
 import type { Server, Socket } from "socket.io";
+import { dividedPreventionTotal } from "../../state/modules/dividedPreventionCast.js";
 import type { PaymentItem } from "../../../../shared/src/index.js";
 import { appendEvent } from "../../db";
 import { getMultikickerChargeEntryCounters } from "../../state/modules/multikickerCastUtils.js";
@@ -388,7 +389,8 @@ export async function handleCompleteCastSpellRequest(
       
       // CRITICAL FIX: Validate that spell has required targets before allowing cast
       // Check if this spell requires targets based on validTargetIds
-      const requiredTargets = pendingCast.validTargetIds && pendingCast.validTargetIds.length > 0;
+      const requiredTargets = pendingCast.validTargetIds && pendingCast.validTargetIds.length > 0
+        && dividedPreventionTotal(pendingCast.card?.oracle_text || pendingCast.oracleText || '', pendingCast.xValue ?? 0) === null;
       if (requiredTargets && (!finalTargets || finalTargets.length === 0)) {
         debugError(1, `[completeCastSpell] ERROR: Spell ${pendingCast.cardName} requires targets but none provided!`);
         debugError(1, `[completeCastSpell] validTargetIds: ${JSON.stringify(pendingCast.validTargetIds)}`);

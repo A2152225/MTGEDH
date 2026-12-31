@@ -4,6 +4,7 @@
 // Origin parent: untapPermanentsForPlayer (turn-handlers/turnUntapPermanents.ts).
 // detectDoesntUntapEffects (turn-phases.ts) only reads unqualified subjects, so these sources are handled here.
 // Public entry symbol: qualifiedUntapProhibitionSource.
+import { readFilterPower } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import { permanentHasKeywordAbility } from "../../../../rules-engine/src/permanentKeywordAbilities.js";
 import { getEffectivePower } from "../../socket/util-handlers/getEffectivePowerToughness.js";
 import { untapTypeChoiceSource } from "./untapTypeChoiceRestriction.js"; // B48
@@ -100,7 +101,7 @@ export function qualifiedUntapProhibitionSource(battlefield: readonly any[] | un
       if (permanentHasKeywordAbility(permanent, m[1], list as any[])) return String(src?.card?.name || 'A permanent');
       continue;
     }
-    const power = Number(getEffectivePower(permanent)) || 0;
+    const power = (state ? readFilterPower(permanent, state) : null) ?? (Number(getEffectivePower(permanent)) || 0);
     const n = Number(m[2]);
     if (m[3] === 'greater' ? power >= n : power <= n) return String(src?.card?.name || 'A permanent');
   }

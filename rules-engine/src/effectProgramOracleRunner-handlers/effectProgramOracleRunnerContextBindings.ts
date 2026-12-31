@@ -26,6 +26,7 @@ import {
   normalizeChosenManaSelection,
 } from './effectProgramOracleRunnerChoiceClassify';
 import { normalizeChoiceResponseSelections } from './effectProgramOracleRunnerChoiceNormalize';
+import { blightChoiceForCurrentCommand, isBlightChoiceStep } from '../effectProgram-handlers/effectProgramBlightChoice.js';
 import { withProgramOutcomes } from './effectProgramOracleRunnerOutcomes';
 
 export function createOracleIRContextWithEffectProgramBindings(
@@ -248,6 +249,7 @@ export function deriveOracleIRContextFromEffectProgramBindings(
 ): DerivedOracleIRContextBindings | undefined {
   const selectorContext: Record<string, unknown> = {};
   const derived: DerivedOracleIRContextBindings = {};
+  const blightChoice = blightChoiceForCurrentCommand(runtime);
 
   for (const step of runtime.program.steps) {
     if (step.kind !== 'choice') {
@@ -277,6 +279,7 @@ export function deriveOracleIRContextFromEffectProgramBindings(
     if (choiceType === ChoiceEventType.TARGET_SELECTION && isSpentSacrificeSelection(runtime, step, selections)) {
       continue;
     }
+    if (isBlightChoiceStep(step)) continue;
     if (choiceType === 'graveyard_selection') {
       selectorContext.chosenObjectIds = selections;
       selectorContext.graveyardUpToChoiceAnswered = true;
@@ -365,6 +368,8 @@ export function deriveOracleIRContextFromEffectProgramBindings(
     }
 
   }
+
+  if (blightChoice) selectorContext.chosenObjectIds = [blightChoice];
 
   for (const binding of Object.values(runtime.bindings)) {
     if (binding && typeof binding === 'object' && typeof (binding as any).lastClashWon === 'boolean') {

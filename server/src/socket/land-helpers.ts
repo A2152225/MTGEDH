@@ -47,6 +47,8 @@ export interface AdditionalCostResult {
   payLifeIsX?: boolean;
   /** True when the additional cost is "discard X cards". */
   discardIsX?: boolean;
+  /** True when the additional cost is "sacrifice X <permanents>". */
+  sacrificeIsX?: boolean;
   counterType?: string;
   distributed?: boolean;
   cost?: string;
@@ -221,12 +223,17 @@ export function detectAdditionalCost(oracleText: string): AdditionalCostResult |
 
   // "As an additional cost to cast this spell, sacrifice a creature"
   // Also "an artifact or creature", "a nonland permanent", "a creature or pay {1}".
-  const sacrificeMatch = lowerText.match(/as an additional cost.*?sacrifice\s+(?:a|an)\s+([^.,;]+)/i);
+  const sacrificeMatch = lowerText.match(/as an additional cost.*?sacrifice\s+(a|an|x|\d+|two|three|four|five)\s+([^.,;]+)/i);
   if (sacrificeMatch) {
-    const parsed = parseSacrificeAdditionalCostFilter(sacrificeMatch[1]);
+    const rawCount = String(sacrificeMatch[1] || '').trim().toLowerCase();
+    const sacrificeIsX = rawCount === 'x';
+    const wordCount: Record<string, number> = { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5 };
+    const amount = sacrificeIsX ? 0 : (wordCount[rawCount] ?? Math.max(1, parseInt(rawCount, 10) || 1));
+    const parsed = parseSacrificeAdditionalCostFilter(sacrificeMatch[2]);
     return {
       type: 'sacrifice',
-      amount: 1,
+      amount,
+      ...(sacrificeIsX ? { sacrificeIsX: true } : {}),
       ...(parsed.filter ? { filter: parsed.filter } : {}),
       ...(parsed.orPayLife ? { orPayLife: parsed.orPayLife } : {}),
       ...(parsed.orPayMana ? { orPayMana: parsed.orPayMana } : {}),

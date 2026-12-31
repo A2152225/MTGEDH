@@ -8,6 +8,7 @@ import { LAST_REGISTERED_PREVENTION_EFFECT_ID_KEY, recordPreventionFollowUpFirin
 import { shieldCoversRecipient } from './damagePreventionRecipientScope';
 import { damageSourceMatchesLimit } from './oracleIRExecutorPreventDamageSourceLimit';
 import { reduceDamageFromStaticPreventOne } from './oracleIRDamagePreventionStaticPreventOne';
+import { isCurrentDamageUnpreventable } from './oracleIRExecutorConditionalSpellDamage';
 import { reduceDamageFromStaticPreventionFilters } from './oracleIRDamagePreventionStaticFilters';
 
 function getCurrentTurnNumber(state: GameState): number {
@@ -237,7 +238,7 @@ export function previewPreventedDamage(
   const normalizedTargetPlayerId = String(options?.targetPlayerId || '').trim() as PlayerID;
   const normalizedTargetPermanentId = String(options?.targetPermanentId || '').trim();
   const preventionLockedTurn = Number((state as any)?.damageCantBePreventedUntilTurn);
-  if (Number.isFinite(preventionLockedTurn) && preventionLockedTurn === getCurrentTurnNumber(state)) {
+  if (isCurrentDamageUnpreventable() || (Number.isFinite(preventionLockedTurn) && preventionLockedTurn === getCurrentTurnNumber(state))) {
     return {
       prevented: 0,
       remainingDamage: initialAmount,

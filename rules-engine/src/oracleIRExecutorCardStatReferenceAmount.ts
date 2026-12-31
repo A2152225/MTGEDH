@@ -10,10 +10,14 @@ import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 function readNumericStat(obj: any, stat: 'power' | 'toughness' | 'mana_value'): number | null {
   if (!obj || typeof obj !== 'object') return null;
   if (stat === 'mana_value') {
-    const mv = getCardManaValue(obj);
+    const explicit = obj?.cmc ?? obj?.manaValue ?? obj?.mana_value ?? obj?.card?.cmc ?? obj?.card?.manaValue ?? obj?.card?.mana_value;
+    if (explicit !== undefined && explicit !== null && explicit !== '') {
+      const n = Number(explicit);
+      if (Number.isFinite(n)) return Math.max(0, Math.floor(n));
+    }
+    const mv = getCardManaValue(obj?.card && typeof obj.card === 'object' ? obj.card : obj);
     if (typeof mv === 'number' && Number.isFinite(mv)) return Math.max(0, Math.floor(mv));
-    const fb = Number(obj?.cmc ?? obj?.manaValue ?? obj?.card?.cmc ?? obj?.card?.manaValue);
-    return Number.isFinite(fb) ? Math.max(0, Math.floor(fb)) : null;
+    return null;
   }
   const raw = obj?.[stat] ?? obj?.['base' + stat[0].toUpperCase() + stat.slice(1)] ?? obj?.card?.[stat];
   const n = Number(raw);
@@ -26,7 +30,7 @@ export function tryResolveCardStatReferenceAmount(
   ctx: OracleIRExecutionContext,
   runtime?: { readonly lastMovedCards?: readonly any[]; readonly lastDiscardedCards?: readonly any[] },
 ): number | null {
-  const sacMatch = normalized.match(/^the sacrificed (?:creature|permanent)'s (power|toughness|mana value)$/);
+  const sacMatch = normalized.match(/^the sacrificed (?:creature|artifact|enchantment|land|planeswalker|battle|permanent|card)'s (power|toughness|mana value)$/);
   if (sacMatch) {
     const stat = sacMatch[1] === 'mana value' ? 'mana_value' : (sacMatch[1] as 'power' | 'toughness');
     const candidates = [

@@ -24,7 +24,7 @@ import { recordDilemmaFacedOnce } from './triggers/trekPlayerEventTriggers.js';
 import { resolvePermanentChosenColorSymbol } from './mana-abilities.js';
 import { debug, debugWarn } from '../../utils/debug.js';
 import { stackInputContext } from './oracleIrStackAnnouncement.js';
-import { activationSourceLastKnownContext } from './sacrificedCostLastKnown.js';
+import { activationSourceLastKnownContext, sacrificedCostLastKnownContext } from './sacrificedCostLastKnown.js';
 import {
   resolveCompiledOverlayForCard,
   extractOracleCardLookupKeys,
@@ -498,6 +498,7 @@ export function tryApplyOracleIRToActivatedAbility(
         ...(typeof params.teamworkWasPaid === 'boolean' ? { teamworkWasPaid: params.teamworkWasPaid } : {}),
         ...(typeof params.giftPromised === 'boolean' ? { giftPromised: params.giftPromised } : {}),
         // CR 608.2h: a source sacrificed as the cost resolves from its last-known state.
+        ...sacrificedCostLastKnownContext(params.sourceItem),
         ...activationSourceLastKnownContext(params.sourceItem, sourcePermanentId || undefined, battlefield),
         ...oracleIrTargetBindingToBaseContext(targetBinding),
         selectorContext: {

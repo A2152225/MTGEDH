@@ -1,3 +1,5 @@
+import { cardWithoutEntryGrant } from './entryCharacteristicGrant';
+
 function getOracleText(obj: any): string {
   return String((obj as any)?.oracle_text || (obj as any)?.card?.oracle_text || '').trim();
 }
@@ -74,7 +76,7 @@ export function copyRetainedChosenCharacteristics(from: any, onto: any): void {
 }
 
 export function buildZoneObjectWithRetainedCounters(card: any, source: any, destinationZone: string): any {
-  const nextCard = { ...(card || {}), zone: destinationZone };
+  const nextCard = { ...(cardWithoutEntryGrant(card) || {}), zone: destinationZone };
   copyRetainedChosenCharacteristics(source, nextCard);
   const ownerId = String(source?.owner || source?.ownerId || '').trim();
   if (ownerId && !nextCard.ownerId) nextCard.ownerId = ownerId;

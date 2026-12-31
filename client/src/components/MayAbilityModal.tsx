@@ -52,6 +52,8 @@ export interface MayAbilityModalData {
   causeName?: string;
   causeImage?: string;
   causeLabel?: string;
+  /** Resolution-time "you may": No is sent as an explicit decline instead of a cancel. */
+  resolutionTimeChoice?: boolean;
 }
 
 export interface MayAbilityModalProps {

@@ -24,7 +24,6 @@ import { debug } from "../../utils/debug.js";
 import { getEffectivePower, getPlayerName } from "../util";
 import {
   calculateHarmonizeOptions,
-  getEffectiveAdditionalCost,
   getPendingSquadTimesPaidFields,
   getRevealAdditionalCostCards,
   getSquadDisplayedCost,
@@ -48,6 +47,8 @@ import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHe
 import { getAvailableMana } from "../../state/modules/mana-check.js";
 import { queueSpellBlightXAdditionalCost } from "./castSpellBlightXAdditionalCost.js";
 import { queueAdditionalCostOrPayChoice } from "./spellAdditionalCostOrPayChoice.js";
+import { getRequestCastAdditionalCost } from "./spellAnyNumberSacrificeCost.js";
+import { queueRequestCastKickerReturnCost } from "./nonManaKickerCastCost.js";
 
 export type RequestCastSpellNoTargetPaymentArgs = {
   io: Server;
@@ -193,7 +194,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
       ...(options?.librarySearchStepToResume ? { librarySearchStepToResume: options.librarySearchStepToResume } : {}),
     };
 
-    const additionalCost = getEffectiveAdditionalCost(cardInHand, oracleText);
+    const additionalCost = getRequestCastAdditionalCost(cardInHand, oracleText, options);
     if (tryQueueOnCastKeywordPrompts({
       game,
       gameId,
@@ -386,17 +387,26 @@ export function tryQueueRequestCastSpellNoTargetPayment(
       return;
     }
 
-    if (!requestCastAdditionalCostPaid && additionalCost?.type === 'sacrifice') {
+    if (!requestCastAdditionalCostPaid && additionalCost?.type === 'return') {
+      queueRequestCastKickerReturnCost({
+        game, gameId, playerId: String(playerId), cardId, cardName, cardInHand, cardForCast, effectId, additionalCost,
+        selectedFaceIndex, castSourceZone, chosenXValue, options, isFreeCast, bypassExilePermissionCheck, ignoreTimingRestrictions,
+      }, socket);
+      return;
+    }
+
+    if (!requestCastAdditionalCostPaid && additionalCost?.type === 'sacrifice' && (!additionalCost.sacrificeIsX || Number(chosenXValue) > 0)) {
+      const sacrificeAmount = additionalCost.sacrificeIsX ? Math.max(1, Math.floor(Number(chosenXValue))) : additionalCost.amount;
       const validSacrificeTargets = (game.state?.battlefield || []).filter((p: any) => {
         if (String(p?.controller || '') !== String(playerId)) return false;
-        return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter);
+        return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter, game.state);
       });
 
-      if (validSacrificeTargets.length < additionalCost.amount) {
+      if (validSacrificeTargets.length < sacrificeAmount) {
         delete (game.state as any).pendingSpellCasts[effectId];
         socket.emit('error', {
           code: 'CANNOT_PAY_COST',
-          message: `Cannot cast ${cardName}: You need to sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
+          message: `Cannot cast ${cardName}: You need to sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
         });
         return;
       }
@@ -407,14 +417,14 @@ export function tryQueueRequestCastSpellNoTargetPayment(
         sourceId: effectId,
         sourceName: cardName,
         sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-        description: `As an additional cost to cast ${cardName}, sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''}.`,
+        description: `As an additional cost to cast ${cardName}, sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''}.`,
         mandatory: true,
         cardId,
         cardName,
         costType: 'sacrifice',
-        amount: additionalCost.amount,
+        amount: sacrificeAmount,
         filter: additionalCost.filter,
-        title: `Sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''} to cast ${cardName}`,
+        title: `Sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''} to cast ${cardName}`,
         imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
         availableTargets: validSacrificeTargets.map((p: any) => ({
               id: p.id,
@@ -593,6 +603,7 @@ export function tryQueueRequestCastSpellNoTargetPayment(
     if (!requestCastAdditionalCostPaid && additionalCost?.type === 'squad') {
       const squadCostStep = ResolutionQueueManager.addStep(gameId, {
         type: ResolutionStepType.SQUAD_COST_PAYMENT,
+        spellCostBeforePayment: true, // Stamped up front: the prompt is sent as soon as it is queued.
         playerId: playerId as any,
         sourceId: effectId,
         sourceName: cardName,

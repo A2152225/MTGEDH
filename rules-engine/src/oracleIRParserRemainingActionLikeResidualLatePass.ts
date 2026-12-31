@@ -385,6 +385,14 @@ function parseMayCastRemaining(step: OracleEffectStep, raw: string): OracleEffec
     if (/\bdraft|\bopening hand|\bmulligan|\boffering\b|\bemerge\b|\bevoke\b|flash by sacrificing|rather than pay/i.test(raw)) {
       return null;
     }
+    // "You may play N additional lands this turn" raises the land-play limit; it is not a cast permission.
+    if (/^you may play (?:up to )?(?:a|an|one|two|three|four|five|\d+) additional lands? this turn$/i.test(raw)) {
+      return [{ kind: 'grant_static_ability', target: { kind: 'raw', text: 'you' }, effectText: [raw], duration: 'this_turn', raw: stepRaw(step), ...sequenceOf(step) } as OracleEffectStep];
+    }
+    // A standing flash permission (Vedalken Orrery) is a static ability.
+    if (/^you may cast (?:[a-z ,-]+ )?spells as though they had flash$/i.test(raw)) {
+      return [{ kind: 'grant_static_ability', target: { kind: 'raw', text: 'you' }, effectText: [raw], duration: 'static', raw: stepRaw(step), ...sequenceOf(step) } as OracleEffectStep];
+    }
     return [{
       kind: 'grant_cast_permission',
       who: { kind: 'you' },

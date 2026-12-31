@@ -111,7 +111,16 @@ export function resolveAnimateSelfOrHostTargets(
     || /you may have it become a 0\/0 elemental creature until end of turn/i.test(raw);
   if (isSelf || /^it$/i.test(targetText)) {
     const source = findPermanent(battlefield, sourceId);
-    const explicitTarget = findPermanent(battlefield, String(ctx.targetPermanentId || '').trim());
+    const boundTargetId = [
+      String(ctx.targetPermanentId || '').trim(),
+      String(ctx.targetCreatureId || '').trim(),
+      String(ctx.selectorContext?.targetPermanentId || '').trim(),
+      String(ctx.selectorContext?.targetCreatureId || '').trim(),
+      ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()) : []),
+      ...(Array.isArray((ctx as any).chosenObjectIds) ? (ctx as any).chosenObjectIds.map((id: unknown) => String(id || '').trim()) : []),
+    ].find((id) => id && id !== sourceId && findPermanent(battlefield, id));
+    const explicitTarget = findPermanent(battlefield, String(ctx.targetPermanentId || '').trim())
+      || (boundTargetId ? findPermanent(battlefield, boundTargetId) : undefined);
     // "Untap target Mountain. It becomes ..." refers to the target; "This land becomes ..." to the source.
     const chosen = isSelf ? (source || explicitTarget) : (explicitTarget || source);
     return { targets: chosen ? [chosen] : [], what: isSelf ? 'source permanent' : 'referenced permanent' };

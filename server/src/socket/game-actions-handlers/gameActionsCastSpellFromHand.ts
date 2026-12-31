@@ -338,6 +338,7 @@ export async function handleCastSpellFromHandRequest(
       const manaSpentTotal = consumedMana.manaSpentTotal;
       const gainsHasteUntilEndOfTurnFromManaSpent = consumedMana.gainsHasteUntilEndOfTurnFromManaSpent;
       const cantBeCounteredFromCavern = consumedMana.cantBeCounteredFromCavern;
+      const manaSpendGrantedKeywords = consumedMana.manaSpendGrantedKeywords;
       const convergeValue = consumedMana.convergeValue;
       const manaFromTreasureSpent = consumedMana.manaFromTreasureSpent;
       const manaFromTreasureSpentKnown = consumedMana.manaFromTreasureSpentKnown;
@@ -536,6 +537,7 @@ export async function handleCastSpellFromHandRequest(
             convergeValue,
             gainsHasteUntilEndOfTurnFromManaSpent,
             cantBeCounteredFromCavern,
+            manaSpendGrantedKeywords,
             manaFromTreasureSpent,
             manaFromTreasureSpentKnown,
             snowManaSpentByColor,

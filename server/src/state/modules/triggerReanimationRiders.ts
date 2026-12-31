@@ -86,6 +86,12 @@ export function applyPermanentKeywordGrantFromText(
     const granted: string[] = [];
     let gm: RegExpExecArray | null;
     while ((gm = grantPattern.exec(fullText)) !== null) {
+      const beforeMatch = fullText.slice(0, gm.index);
+      const lastBreak = Math.max(beforeMatch.lastIndexOf('.'), beforeMatch.lastIndexOf('\n'));
+      const sentencePrefix = beforeMatch.slice(lastBreak + 1).trim();
+      if (sentencePrefix.includes(':') || /\b(?:if|unless)\b/i.test(sentencePrefix) || /^(?:when|whenever|at the beginning)\b/i.test(sentencePrefix)) {
+        continue;
+      }
       const list = String(gm[1] || '').toLowerCase();
       for (const kw of KEYWORD_GRANT_VOCAB_TRIG) {
         const escapedKw = kw.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');

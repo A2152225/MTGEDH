@@ -19,6 +19,14 @@ export function buildOptionalEffectKey(sourceName: string, effectText: string): 
   return `${normalizeOptionalEffectKeyPart(sourceName)}:${normalizeOptionalEffectKeyPart(effectText)}`;
 }
 
+/**
+ * Stack items keep the leading "you may" ("you may destroy ...") while prompts raised from a
+ * description drop it ("destroy ..."). Both spellings name the same optional effect.
+ */
+function canonicalOptionalEffectKey(effectKey: string): string {
+  return normalizeOptionalEffectKeyPart(effectKey).replace(/:\s*you may[:\s]+/, ':');
+}
+
 export function findMayAutoPreferenceEntry(
   prefs: Record<string, MayAutoPreferenceStored | undefined> | undefined,
   effectKey: string,
@@ -36,6 +44,13 @@ export function findMayAutoPreferenceEntry(
       continue;
     }
     if (normalizeOptionalEffectKeyPart(key) === normalizedTarget) {
+      return { key, value };
+    }
+  }
+
+  const canonicalTarget = canonicalOptionalEffectKey(effectKey);
+  for (const [key, value] of Object.entries(prefs)) {
+    if (isMayAutoPreferenceStoredValue(value) && canonicalOptionalEffectKey(key) === canonicalTarget) {
       return { key, value };
     }
   }

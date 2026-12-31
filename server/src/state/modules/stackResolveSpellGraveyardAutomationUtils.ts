@@ -5,7 +5,7 @@ import { debug, debugWarn } from '../../utils/debug.js';
 import { hasSpellMastery } from './game-state-effects.js';
 import { executeSpellEffectRecorded } from './executeSpellEffectRecorded.js';
 import { targetIdsOf } from './replacementResolvingSpellSource.js';
-import { addCreatureType } from './triggerDelayedEffectUtils.js';
+import { grantEntryCharacteristics } from '../../../../shared/src/entryCharacteristicGrant.js';
 import { ResolutionQueueManager, ResolutionStepType } from '../resolution/index.js';
 import { appendQueuedResolutionPromptEvent } from './resolutionPromptEvents.js';
 
@@ -234,16 +234,7 @@ export function applyInstantSorceryGraveyardZoneChangeAutomation(
         for (const tid of targetIdSet) {
           const perm = battlefield.find((p: any) => String(p?.card?.id || p?.id || '') === tid);
           if (!perm) continue;
-          if (subtype) {
-            addCreatureType(perm, subtype);
-          }
-          if (colorLetter) {
-            perm.card = perm.card || {};
-            perm.card.colors = Array.isArray(perm.card.colors) ? perm.card.colors.slice() : [];
-            if (!perm.card.colors.includes(colorLetter)) {
-              perm.card.colors.push(colorLetter);
-            }
-          }
+          grantEntryCharacteristics(perm, subtype ? [subtype] : [], colorLetter ? [colorLetter] : []);
           debug(2, `[resolveTopOfStack] ${effectiveCard.name} added color/type ${colorWord}/${subtype} to ${perm?.card?.name || tid}`);
         }
       }

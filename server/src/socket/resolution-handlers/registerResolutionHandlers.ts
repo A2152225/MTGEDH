@@ -66,7 +66,9 @@ import { getPanglacialCastCardId } from "./panglacialSearchCastUtils.js";
 import { priorityResolutionHandlerState } from "./resolutionPriorityHandlerState.js";
 import { applyCancelledResolutionStepSideEffects, emitNextPendingResolutionStep, scheduleResolutionStepTimeoutForGame } from "./resolutionStepTimeoutAndCancelHandlers.js";
 import { isCancellablePlayerInitiatedXStep } from "./cancellablePlayerInitiatedXSteps.js";
-import { isSpellCastTargetSelectionStep, isTargetsFirstSpellCostStep } from "./persistPlayerInitiatedStepCancel.js";
+import { isCancellableSpellCostStep, isSpellCastTargetSelectionStep } from "./persistPlayerInitiatedStepCancel.js";
+import { isResolutionTimeChoice, RESOLUTION_TIME_CHOICE_CANCEL_ERROR } from "./resolutionTimeOptionalChoice.js";
+import { getResolutionTimeChoicePolicy, resolutionChoiceDeclineAnswer } from "./resolutionTimeChoicePolicy.js";
 import { sanitizeStepForClient } from "./sanitizeStepForClient.js";
 import { handleStepResponse } from "./stepResponseHandlers.js";
 
@@ -155,14 +157,15 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
     stepId?: unknown;
     selections?: unknown;
     cancelled?: unknown;
+    declined?: unknown;
     splitAssignments?: unknown;
     moveTo?: unknown;
   }) => {
     const gameId = payload?.gameId;
     const stepId = payload?.stepId;
-    const selections = payload?.selections;
-    const cancelled = payload?.cancelled === true;
-    const splitAssignments = payload?.splitAssignments;
+    let selections = payload?.selections;
+    let cancelled = payload?.cancelled === true;
+    let splitAssignments = payload?.splitAssignments;
     const moveTo = payload?.moveTo;
 
     const pid = socket.data.playerId as string | undefined;
@@ -222,6 +225,32 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
       return;
     }
 
+    // A choice made while resolving cannot be cancelled; re-send it because the client may have closed it.
+    if (cancelled && isResolutionTimeChoice(step)) {
+      socket.emit("error", { ...RESOLUTION_TIME_CHOICE_CANCEL_ERROR });
+      emitResolutionStepPrompt(socket, gameId, step);
+      return;
+    }
+
+    // Explicit decline of a resolution choice, translated into the answer its handler expects.
+    let internalDecline = false;
+    if (payload?.declined === true && !cancelled) {
+      const policy = getResolutionTimeChoicePolicy(step);
+      if (policy) {
+        if (!policy.canDecline) {
+          socket.emit("error", { code: "INVALID_SELECTION", message: "This choice cannot be declined" });
+          emitResolutionStepPrompt(socket, gameId, step);
+          return;
+        }
+        const answer = resolutionChoiceDeclineAnswer(step, policy);
+        selections = answer.selections;
+        cancelled = internalDecline = answer.cancelled;
+        splitAssignments = answer.splitAssignments;
+      } else if (isResolutionTimeChoice(step)) {
+        selections = [];
+      }
+    }
+
     // Disallow cancelling mandatory steps via submitResolutionResponse.
     // Allow the queue-native spell/ability payment variants through because the live client
     // submits cancelled=true for those flows instead of using cancelResolutionStep.
@@ -241,17 +270,17 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
       (step.type === ResolutionStepType.ADDITIONAL_COST_PAYMENT &&
         String((step as any)?.costType || '') === 'pay_life' &&
         ((step as any)?.canCancel === true || (step as any)?.allowCancel === true)) ||
-      isTargetsFirstSpellCostStep(step) ||
+      isCancellableSpellCostStep(step) ||
       isCancellablePlayerInitiatedXStep(step);
 
-    if (cancelled && step.mandatory && !isCancellableMandatoryStep) {
+    if (cancelled && !internalDecline && step.mandatory && !isCancellableMandatoryStep) {
       socket.emit("error", { code: "STEP_MANDATORY", message: "This step is mandatory and cannot be cancelled" });
       return;
     }
 
     // Cancelled player-started X prompts: drop the step like cancelResolutionStep does
     // (no card moves, nothing paid) and restore priority.
-    if (cancelled && (isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isTargetsFirstSpellCostStep(step))) {
+    if (cancelled && (isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isCancellableSpellCostStep(step))) {
       const cancelledXStep = ResolutionQueueManager.cancelStep(gameId, stepId);
       if (cancelledXStep) {
         socket.emit("resolutionStepCancelled", { gameId, stepId, success: true });
@@ -550,6 +579,13 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
       return;
     }
 
+    // A choice made while resolving cannot be cancelled; re-send it because the client may have closed it.
+    if (isResolutionTimeChoice(step)) {
+      socket.emit("error", { ...RESOLUTION_TIME_CHOICE_CANCEL_ERROR });
+      emitResolutionStepPrompt(socket, gameId, step);
+      return;
+    }
+
     // Some mandatory steps represent an in-progress player-initiated action (e.g. spell cast target selection)
     // and must be cancellable to avoid leaving the game in resolution mode.
     const isCancellableMandatoryStep =
@@ -563,7 +599,7 @@ export function registerResolutionHandlers(io: Server, socket: Socket) {
         Boolean((step as any)?.battlefieldAbilityTargetSelection)) ||
       step.type === ResolutionStepType.STATION_CREATURE_SELECTION ||
       // A spell's additional cost after its targets were locked: nothing is paid yet.
-      isTargetsFirstSpellCostStep(step) ||
+      isCancellableSpellCostStep(step) ||
       // Player-started Choose X / Replicate count / planeswalker +-X: nothing is committed yet.
       isCancellablePlayerInitiatedXStep(step);
 

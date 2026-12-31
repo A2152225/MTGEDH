@@ -25,12 +25,12 @@ import { debug } from "../../utils/debug.js";
 import { appendCastSpellContinuationEvent } from "../resolutionSyntheticCastSocketUtils.js";
 import { maybeQueueDamageDivisionAfterSpellTargets } from "../resolution-handlers/queueDamageDivisionAfterSpellTargets.js";
 import { queuePendingCastManaPaymentAfterTargets } from "../resolution-handlers/queuePendingCastManaPaymentAfterTargets.js";
-import { isSpellCastCostPromptStep, isTargetsFirstSpellCostStep } from "../resolution-handlers/persistPlayerInitiatedStepCancel.js";
+import { isCancellableSpellCostStep, isSpellCastCostPromptStep, isTargetsFirstSpellCostStep } from "../resolution-handlers/persistPlayerInitiatedStepCancel.js";
 
 export { isTargetsFirstSpellCostStep };
 
 /** Additional costs paid through a cast restart (or inline) that can wait for the targets. */
-const TARGETS_FIRST_COST_TYPES = new Set(['pay_life', 'discard', 'reveal', 'sacrifice', 'remove_counters', 'teamwork', 'blight', 'exile_graveyard']);
+const TARGETS_FIRST_COST_TYPES = new Set(['pay_life', 'discard', 'reveal', 'sacrifice', 'return', 'remove_counters', 'teamwork', 'blight', 'exile_graveyard', 'sacrifice_any_number']);
 
 export function readLockedSpellTargets(card: any): string[] | null {
   const raw = card?.lockedSpellTargets;
@@ -135,7 +135,13 @@ export function finishCastWithLockedSpellTargets(args: {
 }): void {
   const { io, socket, game, gameId, playerId, cardId, cardName, effectId, lockedTargets, costSteps } = args;
   const pendingCast = (game.state as any).pendingSpellCasts?.[effectId];
-  if (!pendingCast) return;
+  if (!pendingCast) {
+    if (costSteps.some((step: any) => step?.cancelledKickerReturnCost)) {
+      clearLockedSpellTargets(game, gameId, playerId, cardId, 'hand');
+      socket.emit('error', { code: 'CANNOT_PAY_COST', message: 'Cannot cast ' + cardName + ': nothing to return to hand.' });
+    }
+    return;
+  }
   if (stampCostSteps(gameId, costSteps, lockedTargets)) {
     appendCastSpellContinuationEvent(gameId, game, {
       playerId,
@@ -184,7 +190,7 @@ export function finishCastWithLockedSpellTargets(args: {
 
 /** Cancel side effect: the cost step was cancelled after the targets were locked. Nothing was paid. */
 export function rollbackTargetsFirstSpellCostStep(io: Server, game: any, gameId: string, step: any, playerId: string): void {
-  if (!isTargetsFirstSpellCostStep(step)) return;
+  if (!isCancellableSpellCostStep(step)) return;
   const effectId = String(step?.sourceId || step?.effectId || '');
   const cardId = String(step?.cardId || step?.castSpellFromHandArgs?.cardId || '');
   const casterId = String(step?.playerId || playerId);

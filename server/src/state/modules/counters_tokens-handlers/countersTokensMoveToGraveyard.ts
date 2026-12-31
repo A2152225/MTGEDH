@@ -1,3 +1,4 @@
+import { cardWithoutEntryGrant } from '../../../../../shared/src/entryCharacteristicGrant.js';
 import { recordFaceDownReveal } from '../faceDownRevealLog.js';
 import { maybeQueueRecoverChoices } from '../batch101LandRecoverSurveil.js';
 // server/src/state/modules/counters_tokens-handlers/countersTokensMoveToGraveyard.ts
@@ -74,9 +75,9 @@ export function movePermanentToGraveyard(ctx: GameContext, permanentId: string, 
   const owner = (perm as any).owner || (perm as any).controller;
   const controller = (perm as any).controller || owner;
   const card = (perm as any).card;
-  const zoneCard = ((perm as any).isFaceDown === true && (perm as any).faceUpCard)
+  const zoneCard = cardWithoutEntryGrant(((perm as any).isFaceDown === true && (perm as any).faceUpCard)
     ? (perm as any).faceUpCard
-    : card;
+    : card);
   try { recordFaceDownReveal(state, perm); } catch { /* best-effort */ }
   const removedPermanentId = String((perm as any).id || permanentId || '').trim();
   const isToken = (perm as any).isToken === true;

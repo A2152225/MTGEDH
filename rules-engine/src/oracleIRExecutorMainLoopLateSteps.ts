@@ -7,10 +7,7 @@ import { tryApplyDoomsdayExcruciatorExileStep } from './oracleIRExecutorEachPlay
 import { tryApplyLaterFollowNextResidualStep } from './oracleIRExecutorLaterFollowNextResidualSteps';
 import { tryApplyAfterLaterNextResidualStep } from './oracleIRExecutorAfterLaterNextResidualSteps';
 import { applyLeftoverResidualConditional } from './oracleIRExecutorLeftoverResidualConditional';
-// Origin parent: oracleIRExecutorMainLoop.ts
-// Cluster moved: applyOracleIRStepsToGameStateImpl switch cases counter_spell through
-// default (exile, piles, sacrifice, choose_mode, conditional, unless_*, modify_damage).
-// Public entry symbol: tryApplyMainLoopLateSteps.
+// Origin parent: oracleIRExecutorMainLoop.ts; entry: tryApplyMainLoopLateSteps.
 
 import type { BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
@@ -48,6 +45,7 @@ import {
   applySetDayNightStep,
 } from './oracleIRExecutorCurseAndDayNightSteps';
 import { applyLookPermanentStep } from './oracleIRExecutorLookPermanentStep';
+import { tryApplyFreeHandCastPermissionThisTurn } from './oracleIRExecutorFreeHandCastsThisTurn';
 import { applySearchNamedCardFromZonesStep } from './oracleIRExecutorSearchNamedCardFromZones';
 import { applyLoseUnspentManaStep } from './oracleIRExecutorLoseUnspentManaStep';
 import {
@@ -117,8 +115,6 @@ export function tryApplyMainLoopLateSteps(
     execution: Parameters<typeof ctx.absorbExecutionReplayMutations>[0],
   ): void => {
     ctx.absorbExecutionReplayMutations(execution);
-    // Nested apply mutates the parent loop list; keep the local copy in sync so
-    // flushLets() does not wipe those mutations.
     replayMutations = ctx.replayMutations;
   };
   const mergeNestedExecutionOutcome = (
@@ -127,21 +123,15 @@ export function tryApplyMainLoopLateSteps(
     },
   ): void => {
     ctx.mergeNestedExecutionOutcome(nestedResult);
-    // A nested step that halted for a player choice (e.g. "if it's a nonland card, you may pay
-    // 2 life") halts this loop too, so the following "if you do, ..." resumes after the choice.
     const nestedPending = nestedResult.pendingContinuationSteps;
     if (!haltedForPlayerChoice && Array.isArray(nestedPending)) {
       pendingContinuationSteps = [...nestedPending];
       haltedForPlayerChoice = true;
     }
-    // Merge writes lastActionOutcome and antecedent ids onto ctx; flushLets()
-    // would otherwise overwrite them with the stale locals.
     lastStepOutcome = ctx.lastStepOutcome;
     lastActionOutcome = ctx.lastActionOutcome;
     currentCtx = ctx.currentCtx;
     lastMovedBattlefieldPermanentIds = ctx.lastMovedBattlefieldPermanentIds;
-    // A follow-up sentence ("exile it instead") sits outside the unless/conditional.
-    // The cards that nested step moved have to stay visible to that sentence.
     const nestedMoved = Array.isArray((nestedResult as { lastMovedCards?: readonly unknown[] }).lastMovedCards)
       ? (nestedResult as { lastMovedCards: readonly unknown[] }).lastMovedCards
       : [];
@@ -892,6 +882,8 @@ export function tryApplyMainLoopLateSteps(
           break;
         }
         if (String(step.kind) === 'grant_cast_permission') {
+          const freeHand = tryApplyFreeHandCastPermissionThisTurn(nextState, step, currentCtx);
+          if (freeHand) { applyHandledStepResult(step, freeHand); break; }
           setLastStepOutcome(step, 'applied');
           log.push(`Registered cast permission: ${String((step as { raw?: string }).raw || '')}`);
           appliedSteps.push(step);

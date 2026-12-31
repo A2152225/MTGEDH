@@ -16,6 +16,7 @@ import {
   registerDamagePreventionEffect,
 } from '../oracleIRDamagePrevention';
 import { trySpecialPreventDamageStep } from '../oracleIRExecutorSpecialTargetHandlers';
+import { tryApplyBoundDividedPrevention } from '../oracleIR-handlers/oracleIRBoundDividedPrevention';
 import { tryApplyPreventAllThisTurnFog } from '../oracleIRExecutorPreventAllThisTurnFog';
 import { widenRegisteredShieldToControllerPermanents } from '../damagePreventionRecipientScope';
 import { getColorsFromObject } from '../oracleIRExecutorManaUtils';
@@ -34,6 +35,8 @@ export function applyPreventDamageStep(
   step: Extract<OracleEffectStep, { kind: 'prevent_damage' }>,
   ctx: OracleIRExecutionContext
 ): PreventDamageStepHandlerResult {
+  const divided = tryApplyBoundDividedPrevention(state, step, ctx);
+  if (divided) return divided;
   const redirectRaw = String((step as { raw?: string }).raw || '');
   if (/the next time an instant or sorcery spell would deal damage to you this turn, that spell deals that damage to its controller instead/i.test(redirectRaw)) {
     const controllerId = String(ctx.controllerId || '').trim() as PlayerID;

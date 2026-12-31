@@ -7,6 +7,7 @@
  * object (so a more specific evaluator can still answer), null when the stat itself is unreadable
  * (never guessed), otherwise the comparison result.
  */
+import { readFilterStat } from './oracleIRFilterPowerToughness';
 import type { EvaluateConditionalWrapperConditionParams } from './oracleIRExecutorConditionalStepSupportHelpers.js';
 import {
   countYourGraveyardCards,
@@ -48,6 +49,8 @@ const ITS_STAT_OR_LESS =
 function readStat(object: any, stat: string): number | null {
   if (!object) return null;
   if (stat === 'mana value') return getCardManaValue(object?.card || object);
+  const live = stat === 'power' || stat === 'toughness' ? readFilterStat(object, stat) : null;
+  if (live !== null) return live;
   const effectiveKey = stat === 'power' ? 'effectivePower' : 'effectiveToughness';
   for (const candidate of [object?.[effectiveKey], object?.[stat], object?.card?.[stat]]) {
     const numeric = Number(candidate);

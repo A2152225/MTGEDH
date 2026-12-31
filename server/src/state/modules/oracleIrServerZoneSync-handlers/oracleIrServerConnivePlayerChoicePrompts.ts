@@ -9,6 +9,7 @@
 //   syncIrPendingDiscardFromOracleIRResult.
 // Called from applyOracleIRStepsOnServer in the parent; not part of the public API.
 
+import { queueKeeperChoicePromptFromOracleIRResult } from './oracleIrServerKeeperChoicePrompts.js';
 import type { PlayerID } from '../../../../../shared/src/index.js';
 import type { OracleEffectStep, OracleQuantity } from '../../../../../rules-engine/src/oracleIR.js';
 import type {
@@ -343,6 +344,7 @@ export function queuePlayerChoicePromptsFromOracleIRResult(
   const sourceName = String(params.sourceName || 'Ability').trim() || 'Ability';
   const sourceId = String(params.sourceId || '').trim() || undefined;
   const queuedKeys = new Set<string>();
+  if (queueKeeperChoicePromptFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId })) return;
   queueChooseCardNamePromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
   queueUnlessActionCostPromptsFromOracleIRResult(gameId, state, result, { controller: params.controller, sourceName, sourceId });
 

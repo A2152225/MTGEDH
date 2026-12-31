@@ -6,7 +6,7 @@ import { executeTriggerEffect } from '../src/state/modules/stackExecuteTriggerEf
 import { ResolutionQueueManager, ResolutionStepType } from '../src/state/resolution/index.js';
 
 describe('trigger tap and untap oracle IR fallback', () => {
-  it('untaps up to two tapped lands without a resolution prompt', () => {
+  it('queues TAP_UNTAP_TARGET (0..2) when untapping up to two of three tapped lands', () => {
     const gameId = 'trigger_untap_lands_ir';
     const game = createInitialGameState(gameId);
     const p1 = 'p1' as PlayerID;
@@ -46,13 +46,14 @@ describe('trigger tap and untap oracle IR fallback', () => {
       id: 'snap_trigger',
     });
 
-    const land1 = (game.state as any).battlefield.find((perm: any) => perm.id === 'land_1');
-    const land2 = (game.state as any).battlefield.find((perm: any) => perm.id === 'land_2');
-    const land3 = (game.state as any).battlefield.find((perm: any) => perm.id === 'land_3');
-    expect(Boolean(land1?.tapped)).toBe(false);
-    expect(Boolean(land2?.tapped)).toBe(false);
-    expect(Boolean(land3?.tapped)).toBe(true);
-    expect(ResolutionQueueManager.getStepsForPlayer(gameId, p1)).toHaveLength(0);
+    // With 3 tapped lands and "Untap up to two lands", player chooses up to 2 via TAP_UNTAP_TARGET.
+    const steps = ResolutionQueueManager.getStepsForPlayer(gameId, p1);
+    const untapStep: any = steps.find(step => step.type === ResolutionStepType.TAP_UNTAP_TARGET);
+    expect(untapStep).toBeTruthy();
+    expect(untapStep.action).toBe('untap');
+    expect(untapStep.targetCount).toBe(2);
+    expect(untapStep.description).toContain('Untap up to two lands');
+    expect(untapStep.targetFilter?.types).toContain('land');
   });
 
   it('queues tap target creature when multiple creatures are legal', () => {

@@ -382,6 +382,8 @@ function stackItemMatchesCounterTargetKind(
   if (targetKind === 'ability') return false;
   if (step && !stackSpellMatchesCounterAdjectives(stackItem, step)) return false;
   if (step && !stackSpellMatchesManaValueLimit(stackItem, step)) return false;
+  // "Exile all other spells" does not counter them, so "can't be countered" does not apply.
+  if (step && /^(?:then )?exile\b/i.test(String(step.raw || '').trim())) return true;
   return spellCanBeCountered(state, stackItem, ctx);
 }
 
@@ -466,6 +468,16 @@ export function applyCounterSpellStep(
       };
     } {
   const stackItems = readCounterSpellStackItems(state);
+  // One iteration of "for each spell and ability ...": only that object, never a substitute.
+  const onlyStackId = String((step as any).onlyStackId || '');
+  if (onlyStackId) {
+    const { onlyStackId: _only, ...single } = step as any;
+    single.raw = 'counter target spell, activated ability, or triggered ability';
+    single.target = { kind: 'raw', text: 'target spell, activated ability, or triggered ability' };
+    const only = filterCounterStackCandidates(state, stackItems, ctx, inferCounterStackTargetKind(single), single).find((item) => String(item?.id) === onlyStackId);
+    if (!only) return { applied: true, state, log: ['Nothing countered: ' + step.raw], lastMovedCards: [] };
+    return applyCounterSpellStep(state, single, { ...ctx, skipBulkStackWipe: true, targetSpellId: onlyStackId, selectorContext: { ...(ctx.selectorContext || {}), targetSpellId: onlyStackId } });
+  }
   const stackIdSet = new Set(stackItems.map(item => String((item as any)?.id || '').trim()).filter(Boolean));
   const chosenStackId = [
     ...(Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : []),
@@ -541,6 +553,26 @@ export function applyCounterSpellStep(
 
   if (!targetStackItem && directTargetId) {
     targetStackItem = candidates.find(item => String((item as any)?.id || '').trim() === directTargetId);
+  }
+
+  // A chosen target that is still on the stack but can't be countered is not countered, and no other
+  // stack object is substituted for it. Only a target that has left the stack is the logged no-op below.
+  if (!targetStackItem && directTargetId) {
+    const presentTarget = stackItems.find(item => String((item as any)?.id || '').trim() === directTargetId);
+    const presentType = String((presentTarget as any)?.type || '').trim();
+    if (presentTarget && presentType === 'spell' && !spellCanBeCountered(state, presentTarget, ctx)) {
+      const presentName = String((presentTarget as any)?.card?.name || (presentTarget as any)?.name || directTargetId).trim();
+      return {
+        applied: false,
+        message: `Skipped counter ${targetLabel} (${presentName} can't be countered): ${step.raw}`,
+        reason: 'failed_to_apply',
+        options: {
+          classification: 'invalid_input',
+          metadata: { targetSpellId: directTargetId, cantBeCountered: true },
+          persist: false,
+        },
+      };
+    }
   }
 
   if (!targetStackItem && directTargetId) {

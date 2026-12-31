@@ -69,6 +69,9 @@ export function TargetSelectionModal({
   confirmLabel,
   onConfirm,
   onCancel,
+  showChooseNone = false,
+  cancelLabel,
+  hideCancel = false,
 }: TargetSelectionModalProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [repeatForIdentical, setRepeatForIdentical] = useState(false);
@@ -222,14 +225,6 @@ export function TargetSelectionModal({
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 10002,
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          // Only cancel if clicking the backdrop and minTargets is 0
-          if (minTargets === 0) {
-            onCancel();
-          }
-        }
       }}
     >
       <div
@@ -769,20 +764,38 @@ export function TargetSelectionModal({
               onCountChange={setRepeatCount}
             />
           )}
-          <button
-            onClick={onCancel}
-            style={{
-              padding: '10px 20px',
-              borderRadius: 6,
-              border: '1px solid #4a4a6a',
-              backgroundColor: 'transparent',
-              color: '#fff',
-              cursor: 'pointer',
-              fontSize: 14,
-            }}
-          >
-            Cancel
-          </button>
+          {hideCancel ? null : (
+            <button
+              onClick={onCancel}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 6,
+                border: '1px solid #4a4a6a',
+                backgroundColor: 'transparent',
+                color: '#fff',
+                cursor: 'pointer',
+                fontSize: 14,
+              }}
+            >
+              {cancelLabel || 'Cancel'}
+            </button>
+          )}
+          {showChooseNone && minTargets === 0 ? (
+            <button
+              onClick={() => onConfirm([])}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 6,
+                border: '1px solid #4a4a6a',
+                backgroundColor: 'transparent',
+                color: '#fff',
+                cursor: 'pointer',
+                fontSize: 14,
+              }}
+            >
+              Choose none
+            </button>
+          ) : null}
           {flagbearerReason ? (
             <span style={{ alignSelf: 'center', fontSize: 12, color: '#fca5a5' }}>{flagbearerReason}</span>
           ) : null}

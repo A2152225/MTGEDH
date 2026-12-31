@@ -44,7 +44,7 @@ const PERM_FIELD_SKIP = new Set(['card', 'counters', 'tapped', 'controller', 'ow
 export type SweepSnapshot = {
   life: Record<string, number>;
   zones: Record<string, string[]>;
-  perms: Record<string, { cardId: string; name: string; sig: string; sigText?: string; fields: Record<string, string> }>;
+  perms: Record<string, { cardId: string; name: string; sig: string; sigText?: string; counters?: Record<string, number>; fields: Record<string, string> }>;
   mana: Record<string, number>;
   players: Record<string, string>;
   misc: Record<string, string>;
@@ -133,7 +133,8 @@ export function takeSweepSnapshot(game: any): SweepSnapshot {
       fields[key] = digest(stable(value));
     }
     const sigText = permSigText(perm, state, battlefield);
-    snap.perms[String(perm?.id)] = { cardId: String(perm?.card?.id ?? ''), name: String(perm?.card?.name ?? ''), sig: digest(sigText), sigText, fields };
+    const permCounters: Record<string, number> = {}; for (const [ck, cv] of Object.entries((perm?.counters || {}) as Record<string, unknown>)) { const n = Number(cv); if (Number.isFinite(n) && n !== 0) permCounters[ck] = n; }
+    snap.perms[String(perm?.id)] = { cardId: String(perm?.card?.id ?? ''), name: String(perm?.card?.name ?? ''), sig: digest(sigText), sigText, ...(Object.keys(permCounters).length ? { counters: permCounters } : {}), fields };
   }
   for (const [key, value] of Object.entries(state)) {
     // Per-turn trackers (cards put into graveyards, spells cast, ...) move with the cast itself.
@@ -170,10 +171,25 @@ export function diffSweepSnapshots(before: SweepSnapshot, after: SweepSnapshot, 
     if (added.length || removed.length) strong.push(`zone:${zone} +${added.length} -${removed.length}`);
     else if (a.join('|') !== b.join('|')) strong.push(`zone:${zone} reordered`);
   }
+  // The swept card's own moves are ignored, except leaving the battlefield for a library (put on top of its
+  // owner's library is a real effect, unlike dying or being sacrificed as a drawback).
+  for (const id of ignore) {
+    // The cast snapshot is taken while the card is still in hand, so only require that it is not on the battlefield afterwards.
+    if (Object.values(after.perms).some((perm) => perm.cardId === id)) continue;
+    for (const zone of Object.keys(after.zones)) {
+      if (!zone.endsWith('.library')) continue;
+      if ((after.zones[zone] || []).includes(id) && !(before.zones[zone] || []).includes(id)) strong.push(`zone:${zone} +swept_card_from_battlefield`);
+    }
+  }
   for (const [id, perm] of Object.entries(after.perms)) {
     const prior = before.perms[id];
     if (!prior) {
-      if (!ignore.has(perm.cardId)) strong.push(`perm:+${perm.name}`);
+      if (!ignore.has(perm.cardId)) {
+        strong.push(`perm:+${perm.name}`);
+      } else if (perm.counters) {
+        const etbCounters = Object.entries(perm.counters).filter(([k, v]) => k !== 'loyalty' && k !== 'defense' && Number(v) > 0);
+        if (etbCounters.length > 0) strong.push(`perm:+${perm.name} counters:${etbCounters.map(([k, v]) => `${k}=${v}`).join(',')}`);
+      }
       continue;
     }
     if (prior.sig !== perm.sig && id !== options.ignoreSigOfPermId) strong.push(`perm:~${perm.name}`);
@@ -198,7 +214,7 @@ export function diffSweepSnapshots(before: SweepSnapshot, after: SweepSnapshot, 
   }
   for (const key of new Set([...Object.keys(before.misc), ...Object.keys(after.misc)])) {
     if (!changedMeaningfully(before.misc[key], after.misc[key])) continue;
-    (IGNORED_TOP_KEY_RE.test(key) ? ignored : weak).push(`state:${key}`);
+    (key !== 'additionalLandsThisTurn' && IGNORED_TOP_KEY_RE.test(key) ? ignored : weak).push(`state:${key}`);
   }
   return { strong, weak, ignored, manaGain };
 }

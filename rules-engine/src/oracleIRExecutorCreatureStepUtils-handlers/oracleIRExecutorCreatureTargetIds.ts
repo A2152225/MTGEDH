@@ -15,6 +15,7 @@ import {
 import { getCounterCountOnObject } from '../oracleIRExecutorModifyPtWhereUtils';
 import { getExecutorTypeLineLower, isExecutorCreature } from '../oracleIRExecutorPermanentUtils';
 import { normalizeOracleText } from '../oracleIRExecutorPlayerUtils';
+import { resolveFilteredCreatureIds } from '../oracleIRFilteredGroupPump';
 import {
   isAttackingPermanent,
   isUnblockedAttackingPermanent,
@@ -274,6 +275,10 @@ export function resolveCreatureTargetIds(
   const otherTypedTeamMatch = targetText.match(/^other ([a-z][a-z -]*?) you control$/i);
   if (otherTypedTeamMatch) {
     const subtype = String(otherTypedTeamMatch[1] || '').trim().toLowerCase();
+    if (/\s+creatures?$/.test(subtype)) {
+      const filteredIds = resolveFilteredCreatureIds(state, battlefield, targetText, ctx);
+      if (filteredIds !== null) return filteredIds;
+    }
     return controlledBy(controllerId)
       .filter((permanentId) => permanentId !== sourceId)
       .filter((permanentId) => {
@@ -583,6 +588,6 @@ export function resolveCreatureTargetIds(
       .filter(Boolean);
   }
 
-  return [];
+  return resolveFilteredCreatureIds(state, battlefield, targetText, ctx) ?? [];
 }
 

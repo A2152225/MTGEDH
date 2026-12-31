@@ -223,7 +223,7 @@ describe.each([
         stepId: String(prompt.id),
         playerId: 'p1',
         selections: [],
-        cancelled: true,
+        declined: true,
       });
     }
     await tickResolve(game, gameId);

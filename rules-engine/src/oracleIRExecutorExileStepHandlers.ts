@@ -440,7 +440,10 @@ export function applyImpulseExileTopStep(
     };
   }
 
-  const playableUntilTurn = getPlayableUntilTurnForImpulseDuration(state, step.duration);
+  const impulseUntilFor = (referencedPlayerId: string) => getPlayableUntilTurnForImpulseDuration(state, step.duration, {
+    raw: String(step.raw || ''),
+    nextTurnPlayerId: referencedPlayerId,
+  });
   const condition = step.condition;
   const exiledBy = ctx.sourceName;
   const returnUncastToBottom = shouldReturnUncastExiledToBottom(impulseStep as any);
@@ -509,7 +512,7 @@ export function applyImpulseExileTopStep(
       });
       const markerResult = applyImpulsePermissionMarkers(nextState, playerId, markerCards, {
         permission,
-        playableUntilTurn,
+        playableUntilTurn: impulseUntilFor(String(playerId)),
         condition,
         exiledBy,
         permissionRecipient: permissionRecipientForWho(playerId),

@@ -1,3 +1,4 @@
+import { cardWithoutEntryGrant } from '../../../../../shared/src/entryCharacteristicGrant.js';
 // server/src/state/modules/counters_tokens-handlers/countersTokensMoveToExile.ts
 // Origin parent: server/src/state/modules/counters_tokens.ts
 // Cluster moved: movePermanentToExile.
@@ -55,7 +56,7 @@ export function movePermanentToExile(
   const removedPermanentId = String((perm as any)?.id || permanentId || '').trim();
   const owner = ((perm as any).owner || (perm as any).controller) as PlayerID;
   const controller = ((perm as any).controller || owner) as PlayerID;
-  const card = perm.card as any;
+  const card = cardWithoutEntryGrant(perm.card) as any;
 
   clearPreparedStateOnBattlefieldExit(state, perm);
 

@@ -35,6 +35,7 @@ import { queueLifePaymentTriggers } from "../state/modules/triggers/pay-life.js"
 import { inferFollowupTargetMetadata } from "./resolutionDiscardTriggerUtils.js";
 import { triggerETBEffectsForToken } from "../state/modules/triggerEtbEntryEffects.js";
 import { handleImportWipeConfirmVote } from "./deck.js";
+import { reflexiveAlternativePaymentStep } from "../state/modules/reflexiveDiscardOrPayAlternative.js";
 import { handleJudgeConfirmVote } from "./judge.js";
 import { requestCastSpellForSocket } from "./game-actions.js";
 import {
@@ -415,6 +416,11 @@ export async function tryHandleOptionChoiceEarlySpecialsConfirmCastPayment(
     if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
     broadcastGame(io, game, gameId);
     return true;
+  }
+
+  if (stepData?.reflexiveDiscardWhenYouDo === true && stepData?.reflexiveDiscardAlternativeManaCost
+      && extractId(selectedOption) === 'pay') {
+    return tryHandleOptionChoiceEarlySpecialsConfirmCastPayment(io, game, gameId, reflexiveAlternativePaymentStep(stepData), response);
   }
 
   // Reflexive "pay any amount of mana / pay {X}. When you do" (and combat attack-trigger payments).

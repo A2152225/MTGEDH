@@ -118,10 +118,10 @@ function makeState(): GameState {
         library: [{ id: 'y1', name: 'Forest', type_line: 'Basic Land — Forest' }],
         hand: [],
         graveyard: [
-          { id: 'g1', name: 'Bear', type_line: 'Creature — Bear', power: '2', toughness: '2', cmc: 2, colors: ['G'], putIntoGraveyardTurn: 3 },
+          { id: 'g1', name: 'Bear', type_line: 'Creature — Bear', power: '2', toughness: '2', cmc: 2, colors: ['G'], putIntoGraveyardTurn: 3, putIntoGraveyardFrom: 'battlefield' },
           { id: 'g1b', name: 'Shock', type_line: 'Instant', cmc: 1, colors: ['R'] },
-          { id: 'g1c', name: 'Ornithopter', type_line: 'Artifact Creature — Thopter', power: '0', toughness: '2', cmc: 0, colors: [], putIntoGraveyardTurn: 3 },
-          { id: 'g1d', name: 'Old Bear', type_line: 'Creature — Bear', power: '2', toughness: '2', cmc: 2, colors: ['G'], putIntoGraveyardTurn: 1 },
+          { id: 'g1c', name: 'Ornithopter', type_line: 'Artifact Creature — Thopter', power: '0', toughness: '2', cmc: 0, colors: [], putIntoGraveyardTurn: 3, putIntoGraveyardFrom: 'battlefield' },
+          { id: 'g1d', name: 'Old Bear', type_line: 'Creature — Bear', power: '2', toughness: '2', cmc: 2, colors: ['G'], putIntoGraveyardTurn: 1, putIntoGraveyardFrom: 'battlefield' },
         ],
         exile: [],
       },
@@ -130,7 +130,7 @@ function makeState(): GameState {
         library: [{ id: 'l1', name: 'Island', type_line: 'Basic Land — Island' }],
         hand: [{ id: 'oh1', name: 'Giant Card', type_line: 'Creature — Giant' }],
         graveyard: [
-          { id: 'g2', name: 'Giant', type_line: 'Creature — Giant', power: '3', toughness: '3', cmc: 3, colors: ['R'], putIntoGraveyardTurn: 3 },
+          { id: 'g2', name: 'Giant', type_line: 'Creature — Giant', power: '3', toughness: '3', cmc: 3, colors: ['R'], putIntoGraveyardTurn: 3, putIntoGraveyardFrom: 'battlefield' },
         ],
         exile: [],
       },
@@ -204,8 +204,8 @@ describe('each-player zone residual rewrites', () => {
   it('Second Sunrise returns this-turn artifact, creature, enchantment, and land cards', () => {
     const state = makeState();
     (state.players[0] as any).graveyard.push(
-      { id: 'g1e', name: 'Sol Ring', type_line: 'Artifact', cmc: 1, putIntoGraveyardTurn: 3 },
-      { id: 'g1f', name: 'Plains', type_line: 'Basic Land — Plains', putIntoGraveyardTurn: 3 },
+      { id: 'g1e', name: 'Sol Ring', type_line: 'Artifact', cmc: 1, putIntoGraveyardTurn: 3, putIntoGraveyardFrom: 'battlefield' },
+      { id: 'g1f', name: 'Plains', type_line: 'Basic Land — Plains', putIntoGraveyardTurn: 3, putIntoGraveyardFrom: 'battlefield' },
     );
     const result = applyOracleIRStepsToGameState(state, stepsOf(CARDS[6].oracle, CARDS[6].name), { controllerId: 'p1' } as any);
     const names = (result.state.battlefield || []).map((perm: any) => String(perm?.card?.name || perm?.name || ''));

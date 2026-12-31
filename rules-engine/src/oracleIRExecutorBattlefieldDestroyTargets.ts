@@ -2,6 +2,7 @@
 // Cluster: resolveDestroyTargets.
 // Public entry: resolveDestroyTargets.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent } from '../../shared/src';
 import { getMarkedDamage } from '../../shared/src/markedDamage.js';
 import type { OracleEffectStep } from './oracleIR';
@@ -25,6 +26,8 @@ import {
 import { getExecutorTypeLineLower } from './oracleIRExecutorPermanentUtils';
 import { getCardManaValue } from './oracleIRExecutorPlayerUtils';
 import { substituteChosenNumberSelectorText } from './oracleIRExecutorChosenNumberSelectorText';
+import { tryResolveFilteredMassDestroyTargets } from './oracleIRExecutorDestroyMassFilters';
+import { tryResolveLateDestroyTargetBranches } from './oracleIRExecutorDestroyLateTargetBranches';
 
 export function hasExplicitTargetBinding(ctx: OracleIRExecutionContext): boolean {
   const list = (value: unknown): string[] =>
@@ -190,24 +193,25 @@ export function resolveDestroyTargets(
   }
 
   // "Destroy X target artifacts and/or creatures" (Indomitable Creativity): the chosen (bound) targets, at most X.
-  const xTargetMatch = targetText.match(/^(?:up to )?x target ([a-z]+(?:s)?)((?:\s+and\/or\s+[a-z]+s?)*)$/i);
-  if (xTargetMatch && /^x\s+target\b/i.test(rawTargetText.trim())) {
-    const wantedTypes = [xTargetMatch[1], ...String(xTargetMatch[2] || '').split(/\s+and\/or\s+/i)]
+  const xTargetMatch = targetText.match(/^(?:up to )?(x|\d+) target (non-?[a-z]+\s+)?([a-z]+(?:s)?)((?:\s+and\/or\s+[a-z]+s?)*)$/i);
+  if (xTargetMatch && /^(?:x|\d+)\s+target\b/i.test(rawTargetText.trim())) {
+    const negPrefix = String(xTargetMatch[2] || '').trim().toLowerCase();
+    const excludedType = negPrefix ? negPrefix.replace(/^non-?/, '').replace(/s$/, '') : '';
+    const wantedTypes = [xTargetMatch[3], ...String(xTargetMatch[4] || '').split(/\s+and\/or\s+/i)]
       .map((t) => String(t || '').trim().toLowerCase().replace(/s$/, ''))
       .filter(Boolean);
     const known = new Set(['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'permanent']);
-    if (wantedTypes.length > 0 && wantedTypes.every((t) => known.has(t))) {
-      const xValue = Number(ctx.xValue);
+    if (wantedTypes.length > 0 && wantedTypes.every((t) => known.has(t)) && (!excludedType || known.has(excludedType))) {
+      const xValue = /^\d+$/.test(xTargetMatch[1]) ? Number(xTargetMatch[1]) : Number(ctx.xValue);
       const boundIds = collectBoundBattlefieldIds(ctx);
       const matches = boundIds
         .map((id) => battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === id))
         .filter((perm): perm is BattlefieldPermanent => Boolean(perm))
-        .filter((perm) => wantedTypes.includes('permanent') || wantedTypes.some((t) => permanentMatchesType(perm, t as any)));
+        .filter((perm) => (!excludedType || !permanentMatchesType(perm, excludedType as any)) && (wantedTypes.includes('permanent') || wantedTypes.some((t) => permanentMatchesType(perm, t as any))));
       const maxCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : matches.length;
       return matches.slice(0, maxCount);
     }
   }
-
   if (/^up to x target artifacts$/i.test(targetText)) {
     const xValue = Number(ctx.xValue);
     const maxCount = Number.isFinite(xValue) ? Math.max(0, Math.floor(xValue)) : 1;
@@ -594,12 +598,7 @@ export function resolveDestroyTargets(
     let leastPower: number | null = null;
     let leastMatches: BattlefieldPermanent[] = [];
     for (const perm of creatures) {
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
       if (power === undefined) continue;
       if (leastPower === null || power < leastPower) {
         leastPower = power;
@@ -611,13 +610,10 @@ export function resolveDestroyTargets(
     return leastMatches.length > 0 ? leastMatches.slice(0, 1) : [];
   }
 
-  if (/^all nonartifact, nonblack creatures(?: they can't be regenerated)?$/i.test(targetText)) {
-    return battlefield.filter((perm: any) => {
-      if (!permanentMatchesType(perm, 'creature')) return false;
-      if (permanentMatchesType(perm, 'artifact')) return false;
-      const colors = Array.isArray((perm as any)?.colors) ? (perm as any).colors : [];
-      return !colors.map((c: unknown) => String(c || '').trim().toUpperCase()).includes('B');
-    });
+  const negatedGroup = String(targetText).match(/^(all non-?[a-z]+(?:, non-?[a-z]+)+ [a-z]+)(?: they can't be regenerated)?$/i);
+  if (negatedGroup) {
+    const groupSelector = parseSimpleBattlefieldSelector({ kind: 'raw', text: negatedGroup[1] } as any);
+    if (groupSelector) return battlefield.filter((perm) => permanentMatchesSelector(perm, groupSelector, ctx));
   }
 
   if (/^all tapped creatures$/i.test(targetText)) {
@@ -682,12 +678,7 @@ export function resolveDestroyTargets(
     const threshold = Number(String(targetText.match(/^all creatures with power (\d+) or greater$/i)?.[1] || '0'));
     return battlefield.filter((perm: any) => {
       if (!permanentMatchesType(perm, 'creature')) return false;
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
       return power !== undefined && power >= threshold;
     });
   }
@@ -726,114 +717,13 @@ export function resolveDestroyTargets(
     return fallback ? [fallback] : [];
   }
 
-  if (/^that non-wall creature$/i.test(targetText)) {
-    const hostId = String(
-      ctx.targetCreatureId ||
-        ctx.targetPermanentId ||
-        ctx.selectorContext?.targetCreatureId ||
-        ctx.selectorContext?.combatOpponentCreatureId ||
-        ''
-    ).trim();
-    const host = hostId
-      ? battlefield.find((perm: any) => String((perm as any)?.id || '').trim() === hostId)
-      : undefined;
-    if (host && permanentMatchesType(host, 'creature') && !typeLineHasSubtype(host, 'wall')) {
-      return [host];
-    }
-    return [];
-  }
+  const lateSpecial = tryResolveLateDestroyTargetBranches(battlefield, targetText, ctx);
+  if (lateSpecial) return lateSpecial;
 
-  if (/^destroy the rest$/i.test(targetText) || /^the rest$/i.test(targetText)) {
-    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
-    const contextualIds = buildContextualBattlefieldTargetIds(battlefield, ctx, true);
-    const excludedIds = new Set([...boundIds, ...contextualIds]);
-    return battlefield.filter((perm: any) => {
-      const permanentId = String((perm as any)?.id || '').trim();
-      if (excludedIds.has(permanentId)) return false;
-      return permanentMatchesType(perm, 'creature');
-    });
-  }
-
-  if (/^(?:the chosen creatures|the chosen permanents|each permanent chosen this way|each creature chosen this way)$/i.test(targetText)) {
-    const chosenIds = new Set(
-      (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
-        .map((id) => String(id || '').trim())
-        .filter(Boolean)
-    );
-    if (chosenIds.size === 0) return [];
-    return battlefield.filter((perm: any) => chosenIds.has(String((perm as any)?.id || '').trim()));
-  }
-  if (/^each creature not chosen this way$/i.test(targetText)) {
-    const chosenIds = new Set(
-      (Array.isArray(ctx.selectorContext?.chosenObjectIds) ? ctx.selectorContext.chosenObjectIds : [])
-        .map((id) => String(id || '').trim())
-        .filter(Boolean)
-    );
-    return battlefield.filter((perm: any) => permanentMatchesType(perm, 'creature') && !chosenIds.has(String((perm as any)?.id || '').trim()));
-  }
-  if (/^all creatures that aren't of a type chosen this way$/i.test(targetText)) {
-    const chosenTypes = [
-      ...(((ctx as any).chosenCreatureTypes || []) as string[]),
-      String((ctx as any).chosenCreatureType || ''),
-    ].map((t) => String(t || '').trim().toLowerCase()).filter(Boolean);
-    if (chosenTypes.length === 0) return [];
-    return battlefield.filter((perm: any) => {
-      if (!permanentMatchesType(perm, 'creature')) return false;
-      const tl = String(perm?.type_line || perm?.card?.type_line || '').toLowerCase();
-      return !chosenTypes.some((t) => new RegExp('\\b' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(tl));
-    });
-  }
-
-  if (/^(?:destroy )?any number of target creatures$/i.test(targetText)) {
-    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
-    return battlefield.filter((perm: any) => {
-      const permanentId = String((perm as any)?.id || '').trim();
-      return boundIds.has(permanentId) && permanentMatchesType(perm, 'creature');
-    });
-  }
-
-  if (/^destroy two target enchantments$/i.test(targetText) || /^two target enchantments$/i.test(targetText)) {
-    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
-    return battlefield
-      .filter((perm: any) => {
-        const permanentId = String((perm as any)?.id || '').trim();
-        return boundIds.has(permanentId) && permanentMatchesType(perm, 'enchantment');
-      })
-      .slice(0, 2);
-  }
-
-  if (/^destroy the chosen permanents$/i.test(targetText) || /^the chosen permanents$/i.test(targetText)) {
-    const chosenIds = new Set(collectBoundBattlefieldIds(ctx));
-    return battlefield.filter((perm: any) => chosenIds.has(String((perm as any)?.id || '').trim()));
-  }
-
-  if (/^destroy that land$/i.test(targetText) || /^that land$/i.test(targetText)) {
-    const ids = buildContextualBattlefieldTargetIds(battlefield, ctx, false);
-    return battlefield.filter(
-      (perm: any) => ids.includes(String((perm as any)?.id || '').trim()) && permanentMatchesType(perm, 'land')
-    );
-  }
-
-  if (/^destroy that artifact if its mana value is 5 or less instead$/i.test(targetText)) {
-    const ids = buildContextualBattlefieldTargetIds(battlefield, ctx, false);
-    return battlefield.filter((perm: any) => {
-      const id = String((perm as any)?.id || '').trim();
-      if (!ids.includes(id) || !permanentMatchesType(perm, 'artifact')) return false;
-      const mv = getCardManaValue((perm as any)?.card || perm);
-      return mv !== null && mv <= 5;
-    });
-  }
-
-  if (/^(?:destroy )?two target artifacts and\/or enchantments$/i.test(targetText)) {
-    const boundIds = new Set(collectBoundBattlefieldIds(ctx));
-    return battlefield
-      .filter((perm: any) => {
-        const permanentId = String((perm as any)?.id || '').trim();
-        if (!boundIds.has(permanentId)) return false;
-        return permanentMatchesType(perm, 'artifact') || permanentMatchesType(perm, 'enchantment');
-      })
-      .slice(0, 2);
-  }
+  const filteredMass = tryResolveFilteredMassDestroyTargets(battlefield, targetText, ctx, (subText) =>
+    resolveDestroyTargets(battlefield, { ...step, target: { ...(step.target as any), text: subText } as any }, ctx)
+  );
+  if (filteredMass) return filteredMass;
 
   const normalizedTarget = { ...(step.target as any), text: targetText };
   const selector = parseSimpleBattlefieldSelector(normalizedTarget as any);

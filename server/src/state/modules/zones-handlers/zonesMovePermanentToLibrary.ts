@@ -1,3 +1,4 @@
+import { cardWithoutEntryGrant } from '../../../../../shared/src/entryCharacteristicGrant.js';
 // server/src/state/modules/zones-handlers/zonesMovePermanentToLibrary.ts
 // Origin parent: server/src/state/modules/zones.ts
 // Cluster moved: movePermanentToLibrary.
@@ -41,7 +42,7 @@ export function movePermanentToLibrary(
   const perm = battlefield.splice(idx, 1)[0];
   const removedPermanentId = String((perm as any)?.id || permanentId || '').trim();
   const owner = perm.owner as PlayerID;
-  const card = perm.card;
+  const card = cardWithoutEntryGrant(perm.card);
 
   clearPreparedStateOnBattlefieldExit(state, perm);
 

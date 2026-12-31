@@ -166,6 +166,17 @@ function repairDrawAndLoseLifeWhereXFromAbilityText(abilities: readonly OracleIR
   });
 }
 
+/** comparable() turns apostrophes into spaces; put them back so "this card's power" stays evaluable. */
+function restoreWhereXApostrophes(whereX: { kind: 'where'; raw: string }, source: string): { kind: 'where'; raw: string } {
+  const original = source.replace(/\([^)]*\)/g, ' ').replace(/[\u2018\u2019]/g, "'");
+  if (!original.includes("'")) return whereX;
+  const pattern = whereX.raw.split(' ').map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[^a-z0-9+/]+");
+  const found = original.match(new RegExp('where[^a-z0-9+/]+x[^a-z0-9+/]+is[^a-z0-9+/]+(' + pattern + ')', 'i'));
+  if (!found || !found[1].includes("'")) return whereX;
+  const raw = found[1].toLowerCase().replace(/([a-z])'(?=[a-z])/g, '$1\u0000').replace(/[^a-z0-9+/\u0000]+/g, ' ').replace(/\u0000/g, "'").trim();
+  return { ...whereX, raw };
+}
+
 function standaloneWhereXDefinition(ability: OracleIRAbility): { kind: 'where'; raw: string } | null {
   const source = String(
     (ability as { effectText?: string; text?: string }).effectText
@@ -256,7 +267,8 @@ export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbili
   const shared = attachFollowingWhereXSentence(abilities).map((ability) => {
     const steps = Array.isArray(ability.steps) ? ability.steps : [];
     if (!steps.some(usesXWithoutDefinition)) return ability;
-    const sentences = sentencesOf(String((ability as any).effectText || (ability as any).text || ''));
+    const source = String((ability as any).effectText || (ability as any).text || '');
+    const sentences = sentencesOf(source);
     if (sentences.length === 0) return ability;
     let changed = false;
     const next = steps.map((step: any, index) => {
@@ -272,7 +284,7 @@ export function shareSentenceWhereXDefinitions(abilities: readonly OracleIRAbili
       const fromSentence = extractTrailingWhereX(sentences[sentence]);
       if (fromSentence) {
         changed = true;
-        return { ...step, whereX: stripWhereXDuration(fromSentence) };
+        return { ...step, whereX: restoreWhereXApostrophes(stripWhereXDuration(fromSentence), source) };
       }
       return step;
     });

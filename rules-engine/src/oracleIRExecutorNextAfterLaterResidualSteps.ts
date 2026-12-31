@@ -5,6 +5,7 @@
  * Public: tryApplyNextAfterLaterResidualStep, evaluateNextAfterLaterCondition
  */
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -174,7 +175,7 @@ export function evaluateNextAfterLaterCondition(
     return ((_state.battlefield || []) as any[]).some((perm) =>
       String(perm?.controller || '') === String(_controllerId || '')
       && /\bcreature\b/i.test(String(perm?.card?.type_line || perm?.type_line || ''))
-      && Number(perm?.card?.power ?? perm?.power ?? 0) >= limit,
+      && (readFilterPower(perm, _state) ?? Number(perm?.card?.power ?? perm?.power ?? 0)) >= limit,
     );
   }
   return null;

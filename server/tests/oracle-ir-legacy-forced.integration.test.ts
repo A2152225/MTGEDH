@@ -4548,15 +4548,15 @@ describe('oracle IR legacy forced integration', () => {
       oracle_text: oracleText,
       mana_cost: '{1}{B}',
     }, [], (game) => {
-      game.createToken!(p2, 'Opp Creature', 1, 2, 2);
+      game.createToken!(p2, 'Opp Creature', 1, 3, 3);
     });
 
-    const blightSteps = ResolutionQueueManager.getStepsForPlayer(gameId, p2)
-      .filter((step) => step.type === ResolutionStepType.TARGET_SELECTION && (step as any)?.keywordBlight === true);
-    expect(blightSteps).toHaveLength(1);
+    expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
+    const blighted = (g.state as any).battlefield.map((p: any) => [p.controller, p.counters?.['-1/-1'] || 0]);
+    expect(blighted).toEqual([[p2, 1]]);
   });
 
-  it('queues each-opponent blight via IR uncategorized fallback when trigger legacy is forced', () => {
+  it('resolves each-opponent blight via IR fallback when trigger legacy is forced', () => {
     process.env.ORACLE_IR_TRIGGER_PRIMARY = '0';
 
     const gameId = 'oracle_ir_legacy_forced_trigger_blight_each_opponent';
@@ -4566,7 +4566,7 @@ describe('oracle IR legacy forced integration', () => {
 
     game.applyEvent!({ type: 'join', playerId: p1, name: 'P1' } as any);
     game.applyEvent!({ type: 'join', playerId: p2, name: 'P2' } as any);
-    game.createToken!(p2, 'Opp Creature', 1, 2, 2);
+    game.createToken!(p2, 'Opp Creature', 1, 3, 3);
 
     const ctx = game as any;
     ctx.gameId = gameId;
@@ -4580,9 +4580,8 @@ describe('oracle IR legacy forced integration', () => {
       { id: 'trigger-legacy-blight-each-opponent', source: 'blight-1' },
     );
 
-    const blightSteps = ResolutionQueueManager.getStepsForPlayer(gameId, p2)
-      .filter((step) => step.type === ResolutionStepType.TARGET_SELECTION && (step as any)?.keywordBlight === true);
-    expect(blightSteps).toHaveLength(1);
-    expect((blightSteps[0] as any)?.keywordBlightN).toBe(1);
+    expect(ResolutionQueueManager.getQueue(gameId).steps).toHaveLength(0);
+    const blighted = (game.state as any).battlefield.map((p: any) => [p.controller, p.counters?.['-1/-1'] || 0]);
+    expect(blighted).toEqual([[p2, 1]]);
   });
 });

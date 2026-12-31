@@ -3,6 +3,7 @@ import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../../share
 import type { GameContext } from '../context.js';
 import { canPermanentBeTargetedByPlayer, requiresTargeting } from '../../rules-engine/targeting.js';
 import { debug } from '../../utils/debug.js';
+import { TYPED_SPELL_QUALIFIER_PATTERN } from '../../rules-engine/targeting-handlers/targetingTypedCounterSpell.js';
 import { shouldExileStackCardInsteadOfGraveyard } from './stack-zone-replacements.js';
 import { pushCardToPlayerGraveyardWithReplacements } from './graveyardEntryUtils.js';
 import { readPermanentTimestamp } from '../../../../rules-engine/src/permanentTimestamps.js';
@@ -18,6 +19,10 @@ export function getStackTargetKind(target: any): string {
   if (!target || typeof target === 'string') return '';
   return String(target.kind || target.type || target.zone || '').trim().toLowerCase();
 }
+
+const TYPED_SPELL_TARGET_RE = new RegExp(
+  '\\btarget\\s+(?:(?:non-?[a-z]+|' + TYPED_SPELL_QUALIFIER_PATTERN + '|or|and\\/or),?\\s+){0,6}spells?\\b',
+);
 
 export function inferStackTargetLocations(oracleText: string): Set<StackTargetLocation> {
   const normalized = String(oracleText || '').toLowerCase();
@@ -36,8 +41,8 @@ export function inferStackTargetLocations(oracleText: string): Set<StackTargetLo
   }
 
   if (
-    /\btarget\s+(?:(?:noncreature|creature|instant|sorcery|artifact|enchantment)\s+)?spells?\b/.test(normalized) ||
-    /\btarget\s+(?:activated|triggered)?\s*ability\b/.test(normalized)
+    TYPED_SPELL_TARGET_RE.test(normalized) ||
+    /\btarget\s+(?:(?:activated|triggered|loyalty|mana|or|and\/or),?\s+){0,4}abilit(?:y|ies)\b/.test(normalized)
   ) {
     locations.add('stack');
   }
@@ -96,7 +101,7 @@ const PERMANENT_TARGET_NOUN_RE =
   /\btarget\s+(?:[a-z'-]+,?\s+){0,5}?(?:creature|artifact|enchantment|land|planeswalker|permanent|battle|vehicle|equipment|aura)s?\b/;
 
 const TARGET_NOUN_PHRASE_END_RE =
-  /,|\s(?:gets?|gains?|has|have|deals?|becomes?|loses?|fights?|can't|cannot|doesn't|is|are|until|where|for each)\b/;
+  /,|\s(?:gets?|gains?|has|have|deals?|becomes?|loses?|fights?|can't|cannot|doesn't|is|are|until|where|for each|equal to)\b/;
 
 function targetNounPhrase(clause: string, start: number): string {
   return clause.slice(start).split(TARGET_NOUN_PHRASE_END_RE)[0];

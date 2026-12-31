@@ -133,6 +133,13 @@ export function buildGameStallRecoveryDeps(io: Server, overrides: Partial<GameSt
       return advanceStepPersistingEvent(io as any, game, gameId, { reason });
     },
     cancelResolutionStep: (gameId, stepId) => Boolean(ResolutionQueueManager.cancelStep(gameId, stepId)),
+    answerResolutionStepWithDefault: async (gameId, stepId) => {
+      const game = resolveGame(gameId);
+      const step = ResolutionQueueManager.getQueue(gameId).steps.find((entry) => String(entry?.id) === String(stepId));
+      if (!game || !step) return false;
+      const { answerResolutionTimeChoiceWithDefault } = await import('./resolution-handlers/resolutionTimeChoiceDefaultAnswer.js');
+      return answerResolutionTimeChoiceWithDefault(io as any, game, gameId, step, 'stall');
+    },
     broadcast: (gameId) => {
       const game = resolveGame(gameId);
       if (game) broadcastGame(io as any, game, gameId);

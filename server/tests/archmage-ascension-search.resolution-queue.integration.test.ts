@@ -139,7 +139,7 @@ describe('Archmage Ascension search-instead-of-draw (resolution queue integratio
       gameId,
       stepId: step.id,
       selections: [],
-      cancelled: true,
+      declined: true,
     });
 
     expect(((game.state as any).zones[p1].hand || []).map((c: any) => c.id)).toEqual(['top']);
@@ -194,7 +194,7 @@ describe('Archmage Ascension search-instead-of-draw (resolution queue integratio
       gameId,
       stepId: second.id,
       selections: [],
-      cancelled: true,
+      declined: true,
     });
 
     const handIds = ((game.state as any).zones[p1].hand || []).map((c: any) => c.id);

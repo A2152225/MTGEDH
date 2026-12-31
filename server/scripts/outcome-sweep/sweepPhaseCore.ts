@@ -6,6 +6,8 @@ import { getEvents } from '../../src/db/index.js';
 import { captureReplaySeed, replayAuditEnabled, replayDivergence } from './sweepReplayAudit.js';
 import { markSweepErrors, settleSweepTable, sweepErrorsSince, type SweepSettle, type SweepTable } from './sweepHarness.js';
 import { diffSweepSnapshots, takeSweepSnapshot, type SweepDiff } from './sweepSnapshot.js';
+import { manaAdditionCanBeZero, manaAdditionsSince, sweepEventCount } from './sweepManaAdditionSignal.js';
+import { captureCountedManaBoard } from './sweepCountedManaBoardSeeds.js';
 import { errorFamily, isConditionalText, oracleFamily } from './sweepFamilies.js';
 
 export type SweepClass = 'ok' | 'noop' | 'throw' | 'stuck' | 'skipped';
@@ -93,6 +95,8 @@ export async function runAction(
   const mark = markSweepErrors();
   const emittedMark = table.emitted.length;
   const eventsMark = savedEventCount(table.gameId);
+  const manaEventsMark = sweepEventCount(table.gameId);
+  const countedManaBoard = captureCountedManaBoard(table.game.state);
   const replaySeed = replayAuditEnabled() ? captureReplaySeed(table.game) : undefined;
   const thrown: string[] = [];
   try {
@@ -115,6 +119,14 @@ export async function runAction(
   const diff = settle.preResolve
     ? diffSweepSnapshots(settle.preResolve, after, { ignoreCardIds: options.resolveIgnoreCardIds ?? options.ignoreCardIds })
     : totalDiff;
+  // Mana added by the effect can be hidden by the cost paid in the same phase (ETB mana, 1:1 filters).
+  const manaAdded = manaAdditionsSince(table.gameId, manaEventsMark, manaAdditionCanBeZero(table.game.state, countedManaBoard));
+  if (manaAdded.length > 0) {
+    for (const entry of new Set([diff, totalDiff])) {
+      entry.manaGain = true;
+      entry.strong.push('mana_added:' + manaAdded.slice(0, 3).join(','));
+    }
+  }
   return { diff, totalDiff, settle, errors: [...thrown, ...sweepErrorsSince(mark)], rejected, gaps: newAutomationGaps(table.game, gapsBefore), events: savedEventTypesSince(table.gameId, eventsMark),
     ...(replaySeed ? { replay: replayDivergence(table.gameId, replaySeed, eventsMark, after) } : {}) };
 }

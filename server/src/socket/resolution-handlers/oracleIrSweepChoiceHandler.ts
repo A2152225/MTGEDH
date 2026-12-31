@@ -7,6 +7,7 @@
 // Public: handleOracleIrSweepChoiceResponse
 // Must not import resolution.ts.
 
+import { readFilterPower } from '../../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import type { Server } from 'socket.io';
 import type { GameContext } from '../../state/context.js';
 import type { ResolutionStep, ResolutionStepResponse } from '../../state/resolution/index.js';
@@ -166,14 +167,14 @@ function createCreatureTokens(
   }
 }
 
-function clampKeepByTotalPower(creatures: any[], selectedIds: string[], maxTotalPower: number): Set<string> {
+function clampKeepByTotalPower(creatures: any[], selectedIds: string[], maxTotalPower: number, state?: any): Set<string> {
   const byId = new Map<string, any>(creatures.map((c) => [String(c.id), c]));
   const kept = new Set<string>();
   let total = 0;
   for (const id of selectedIds) {
     const c = byId.get(id);
     if (!c) continue;
-    const pow = Math.max(0, Number(c?.power ?? c?.card?.power ?? 0) || 0);
+    const pow = Math.max(0, readFilterPower(c, state) ?? (Number(c?.power ?? c?.card?.power ?? 0) || 0));
     if (total + pow <= maxTotalPower) {
       kept.add(id);
       total += pow;
@@ -203,7 +204,7 @@ function finalizeBatch(
     for (const pid of batch.affectedPlayerIds) {
       const creatures = bf.filter((p) => String(p?.controller || '') === pid && isPermanentInPool(p, 'creature'));
       const chosen = Array.isArray(batch.choices[pid]) ? batch.choices[pid] : [];
-      const kept = clampKeepByTotalPower(creatures, chosen, maxPow);
+      const kept = clampKeepByTotalPower(creatures, chosen, maxPow, state);
       for (const c of creatures) {
         if (!kept.has(String(c.id))) {
           sacrificePermanent(ctx, pid as any, String(c.id));

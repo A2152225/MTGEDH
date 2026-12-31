@@ -784,9 +784,11 @@ export function tryParseZoneAndRemovalClause(args: {
 
   const shuffleIntoMatch = clause.match(/^shuffle\s+(.+?)\s+into\s+(.+)$/i);
   if (shuffleIntoMatch) {
+    // "shuffle it into your library from your graveyard" names the origin after the destination.
+    const originLast = String(shuffleIntoMatch[2] || '').trim().match(/^(.+?\blibrar(?:y|ies))\s+(from\s+(?:your|their|a|that player's|its owner's)\s+graveyard)\b(.*)$/i);
     return parseMoveZoneStep({
-      whatRaw: String(shuffleIntoMatch[1] || '').trim(),
-      toRaw: String(shuffleIntoMatch[2] || '').trim(),
+      whatRaw: String(shuffleIntoMatch[1] || '').trim() + (originLast ? ` ${originLast[2]}` : ''),
+      toRaw: originLast ? `${originLast[1]}${originLast[3]}` : String(shuffleIntoMatch[2] || '').trim(),
       rawClause,
       withMeta,
     });

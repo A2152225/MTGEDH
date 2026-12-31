@@ -2,6 +2,7 @@
 // Cluster moved: the applyMoveZoneStep selector guards starting at if (parsedUpToCountTotalMvFromYourGraveyard && step.to === 'battlefield') {
 // Public entry symbol: tryApplyMoveZoneGuardsFromUpToCountTotalMvFromYourGraveyard.
 
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { MoveZoneGuardArgs } from './oracleIRExecutorMoveZoneGuardArgs';
 import type { MoveZoneStepHandlerResult } from './oracleIRExecutorMoveZoneStepTypes';
 import type { PlayerID } from '../../shared/src';
@@ -216,6 +217,8 @@ export function tryApplyMoveZoneGuardsFromUpToCountTotalMvFromYourGraveyard(args
       };
     }
     const readPower = (perm: any): number | null => {
+      const live = readFilterPower(perm, nextState);
+      if (live !== null) return live;
       const power = Number(
         perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power
       );

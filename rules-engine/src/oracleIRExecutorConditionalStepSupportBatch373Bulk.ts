@@ -1,3 +1,4 @@
+import { evaluateBattlefieldCountCondition, evaluateCastFromHandClause } from './oracleIRConditionalBattlefieldCount';
 import type { GameState, PlayerID } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -445,6 +446,11 @@ export function evaluateBatch373BulkConditionalClause(params: Batch373BulkParams
     return params.getCreaturePower(ref) === 1 && params.getCreatureToughness(ref) === 1;
   }
 
+  if (normalizedRaw.includes(' and ') && normalizedRaw.includes(' on the battlefield')) {
+    const counted = evaluateBattlefieldCountCondition(normalizedRaw, nextState, String(ctx.sourceId || ''), (part) => evaluateCastFromHandClause(part, nextState, ctx));
+    if (counted !== null) return counted;
+  }
+
   if (normalizedRaw === 'you sacrificed an angel this way') {
     const snapshots = Array.isArray((ctx as any)?.lastSacrificedPermanents)
       ? ((ctx as any).lastSacrificedPermanents as any[])
@@ -452,22 +458,6 @@ export function evaluateBatch373BulkConditionalClause(params: Batch373BulkParams
     return snapshots.some((entry) => params.objectHasType(entry, 'angel'));
   }
 
-  if (
-    normalizedRaw ===
-      'you cast it from your hand and there are five or more other creatures on the battlefield'
-  ) {
-    const castFromHand = (ctx as any)?.castFromHand === true || (ctx as any)?.wasCastFromHand === true;
-    const sourceId = String(ctx.sourceId || '').trim();
-    let others = 0;
-    for (const perm of getProcessedBattlefield(nextState) as any[]) {
-      const id = String(perm?.id || '').trim();
-      if (sourceId && id === sourceId) continue;
-      if (!getExecutorTypeLineLower(perm).includes('creature')) continue;
-      others += 1;
-    }
-    if (!castFromHand && (ctx as any)?.castFromHand !== false) return null;
-    return others >= 5;
-  }
 
   if (normalizedRaw === "it's at least one of the chosen colors" || normalizedRaw === 'it is at least one of the chosen colors') {
     const ref = params.getReferencedObject(nextState, ctx) ?? params.movedCardsFrom(params)[0];

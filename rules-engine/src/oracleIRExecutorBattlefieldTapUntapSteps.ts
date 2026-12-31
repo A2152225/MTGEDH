@@ -25,12 +25,15 @@ import { trySpecialTapOrUntapStep } from './oracleIRExecutorSpecialTargetHandler
 import { effectiveStepTarget } from './oracleIRExecutorExtendedTargetResolution';
 import { resolvePlayers } from './oracleIRExecutorPlayerResolvePlayers';
 import { tryApplyAnyNumberTapOrUntapStep } from './oracleIRExecutorTapAnyNumberSelection';
+import { typeLineHasSubtype } from './oracleIRExecutorBattlefieldSubtypeUtils';
+import { applySimultaneousTapToggle } from './oracleIR-handlers/oracleIRSimultaneousTapToggle';
 
 export function applyTapOrUntapStep(
   state: GameState,
   step: Extract<OracleEffectStep, { kind: 'tap_or_untap' }>,
   ctx: OracleIRExecutionContext
 ): BattlefieldStepHandlerResult {
+  if ((step as any).simultaneousToggleSecond) return applySimultaneousTapToggle(state, step, (current, instruction) => applyTapOrUntapStep(current, instruction, ctx));
   const special = trySpecialTapOrUntapStep(state, step, ctx);
   if (special) return special;
   const anyNumber = tryApplyAnyNumberTapOrUntapStep(state, step, ctx);
@@ -38,6 +41,39 @@ export function applyTapOrUntapStep(
 
   const effectiveTarget = effectiveStepTarget(step) || step.target;
   const targetText = String((effectiveTarget as any)?.text || '').trim().toLowerCase();
+  const chosenTypeChoiceMatch = targetText.match(
+    /^(?:all |each )?(other )?creatures?( you control)? of the creature type of your choice( you control)?$/i,
+  );
+  if (chosenTypeChoiceMatch) {
+    const chosenType = String(ctx.selectorContext?.chosenCreatureType || (ctx as { chosenCreatureType?: string }).chosenCreatureType || '').trim().toLowerCase();
+    if (!chosenType) {
+      return {
+        applied: false,
+        message: `Skipped tap/untap (needs creature type choice): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice', metadata: { haltForPlayerChoice: true } },
+      };
+    }
+    const excludeSelf = Boolean(chosenTypeChoiceMatch[1]);
+    const youOnly = Boolean(chosenTypeChoiceMatch[2] || chosenTypeChoiceMatch[3]);
+    const controllerId = String(ctx.controllerId || '').trim();
+    const sourceId = String(ctx.sourceId || '').trim();
+    const matchingIds = ((state.battlefield || []) as BattlefieldPermanent[])
+      .filter((perm: any) => {
+        if (!permanentMatchesType(perm, 'creature')) return false;
+        if (youOnly && String(perm?.controller || '').trim() !== controllerId) return false;
+        if (excludeSelf && sourceId && String(perm?.id || '').trim() === sourceId) return false;
+        return typeLineHasSubtype(perm, chosenType);
+      })
+      .map((perm: any) => String(perm?.id || '').trim())
+      .filter(Boolean);
+    const choice: 'tap' | 'untap' = step.mode ?? 'untap';
+    return {
+      applied: true,
+      state: applyTapOrUntapToBattlefield(state, matchingIds, choice),
+      log: [`${choice === 'tap' ? 'Tapped' : 'Untapped'} ${matchingIds.length} ${chosenType} creature(s)`],
+    };
+  }
   const compoundYouAndOpponent = targetText.match(
     /^(all|each) creatures? you control and (all|each) creatures? (?:target |that )?opponent controls$/i,
   );
@@ -253,6 +289,15 @@ export function applyTapOrUntapStep(
     }
     if (/^(?:equipped creature|enchanted (?:creature|land|permanent))$/i.test(targetText.trim())) {
       return { applied: true, state, log: ['Attachment has no attached permanent to tap/untap'], lastTappedMatchingPermanentCount: 0, lastTappedMatchingPermanentIds: [] };
+    }
+    const trimmedTarget = targetText.trim();
+    const srcNameLower = String(ctx.sourceName || '').trim().toLowerCase();
+    const isSelfRef = /^(?:this (?:permanent|creature|artifact|land|enchantment|planeswalker|vehicle)|it|~)$/i.test(trimmedTarget)
+      || (Boolean(srcNameLower) && trimmedTarget.toLowerCase() === srcNameLower);
+    const srcId = String(ctx.sourceId || '').trim();
+    const srcOnBoard = Boolean(srcId) && ((state.battlefield || []) as any[]).some((p: any) => String(p?.id || '').trim() === srcId);
+    if (isSelfRef && !srcOnBoard) {
+      return { applied: true, state, log: ['Source permanent is no longer on the battlefield to tap/untap'], lastTappedMatchingPermanentCount: 0, lastTappedMatchingPermanentIds: [] };
     }
     return {
       applied: false,

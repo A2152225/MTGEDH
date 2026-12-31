@@ -1,3 +1,4 @@
+import { readFilterStat } from '../../../rules-engine/src/oracleIRFilterPowerToughness.js';
 import type { GameState, PlayerID, TargetRef, BattlefieldPermanent } from '../../../shared/src';
 import { isCreatureTypeWord, permanentHasAttachmentGrantedKeyword, permanentHasCreatureType } from '../../../shared/src';
 import { maybeSuppressRetiredCategorizeSpellSpec } from '../state/modules/oracleIrSpellLegacyRouting.js';
@@ -477,6 +478,7 @@ export function evaluateTargeting(state: Readonly<GameState>, caster: PlayerID, 
       } else {
         statValue = p.effectiveToughness ?? (typeof card?.toughness === 'string' ? parseInt(card.toughness, 10) : card?.toughness) ?? 0;
       }
+      statValue = readFilterStat(p, stat === 'power' ? 'power' : 'toughness', state) ?? statValue;
       
       // Check comparison
       let passes = false;

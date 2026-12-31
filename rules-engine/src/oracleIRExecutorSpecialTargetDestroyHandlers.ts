@@ -2,6 +2,7 @@
  * Extracted from oracleIRExecutorSpecialTargetHandlers.ts.
  * Public: trySpecialDestroyStep
  */
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -58,7 +59,7 @@ export function trySpecialDestroyStep(
       if (chosenQualityDestroy.excludeSource && id && sourceId && id === sourceId) return false;
       let value: number | null = null;
       if (chosenQualityDestroy.metric === 'power') {
-        const power = Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
+        const power = readFilterPower(perm) ?? Number(perm?.effectivePower ?? perm?.power ?? perm?.basePower ?? perm?.card?.power);
         value = Number.isFinite(power) ? power : null;
       } else {
         const manaValue = getCardManaValue((perm as any)?.card || perm);

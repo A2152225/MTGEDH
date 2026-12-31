@@ -33,15 +33,24 @@ export async function handleRequestCastSpellRequest(
     io: Server,
     socket: Socket,
     payload?: { gameId?: unknown; cardId?: unknown; faceIndex?: unknown; fused?: unknown; fromZone?: unknown },
-    options?: { discardStaleCastModes?: boolean },
+    options?: { discardStaleCastModes?: boolean; forcedAlternateCostId?: string; timesKicked?: number; xValue?: number },
   ) => Promise<void>,
-  payload?: { gameId?: unknown; cardId?: unknown; faceIndex?: unknown; fused?: unknown; fromZone?: unknown },
+  payload?: { gameId?: unknown; cardId?: unknown; faceIndex?: unknown; fused?: unknown; fromZone?: unknown; timesKicked?: unknown; alternateCostId?: unknown; xValue?: unknown },
 ): Promise<void> {
   const gameId = payload?.gameId;
   const cardId = payload?.cardId;
   const faceIndex = payload?.faceIndex;
   const fused = payload?.fused;
   const fromZone = payload?.fromZone;
+  const rawXValue = payload?.xValue;
+  const castXValue = typeof rawXValue === 'number' && Number.isSafeInteger(rawXValue) && rawXValue >= 0 ? rawXValue : undefined;
+  const rawTimesKicked = payload?.timesKicked;
+  const castTimesKicked = typeof rawTimesKicked === 'number' && Number.isFinite(rawTimesKicked) && rawTimesKicked >= 0
+    ? Math.floor(rawTimesKicked)
+    : undefined;
+  const castAlternateCostId = typeof payload?.alternateCostId === 'string' && payload.alternateCostId.trim().length > 0
+    ? payload.alternateCostId.trim()
+    : (castTimesKicked && castTimesKicked > 0 ? 'kicker' : undefined);
 
   if (!gameId || typeof gameId !== 'string') return;
   if (!cardId || typeof cardId !== 'string') return;
@@ -89,6 +98,9 @@ export async function handleRequestCastSpellRequest(
       fromZone: castFromZone,
     }, {
       discardStaleCastModes: true,
+      ...(castXValue !== undefined ? { xValue: castXValue } : {}),
+      ...(castTimesKicked !== undefined ? { timesKicked: castTimesKicked } : {}),
+      ...(castAlternateCostId ? { forcedAlternateCostId: castAlternateCostId } : {}),
     });
 
     clearHumanAutoPassPauseOnAction(game as any, playerId, 'requestCastSpell');

@@ -69,6 +69,11 @@ export function parseUnlessPaysManaExpression(payRaw: string): ParsedUnlessPaysM
     };
   }
 
+  const manaEqual = text.match(/^mana\s+equal\s+to\s+(.+)$/i);
+  if (manaEqual) {
+    return { mana: '{X}', whereX: String(manaEqual[1] || '').trim() };
+  }
+
   const simple = text.match(/^((?:\{[^}]+\})+)$/);
   if (simple) {
     return { mana: String(simple[1] || '').trim() };
@@ -219,7 +224,7 @@ export function tryParseCounterUnlessPaysClause(args: {
   }
 
   const counterUnlessPays = normalized.match(
-    /^counter\s+(target\s+.+?|that\s+spell(?:\s+or\s+ability)?|that\s+ability|the\s+chosen\s+spell|it)\s+unless\s+its\s+controller\s+pays\s+(.+)$/i,
+    /^(?:then\s+)?counter\s+((?:up\s+to\s+one\s+)?target\s+.+?|that\s+spell(?:\s+or\s+ability)?|that\s+ability|the\s+chosen\s+spell|it)\s+unless\s+its\s+controller\s+pays\s+(.+)$/i,
   );
   if (counterUnlessPays && /\b(?:spell|spells|ability|abilities)\b/i.test(String(counterUnlessPays[1] || ''))) {
     return buildUnlessPaysManaStep({

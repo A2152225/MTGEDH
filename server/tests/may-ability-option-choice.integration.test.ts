@@ -140,7 +140,7 @@ describe('May ability OPTION_CHOICE integration', () => {
       gameId,
       stepId: String((step as any).id),
       selections: ['no'],
-      cancelled: true,
+      declined: true,
     });
 
     expect(callbackCount).toBe(0);

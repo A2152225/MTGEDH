@@ -382,6 +382,15 @@ export function runEffectProgram<S = GameState>(
         return buildRunResult('blocked', state, program, cursor, bindings, trace, events, step, 'choice_event_missing');
       }
 
+      // A choice with nothing to decide (one legal answer) is bound without pausing.
+      const autoSelections = (choiceEvent as { autoResolvedSelections?: readonly string[] }).autoResolvedSelections;
+      if (Array.isArray(autoSelections)) {
+        bindings = { ...bindings, [step.bindingKey]: { eventId: choiceEvent.id, playerId: choiceEvent.playerId, selections: autoSelections, cancelled: false, timestamp: choiceEvent.timestamp } };
+        trace.push({ stepId: step.id, kind: step.kind, outcome: 'applied' });
+        cursor += 1;
+        continue;
+      }
+
       const pausedRuntime = createEffectProgramRuntime({ program, state, cursor, bindings });
       const pendingChoice: EffectProgramChoicePause<S> = { runtime: pausedRuntime, step, choiceEvent };
       trace.push({ stepId: step.id, kind: step.kind, outcome: 'waiting' });

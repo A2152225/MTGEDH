@@ -1,5 +1,6 @@
 import { permanentHasKeywordAbility } from './permanentKeywordAbilities';
 import { permanentMatchesSelectorExclusions } from './oracleIRSelectorExclusionQualifier';
+import { permanentMatchesFilteredBattlefieldDescriptor, type FilteredBattlefieldDescriptor } from './oracleIRFilteredBattlefieldDescriptors';
 
 /** Evergreen keywords a "creature with/without <keyword>" selector may filter on. */
 const SELECTOR_KEYWORDS = [
@@ -66,9 +67,11 @@ export function permanentMatchesSelectorKeywords(
     readonly colorsNoneOf?: readonly string[];
     readonly typeLineTermsNoneOf?: readonly string[];
     readonly blockingOnly?: boolean;
+    readonly filteredDescriptor?: FilteredBattlefieldDescriptor;
   },
   battlefield?: readonly unknown[],
 ): boolean {
+  if (sel.filteredDescriptor && !permanentMatchesFilteredBattlefieldDescriptor(perm, sel.filteredDescriptor, battlefield)) return false;
   if (!permanentMatchesSelectorExclusions(perm, sel)) return false;
   for (const keyword of sel.keywordsAll || []) {
     if (!permanentHasKeywordAbility(perm, keyword, battlefield as any[])) return false;

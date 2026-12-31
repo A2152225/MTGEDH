@@ -802,6 +802,10 @@ function stripKeywordReminderTextUncached(oracleText: string): string {
 export function battlefieldGrantsRiotToPermanent(permanent: any, battlefield: readonly any[]): boolean {
   const typeLine = String(permanent?.card?.type_line || permanent?.type_line || '').toLowerCase();
   if (!typeLine.includes('creature')) return false;
+  const manaSpendKeywords = Array.isArray(permanent?.manaSpendGrantedKeywords)
+    ? permanent.manaSpendGrantedKeywords
+    : (Array.isArray(permanent?.card?.manaSpendGrantedKeywords) ? permanent.card.manaSpendGrantedKeywords : []);
+  if (manaSpendKeywords.some((k: unknown) => String(k || '').toLowerCase() === 'riot')) return true;
 
   const isToken = permanent?.isToken === true;
   const controller = String(permanent?.controller || '').trim();

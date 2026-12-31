@@ -311,7 +311,13 @@ describe('oracleTextParser ability classification (fast debug)', () => {
       expect(nonSpell, `${sample.name} parsed non-spell`).toEqual([]);
 
       const collected = collectSpellResolutionEffectStepsWithOverlay(sample.text, sample.name);
-      const kinds = collected.map((step) => step.kind);
+      // Nested steps (Torment of Hailfire's lose_life sits inside its repeat wrapper and unless step)
+      // are retained too; count them.
+      const flattenKinds = (steps: readonly any[]): string[] => steps.flatMap((step) => [
+        step.kind,
+        ...flattenKinds(Array.isArray(step.steps) ? step.steps : []),
+      ]);
+      const kinds = flattenKinds(collected);
       for (const kind of sample.expectedKinds) {
         expect(kinds, `${sample.name} collected ${kind}`).toContain(kind);
       }

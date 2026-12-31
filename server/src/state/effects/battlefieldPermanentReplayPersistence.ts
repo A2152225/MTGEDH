@@ -2,6 +2,7 @@ import type { OracleIrReplayMutationBridge } from './effectProgramReplayMutation
 import type { GameContext } from '../context.js';
 import { appendEvent } from '../../db/index.js';
 import { debugWarn } from '../../utils/debug.js';
+import { mirrorEntryCharacteristicGrant } from '../../../../shared/src/entryCharacteristicGrant.js';
 
 /** Fields captured for undo/replay when Oracle IR mutates battlefield permanents. */
 export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
@@ -41,6 +42,7 @@ export const BATTLEFIELD_PERMANENT_REPLAY_PATCH_FIELDS = [
   'optionalDrawStepSkipTurn',
   // 'becomes' / 'is a ... in addition' / monstrosity: the permanent's own type, colors and printed-stat overrides.
   'grantedTypes',
+  'entryCharacteristicGrant',
   'subtypes',
   'type_line',
   'colors',
@@ -251,6 +253,7 @@ export function applyBattlefieldPermanentReplayPatch(permanent: any, patch: Batt
     }
   }
 
+  if ((patch as any).entryCharacteristicGrant) mirrorEntryCharacteristicGrant(permanent);
   delete permanent.effectivePower;
   delete permanent.effectiveToughness;
 }

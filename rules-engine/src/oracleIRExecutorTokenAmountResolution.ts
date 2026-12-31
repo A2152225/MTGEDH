@@ -425,6 +425,22 @@ export function resolveTokenAmount(
     if (refRaw === 'damage_prevented_this_way') {
       return Math.max(0, Math.floor(Number((ctx as any).damagePreventedThisWay ?? ctx.referenceAmount ?? runtime?.lastReferenceAmount ?? 0) || 0));
     }
+    const scaledXMatch = rawText.toLowerCase().match(/\b(half|twice|three times)\s+x\b(?:[^.,;]*?,?\s*rounded\s+(up|down))?/i);
+    if (scaledXMatch || refRaw === 'half') {
+      const source = findSourceObjectByIdAcrossState(state, String(ctx.sourceId || '').trim());
+      const rawX = (ctx as any)?.xValue ?? (source as any)?.xValue ?? (source as any)?.card?.xValue;
+      const xVal = Number(rawX);
+      if (Number.isFinite(xVal)) {
+        const x = Math.max(0, Math.floor(xVal));
+        const multWord = (scaledXMatch?.[1] || refRaw || '').toLowerCase();
+        if (multWord === 'twice') return x * 2;
+        if (multWord === 'three times') return x * 3;
+        if (multWord === 'half') {
+          const roundDir = (scaledXMatch?.[2] || (/\brounded\s+up\b/i.test(rawText) ? 'up' : 'down')).toLowerCase();
+          return roundDir === 'up' ? Math.ceil(x / 2) : Math.floor(x / 2);
+        }
+      }
+    }
     if (refRaw === 'that many' || refRaw === 'that much') {
       const n = Number(runtime?.lastReferenceAmount ?? (ctx as any).lastReferenceAmount ?? ctx.referenceAmount ?? (Array.isArray(runtime?.lastMovedCards) ? runtime.lastMovedCards.length : NaN));
       if (Number.isFinite(n)) return Math.max(0, Math.floor(n));
@@ -540,6 +556,7 @@ export function resolveTokenAmount(
   }
 
   const whereExpr = String(whereMatch[1] || '')
+    .replace(/\s+with\s+["'][\s\S]*$/i, '')
     .trim()
     .replace(/["')\].]+$/g, '')
     .replace(/[.;:,]+$/g, '')

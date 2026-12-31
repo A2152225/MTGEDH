@@ -5,10 +5,12 @@
 // Public entry points:
 //   parseOracleTextToIR
 
+import { restoreChooseUpToOneBeforeDestroyRest } from './oracleIRParserRestoreKeeperChoice';
 import { splitInlineDieRollBandTables } from './oracleIRParserDieRollInlineBandTables'; // B50
 import type { OracleEffectStep, OracleIRAbility, OracleIRResult } from './oracleIR';
 import { applyParseOracleTextToIRLatePasses } from './oracleIRParserParseOracleTextToIRLatePasses';
 import { rebuildRandomChooseModeBulletAbilities } from './oracleIRParserRandomChooseModeBulletRebuild';
+import { splitCoordinatedGroupPumpAbilities } from './oracleIRParserCoordinatedGroupPumps';
 import { normalizeCleaveOracleTextForParsing } from './oracleIRParserCleaveOracleText';
 import { lowerConditionalAmassClauseAbilities } from './oracleIRParserPostprocessConditionalAmassClause';
 import { repairSubjectlessThirdPersonPlayerSteps } from './oracleIRParserPostprocessSubjectlessThirdPersonSteps';
@@ -19,6 +21,7 @@ import {
 } from './oracleIRParserAbilityMerges';
 import { parseAbilityToIRAbility as parseAbilityToIRAbilityFromModule } from './oracleIRParserAbilityToIR';
 import { foldUnlessPaysMayPayOrFollowups, foldUnlessPaysTheyDoFollowups } from './oracleIRParserPostprocessUnlessPaysMayPayOrFollowups';
+import { dropRedundantIncubateSubject, foldCounterUnlessPaysFollowups } from './oracleIRParserCounterUnlessPaysFollowups';
 import { foldOptionalCostIfYouDontAbilities } from './oracleIRParserPostprocessOptionalCostIfYouDont';
 import { expandChaosZoneTemplateAbilities } from './oracleIRParserChaosZoneTemplates';
 import { mergeRevealTopShareTypeMayCastAbilities } from './oracleIRParserRevealTopShareTypeMayCast';
@@ -254,11 +257,11 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
     || /\b(?:populate|proliferate|investigate|surveil|scry|connive)\b(?:\s+(?:\d+|x))?[\s.]*\(/i.test(normalizedOracleText)
     // End-the-turn reminders ("Exile all spells and abilities from the stack...") are not effects.
     || /\(exile all spells and abilities\b/i.test(normalizedOracleText);
-  const parsingOracleText = normalizeCleaveOracleTextForParsing(
+  const parsingOracleText = dropRedundantIncubateSubject(normalizeCleaveOracleTextForParsing(
     needsGameplayPreNormalize
       ? (normalizeOracleForParsing(normalizedOracleText) || normalizedOracleText)
       : normalizedOracleText,
-  );
+  ));
   const preserveChapterRetargetUnknown = /\b(?:i|ii|iii|iv|v)\s+—\s+until\s+end\s+of\s+turn,\s+whenever\s+you\s+cast\s+an\s+instant\s+or\s+sorcery\s+spell,\s+copy\s+it\.\s+you\s+may\s+choose\s+new\s+targets\s+for\s+the\s+copy\.?\s*$/i.test(parsingOracleText);
   const parsed: OracleTextParseResult = mergeSplitChooseModeParsedAbilities(
     parseOracleText(parsingOracleText, cardName)
@@ -319,6 +322,7 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = expandSimpleConditionalUnknownAbilities(abilities);
   abilities = foldUnlessPaysMayPayOrFollowups(abilities);
   abilities = foldUnlessPaysTheyDoFollowups(abilities);
+  abilities = foldCounterUnlessPaysFollowups(abilities);
   abilities = foldOptionalCostIfYouDontAbilities(abilities);
   abilities = mergeKinshipRevealConditionalAbilities(abilities);
   abilities = expandCopySpellUnknownAbilities(abilities);
@@ -552,6 +556,10 @@ export function parseOracleTextToIR(oracleText: string, cardName?: string): Orac
   abilities = shareSentenceWhereXDefinitions(abilities);
   abilities = dropBaseDuplicatedByInsteadElse(abilities);
   abilities = rebuildRandomChooseModeBulletAbilities(abilities);
+  abilities = splitCoordinatedGroupPumpAbilities(abilities);
+  abilities = restoreChooseUpToOneBeforeDestroyRest(abilities, normalizedOracleText);
+  // Late passes can turn a leftover follow-up into a conditional.
+  abilities = foldCounterUnlessPaysFollowups(abilities);
 
   return {
     normalizedOracleText,

@@ -20,9 +20,22 @@ export function applyTemporaryEffectToPermanents(
   const targetIdSet = new Set(targets.map(target => String((target as any)?.id || '').trim()).filter(Boolean));
   if (targetIdSet.size === 0) return state;
 
+  const chosenColorWord = (() => {
+    const raw = String(ctx.selectorContext?.chosenMana || (ctx as any)?.chosenColor || ctx.selectorContext?.chosenColor || '').trim().toLowerCase().replace(/[{}]/g, '');
+    const map: Record<string, string> = { w: 'white', white: 'white', u: 'blue', blue: 'blue', b: 'black', black: 'black', r: 'red', red: 'red', g: 'green', green: 'green' };
+    return map[raw] || '';
+  })();
+  const substituteChosenColor = (value: string): string => {
+    if (!chosenColorWord) return value;
+    return value.replace(/protection from (?:the chosen colou?r|the colou?r of your choice)/gi, () => 'protection from ' + chosenColorWord);
+  };
+  const resolvedDescriptions = effect.descriptions.map(d => substituteChosenColor(String(d || '')));
   const normalizedGrantedAbilities = Array.isArray(effect.grantedAbilities)
-    ? effect.grantedAbilities.map(value => String(value || '').trim().toLowerCase()).filter(Boolean)
+    ? effect.grantedAbilities.map(value => substituteChosenColor(String(value || '').trim()).toLowerCase()).filter(Boolean)
     : [];
+  const protectionColors = normalizedGrantedAbilities
+    .map(ab => ab.match(/^protection from (white|blue|black|red|green|colorless|all colors|everything)$/i)?.[1]?.toLowerCase() || '')
+    .filter(Boolean);
 
   const nextBattlefield = ((state.battlefield || []) as BattlefieldPermanent[]).map((perm: any) => {
     const permanentId = String((perm as any)?.id || '').trim();
@@ -35,7 +48,7 @@ export function applyTemporaryEffectToPermanents(
       ? [...(perm as any).grantedAbilities]
       : [];
 
-    for (const description of effect.descriptions) {
+    for (const description of resolvedDescriptions) {
       existingEffects.push({
         id: `${permanentId}:temp:${existingEffects.length + 1}:${description.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
         description,
@@ -79,9 +92,24 @@ export function applyTemporaryEffectToPermanents(
         (entry: any) => String(entry?.permanentId || '').trim() === permanentId,
       );
 
+    const existingTemporaryProtection = Array.isArray((perm as any)?.temporaryProtection)
+      ? [...(perm as any).temporaryProtection]
+      : [];
+    for (const color of protectionColors) {
+      if (!existingTemporaryProtection.some((p: any) => String(p?.from || '').toLowerCase() === color)) {
+        existingTemporaryProtection.push({
+          from: color,
+          untilEndOfTurn: effect.expiresAt === 'end_of_turn',
+          source: String(ctx.sourceName || '').trim() || undefined,
+          grantedBy: String(ctx.sourceId || '').trim() || undefined,
+        });
+      }
+    }
+
     return {
       ...perm,
       ...(existingEffects.length > 0 ? { temporaryEffects: existingEffects } : {}),
+      ...(existingTemporaryProtection.length > 0 ? { temporaryProtection: existingTemporaryProtection } : {}),
       ...(existingGrantedAbilities.length > 0 ? { grantedAbilities: existingGrantedAbilities } : {}),
       ...(untilEndOfTurn ? { untilEndOfTurn } : {}),
       // Control-change already stamped summoning sickness; haste lets them attack

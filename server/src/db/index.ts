@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import { debug, debugWarn, debugError } from "../utils/debug.js";
 import { games } from '../socket/socket.js';
 import { isGameRestoring } from '../gameRestoreState.js';
+import { registerSqliteCloserForTests } from './sqliteTestHandleRegistry.js';
 
 type DB = Database.Database;
 
@@ -36,6 +37,7 @@ export async function initDb(): Promise<void> {
 
   // Open database
   db = new Database(dbFile);
+  registerSqliteCloserForTests(closeDbForTests);
   // Pragmas for WAL and durability
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
@@ -381,6 +383,21 @@ export function appendEvent(gameId: string, seq: number, type: string, payload: 
       debugError(1, "appendEvent: retry after creating games row failed:", retryErr);
       throw retryErr;
     }
+  }
+}
+
+/**
+ * Idempotent close of the game DB (vitest teardown). Statements are prepared per call,
+ * so a later initDb() simply reopens it.
+ */
+export function closeDbForTests(): void {
+  const handle = db;
+  db = null;
+  if (!handle) return;
+  try {
+    if (handle.open) handle.close();
+  } catch {
+    // ignore close failures during teardown
   }
 }
 

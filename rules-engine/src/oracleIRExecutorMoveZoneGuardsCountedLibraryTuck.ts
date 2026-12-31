@@ -65,5 +65,42 @@ export function tryApplyMoveZoneGuardsFromCountedLibraryTuck(
     });
   }
 
+  const singleControlled = String(whatText || '').trim().match(
+    /^(?:a|an|one)\s+(creature|land|artifact|enchantment|planeswalker|permanent)\s+you\s+control$/i,
+  );
+  if (singleControlled) {
+    const wantType = String(singleControlled[1] || 'permanent').toLowerCase();
+    const controllerId = String(ctx.controllerId || '').trim();
+    const matchesType = (perm: any): boolean => {
+      if (wantType === 'permanent') return true;
+      const tl = String(perm?.card?.type_line || perm?.type_line || '').toLowerCase();
+      return new RegExp(`\\b${wantType}\\b`).test(tl);
+    };
+    const eligible = battlefield.filter((perm) => String(perm?.controller || '').trim() === controllerId && matchesType(perm));
+    if (eligible.length === 0) {
+      return finalizeAppliedResult({ state: nextState, log: [`No ${wantType} controlled to put on ${placement} of library: ${step.raw}`] });
+    }
+    const chosenIds = [
+      ...getChosenObjectIds(ctx),
+      String(ctx.targetCreatureId || ctx.selectorContext?.targetCreatureId || ctx.targetPermanentId || '').trim(),
+    ].filter(Boolean);
+    const picked = chosenIds.find((id) => eligible.some((perm) => String(perm?.id || '').trim() === id))
+      || (eligible.length === 1 ? String(eligible[0]?.id || '').trim() : '');
+    if (!picked) {
+      return {
+        applied: false,
+        message: `Skipped move zone (choose ${wantType} you control for library ${placement}): ${step.raw}`,
+        reason: 'player_choice_required',
+        options: { classification: 'player_choice' },
+      };
+    }
+    const result = moveBattlefieldPermanentsByIdToOwnersLibraries(nextState, [picked], placement);
+    return finalizeAppliedResult({
+      state: result.state,
+      log: result.log.length > 0 ? result.log : [`Put chosen ${wantType} on the ${placement} of its owner's library: ${step.raw}`],
+      ...(Array.isArray(result.movedCards) ? { movedCards: result.movedCards } : {}),
+    });
+  }
+
   return undefined;
 }

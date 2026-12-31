@@ -703,7 +703,13 @@ function canonicalizeCardNameChoiceSelection(selection: string, candidateNames: 
           const battlefield: any[] = Array.isArray(stateAny?.battlefield) ? stateAny.battlefield : [];
           const perm = battlefield.find((p: any) => p && String(p.id) === permanentId);
           // A resolving ability's prompt (effect program / stack item) may outlive a source sacrificed as a cost.
+          // A resolving spell's multiplayer color choice is independent of its source (CR 113.7a).
+          const sweepBatchId = String(stepAny.oracleIrSweepBatchId || '').trim();
+          const independentSweepChoice = Boolean(sweepBatchId
+            && stepAny.oracleIrSweepChoiceKind
+            && stateAny?.oracleIrSweepChoiceBatches?.[sweepBatchId]);
           const stackSource = !stepAny.permanentId && (stepAny.effectProgramPrompt === true
+            || independentSweepChoice
             || (Array.isArray(stateAny?.stack) ? stateAny.stack : []).some((s: any) => s && String(s.id) === permanentId));
           if (!perm && !stackSource) {
             socket.emit('error', { code: 'PERMANENT_NOT_FOUND', message: 'Permanent no longer on battlefield' });

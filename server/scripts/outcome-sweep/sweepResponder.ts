@@ -18,6 +18,9 @@ import { ResolutionStepType } from '../../src/state/resolution/index.js';
 import { chooseAIPhyrexianManaChoiceSelections } from '../../src/socket/ai-handlers/aiPhyrexianManaChoice.js';
 import { SWEEP_P1 } from './sweepBoard.js';
 import type { SweepTable } from './sweepHarness.js';
+import { preferPositiveManaValueSacrifice } from './sweepConditionalBoardSeeds.js';
+import { preferSweepTargets } from './sweepTargetPreferences.js';
+import { preferSweepResourceChoices } from './sweepResourceChoicePreferences.js';
 
 const T = ResolutionStepType as unknown as Record<string, string>;
 const types = (...names: string[]) => new Set(names.map((name) => T[name]).filter(Boolean));
@@ -181,6 +184,9 @@ export async function answerSweepStep(table: SweepTable, step: any, attempt: num
     } catch {
       response = null;
     }
+    response = preferPositiveManaValueSacrifice(table, step, response);
+    response = preferSweepResourceChoices(table, step, response);
+    response = preferSweepTargets(table, step, response);
     if (response) {
       const rejected = await submitViaSocket(table, step, response);
       if (rejected) {
@@ -191,7 +197,8 @@ export async function answerSweepStep(table: SweepTable, step: any, attempt: num
     }
   }
   if (attempt === 2 && table.rejectedSteps.has(stepId)) {
-    const fallback = humanFallbackResponse(table, step);
+    const initialFallback = humanFallbackResponse(table, step);
+    const fallback = preferSweepTargets(table, step, preferSweepResourceChoices(table, step, preferPositiveManaValueSacrifice(table, step, initialFallback)));
     if (fallback) {
       await submitViaSocket(table, step, fallback);
       return 'human';

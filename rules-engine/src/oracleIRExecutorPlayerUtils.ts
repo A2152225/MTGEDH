@@ -10,6 +10,7 @@ import { clearPlayableFromExileForCards, stripPlayableFromExileTags } from './pl
 import { stripPlayableFromGraveyardTags } from './playableFromGraveyard';
 import { resolvePlayerCounterGainFromHook } from './playerCounterGainHook';
 import type { GameState, PlayerID } from '../../shared/src';
+import { nextTurnNumberForPlayer } from './goadNextTurn';
 
 import {
   readPlayerZoneCards,
@@ -73,7 +74,11 @@ function turnsUntilYourNextTurnEnds(state: GameState): number {
   return Math.max(1, cycle.length);
 }
 
-export function getPlayableUntilTurnForImpulseDuration(state: GameState, duration: any): number | null {
+export function getPlayableUntilTurnForImpulseDuration(
+  state: GameState,
+  duration: any,
+  options?: { readonly raw?: string; readonly nextTurnPlayerId?: string },
+): number | null {
   const turnNumber = getCurrentTurnNumber(state);
   const d = String(duration || '').trim();
   if (!d) return null;
@@ -81,6 +86,13 @@ export function getPlayableUntilTurnForImpulseDuration(state: GameState, duratio
   if (d === 'this_turn' || d === 'during_resolution') return turnNumber;
 
   if (d === 'until_end_of_next_turn') {
+    // "until the end of their next turn" names the referenced player's next turn (the target
+    // player on their opponent's turn: the following turn), not the controller's next turn.
+    const raw = String(options?.raw || '').replace(/[\u2019]/g, "'");
+    const nextTurnPlayerId = String(options?.nextTurnPlayerId || '').trim();
+    if (nextTurnPlayerId && /\b(?:their|his or her) next turn\b/i.test(raw) && !/\byour next turn\b/i.test(raw)) {
+      return nextTurnNumberForPlayer(state, nextTurnPlayerId);
+    }
     return turnNumber + turnsUntilYourNextTurnEnds(state);
   }
 

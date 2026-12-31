@@ -135,6 +135,42 @@ export async function handleXValueSelectionResponse(
       remainingSteps = [];
     }
     if (response.cancelled) return;
+    const moveChoice = stepAny.oracleIrCounterMoveAmountChoice;
+    if (moveChoice && typeof moveChoice === 'object') {
+      const raw = Array.isArray(rawSelection) && rawSelection.length === 1 ? rawSelection[0] : rawSelection;
+      const value = typeof raw === 'object' && raw !== null && (raw as any).xValue != null ? (raw as any).xValue : raw;
+      const numeric = typeof value === 'number' ? value
+        : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+      const max = Math.max(0, Math.floor(Number(stepAny.maxValue) || 0));
+      if (!Number.isInteger(numeric) || numeric < 0 || numeric > max) {
+        debugWarn(1, `[Resolution] Counter move: invalid amount: ${JSON.stringify(response.selections)}`);
+        return;
+      }
+      const fromId = String(moveChoice.fromId || '');
+      const toId = String(moveChoice.toId || '');
+      const steps = choiceSteps.map((entry: any) => ({
+        ...entry,
+        optional: undefined,
+        counterMoveChoice: {
+          fromId,
+          toId,
+          answers: { ...(moveChoice.answers || {}), [String(moveChoice.counter || '')]: numeric },
+        },
+      }));
+      resumeOracleIRRemainingStepsFromResolution(game, {
+        controller: String(stepAny.oracleIrControllerId || pid).trim(),
+        sourceId: String(stepAny.oracleIrSourceId || stepAny.sourceId || '').trim() || undefined,
+        sourceName: String(stepAny.oracleIrSourceName || stepAny.sourceName || '').trim() || undefined,
+        steps: [...steps, ...remainingSteps],
+        targetPermanentId: fromId,
+        chosenObjectIds: [fromId, toId],
+        ...(Number.isFinite(Number(stepAny.oracleIrXValue)) && stepAny.oracleIrXValue != null ? { xValue: Number(stepAny.oracleIrXValue) } : {}),
+        ...(stepAny.oracleIrReferenceAmount != null ? { referenceAmount: Number(stepAny.oracleIrReferenceAmount) } : {}),
+      });
+      if (typeof (game as any).bumpSeq === 'function') (game as any).bumpSeq();
+      broadcastGame(io, game, gameId);
+      return;
+    }
     const minValue = Math.max(0, Math.floor(Number(stepAny.minValue ?? 0)));
     const maxValue = Math.max(minValue, Math.floor(Number(stepAny.maxValue ?? minValue)));
     const chosen = selectedXValue == null

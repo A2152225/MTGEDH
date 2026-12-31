@@ -41,8 +41,13 @@ export function matchAnyGraveyardTargetClause(text: string): RegExpMatchArray | 
 
 /** Matches "target [face-up] [type] exiled card(s)" (e.g. Pull from Eternity). */
 export function matchExiledCardTargetClause(text: string): { targetType: string; description: string } | null {
+  const fromExile = String(text || '').match(/\btarget\s+(?:(\w+)\s+)?card(?:s)?\s+with\s+flashback\s+you\s+own\s+from\s+exile\b/i);
+  if (fromExile) return { targetType: 'exile_card_flashback_owned', description: 'target card with flashback you own from exile' };
   const m = String(text || '').match(/\btarget\s+(face-up\s+)?(?:exiled\s+card|card\s+in\s+exile)\b/i);
   if (!m) return null;
+  if (/\bexiled\s+card\s+with\s+flashback\s+you\s+own\b/i.test(String(text || ''))) {
+    return { targetType: 'exile_card_flashback_owned', description: 'target exiled card with flashback you own' };
+  }
   const faceUp = Boolean(m[1]);
   return {
     targetType: faceUp ? 'exile_face_up_card' : 'exile_card',

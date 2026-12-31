@@ -68,11 +68,8 @@ export function tryResolveThosePlayersLifeDifference(
   ctx: OracleIRExecutionContext,
 ): number | null {
   const bound = boundPlayerIds(state, ctx);
-  const ids = bound.length >= 2
-    ? bound.slice(0, 2)
-    : (state.players || []).length === 2
-      ? (state.players || []).map((entry) => String((entry as { id?: string }).id || '').trim()).filter(Boolean)
-      : [];
+  // "Those players" are the players named earlier; without two bound players the difference is unknown.
+  const ids = bound.length >= 2 ? bound.slice(0, 2) : [];
   if (ids.length < 2) return null;
   const left = playerLife(state, ids[0]);
   const right = playerLife(state, ids[1]);

@@ -1,3 +1,4 @@
+import { readFilterStat } from './oracleIRFilterPowerToughness';
 import type { BattlefieldPermanent } from '../../shared/src';
 import {
   normalizeControlledClassKey,
@@ -206,7 +207,7 @@ export function leastStatAmongCreatures(
     const tl = typeLineLower(permanent);
     if (!hasExecutorClass(permanent, 'creature')) continue;
     if (opts?.excludedSubtype && tl.includes(opts.excludedSubtype)) continue;
-    const stat = which === 'power' ? readPermanentPower(permanent) : readPermanentToughness(permanent);
+    const stat = readFilterStat(permanent, which) ?? (which === 'power' ? readPermanentPower(permanent) : readPermanentToughness(permanent));
     if (stat === null) continue;
     least = least === null ? stat : Math.min(least, stat);
   }
@@ -227,7 +228,7 @@ export function greatestStatAmongCreatures(
     const tl = typeLineLower(permanent);
     if (!hasExecutorClass(permanent, 'creature')) continue;
     if (opts?.excludedSubtype && tl.includes(opts.excludedSubtype)) continue;
-    const stat = which === 'power' ? readPermanentPower(permanent) : readPermanentToughness(permanent);
+    const stat = readFilterStat(permanent, which) ?? (which === 'power' ? readPermanentPower(permanent) : readPermanentToughness(permanent));
     if (stat === null) continue;
     greatest = Math.max(greatest, stat);
   }

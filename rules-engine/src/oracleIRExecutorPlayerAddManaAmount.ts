@@ -141,7 +141,25 @@ export function resolveAddManaAmount(
   step: Extract<OracleEffectStep, { kind: 'add_mana' }>,
   ctx: OracleIRExecutionContext
 ): number | null {
-  if (!step.amount) return 1;
+  if (!step.amount) {
+    // "Add {R} for each Goblin on the battlefield" (Brightstone Ritual) carries no parsed amount:
+    // the multiplier is the "for each" count, which is 0 when nothing matches.
+    const forEach = normalizeOracleText(String(step.raw || '')).match(
+      /\badd\b.*?\bfor each\s+(.+?)(?:\.|$)/i,
+    );
+    if (forEach && !/\b(?:that|those|this way|chosen)\b/i.test(forEach[1])) {
+      const phrase = forEach[1].trim();
+      const counted = evaluateModifyPtWhereX(
+        state,
+        ctx.controllerId,
+        'X is the number of ' + phrase,
+        undefined,
+        ctx,
+      );
+      if (counted !== null && Number.isFinite(counted)) return Math.max(0, Math.floor(counted));
+    }
+    return 1;
+  }
 
   if (step.amount.kind === 'number') return Math.max(0, Math.floor(step.amount.value));
   if (step.amount.kind === 'x') return Number.isFinite(ctx.xValue) ? Math.max(0, Math.floor(ctx.xValue as number)) : null;

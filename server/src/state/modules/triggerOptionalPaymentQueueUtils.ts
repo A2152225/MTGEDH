@@ -21,6 +21,7 @@ import { inferTriggeredAbilityTargetMetadata } from './inferTriggeredAbilityTarg
 import { isTriggerEffectOwnedByOracleIrPrimary } from './oracleIrTriggerLegacyRouting.js';
 import { parseReflexivePayXWhenYouDo } from './reflexivePayXWhenYouDo.js';
 import { applyNextCastRiders } from './nextCastDelayedRiders.js';
+import { isEventBoundOptionalPaymentTrigger } from './triggerOptionalPaymentLegacyKeep.js';
 
 const OPPONENT_MAY_PAY_SPELL_CAST_TRIGGER_TYPES = new Set([
   'rhystic_study',
@@ -285,7 +286,10 @@ function maybeQueueControllerMayPayTriggeredAbility(
 
   // IR Effect Program already owns "you may pay {C}. If you do, …" (Agrus multi-copy).
   // Do not also queue a legacy mana-payment OPTION_CHOICE.
-  if (isTriggerEffectOwnedByOracleIrPrimary(String(description || '').trim(), sourceName)) {
+  if (
+    isTriggerEffectOwnedByOracleIrPrimary(String(description || '').trim(), sourceName)
+    && !isEventBoundOptionalPaymentTrigger(item)
+  ) {
     return false;
   }
   // "You may pay {X}. When you do" chooses X (can be 0): handled by the reflexive any-amount prompt.

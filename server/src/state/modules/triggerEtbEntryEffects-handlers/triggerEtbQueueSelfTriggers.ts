@@ -179,7 +179,7 @@ export function queueSelfETBTriggersForPermanent(
     // enters triggers. Modal choose-one/two still skip, so modes are chosen first.
     const inferTypedEtbTarget = trigger.requiresTarget !== true
       && !isModalChooseModesEffectText(selfEffectText)
-      && /\btarget\b/i.test(selfEffectText);
+      && (/\btargets?\b/i.test(selfEffectText) || /\bsupport\s+\d+\b/i.test(selfEffectText));
     const enrichedMetadata = (trigger.requiresTarget || (trigger as any)?.targetZone || inferTypedEtbTarget)
       ? inferTriggeredAbilityTargetMetadata(String(trigger.effect || trigger.description || ''), {
           gameState: (ctx as any).state,

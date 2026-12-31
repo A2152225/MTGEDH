@@ -213,6 +213,23 @@ export function tryApplyMoveZoneGuardsFromAnotherFromGraveyard(args: MoveZoneGua
         log: [`Returned no graveyard cards: ${step.raw}`],
       });
     }
+    // CR 608.2b: if explicit graveyard targets were chosen on cast/activation but none remain in this graveyard,
+    // the illegal target(s) do nothing rather than re-prompting for a new choice at resolution.
+    if (preferredIds.length > 0) {
+      const owner = (nextState.players || []).find((p: any) => String(p?.id || '') === String(controllerId)) as any;
+      const gyCards: readonly any[] = Array.isArray(owner?.graveyard)
+        ? owner.graveyard
+        : Array.isArray((nextState as any)?.zones?.[controllerId]?.graveyard)
+          ? (nextState as any).zones[controllerId].graveyard
+          : [];
+      const gyIdSet = new Set(gyCards.map((c: any) => String(c?.id || '').trim()).filter(Boolean));
+      if (!preferredIds.some((id) => gyIdSet.has(id))) {
+        return buildAppliedResult({
+          state: nextState,
+          log: [`Bound graveyard target(s) are no longer in graveyard (CR 608.2b): ${step.raw}`],
+        });
+      }
+    }
     const dynamicMaxCount = parsedUpToTargetCountFromGraveyard.useXValue
       ? Math.max(0, Number(ctx.xValue ?? ctx.referenceAmount ?? 3))
       : parsedUpToTargetCountFromGraveyard.useReferenceAmount

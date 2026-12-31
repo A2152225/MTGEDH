@@ -30,7 +30,9 @@ export function isSpellCastTargetSelectionStep(step: ResolutionStep | null | und
 export function isSpellCastCostPromptStep(step: ResolutionStep | null | undefined): boolean {
   const s = step as any;
   return s?.type === ResolutionStepType.ADDITIONAL_COST_PAYMENT
+    || s?.type === ResolutionStepType.SQUAD_COST_PAYMENT
     || s?.spellAdditionalCostOrPayChoice === true
+    || s?.spellAnyNumberSacrificeCost === true
     || s?.spellAdditionalCostBlightOrPay === true
     || (s?.keywordBlight === true && s?.keywordBlightStage === 'cast_additional_cost');
 }
@@ -39,8 +41,18 @@ export function isTargetsFirstSpellCostStep(step: ResolutionStep | null | undefi
   return isSpellCastCostPromptStep(step) && (step as any)?.spellCostsAfterTargets === true;
 }
 
+/**
+ * A spell's additional-cost prompt that may be cancelled before anything is paid: after its targets
+ * were locked (spellCostsAfterTargets), or on the no-target cast path (spellCostBeforePayment,
+ * stamped by noTargetSpellCostCancelStamp.ts).
+ */
+export function isCancellableSpellCostStep(step: ResolutionStep | null | undefined): boolean {
+  return isTargetsFirstSpellCostStep(step)
+    || (isSpellCastCostPromptStep(step) && (step as any)?.spellCostBeforePayment === true);
+}
+
 export function isPersistablePlayerInitiatedCancelStep(step: ResolutionStep | null | undefined): boolean {
-  return isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isTargetsFirstSpellCostStep(step);
+  return isCancellablePlayerInitiatedXStep(step) || isSpellCastTargetSelectionStep(step) || isCancellableSpellCostStep(step);
 }
 
 export function persistPlayerInitiatedStepCancel(
@@ -54,7 +66,7 @@ export function persistPlayerInitiatedStepCancel(
   const s = step as any;
   const stepId = String(s.id || '').trim();
   const cancelledStepIds = [stepId, ...additionalCancelledStepIds.map((id) => String(id || '').trim())].filter(Boolean);
-  const costStep = isTargetsFirstSpellCostStep(step);
+  const costStep = isCancellableSpellCostStep(step);
   const effectId = String(s?.spellCastContext?.effectId || s?.effectId || (costStep ? s?.sourceId : '') || '').trim();
   const spellCardId = String(s?.spellCardId || s?.spellCastContext?.cardId || (costStep ? s?.cardId : '') || '').trim();
   try {

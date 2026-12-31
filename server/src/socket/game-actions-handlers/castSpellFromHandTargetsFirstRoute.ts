@@ -16,7 +16,7 @@ import { debug } from "../../utils/debug.js";
 import { requestCastSpellForSocket } from "../game-actions.js";
 import { appendCastSpellContinuationEvent } from "../resolutionSyntheticCastSocketUtils.js";
 import { readCastSpellFromHandCostMarkers } from "./castSpellFromHandAdditionalCostState.js";
-import { getEffectiveAdditionalCost } from "./gameActionsAdditionalCastCosts.js";
+import { getRequestCastAdditionalCost } from "./spellAnyNumberSacrificeCost.js";
 import { readLockedSpellTargets, shouldChooseTargetsBeforeAdditionalCosts } from "./spellTargetsBeforeAdditionalCosts.js";
 
 function chosenTargetIds(targets: any): string[] {
@@ -48,7 +48,7 @@ export async function tryRouteCastSpellFromHandTargetsFirst(args: {
 }): Promise<boolean> {
   const { game, gameId, playerId, cardId, cardInHand, oracleText } = args;
   if (args.shouldSkipAllPrompts || !/\btarget\b/i.test(String(oracleText || ''))) return false;
-  const additionalCost = getEffectiveAdditionalCost(cardInHand, oracleText);
+  const additionalCost = getRequestCastAdditionalCost(cardInHand, oracleText, { forcedAlternateCostId: args.alternateCostId });
   const { additionalCostPaid } = readCastSpellFromHandCostMarkers(args.payment, args.targets, cardInHand, oracleText);
   if (!shouldChooseTargetsBeforeAdditionalCosts(additionalCost, additionalCostPaid, readLockedSpellTargets(cardInHand))) return false;
 

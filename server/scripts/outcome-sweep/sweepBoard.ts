@@ -11,6 +11,7 @@ import { isCreatureTypeWord, normalizeCreatureTypeWord } from '../../../shared/s
 import { NUMBER_WORD_PATTERN, SACRIFICE_ARTIFACT_SUBTYPES, parseNumberWord } from '../../../shared/src/textUtils.js';
 import { unfoldPrintedBracketWords } from '../../../rules-engine/src/oracleIRExecutorBattlefieldTargetReferenceText.js';
 import { countersRemovedFromSource, seedKeywordBoardNeeds } from './sweepBoardKeywordSeeds.js';
+import { seedSweepDiscardChoices } from './sweepResourceChoicePreferences.js';
 
 export const SWEEP_P1 = 'p1';
 export const SWEEP_P2 = 'p2';
@@ -235,6 +236,7 @@ export function seedCardResourceNeeds(state: any, card: SweepCard): void {
     }
   }
   seedCardTargetNeeds(state, text, card.name);
+  seedSweepDiscardChoices(state, fullOracleText(card), SWEEP_SOURCE_CARD_ID);
 }
 
 const COLOR_CODES: Array<[string, string]> = [['white', 'W'], ['blue', 'U'], ['black', 'B'], ['red', 'R'], ['green', 'G']];

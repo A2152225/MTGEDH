@@ -4,6 +4,7 @@
  * Public: SpecialTargetStepResult, normalizeRaw, normalizeTargetText, collectBoundIds,
  * exileBattlefieldPermanents, millToExile, exileContextualCardsFromCtx, exileSourceWithCounter.
  */
+import { readFilterPower } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -99,12 +100,21 @@ export function collectBoundIds(ctx: OracleIRExecutionContext): string[] {
         ...(Array.isArray(ctx.selectorContext?.chosenObjectIds)
           ? ctx.selectorContext.chosenObjectIds.map((id) => String(id || '').trim()).filter(Boolean)
           : []),
+        // Callers may bind the chosen target at the top level (chosenObjectIds / targets).
+        ...(Array.isArray((ctx as any).chosenObjectIds)
+          ? ((ctx as any).chosenObjectIds as unknown[]).map((id) => String(id || '').trim()).filter(Boolean)
+          : []),
+        ...(Array.isArray((ctx as any).targets)
+          ? ((ctx as any).targets as unknown[]).map((id: any) => String((id && typeof id === 'object' ? id.id : id) || '').trim()).filter(Boolean)
+          : []),
       ].filter(Boolean)
     )
   );
 }
 
 export function readPower(perm: any): number | undefined {
+  const live = readFilterPower(perm);
+  if (live !== null) return live;
   for (const value of [perm?.effectivePower, perm?.basePower, perm?.card?.power, perm?.power]) {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;

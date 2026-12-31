@@ -18,6 +18,7 @@ import {
   broadcastGame,
   calculateTotalAvailableMana,
   consumeManaFromPool,
+  payManaCostWithAvailableSources,
   getOrInitManaPool,
   getPlayerName,
   parseManaCost,
@@ -253,7 +254,7 @@ export async function tryHandleActivateSpecialLand(
   // 2. CALCIFORM POOLS - Storage Counter Lands
   if (specialLandConfig?.type === 'storage_counter') {
     // Handle storage counter abilities
-    if (hasLegacyStorageAddCounterAbilityId || isGenericStorageAddCounterAbility) {
+    if (hasLegacyStorageAddCounterAbilityId) {
       // {1}, {T}: Put a storage counter on ~
       // Validate: permanent must not be tapped
       if ((permanent as any).tapped) {
@@ -264,22 +265,25 @@ export async function tryHandleActivateSpecialLand(
         return true;
       }
       
-      // Pay {1} cost
+      // Pay {1} cost (from pool or available mana sources, excluding this land since {T} taps it)
       const manaPool = getOrInitManaPool(game.state, pid);
+      const manaPoolBeforePayment = snapshotInteractionManaPool(manaPool);
       const totalAvailable = calculateTotalAvailableMana(manaPool, undefined);
       const totalMana = Object.values(totalAvailable).reduce((sum, val) => sum + val, 0);
-      if (totalMana < 1) {
-        socket.emit("error", {
-          code: "INSUFFICIENT_MANA",
-          message: "Not enough mana to activate this ability",
+      if (totalMana >= 1) {
+        consumeManaFromPool(manaPool, {}, 1);
+      } else {
+        const autoPaid = payManaCostWithAvailableSources(game.state, String(pid), '{1}', {
+          excludedPermanentIds: [String(permanentId)],
         });
-        return true;
+        if (!autoPaid.ok) {
+          socket.emit("error", {
+            code: "INSUFFICIENT_MANA",
+            message: "Not enough mana to activate this ability",
+          });
+          return true;
+        }
       }
-      
-      const manaPoolBeforePayment = snapshotInteractionManaPool(manaPool);
-
-      // Consume 1 generic mana
-      consumeManaFromPool(manaPool, {}, 1);
       
       // Tap the permanent
       (permanent as any).tapped = true;
@@ -410,26 +414,27 @@ export async function tryHandleActivateSpecialLand(
   }
   
   // 3. MUTAVAULT - Land Animation
-  if (specialLandConfig?.type === 'animate' && (hasLegacyAnimateSpecialLandAbilityId || isGenericAnimateSpecialLandAbility)) {
+  if (specialLandConfig?.type === 'animate' && hasLegacyAnimateSpecialLandAbilityId) {
     // {1}: ~ becomes a 2/2 creature with all creature types until end of turn
     // Validate: permanent must not be tapped for activation
     
-    // Pay {1} cost
+    // Pay {1} cost (from pool or available mana sources)
     const manaPool = getOrInitManaPool(game.state, pid);
+    const manaPoolBeforePayment = snapshotInteractionManaPool(manaPool);
     const totalAvailable = calculateTotalAvailableMana(manaPool, undefined);
     const totalMana = Object.values(totalAvailable).reduce((sum, val) => sum + val, 0);
-    if (totalMana < 1) {
-      socket.emit("error", {
-        code: "INSUFFICIENT_MANA",
-        message: "Not enough mana to activate this ability",
-      });
-      return true;
+    if (totalMana >= 1) {
+      consumeManaFromPool(manaPool, {}, 1);
+    } else {
+      const autoPaid = payManaCostWithAvailableSources(game.state, String(pid), '{1}');
+      if (!autoPaid.ok) {
+        socket.emit("error", {
+          code: "INSUFFICIENT_MANA",
+          message: "Not enough mana to activate this ability",
+        });
+        return true;
+      }
     }
-    
-    const manaPoolBeforePayment = snapshotInteractionManaPool(manaPool);
-
-    // Consume 1 generic mana
-    consumeManaFromPool(manaPool, {}, 1);
     
     // Apply animation until end of turn
     (permanent as any).animatedUntilEOT = true;

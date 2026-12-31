@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import { registerSqliteCloserForTests } from './sqliteTestHandleRegistry.js';
 
 const dbDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(dbDir, '../../..');
@@ -144,6 +145,7 @@ export function getIssueReportsDb(): Database.Database {
   ensureIssueReportsSchema(handle);
   db = handle;
   openedFile = file;
+  registerSqliteCloserForTests(closeIssueReportsDb);
   return handle;
 }
 

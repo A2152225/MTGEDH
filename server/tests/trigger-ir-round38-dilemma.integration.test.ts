@@ -85,8 +85,17 @@ describe('round 38: face a dilemma runtime', () => {
     expect(game.state.stack[0]?.sourceZone).toBe('graveyard');
     game.resolveTopOfStack();
     const step = (ResolutionQueueManager.getQueue(gameId).steps as any[])[0];
-    expect(step?.optionalPaymentManaCost).toBe('{B}');
-    await respond(step.id, ['pay_mana']);
+    // IR primary asks through the effect program's yes/no prompt; either way nothing happens before paying.
+    const irPrompt = step?.effectProgramPrompt === true;
+    if (irPrompt) {
+      expect(String(step.description)).toContain('pay {B}');
+      expect(step.options.map((option: any) => option.id)).toContain('yes');
+    } else {
+      expect(step?.optionalPaymentManaCost).toBe('{B}');
+    }
+    expect(game.state.manaPool.p1.black).toBeGreaterThan(0);
+    expect(game.state.zones.p1.graveyard.map((c: any) => c.id)).toEqual(['lorca']);
+    await respond(step.id, [irPrompt ? 'yes' : 'pay_mana']);
     for (let i = 0; i < 3 && game.state.stack.length; i++) game.resolveTopOfStack();
     expect(game.state.manaPool.p1.black).toBe(0);
     expect(game.state.zones.p1.hand.map((c: any) => c.id)).toEqual(['lorca']);

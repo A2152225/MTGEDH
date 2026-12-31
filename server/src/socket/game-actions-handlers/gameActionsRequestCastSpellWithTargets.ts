@@ -8,7 +8,6 @@
  * see spellTargetsBeforeAdditionalCosts.ts.
  * Public entry symbols: tryQueueRequestCastSpellWithTargets.
  */
-import { getCastAuraEnchantRestriction } from "./castAuraHostTargets.js";
 import type { Server, Socket } from "socket.io";
 import { permanentMatchesAdditionalCostTypeFilter, typeLineMatchesAdditionalCostFilter } from '../additionalCostTypeFilter.js';
 import type { PlayerID } from "../../../../shared/src/index.js";
@@ -24,7 +23,6 @@ import { ResolutionQueueManager, ResolutionStepType } from "../../state/resoluti
 import { debug, debugWarn } from "../../utils/debug.js";
 import { getEffectivePower, getPlayerName } from "../util";
 import {
-  getEffectiveAdditionalCost,
   getPendingSquadTimesPaidFields,
   getRevealAdditionalCostCards,
   getSquadDisplayedCost,
@@ -39,11 +37,11 @@ import {
 import { persistQueuedSpellCastStepContinuation } from "./gameActionsSpellCopyHeroicTriggers.js";
 import { queueSpellBlightXAdditionalCost } from "./castSpellBlightXAdditionalCost.js";
 import { pendingReplicateCountFields } from "../../state/modules/replicateCastUtils.js";
-import { getOwnMainPhaseExtraTargetAugmentation } from "./gameActionsSpellTargetSelection.js";
 import { tryQueueOnCastKeywordPrompts } from "./gameActionsOnCastKeywordPrompts.js";
-import { addTargetStepWithChooser, chooserControlsTargets, opponentChoosesAllTargets, withChooserRouting } from "../opponentChosenTargets.js";
 import { finishCastWithLockedSpellTargets, readLockedSpellTargets, shouldChooseTargetsBeforeAdditionalCosts, withoutLockedTargets } from "./spellTargetsBeforeAdditionalCosts.js";
 import { queueAdditionalCostOrPayChoice } from "./spellAdditionalCostOrPayChoice.js";
+import { getRequestCastAdditionalCost } from "./spellAnyNumberSacrificeCost.js";
+import { queueRequestCastSpellTargetSelection } from './gameActionsRequestCastSpellTargetSelection.js';
 
 export type RequestCastSpellWithTargetsArgs = {
   io: Server;
@@ -186,7 +184,7 @@ export function tryQueueRequestCastSpellWithTargets(
         };
 
         const preTargetQueuedSteps: any[] = [];
-        const additionalCost = getEffectiveAdditionalCost(cardInHand, oracleText);
+        const additionalCost = getRequestCastAdditionalCost(cardInHand, oracleText, options);
         // CR 601.2c/601.2h: choose targets first; the cast restarts with them locked to pay additional costs.
         const lockedSpellTargets = readLockedSpellTargets(cardInHand);
         const deferCostsUntilTargets = shouldChooseTargetsBeforeAdditionalCosts(additionalCost, requestCastAdditionalCostPaid, lockedSpellTargets);
@@ -325,17 +323,18 @@ export function tryQueueRequestCastSpellWithTargets(
             },
           } as any);
           preTargetQueuedSteps.push({ ...(revealCostStep as any) });
-        } else if (!skipCostPrompts && additionalCost?.type === 'sacrifice') {
+        } else if (!skipCostPrompts && additionalCost?.type === 'sacrifice' && (!additionalCost.sacrificeIsX || Number(chosenXValue) > 0)) {
+          const sacrificeAmount = additionalCost.sacrificeIsX ? Math.max(1, Math.floor(Number(chosenXValue))) : additionalCost.amount;
           const validSacrificeTargets = withoutLockedTargets((game.state?.battlefield || []).filter((p: any) => {
             if (String(p?.controller || '') !== String(playerId)) return false;
-            return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter);
+            return permanentMatchesAdditionalCostTypeFilter(p, additionalCost.filter, game.state);
           }), lockedSpellTargets, cardInHand?.oracle_text);
 
-          if (validSacrificeTargets.length < additionalCost.amount) {
+          if (validSacrificeTargets.length < sacrificeAmount) {
             delete (game.state as any).pendingSpellCasts[effectId];
             socket.emit('error', {
               code: 'CANNOT_PAY_COST',
-              message: `Cannot cast ${cardName}: You need to sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
+              message: `Cannot cast ${cardName}: You need to sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}(s) but don't control enough.`,
             });
             return;
           }
@@ -346,14 +345,14 @@ export function tryQueueRequestCastSpellWithTargets(
             sourceId: effectId,
             sourceName: cardName,
             sourceImage: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-            description: `As an additional cost to cast ${cardName}, sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''}.`,
+            description: `As an additional cost to cast ${cardName}, sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''}.`,
             mandatory: true,
             cardId,
             cardName,
             costType: 'sacrifice',
-            amount: additionalCost.amount,
+            amount: sacrificeAmount,
             filter: additionalCost.filter,
-            title: `Sacrifice ${additionalCost.amount} ${additionalCost.filter || 'permanent'}${additionalCost.amount > 1 ? 's' : ''} to cast ${cardName}`,
+            title: `Sacrifice ${sacrificeAmount} ${additionalCost.filter || 'permanent'}${sacrificeAmount > 1 ? 's' : ''} to cast ${cardName}`,
             imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
             availableTargets: validSacrificeTargets.map((p: any) => ({
               id: p.id,
@@ -636,160 +635,35 @@ export function tryQueueRequestCastSpellWithTargets(
           });
         }
 
-        if (multiTargetClauses.length > 1) {
-          const targetSteps: any[] = [];
-          for (const [clauseIndex, clause] of multiTargetClauses.entries()) {
-            const targetStep = addTargetStepWithChooser(gameId, game, String(playerId), clause, clauseIndex, {
-              type: ResolutionStepType.TARGET_SELECTION,
-              playerId: playerId as PlayerID,
-              description: `Choose ${clause.targetDescription} for ${cardName}`,
-              mandatory: clause.minTargets > 0,
-              sourceId: effectId,
-              sourceName: cardName,
-              sourceImage: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-              validTargets: clause.validTargetList.map((t: any) => ({
-                id: t.id,
-                label: t.name,
-                description: t.kind,
-                imageUrl: t.imageUrl,
-                type: t.kind === 'player' ? 'player' : (t.kind === 'stack' ? 'stack' : 'permanent'),
-                controller: t.controller,
-                typeLine: t.typeLine,
-                life: t.life,
-                isOpponent: t.isOpponent,
-              })),
-              targetTypes: ['spell_target'],
-              minTargets: clause.minTargets,
-              maxTargets: clause.maxTargets,
-              targetDescription: clause.targetDescription,
-              spellCastContext: {
-                cardId,
-                cardName,
-                manaCost: resolvedManaCost,
-                rawManaCost: manaCost,
-                entwineCost,
-                playerId,
-                faceIndex: selectedFaceIndex,
-                effectId,
-                oracleText,
-                imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-                forcedAlternateCostId: options?.forcedAlternateCostId,
-                castWithoutPayingManaCost: isFreeCast,
-                bypassExilePermissionCheck,
-                xValue: chosenXValue,
-              },
-            });
-            if (targetStep) targetSteps.push({ ...(targetStep as any) });
-          }
-
-          persistQueuedSpellCastStepContinuation(gameId, game, {
-            playerId,
-            cardId,
-            effectId,
-            pendingSpellCast: {
-              ...((game.state as any).pendingSpellCasts?.[effectId] || {}),
-            },
-            queuedResolutionSteps: [...preTargetQueuedSteps, ...targetSteps],
-          });
-
-          debug(2, `[requestCastSpell] Added ${multiTargetClauses.length} TARGET_SELECTION steps to Resolution Queue for ${cardName} (effectId: ${effectId})`);
-        } else {
-          const auraTargetTypeForDescription = isAura ? getCastAuraEnchantRestriction(oracleText) : null;
-          const mainPhaseExtraTargets = !isAura
-            ? getOwnMainPhaseExtraTargetAugmentation(game, String(playerId), oracleText, cardName)
-            : null;
-          const targetDescription = isAura && auraTargetTypeForDescription
-            ? `Enchant ${auraTargetTypeForDescription}`
-            : mainPhaseExtraTargets?.targetDescription
-              || (preferParsedTargetReqs
-                ? targetReqs?.targetDescription || spellSpec?.targetDescription || 'target'
-                : spellSpec?.targetDescription || targetReqs?.targetDescription || 'target');
-
-          const buildSingleTargetStepConfig = (): any => ({
-            type: ResolutionStepType.TARGET_SELECTION,
-            playerId: playerId as PlayerID,
-            description: `Choose ${targetDescription} for ${cardName}`,
-            mandatory: true,
-            sourceId: effectId,
-            sourceName: cardName,
-            sourceImage: cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-            validTargets: validTargetList.map((t: any) => {
-              const isPlayerTarget = t.kind === 'player';
-              const isStackTarget = t.kind === 'stack';
-              return {
-                id: t.id,
-                label: t.name,
-                description: t.kind,
-                imageUrl: t.imageUrl,
-                type: isPlayerTarget ? 'player' : (isStackTarget ? 'stack' : 'permanent'),
-                controller: t.controller,
-                typeLine: t.typeLine,
-                life: t.life,
-                isOpponent: t.isOpponent,
-              };
-            }),
-            targetTypes: [isAura ? 'aura_target' : 'spell_target'],
-            minTargets: groupedMinTargets,
-            maxTargets: groupedMaxTargets,
-            targetDescription,
-            ...(targetGrouping
-              ? {
-                  targetGrouping,
-                  perOpponent: targetGrouping.groupPlayers === 'each_opponent',
-                  targetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? Object.fromEntries(targetGrouping.groups.map((group: any) => [group.playerId, group.targets]))
-                    : undefined,
-                  minTargetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? targetGrouping.minTargetsPerGroup
-                    : undefined,
-                  maxTargetsPerOpponent: targetGrouping.groupPlayers === 'each_opponent'
-                    ? targetGrouping.maxTargetsPerGroup
-                    : undefined,
-                }
-              : {}),
-            spellCastContext: {
-              cardId,
-              cardName,
-              manaCost: resolvedManaCost,
-              rawManaCost: manaCost,
-              entwineCost,
-              playerId,
-              faceIndex: selectedFaceIndex,
-              effectId,
-              oracleText,
-              imageUrl: cardForCast.image_uris?.small || cardForCast.image_uris?.normal || cardInHand.image_uris?.small || cardInHand.image_uris?.normal,
-              forcedAlternateCostId: options?.forcedAlternateCostId,
-              castWithoutPayingManaCost: isFreeCast,
-              bypassExilePermissionCheck,
-              xValue: chosenXValue,
-              ...(targetGrouping ? { targetGrouping } : {}),
-            },
-          });
-          const targetStep = addTargetStepWithChooser(gameId, game, String(playerId), {
-            chosenByOpponent: opponentChoosesAllTargets(oracleText),
-            restrictToChooserControlled: chooserControlsTargets(oracleText),
-          }, undefined, buildSingleTargetStepConfig());
-
-          const serializedTargetStep = {
-            id: String((targetStep as any)?.id || ''),
-            ...buildSingleTargetStepConfig(),
-          };
-          withChooserRouting(serializedTargetStep, targetStep);
-
-          persistQueuedSpellCastStepContinuation(gameId, game, {
-            playerId,
-            cardId,
-            effectId,
-            pendingSpellCast: {
-              ...((game.state as any).pendingSpellCasts?.[effectId] || {}),
-            },
-            ...(preTargetQueuedSteps.length > 0
-              ? { queuedResolutionSteps: [...preTargetQueuedSteps, serializedTargetStep] }
-              : { queuedResolutionStep: serializedTargetStep }),
-          });
-
-          debug(2, `[requestCastSpell] Added TARGET_SELECTION step to Resolution Queue for ${cardName} (effectId: ${effectId}, ${validTargetList.length} valid targets)`);
-        }
+        queueRequestCastSpellTargetSelection({
+          multiTargetClauses,
+          gameId,
+          game,
+          playerId,
+          cardName,
+          effectId,
+          cardInHand,
+          cardId,
+          resolvedManaCost,
+          manaCost,
+          entwineCost,
+          selectedFaceIndex,
+          oracleText,
+          cardForCast,
+          options,
+          isFreeCast,
+          bypassExilePermissionCheck,
+          chosenXValue,
+          preTargetQueuedSteps,
+          isAura,
+          preferParsedTargetReqs,
+          targetReqs,
+          spellSpec,
+          validTargetList,
+          groupedMinTargets,
+          groupedMaxTargets,
+          targetGrouping,
+        });
         debug(2, `[requestCastSpell] ======== REQUEST END (waiting for targets via Resolution Queue) ========`);
         return;
       }

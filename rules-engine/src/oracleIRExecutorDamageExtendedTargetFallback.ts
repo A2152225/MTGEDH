@@ -18,6 +18,7 @@ import { tryApplyMassDamageRecipients } from './oracleIRExecutorDamageMassRecipi
 import { tryApplyLooseBoundDamageTargets } from './oracleIRExecutorDamageBoundTargetFallback';
 import { tryApplyEachDealsDamageToItself, tryApplyQualifiedMassDamage } from './oracleIRExecutorDamageQualifiedMassRecipients';
 import { tryApplyWaveDamageTargetFallback } from './oracleIRExecutorDamageWaveTargetFallback';
+import { tryApplyFilteredMassDamage } from './oracleIRExecutorDamageFilteredMassRecipients';
 
 type DealDamageStep = Extract<OracleEffectStep, { kind: 'deal_damage' }>;
 
@@ -25,7 +26,7 @@ export type DamageTargetFallbackResult =
   | {
       readonly applied: false;
       readonly message: string;
-      readonly reason: 'unsupported_target' | 'player_choice_required';
+      readonly reason: 'unsupported_target' | 'unsupported_permanent_types' | 'player_choice_required';
       readonly options?: { readonly classification: 'player_choice' };
     }
   | {
@@ -293,6 +294,9 @@ export function resolveDamageTargetFallback(args: {
   if (selfDamage) return selfDamage;
   const waveFallback = tryApplyWaveDamageTargetFallback({ state, step, ctx, amount: args.amount, applyBoundTarget });
   if (waveFallback) return waveFallback;
+  // Compound descriptors only the filtered selector grammar reads ("each Human creature").
+  const filteredMass = tryApplyFilteredMassDamage({ state, step, ctx, amount: args.amount, applyBoundTarget });
+  if (filteredMass) return filteredMass;
 
   return unsupportedOrChoice(step);
 }

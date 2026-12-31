@@ -6,9 +6,11 @@
  * Other hand abilities (channel, ninjutsu, transmute, ...) are recorded as skipped.
  */
 import { fullOracleText, seedSituationStack, SWEEP_P1, SWEEP_SOURCE_CARD_ID, type SweepCard } from './sweepBoard.js';
+import { seedCountedManaBoard } from './sweepCountedManaBoardSeeds.js';
 import { closeSweepTable, openSweepTable, type SweepTable } from './sweepHarness.js';
 import { apply, changeVerdict, failureVerdict, phase, runAction, type SweepPhaseOutcome } from './sweepPhaseCore.js';
 import { needsStackTarget, normalizeSelfName } from './sweepFamilies.js';
+import { clearArtifactManaValueSeed, needsPositiveManaValueArtifact, seedArtifactManaValue, seedRoomForText } from './sweepConditionalBoardSeeds.js';
 
 /** Activated abilities whose cost has {X}: the client asks for X first and sends xValue (X = 1 here). */
 export function activationXValue(ability: { cost?: string; fullText?: string }): { xValue?: number } {
@@ -91,9 +93,22 @@ async function sweepZoneAbility(card: SweepCard, entry: ZoneAbility, gameId: str
     if (typeof handler !== 'function') return apply(phase('zone', label, entry.line), { cls: 'skipped', detail: `no_socket_handler:${entry.event}` });
     if (entry.zone === 'graveyard') moveSourceToGraveyard(table);
     const from = sourceLocation(table);
+    const roomSeeded = seedRoomForText(table, entry.line, SWEEP_P1);
+  const countedManaSeeded = seedCountedManaBoard(table, entry.line, SWEEP_P1);
+    const zoneAbility = { cost: entry.line.split(':')[0], fullText: entry.line };
+    const artifactSeeded = entry.line.includes(':') && needsPositiveManaValueArtifact(zoneAbility)
+      ? seedArtifactManaValue(table, zoneAbility, SWEEP_P1, undefined) : undefined;
     const xValue = /\{x\}/.test(entry.line.split(/[:(]/)[0]) ? { xValue: 1 } : {};
-    const run = await runAction(table, () => handler({ gameId, cardId: SWEEP_SOURCE_CARD_ID, abilityId: entry.abilityId, ...xValue }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
+    let run: Awaited<ReturnType<typeof runAction>>;
+    try {
+      run = await runAction(table, () => handler({ gameId, cardId: SWEEP_SOURCE_CARD_ID, abilityId: entry.abilityId, ...xValue }), { ignoreCardIds: [SWEEP_SOURCE_CARD_ID] });
+    } finally {
+      clearArtifactManaValueSeed(table);
+    }
     const outcome = phase('zone', label, entry.line, run);
+    if (roomSeeded) outcome.notes.push(roomSeeded);
+  outcome.notes.push(...countedManaSeeded);
+    if (artifactSeeded) outcome.notes.push(artifactSeeded);
     if (seededStack.length > 0) outcome.notes.push(`stack_seeded:${seededStack.join(',')}`);
     const to = sourceLocation(table);
     if (to !== from) outcome.notes.push(`source:${from}->${to}`);

@@ -2,6 +2,7 @@
 // Cluster: applySuspectStep, applyDetainStep, applyCantBlockStep.
 // Public entries: applySuspectStep, applyDetainStep, applyCantBlockStep.
 
+import { readFilterPower, readFilterToughness } from './oracleIRFilterPowerToughness';
 import type { GameState, PlayerID, BattlefieldPermanent } from '../../shared/src';
 import type { OracleEffectStep } from './oracleIR';
 import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
@@ -393,8 +394,9 @@ export function applyCantBlockStep(
       log: [`Applied can't-block to ${creatures.length} damaged creature(s)`],
     };
   }
-  if (/^each creature with mana value x can't block this turn$/i.test(String(step.raw || ''))) {
-    const xValue = Number(ctx.xValue);
+  const mvCantBlockMatch = String(step.raw || '').match(/^each creature with mana value (x|\d+) can't block this turn$/i);
+  if (mvCantBlockMatch) {
+    const xValue = /^\d+$/.test(mvCantBlockMatch[1]) ? Number(mvCantBlockMatch[1]) : Number(ctx.xValue);
     if (!Number.isFinite(xValue)) {
       return {
         applied: false,
@@ -423,18 +425,8 @@ export function applyCantBlockStep(
   if (/^each creature with toughness greater than its power can't block this turn$/i.test(String(step.raw || ''))) {
     const creatures = battlefield.filter((perm: any) => {
       if (!permanentMatchesType(perm, 'creature')) return false;
-      const power = readCharacteristicNumber(
-        (perm as any)?.effectivePower,
-        (perm as any)?.basePower,
-        (perm as any)?.card?.power,
-        (perm as any)?.power
-      );
-      const toughness = readCharacteristicNumber(
-        (perm as any)?.effectiveToughness,
-        (perm as any)?.baseToughness,
-        (perm as any)?.card?.toughness,
-        (perm as any)?.toughness
-      );
+      const power = (readFilterPower(perm) ?? readCharacteristicNumber((perm as any)?.effectivePower, (perm as any)?.basePower, (perm as any)?.card?.power, (perm as any)?.power));
+      const toughness = (readFilterToughness(perm) ?? readCharacteristicNumber((perm as any)?.effectiveToughness, (perm as any)?.baseToughness, (perm as any)?.card?.toughness, (perm as any)?.toughness));
       if (power === null || toughness === null) return false;
       return toughness > power;
     });

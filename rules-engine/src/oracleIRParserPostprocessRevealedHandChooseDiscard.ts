@@ -26,7 +26,8 @@ const FUSED_CHOOSE_FROM_REVEALED = new RegExp(
 );
 const FUSED_CHOOSE_ONE_OF_THEM = /(?:you\s+)?(?:may\s+)?choose\s+one\s+of\s+(?:them|those(?:\s+cards)?)$/i;
 
-const CHOOSE_STEP_KINDS = new Set<string>(['choose_card_name', 'grant_static_ability', 'unknown']);
+// "You choose one of them" now parses as a generic player_choice step; it is still the revealed-hand choice.
+const CHOOSE_STEP_KINDS = new Set<string>(['choose_card_name', 'grant_static_ability', 'unknown', 'player_choice']);
 
 function normalizeRaw(raw: unknown): string {
   return String(raw || '')

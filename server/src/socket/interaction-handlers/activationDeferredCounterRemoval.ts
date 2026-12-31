@@ -24,7 +24,11 @@ export async function applyDeferredCounterRemovals(
   for (const entry of entries) {
     const counterType = String(entry?.counterType || '').trim();
     const count = Number(entry?.count || 0);
-    if (!counterType || !Number.isFinite(count) || count <= 0) continue;
+    if (!counterType || !Number.isFinite(count) || count < 0) continue;
+    if (count === 0) {
+      removed.push({ permanentId: String(permanentId), counterType, count: 0 });
+      continue;
+    }
 
     try {
       const ctx = {

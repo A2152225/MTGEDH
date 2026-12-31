@@ -164,6 +164,7 @@ export async function handleRemoveCountersAbilityAsCostTargetSelection(
     source: sourcePermanentId,
     sourceName: cardName,
     description: abilityText,
+    removedCountersForCost: [{ permanentId: String(chosenTargetId), counterType: actualKey, count: removeCount }],
   } as any;
   game.state.stack = game.state.stack || [];
   game.state.stack.push(stackItem);

@@ -21,10 +21,20 @@ export function tryApplyAddCounterToExiledCard(
   step: Extract<OracleEffectStep, { kind: 'add_counter' }>,
   ctx: OracleIRExecutionContext,
   resolvedAmount: number | null | undefined,
-  runtime?: { readonly lastMovedCards?: readonly any[] },
+  runtime?: { readonly lastMovedCards?: readonly any[]; readonly lastCreatedTokenIds?: readonly string[] },
 ): BattlefieldStepHandlerResult | null {
   const rawTarget = String((step.target as any)?.text || '').trim().toLowerCase();
   if (rawTarget !== 'it' && rawTarget !== 'that card' && rawTarget !== 'the exiled card') return null;
+
+  // "Create a ... token. ... Put X +1/+1 counters on it": after a token was created, "it" is that token.
+  if (rawTarget === 'it') {
+    const createdIds = (Array.isArray(runtime?.lastCreatedTokenIds) ? runtime!.lastCreatedTokenIds! : [])
+      .map((id) => String(id || '').trim()).filter(Boolean);
+    const tokenOnBattlefield = createdIds.length > 0 && ((state.battlefield || []) as any[]).some(
+      (p: any) => createdIds.includes(String(p?.id || '').trim()),
+    );
+    if (tokenOnBattlefield) return null;
+  }
 
   const moved = [
     ...(Array.isArray(runtime?.lastMovedCards) ? runtime!.lastMovedCards : []),

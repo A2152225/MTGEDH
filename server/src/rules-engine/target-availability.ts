@@ -285,6 +285,10 @@ export function hasValidTargetsForSpell(
   if (targetReqs.targetTypes.some(t => String(t).includes("spell"))) {
     for (const si of state.stack || []) {
       if (si?.type === "ability" || si?.type === "triggered_ability" || si?.type === "activated_ability") continue;
+      // Match cast-time target selection, which does not offer uncounterable spells to counters.
+      if ((si?.canBeCountered === false || si?.cantBeCountered === true)
+        && targetReqs.stackTargetsIgnoreCantBeCountered !== true
+        && /\bcounter\s+[^.]*\btarget\b[^.]*\bspells?\b/.test(oracleText)) continue;
       if (!stackItemMeetsSingleTargetRequirement(si, targetReqs, state)) continue;
       candidates.add(`stack:${si.id}`);
     }
