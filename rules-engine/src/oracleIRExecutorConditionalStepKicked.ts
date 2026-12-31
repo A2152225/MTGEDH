@@ -518,6 +518,17 @@ export function tryEvaluateConditionalKicked(
     if (youControlMatch) {
       const descriptor = String(youControlMatch[1] || '').trim();
       const battlefield = getProcessedBattlefield(nextState) as any[];
+      // "if you control a tapped creature" (Supply Caravan): tapped/untapped is a status, not part of the type.
+      const statusDescriptor = descriptor.toLowerCase().match(/^(tapped|untapped)\s+(.+)$/);
+      if (statusDescriptor) {
+        const wantTapped = statusDescriptor[1] === 'tapped';
+        return battlefield.some(
+          (perm: any) =>
+            String(perm?.controller || '').trim() === controllerId &&
+            (perm?.tapped === true) === wantTapped &&
+            battlefieldObjectMatchesDescriptor(perm, String(statusDescriptor[2] || '').trim())
+        );
+      }
       return battlefield.some(
         (perm: any) =>
           String(perm?.controller || '').trim() === controllerId &&
@@ -724,6 +735,17 @@ export function tryEvaluateConditionalKicked(
     const youControlSingleMatch = raw.match(/^you control (?:a|an) ([a-z0-9' -]+)$/i);
     if (youControlSingleMatch) {
       const typeName = String(youControlSingleMatch[1] || '').trim().toLowerCase();
+      // "if you control a tapped creature" (Supply Caravan): the tapped/untapped qualifier is a status, not a type.
+      const statusMatch = typeName.match(/^(tapped|untapped)\s+(.+)$/);
+      if (statusMatch) {
+        const wantTapped = statusMatch[1] === 'tapped';
+        const statusType = String(statusMatch[2] || '').trim();
+        return battlefield.filter((perm: any) =>
+          String(perm?.controller || '').trim() === String(controllerId || '').trim()
+          && (perm?.tapped === true) === wantTapped
+          && battlefieldObjectHasType(perm, statusType)
+        ).length >= 1;
+      }
       if (typeName) {
         return countControlledBattlefieldObjectsMatching({
           battlefield,

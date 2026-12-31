@@ -161,6 +161,10 @@ export function parseSacrificeCost(costStr: string): SacrificeCostInfo {
       } else if (subtypeLower === 'token') {
         result.sacrificeType = 'creature';
         result.creatureSubtype = potentialSubtype;
+      } else if (/\s+creatures?$/.test(subtypeLower) && !cardTypes.includes(subtypeLower.replace(/\s+creatures?$/, ''))) {
+        // "Sacrifice a Cleric creature" (Starlit Sanctum): the trailing "creature" is the card type, not part of the subtype.
+        result.sacrificeType = 'creature';
+        result.creatureSubtype = potentialSubtype.replace(/\s+creatures?$/i, '');
       } else if (!cardTypes.includes(subtypeLower)) {
         // This is a creature subtype
         result.sacrificeType = 'creature';

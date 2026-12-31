@@ -12,6 +12,7 @@ import {
   resolveDynamicAddManaSequence,
 } from './oracleIRExecutorPlayerAddManaAmount';
 import type { PlayerStepHandlerResult } from './oracleIRExecutorPlayerStepTypes';
+import { getAmountOfManaSpent } from './oracleIRExecutorManaUtils';
 import { addManaToPoolForPlayer, resolvePlayers } from './oracleIRExecutorPlayerUtils';
 
 function normalizeColorSymbols(raw: unknown): string[] {
@@ -82,7 +83,21 @@ export function applyAddManaStep(
     const pending = Array.isArray((state as any).delayedNextMainPhaseEffects)
       ? [...(state as any).delayedNextMainPhaseEffects]
       : [];
+    const delayedTargetSpellId = String(ctx.targetSpellId || ctx.selectorContext?.targetSpellId || '');
+    const delayedMoved: any[] = Array.isArray((ctx as any).lastMovedCards) ? (ctx as any).lastMovedCards : [];
+    const delayedCountered = delayedMoved.find((card) => delayedTargetSpellId && String(card?.counteredStackItemId || '') === delayedTargetSpellId)
+      || delayedMoved.find((card) => card?.counteredStackItemId)
+      || null;
+    const delayedAmount = delayedCountered ? getAmountOfManaSpent(delayedCountered) : null;
+    const delayedSymbol = String(step.raw || '').match(/add (?:an amount of |x |that much )?(\{[WUBRGC]\})/i);
     pending.push({
+      ...(delayedAmount !== null && Number.isFinite(delayedAmount) ? { amount: Math.max(0, delayedAmount) } : {}),
+      mana: delayedSymbol ? delayedSymbol[1].toUpperCase() : '{C}',
+      optional: /\byou may add\b/i.test(String(step.raw || '')),
+      firstMainOnly: /\bnext first main phase\b/i.test(String(step.raw || '')),
+      scheduledTurnNumber: Number((state as any).turnNumber ?? (state as any).turn ?? 0) || 0,
+      scheduledStep: String((state as any).step || ''),
+      scheduledTurnPlayer: String((state as any).turnPlayer || (state as any).activePlayer || ''),
       controllerId: String(ctx.controllerId || ''),
       sourceId: String(ctx.sourceId || ''),
       sourceName: String(ctx.sourceName || ''),

@@ -128,7 +128,9 @@ function countBasicLands(ctx: GameContext, controllerId: string): number {
 }
 
 function countLandsWithSubtype(ctx: GameContext, controllerId: string, subtypeLower: string): number {
-  const normalizedSubtype = String(subtypeLower || '').toLowerCase();
+  const rawSubtype = String(subtypeLower || '').toLowerCase();
+  // Callers pass plural oracle nouns ("two or more Forests" -> "forests"); basic land subtypes are singular except Plains.
+  const normalizedSubtype = ['forests', 'islands', 'swamps', 'mountains'].includes(rawSubtype) ? rawSubtype.slice(0, -1) : rawSubtype;
   if (['plains', 'island', 'swamp', 'mountain', 'forest'].includes(normalizedSubtype)) {
     const battlefield = (ctx as any).state?.battlefield || [];
     let count = 0;

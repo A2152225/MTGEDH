@@ -97,6 +97,14 @@ function tokenMatchesTypes(token: string, types: string[]): boolean {
   if (/^non/.test(normalized) && normalized.length > 3) {
     return !matchesTypeWord(normalized.slice(3), types);
   }
+  // "sacrifice a legendary creature" (Ultimate Nullification): every word of a multi-word filter must match.
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    return words.every((word) => {
+      if (/^non-/.test(word) && word.length > 4) return !matchesTypeWord(word.slice(4), types);
+      return matchesTypeWord(word, types);
+    });
+  }
   return matchesTypeWord(normalized, types);
 }
 

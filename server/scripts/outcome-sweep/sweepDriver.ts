@@ -38,6 +38,7 @@ import { seedHistoryAndCounters } from './sweepHistoryCounterSeeds.js';
 import { seedAm109ForText } from './sweepAm109ConditionSeeds.js';
 import { seedAm109bForText } from './sweepAm109bSeeds.js';
 import { castOnlyTiming, seedAm111ForText, seedCastOnlyAttackers } from './sweepAm111SetupSeeds.js';
+import { seedAm115ForText } from './sweepAm115SetupSeeds.js';
 import { clearArtifactManaValueSeed, restoreSourceForRoomAbility, seedArtifactManaValue, seedForEachCounterStack, seedConditionForText, seedMassRemovalForText, seedRoomForText, withSpellArtifactManaValueSeed } from './sweepConditionalBoardSeeds.js';
 
 export type { SweepCardOutcome, SweepClass, SweepPhaseKind, SweepPhaseOutcome } from './sweepPhaseCore.js';
@@ -139,7 +140,7 @@ async function castOrPlayPhases(table: SweepTable, card: SweepCard, faceType: st
     ? [stackText, ...text.split('\n').filter((line) => !line.includes(':') && /\b(?:enters? with|cast this spell|as this .{0,30} enters)\b/i.test(line))].join('\n')
     : stackText;
   const historySeeded = seedHistoryAndCounters(table, historyText, SWEEP_P1);
-  const am109Seeded = [...seedAm109ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm109bForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm111ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedCastOnlyAttackers(table, text, SWEEP_P1)];
+  const am109Seeded = [...seedAm109ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm109bForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm111ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedAm115ForText(table, isPermanent ? text : stackText, SWEEP_P1), ...seedCastOnlyAttackers(table, text, SWEEP_P1)];
   if (timingBypass) grantSeededFlash(table);
   const gameId = table.gameId;
   const castTiming = isPermanent ? null : castOnlyTiming(text);
@@ -272,7 +273,7 @@ async function activationPhases(table: SweepTable, text: string, out: SweepPhase
     const untapSeeded = prepareUntapActivation(table.game.state, perm, ability.fullText, actor);
     const requirementSeeded = seedRequirementBoardForText(table, ability.fullText, actor, perm);
     const historySeeded = seedHistoryAndCounters(table, ability.fullText, actor, perm);
-    const am109Seeded = [...seedAm109ForText(table, ability.fullText, actor, perm), ...seedAm109bForText(table, ability.fullText, actor, perm), ...seedAm111ForText(table, ability.fullText, actor, perm)];
+    const am109Seeded = [...seedAm109ForText(table, ability.fullText, actor, perm), ...seedAm109bForText(table, ability.fullText, actor, perm), ...seedAm111ForText(table, ability.fullText, actor, perm), ...seedAm115ForText(table, ability.fullText, actor, perm)];
     let run: Awaited<ReturnType<typeof runAction>>;
     try {
       run = await runAction(
@@ -331,7 +332,7 @@ async function deathPhase(table: SweepTable, text: string, name: string, out: Sw
   const patternSeeded = seedPatternBoardForText(table, line, sweepActivatingPlayer(table, perm), perm);
   const filteredSeeded = [...seedFilteredMassRemoval(table, line, sweepActivatingPlayer(table, perm)), ...seedCountedManaBoard(table, line, sweepActivatingPlayer(table, perm))];
   const historySeeded = seedHistoryAndCounters(table, line, sweepActivatingPlayer(table, perm), perm);
-  const am109Seeded = [...seedAm109ForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm109bForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm111ForText(table, line, sweepActivatingPlayer(table, perm), perm)];
+  const am109Seeded = [...seedAm109ForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm109bForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm111ForText(table, line, sweepActivatingPlayer(table, perm), perm), ...seedAm115ForText(table, line, sweepActivatingPlayer(table, perm), perm)];
   const run = await runAction(table, () => table.game.movePermanentToGraveyard(String(perm.id), true), {
     ignoreCardIds: [SWEEP_SOURCE_CARD_ID], resolveIgnoreCardIds: [],
   });

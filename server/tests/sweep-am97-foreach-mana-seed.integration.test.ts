@@ -137,7 +137,14 @@ describe('outcome sweep counted mana board seeds', () => {
     expect(result.class, info).toBe('ok');
   }, 60000);
 
-  it.each(['Hecatomb', 'Bull Elephant', 'Volrath the Fallen', 'Selkie Hedge-Mage', 'Supply Caravan', 'Radiant Lotus', 'Inner Fire'])('%s remains a reported noop', async (name) => {
+  // Selkie Hedge-Mage and Supply Caravan were control noops; the engine now applies their ETB effects once seeded, so they must be ok.
+  it.each([['Selkie Hedge-Mage', 'life:p1'], ['Supply Caravan', 'perm:+Warrior']])('%s is now ok once its condition is seeded', async (name, change) => {
+    const { result, info } = await run(cardByName(name));
+    expect(result.class, info).toBe('ok');
+    expect(result.phases.some((p) => p.phase === 'etb' && p.class === 'ok' && p.changes.some((ch) => ch.startsWith(change))), info).toBe(true);
+  }, 60000);
+
+  it.each(['Hecatomb', 'Bull Elephant', 'Volrath the Fallen', 'Radiant Lotus', 'Inner Fire'])('%s remains a reported noop', async (name) => {
     const { result, info } = await run(cardByName(name));
     expect(result.class, info).toBe('noop');
     expect(result.phases.flatMap((p) => p.notes).some((note) => note.startsWith('counted_mana_seeded:')), info).toBe(false);

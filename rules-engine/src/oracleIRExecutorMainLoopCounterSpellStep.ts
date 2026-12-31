@@ -9,7 +9,7 @@ import type { OracleIRExecutionContext } from './oracleIRExecutionTypes';
 import type { OracleIRReplayMutation } from './oracleIRReplayMutations';
 import { getStateGrantedCounterImmunityForSpell } from './futureSpellEffects';
 import { stampCardsPutIntoGraveyardThisTurn } from './oracleIRExecutorPlayerUtils';
-import { getColorsFromObject } from './oracleIRExecutorManaUtils';
+import { getAmountOfManaSpent, getColorsFromObject } from './oracleIRExecutorManaUtils';
 import { getStackItems } from './stackOperations';
 
 const COUNTER_IMMUNITY_COLOR_SYMBOLS: Record<string, string> = {
@@ -701,6 +701,19 @@ export function applyCounterSpellStep(
     ownerId,
     counteredStackItemId: targetStackItemId,
     ...(Array.isArray(stackTargets) ? { targets: stackTargets } : {}),
+    ...(() => {
+      // Last known information: remember how much mana was spent to cast the countered spell so later
+      // references ("the amount of mana spent to cast that spell", Mana Sculpt) can still read it.
+      if (Number.isFinite(Number((movedCard as any)?.manaSpentTotal))) return {};
+      const spent = [
+        (targetStackItem as any)?.manaSpentTotal,
+        (targetStackItem as any)?.card?.manaSpentTotal,
+        (targetStackItem as any)?.totalManaSpent,
+      ].map((value) => Number(value)).find((value) => Number.isFinite(value));
+      if (spent !== undefined) return { manaSpentTotal: Math.max(0, spent) };
+      const derived = getAmountOfManaSpent(targetStackItem);
+      return derived !== null && Number.isFinite(derived) ? { manaSpentTotal: Math.max(0, derived) } : {};
+    })(),
   };
 
   // Copied spells can cease instead of changing zones (ceaseOnCounter).
